@@ -1,0 +1,173 @@
+import { ChevronDown, ChevronRight, CircleAlert } from "@/components/icons";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type AnimationEvent,
+  type KeyboardEventHandler,
+  type MouseEventHandler,
+  type ReactNode,
+  type ToggleEvent,
+} from "react";
+
+import { cn } from "@/lib/utils";
+
+import { TranscriptItemMeasureContext } from "./TranscriptItemMeasureContext";
+
+type TranscriptDisclosureProps = {
+  action?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+  contentClassName?: string;
+  failed?: boolean;
+  warning?: string;
+  icon: ReactNode;
+  iconClassName?: string;
+  open?: boolean;
+  shimmerTitle?: boolean;
+  summary?: ReactNode;
+  summaryTabIndex?: number;
+  title: ReactNode;
+  onSummaryClick?: MouseEventHandler<HTMLElement>;
+  onSummaryKeyDown?: KeyboardEventHandler<HTMLElement>;
+  onToggle?: (event: ToggleEvent<HTMLDetailsElement>) => void;
+};
+
+export function TranscriptActivityIcon({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("relative z-[1] inline-flex h-6 w-[18px] shrink-0 items-center justify-center [&_svg]:size-3.5! [&_[data-slot=identity-icon]]:size-4! [&_[data-slot=spinner]]:size-3!", className)}>
+      {children}
+    </span>
+  );
+}
+
+function syncActivitySweep(element: HTMLSpanElement) {
+  if (typeof element.getAnimations !== "function" || typeof CSSAnimation === "undefined") return;
+  for (const animation of element.getAnimations()) {
+    if (animation instanceof CSSAnimation && animation.animationName === "pudding-transcript-title-sweep") {
+      // Every active label samples the same document clock, even after a remount.
+      animation.startTime = 0;
+    }
+  }
+}
+
+export function TranscriptActivityLabel({ active, children, className }: { active?: boolean; children: ReactNode; className?: string }) {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (active && labelRef.current) syncActivitySweep(labelRef.current);
+  }, [active]);
+  function handleAnimationStart(event: AnimationEvent<HTMLSpanElement>) {
+    // Also resync when a motion preference change enables the CSS animation.
+    if (event.animationName === "pudding-transcript-title-sweep") syncActivitySweep(event.currentTarget);
+  }
+  return (
+    <span ref={labelRef} className={className} data-transcript-activity-label={active || undefined} onAnimationStart={active ? handleAnimationStart : undefined}>
+      {children}
+    </span>
+  );
+}
+
+export function TranscriptDisclosure({
+  action,
+  children,
+  className,
+  contentClassName,
+  failed,
+  warning,
+  icon,
+  iconClassName,
+  open,
+  shimmerTitle,
+  summary,
+  summaryTabIndex = -1,
+  title,
+  onSummaryClick,
+  onSummaryKeyDown,
+  onToggle,
+}: TranscriptDisclosureProps) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const expandable = children != null;
+  const resolvedOpen = open ?? localOpen;
+  const measureItem = useContext(TranscriptItemMeasureContext);
+  const previousLayoutRef = useRef({ expandable, open: resolvedOpen });
+
+  useLayoutEffect(() => {
+    const previous = previousLayoutRef.current;
+    previousLayoutRef.current = { expandable, open: resolvedOpen };
+    if (
+      !measureItem ||
+      (previous.expandable === expandable && previous.open === resolvedOpen)
+    ) {
+      return;
+    }
+    queueMicrotask(measureItem);
+  }, [expandable, measureItem, resolvedOpen]);
+
+  const row = (
+    <>
+      <TranscriptActivityIcon className={iconClassName}>{icon}</TranscriptActivityIcon>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <TranscriptActivityLabel active={shimmerTitle} className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0 truncate">{title}</span>
+          {summary != null ? <span className="min-w-0 truncate text-muted-foreground">{summary}</span> : null}
+        </TranscriptActivityLabel>
+        {failed ? (
+          <CircleAlert className="size-3.5 shrink-0 text-destructive" />
+        ) : warning ? (
+          <span aria-label={warning} role="img"><CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" /></span>
+        ) : null}
+        {expandable ? (
+          <span className="shrink-0">
+            {resolvedOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+          </span>
+        ) : null}
+        {action != null ? (
+          <span className="inline-flex shrink-0 items-center" data-transcript-header-action onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+            {action}
+          </span>
+        ) : null}
+      </span>
+    </>
+  );
+
+  if (!expandable) {
+    return (
+      <div className={cn("group/disclosure grid h-6 w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-1 pr-1 text-[13px] leading-[1.5] text-foreground/70", className)}>
+        {row}
+      </div>
+    );
+  }
+
+  return (
+    <details
+      className={cn("min-w-0 max-w-full overflow-hidden text-[13px] leading-[1.5] text-foreground/70", className)}
+      open={resolvedOpen}
+      onToggle={onToggle}
+    >
+      <summary
+        className="group/disclosure grid h-6 w-fit max-w-full cursor-default list-none grid-cols-[18px_minmax(0,1fr)] items-center gap-1 pr-1 outline-none hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset [&::-webkit-details-marker]:hidden"
+        tabIndex={summaryTabIndex}
+        onClick={(event) => {
+          onSummaryClick?.(event);
+          if (open === undefined && !event.defaultPrevented) {
+            // Native <details> toggles before its asynchronous toggle event.
+            // Commit local state first so layout measurement runs before paint.
+            event.preventDefault();
+            setLocalOpen((current) => !current);
+          }
+        }}
+        onKeyDown={(event) => {
+          onSummaryKeyDown?.(event);
+          if (open === undefined && !event.defaultPrevented && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            setLocalOpen((current) => !current);
+          }
+        }}
+      >
+        {row}
+      </summary>
+      {resolvedOpen ? <div className={cn("min-w-0 max-w-full py-1", contentClassName)}>{children}</div> : null}
+    </details>
+  );
+}

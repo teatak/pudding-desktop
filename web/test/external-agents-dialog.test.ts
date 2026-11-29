@@ -1,0 +1,336 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { JSDOM } from "jsdom";
+import { act, createElement, StrictMode } from "react";
+import { createTestViteServer } from "./vite-test-server.ts";
+
+const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
+for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+const { createRoot } = await import("react-dom/client");
+const { onlineManager, QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const server = await createTestViteServer();
+const { ExternalAgentsDialog } = await server.ssrLoadModule("/src/components/session-rail/ExternalAgentsDialog.tsx");
+const { BoundAgentIcons } = await server.ssrLoadModule("/src/components/session-rail/BoundAgentIcons.tsx");
+const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
+const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+const { setLocale, translate: t } = await server.ssrLoadModule("/src/i18n/index.ts");
+setLocale("zh-CN");
+after(() => dom.window.close());
+
+test("the dialog issues invitations on demand, copies the displayed text and explains each supported client", async () => {
+  const sessionID = "session-a";
+  const endpoint = "/sessions/session-a/mcp-agents";
+  const bindings = [
+    { id: "agent_111111", name: "first-client", title: "  Example   App  ", iconPNGBase64: "iVBORw0KGgo=" },
+    { id: "agent_222222", name: "second-client", title: "example-app-mcp-client" },
+    { id: "agent_333333", name: "gemini-pudding-dev-3c7f11-client" },
+    { id: "agent_444444", name: "Custom Agent" },
+  ];
+  const config = { command: "/Applications/Pudding Test.app/bin/puddingd", args: ["mcp", "--home", "/Test Home"] };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = new QueryClient({ defaultOptions: {
+    queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity },
+  } });
+  client.setQueryData(queryKeys.session(sessionID), { id: sessionID, title: "Notes" });
+  client.setQueryData(queryKeys.externalAgents(sessionID), { bindings: [...bindings] });
+  let canCopy = false, invitations = 0, configReads = 0;
+  const copied: string[] = [], revoked: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (value: string) => {
+    if (!canCopy) throw new Error("Clipboard unavailable");
+    copied.push(value);
+  } } });
+  const redemptionListeners = new Map<string, () => void>();
+  Object.assign(window, { puddingElectronDesktop: { widgetMCP: {
+    config: async () => { configReads++; return config; },
+    status: async () => ({ connectedCount: 0, hasBound: true }),
+    onStatusChanged: () => () => {},
+    onInviteRedeemed: (invite: string, listener: () => void) => {
+      redemptionListeners.set(invite, listener);
+      return () => redemptionListeners.delete(invite);
+    },
+  } } });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url), "http://localhost").pathname;
+    if (init?.method === "POST" && path === endpoint) {
+      invitations++;
+      return Response.json({ invite: `test-${invitations}`, expiresAt: new Date(Date.now() + (invitations === 2 ? -1 : 600_000)).toISOString() });
+    }
+    if (init?.method === "DELETE") { revoked.push(path); return Response.json({ ok: true }); }
+    assert.equal(path, endpoint);
+    return Response.json({ bindings: bindings.filter(b => !revoked.includes(endpoint + "/" + b.id)) });
+  };
+  const button = (name: string) => {
+    const found = Array.from(document.querySelectorAll("button")).find(el => (el.getAttribute("aria-label") ?? el.textContent.trim()) === name);
+    assert.ok(found, name);
+    return found;
+  };
+  const run = async (action: () => void) => {
+    await act(async () => { action(); await new Promise(resolve => setTimeout(resolve, 10)); });
+  };
+  const wasOnline = onlineManager.isOnline();
+  try {
+    onlineManager.setOnline(false);
+    await run(() => root.render(createElement(StrictMode, null, createElement(QueryClientProvider, { client },
+      createElement(ExternalAgentsDialog, { token: "fixture", sessionID, onClose() {} })))));
+    await run(() => {});
+    assert.equal(invitations, 0);
+    assert.deepEqual(copied, []);
+    assert.equal(configReads, 0);
+    const message = t("agent.invitation", { code: "test-1" });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    assert.ok(!dialog.textContent.includes(message));
+    assert.ok(dialog.textContent.includes(t("agent.manage")));
+    await run(() => client.setQueryData(queryKeys.session(sessionID), {id: sessionID, title: "Notes", running: true}));
+    assert.equal(button(t("agent.replace")).disabled, true);
+    assert.ok(dialog.textContent.includes(t("agent.replaceBusy")));
+    await run(() => client.setQueryData(queryKeys.session(sessionID), {id: sessionID, title: "Notes", running: false}));
+    const items = () => Array.from(document.querySelectorAll("li [data-agent-label]"), el => el.textContent.trim());
+    assert.deepEqual(items(), ["Example App · 111111", "Example App · 222222", "Gemini", "Custom Agent"]);
+    const image = dialog.querySelector("li img");
+    assert.equal(image?.getAttribute("src"), `data:image/png;base64,${bindings[0].iconPNGBase64}`);
+    await run(() => image?.dispatchEvent(new Event("error")));
+    assert.equal(dialog.querySelector("li img"), null);
+    assert.ok(dialog.querySelector("li svg"));
+    assert.equal(document.querySelectorAll("li [data-agent-label]")[1]?.getAttribute("title"), bindings[1].name);
+    await run(() => button(t("agent.disconnectAgent", { name: "Example App · 222222" })).click());
+    assert.deepEqual(revoked, [endpoint + "/agent_222222"]);
+    assert.deepEqual(items(), ["Example App", "Gemini", "Custom Agent"]);
+
+    await run(() => button(t("agent.replace")).click());
+    assert.equal(document.querySelector('[role="alert"]')?.textContent, t("agent.manualCopy"));
+    assert.ok(dialog.textContent.includes(message));
+    canCopy = true;
+    await run(() => button(t("agent.replace")).click());
+    await run(() => button(t("common.copied")).click());
+    assert.deepEqual(copied, [message, message]);
+    assert.equal(invitations, 1);
+    assert.equal(document.querySelector('[role="alert"]'), null);
+    assert.deepEqual(items(), ["Example App", "Gemini", "Custom Agent"], "issuing an invitation preserves the current bindings");
+    await run(() => {
+      bindings.splice(0, bindings.length, { id: "agent_666666", name: "New agent" });
+      redemptionListeners.get("test-1")!();
+    });
+    assert.ok(dialog.textContent.includes(t("agent.redeemed")));
+    assert.deepEqual(items(), ["New agent"]);
+    assert.ok(!dialog.textContent.includes(message));
+    assert.equal(dialog.querySelector('button[aria-label="' + t("common.copied") + '"]'), null);
+    assert.equal(dialog.querySelector('button[aria-label="' + t("agent.invite") + '"]'), null);
+    await run(() => button(t("agent.newInvite")).click());
+    await run(() => {});
+    assert.ok(dialog.textContent.includes(t("agent.expired")));
+    assert.ok(!dialog.textContent.includes("test-2"));
+    await run(() => button(t("agent.newInvite")).click());
+    assert.ok(dialog.textContent.includes(t("agent.invitation", { code: "test-3" })));
+    const third = t("agent.invitation", { code: "test-3" });
+    assert.deepEqual(copied, [message, message, third]);
+
+    await run(() => button(t("agent.setup")).click());
+    const commandDeadline = Date.now() + 2_000;
+    while (!dialog.querySelector("code") && Date.now() < commandDeadline) {
+      await run(() => {});
+    }
+    const command = dialog.querySelector("code");
+    assert.ok(command, "the MCP command renders after its configuration loads");
+    assert.equal(configReads, 1);
+    assert.equal(command.textContent, '"/Applications/Pudding Test.app/bin/puddingd" mcp --home "/Test Home"');
+    const selection = dom.window.getSelection()!;
+    selection.selectAllChildren(command);
+    assert.equal(selection.toString(), command.textContent);
+    assert.equal(dialog.querySelectorAll('[role="tab"]').length, 3);
+    await run(() => button(t("agent.copyCommand")).click());
+    assert.deepEqual(copied, [message, message, third, command.textContent]);
+    const selectClient = async (name: string) => {
+      const tab = Array.from(dialog.querySelectorAll<HTMLElement>('[role="tab"]')).find(el => el.textContent === name);
+      assert.ok(tab, name);
+      await run(() => tab.dispatchEvent(new dom.window.MouseEvent("mousedown", { bubbles: true, button: 0 })));
+      return dialog.querySelector<HTMLElement>('[role="tabpanel"][data-state="active"]')!;
+    };
+    const codex = await selectClient("Codex");
+    assert.equal(codex.querySelector("code")?.textContent, `[mcp_servers.pudding]\ncommand = ${JSON.stringify(config.command)}\nargs = ${JSON.stringify(config.args)}`);
+    const agy = await selectClient("Antigravity");
+    assert.deepEqual(JSON.parse(agy.querySelector("code")!.textContent), { mcpServers: { pudding: config } });
+
+    await run(() => agy.querySelector<HTMLButtonElement>("button")!.click());
+    assert.deepEqual(JSON.parse(copied.at(-1)!), { mcpServers: { pudding: config } });
+
+    let opened = 0;
+    await run(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+      createElement(BoundAgentIcons, { sessionID, token: "fixture", onOpen: () => { opened++; } })))));
+    const badge = host.querySelector('button[aria-haspopup="dialog"]')!;
+    assert.equal(redemptionListeners.size, 0);
+    assert.equal(badge.getAttribute("aria-label"), t("agent.linkedNames", { names: "New agent" }));
+    assert.equal(badge.querySelectorAll("img, svg").length, 1);
+    const app = { name: "antigravity-client", title: "Antigravity", iconPNGBase64: "iVBORw0KGgo=" };
+    await run(() => client.setQueryData(queryKeys.externalAgents(sessionID), { bindings: [
+      { id: "agent-a", ...app }, { id: "agent-b", ...app },
+    ] }));
+    const badges = host.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    assert.equal(badges.length, 2);
+    for (const button of badges) {
+      assert.equal(button.getAttribute("aria-label"), t("agent.linkedNames", { names: app.title }));
+      assert.equal(button.querySelector("img")?.getAttribute("src"), `data:image/png;base64,${app.iconPNGBase64}`);
+      await run(() => button.click());
+    }
+    assert.equal(opened, 2);
+    await run(() => client.setQueryData(queryKeys.externalAgents(sessionID), { bindings: [] }));
+    assert.equal(host.querySelector("button"), null);
+
+    await run(() => root.render(createElement(QueryClientProvider, { client },
+      createElement(ExternalAgentsDialog, { token: "fixture", sessionID, onClose() {} }))));
+    assert.equal(button(t("agent.setup")).getAttribute("aria-expanded"), "false");
+    assert.equal(invitations, 3, "opening setup does not spend an invitation");
+  } finally {
+    await act(async () => root.unmount());
+    onlineManager.setOnline(wasOnline);
+    client.clear();
+    host.remove();
+    globalThis.fetch = originalFetch;
+    Reflect.deleteProperty(window, "puddingElectronDesktop");
+    Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+
+test("first-time setup wizard advances automatically on MCP connection and exits permanently after one binding", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = new QueryClient({ defaultOptions: {
+    queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity },
+  } });
+  const bindingsBySession = new Map<string, Array<{ id: string; name: string }>>([
+    ["session-first", []],
+    ["session-fresh", []],
+    ["session-next", []],
+  ]);
+  for (const sid of bindingsBySession.keys()) {
+    client.setQueryData(queryKeys.session(sid), { id: sid, title: sid });
+    client.setQueryData(queryKeys.externalAgents(sid), { bindings: bindingsBySession.get(sid) });
+  }
+  const config = { command: "/Applications/Pudding Test.app/bin/puddingd", args: ["mcp", "--home", "/Test Home"] };
+  let connectedCount = 0;
+  let hasBound = false;
+  let invitations = 0;
+  const statusListeners = new Set<() => void>();
+  const redemptionListeners = new Map<string, () => void>();
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+  Object.assign(window, { puddingElectronDesktop: { widgetMCP: {
+    config: async () => config,
+    status: async () => ({ connectedCount, hasBound }),
+    onStatusChanged: (listener: () => void) => {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    },
+    onInviteRedeemed: (invite: string, listener: () => void) => {
+      redemptionListeners.set(invite, listener);
+      return () => redemptionListeners.delete(invite);
+    },
+  } } });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url), "http://localhost").pathname;
+    const match = path.match(/^\/sessions\/([^/]+)\/mcp-agents$/);
+    assert.ok(match, path);
+    const sid = match[1];
+    if (init?.method === "POST") {
+      invitations++;
+      return Response.json({ invite: `wiz-${invitations}`, expiresAt: new Date(Date.now() + 600_000).toISOString() });
+    }
+    return Response.json({ bindings: bindingsBySession.get(sid) ?? [] });
+  };
+  const button = (name: string) => {
+    const found = Array.from(document.querySelectorAll("button")).find(el => (el.getAttribute("aria-label") ?? el.textContent.trim()) === name);
+    assert.ok(found, name);
+    return found;
+  };
+  const optionalButton = (name: string) =>
+    Array.from(document.querySelectorAll("button")).find(el => (el.getAttribute("aria-label") ?? el.textContent.trim()) === name);
+  const run = async (action: () => void) => {
+    await act(async () => { action(); await new Promise(resolve => setTimeout(resolve, 15)); });
+  };
+  const currentStepText = () => document.querySelector('[role="dialog"] ol [aria-current="step"]')?.textContent ?? "";
+  const wasOnline = onlineManager.isOnline();
+  try {
+    onlineManager.setOnline(false);
+    await run(() => root.render(createElement(StrictMode, null, createElement(QueryClientProvider, { client },
+      createElement(ExternalAgentsDialog, { token: "fixture", sessionID: "session-first", onClose() {} })))));
+    await run(() => {});
+
+    const dialog = () => document.querySelector('[role="dialog"]')!;
+    assert.ok(dialog().querySelector(`ol[aria-label="${t("agent.setupSteps")}"]`));
+    assert.ok(currentStepText().includes(t("agent.stepSetup")));
+    assert.equal(dialog().querySelectorAll('[role="tab"]').length, 3);
+    assert.ok(dialog().textContent.includes(t("agent.waitingMCP")));
+    assert.equal(optionalButton(t("agent.invite")), undefined);
+
+    await run(() => button(t("agent.nextStep")).click());
+    assert.ok(currentStepText().includes(t("agent.stepInvite")));
+    assert.ok(optionalButton(t("agent.invite")));
+    assert.ok(!dialog().textContent.includes(t("agent.mcpConnectedHint")));
+
+    await run(() => button(t("agent.backToSetup")).click());
+    assert.ok(currentStepText().includes(t("agent.stepSetup")));
+    assert.equal(optionalButton(t("agent.invite")), undefined);
+
+    // Connecting MCP while on step 1 automatically advances to step 2.
+    connectedCount = 1;
+    await run(() => { for (const listener of statusListeners) listener(); });
+    await run(() => {});
+    assert.ok(currentStepText().includes(t("agent.stepInvite")));
+    assert.ok(dialog().textContent.includes(t("agent.mcpConnectedHint")));
+    assert.ok(optionalButton(t("agent.invite")));
+
+    // Going back lets the user review setup without being bounced back to step 2.
+    await run(() => button(t("agent.backToSetup")).click());
+    await run(() => {});
+    assert.ok(currentStepText().includes(t("agent.stepSetup")));
+    assert.ok(dialog().textContent.includes(t("agent.mcpConnected")));
+    assert.equal(optionalButton(t("agent.invite")), undefined);
+
+    // Unbound close & reopen still enters first-time mode; if MCP is already online, lands on step 2 directly.
+    await run(() => root.render(createElement(StrictMode, null, createElement(QueryClientProvider, { client },
+      createElement(ExternalAgentsDialog, { token: "fixture", sessionID: "session-fresh", onClose() {} })))));
+    await run(() => {});
+    assert.ok(currentStepText().includes(t("agent.stepInvite")));
+    assert.ok(dialog().textContent.includes(t("agent.mcpConnectedHint")));
+    assert.ok(optionalButton(t("agent.backToSetup")));
+
+    // Redeeming the first invite preserves confirmation state and permanently exits first-time mode.
+    await run(() => button(t("agent.invite")).click());
+    await run(() => {
+      bindingsBySession.set("session-fresh", [{ id: "agent_first1", name: "antigravity-client", title: "Antigravity" }]);
+      hasBound = true;
+      redemptionListeners.get("wiz-1")!();
+      for (const listener of statusListeners) listener();
+    });
+    await run(() => {});
+    assert.ok(dialog().textContent.includes(t("agent.redeemed")));
+    assert.equal(dialog().querySelector("ol"), null);
+    assert.ok(dialog().textContent.includes(t("agent.manage")));
+    assert.ok(dialog().textContent.includes("Antigravity"));
+    assert.equal(button(t("agent.setup")).getAttribute("aria-expanded"), "false");
+
+    // A later unbound conversation starts straight in the regular panel without repeating the wizard.
+    await run(() => root.render(createElement(StrictMode, null, createElement(QueryClientProvider, { client },
+      createElement(ExternalAgentsDialog, { token: "fixture", sessionID: "session-next", onClose() {} })))));
+    await run(() => {});
+    assert.equal(dialog().querySelector("ol"), null);
+    assert.ok(dialog().textContent.includes(t("agent.connect")));
+    assert.ok(optionalButton(t("agent.invite")));
+    assert.equal(optionalButton(t("agent.nextStep")), undefined);
+    assert.equal(button(t("agent.setup")).getAttribute("aria-expanded"), "false");
+  } finally {
+    await act(async () => root.unmount());
+    onlineManager.setOnline(wasOnline);
+    client.clear();
+    host.remove();
+    globalThis.fetch = originalFetch;
+    Reflect.deleteProperty(window, "puddingElectronDesktop");
+    Reflect.deleteProperty(navigator, "clipboard");
+  }
+});

@@ -1,0 +1,62 @@
+import type { ProjectBrowserRoot, ProjectTreeEntry, ProjectTreeResponse } from "@/api/client";
+import { projectParentPath } from "./projectPaths";
+
+type DirectoryListing = { data?: ProjectTreeResponse; error?: unknown };
+type RowBase = { key: string; depth: number; guides: number[] };
+export type ProjectTreeRow = RowBase & (
+  | { kind: "entry"; root: ProjectBrowserRoot; entry: ProjectTreeEntry }
+  | { kind: "error"; error: unknown }
+  | { kind: "truncated" }
+);
+
+// Descendants of a collapsed directory stay in the saved expansion state, but
+// must not keep querying until that branch is visible again.
+export function projectTreeDirectories(roots: ProjectBrowserRoot[], expanded: ReadonlySet<string>) {
+  const directories: { root: ProjectBrowserRoot; path: string }[] = [];
+  for (const root of roots) {
+    const hiddenRoot = roots.length === 1 && root.temporary;
+    const expandedRoot = hiddenRoot || expanded.has(`${root.id}:.`);
+    // Inspect temporary roots even while collapsed so empty ones can disappear
+    // and become visible again when a file watcher refreshes their contents.
+    if (!root.temporary && !expandedRoot) continue;
+    directories.push({ root, path: "." });
+    if (!expandedRoot) continue;
+    const prefix = `${root.id}:`;
+    for (const key of expanded) {
+      if (!key.startsWith(prefix)) continue;
+      const path = key.slice(prefix.length);
+      if (path === ".") continue;
+      let parent = projectParentPath(path);
+      while (parent !== "." && expanded.has(`${prefix}${parent}`)) parent = projectParentPath(parent);
+      if (parent === ".") directories.push({ root, path });
+    }
+  }
+  return directories;
+}
+
+export function projectTreeRows(roots: ProjectBrowserRoot[], expanded: ReadonlySet<string>, listings: ReadonlyMap<string, DirectoryListing>) {
+  const rows: ProjectTreeRow[] = [];
+  const children = (root: ProjectBrowserRoot, path: string, depth: number, guides: number[]) => {
+    const key = `${root.id}:${path}`;
+    const listing = listings.get(key);
+    if (listing?.error) {
+      rows.push({ kind: "error", key: `${key}:error`, error: listing.error, depth, guides });
+      return;
+    }
+    for (const entry of listing?.data?.entries || []) {
+      const entryKey = `${root.id}:${entry.path}`;
+      rows.push({ kind: "entry", key: entryKey, entry, root, depth, guides });
+      if (entry.type === "dir" && expanded.has(entryKey)) children(root, entry.path, depth + 1, [...guides, depth]);
+    }
+    if (listing?.data?.truncated) rows.push({ kind: "truncated", key: `${key}:truncated`, depth, guides });
+  };
+  for (const root of roots) {
+    const hiddenRoot = roots.length === 1 && root.temporary;
+    const key = `${root.id}:.`;
+    const listing = listings.get(key);
+    if (root.temporary && listing?.data && !listing.error && !listing.data.truncated && listing.data.entries.length === 0) continue;
+    if (!hiddenRoot) rows.push({ kind: "entry", key, root, entry: { name: root.name, path: ".", type: "dir" }, depth: 0, guides: [] });
+    if (hiddenRoot || expanded.has(key)) children(root, ".", hiddenRoot ? 0 : 1, []);
+  }
+  return rows;
+}

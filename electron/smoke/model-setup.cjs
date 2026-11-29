@@ -1,0 +1,264 @@
+const assert = require('node:assert/strict');
+const http = require('node:http');
+
+module.exports = async ({api, js, waitFor, click, clickElement, clickText, input, check, screenshot, window, home}) => {
+  const q = JSON.stringify;
+  const stage = '.pudding-draft-stage';
+  const grid = '.pudding-draft-preset-grid';
+  const connect = '[data-draft-action="create-agent-session"]';
+  const modal = '[role="dialog"]';
+  const textarea = stage + ' textarea';
+  const capture = async name => {
+    await js('new Promise(resolve => setTimeout(resolve, 300))');
+    await screenshot(name);
+  };
+  const profiles = async () => (await api('/providers')).providers;
+  const sessions = async () => (await api('/sessions')).sessions;
+  const label = key => js("import('/src/i18n/index.ts').then(m=>m.translate(" + q(key) + "))");
+  const invalidate = () => js("import('/src/main.tsx').then(({router}) => router.options.context.queryClient.invalidateQueries({queryKey:['providers']}))");
+  const store = "import('/src/state/draftStore.ts')";
+  const setupReady = () => waitFor(() => js('Boolean(document.querySelector(' + q(grid) + '))'), 'model configuration guide');
+  assert.equal((await profiles()).length, 0, 'isolated daemon has no model configuration');
+  const initialIDs = (await sessions()).map(s => s.id);
+  await js("import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{draft:'1'}}))");
+  await setupReady();
+  assert.equal(await js('document.querySelectorAll(' + q(stage + ' .pudding-drop-overlay, ' + stage + ' [data-user-message-id]') + ').length'), 0);
+  assert.equal(await js('document.querySelector(' + q(stage) + ').hasAttribute("data-file-drop-target")'), false);
+
+  for (const theme of ['light', 'dark']) {
+    await js('window.puddingElectronTheme.setTheme(' + q(theme) + ')');
+    await waitFor(() => js('document.documentElement.classList.contains("dark") === ' + (theme === 'dark')), theme);
+    for (const [width, height] of [[1440, 900], [900, 640]]) {
+      window.setContentSize(width, height);
+      await waitFor(() => js('innerWidth === ' + width), 'window resized');
+      const geometry = await js('(() => { const h=document.querySelector(".pudding-draft-heading").getBoundingClientRect(); const g=document.querySelector(' + q(grid) + ').getBoundingClientRect(); return {top:h.top,bottom:g.bottom,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelector(' + q(grid) + ').children.length}; })()');
+      assert.ok(geometry.top >= 46 && geometry.bottom <= geometry.height);
+      assert.equal(geometry.overflow, false);
+      assert.ok(geometry.count > 1);
+      assert.ok(await js(`(() => {
+        const header = document.querySelector('[data-chat-pane-role="primary"] .pudding-chat-pane-header').getBoundingClientRect();
+        const action = document.querySelector(${q(connect)}).getBoundingClientRect();
+        const presets = document.querySelector(${q(grid)}).getBoundingClientRect();
+        const box = document.querySelector(${q(textarea)}).closest('.pudding-chat-column').getBoundingClientRect();
+        const edge = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--workspace-toggle-right'));
+        return presets.bottom <= box.top && box.bottom <= innerHeight &&
+          action.width > 0 && action.height > 0 && action.top >= header.top && action.bottom <= header.bottom &&
+          Math.abs(innerWidth - action.right - edge) < 1;
+      })()`), 'presets, editable composer and top-right agent entry are all visible');
+      await capture('model-setup-' + theme + '-' + width);
+    }
+  }
+  check('configuration guide with editable draft and agent entry: light/dark, narrow/wide and short windows');
+  for (const locale of ['en', 'zh-TW', 'zh-CN']) {
+    await js("import('/src/i18n/index.ts').then(m=>m.setLocale(" + q(locale) + '))');
+    const title = await label('session.create');
+    await waitFor(() => js('document.querySelector(".pudding-draft-heading")?.textContent === ' + q(title)), locale + ' setup title');
+    assert.equal(await js('document.querySelector(' + q(connect) + ').textContent'), '');
+    assert.equal(await js('document.querySelector(' + q(connect) + ').getAttribute("aria-label")'), await label('agent.connect'));
+  }
+  window.setContentSize(1200, 820);
+  await js("window.puddingElectronTheme.setTheme('light')");
+  await waitFor(() => js("!document.documentElement.classList.contains('dark') && innerWidth === 1200"), 'review window');
+  const enter = async (selector = textarea) => {
+    await js('document.querySelector(' + q(selector) + ').focus()');
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+  };
+  const closeWizard = async () => {
+    await click(modal + ' [data-slot="dialog-close"]');
+    await waitFor(() => js('!document.querySelector(' + q(modal) + ')'), 'wizard closed');
+  };
+  const draftText = '帮我整理本周的工作计划';
+  const editor = '[data-chat-pane-role="primary"] [data-composer-text-input]';
+  const openWizard = async () => {
+    const previous = new Set((await sessions()).map(s => s.id));
+    await click(connect);
+    await waitFor(() => js(`!!document.querySelector(${q(modal)}) && !!document.querySelector(${q(editor)})`), 'wizard over ordinary composer');
+    const id = await js('new URL(location.href).searchParams.get("session")');
+    const created = (await sessions()).filter(s => !previous.has(s.id));
+    assert.equal(created.length, 1);
+    assert.equal(created[0].id, id);
+    assert.ok(await js(`!!document.querySelector(${q('[data-session-id="' + id + '"] [data-composer-text-input]')})`));
+    return created[0];
+  };
+  const reopenWizard = async id => {
+    await click('[data-toolbar-session-menu=' + q(id) + ']');
+    await click('[data-session-menu-action="external-agents"]');
+    await waitFor(() => js(`!!document.querySelector(${q(modal)})`), 'wizard in the same session');
+  };
+  let noModelSession;
+  if (home) {
+    await capture('agent-entry-without-model');
+    await input(textarea, draftText);
+    assert.ok(await js('document.querySelector(' + q(stage + ' button[type="submit"]') + ').disabled'));
+    await enter();
+    assert.deepEqual((await sessions()).map(s => s.id), initialIDs);
+    noModelSession = await openWizard();
+    const {id, provider, model} = noModelSession;
+    assert.equal(provider, '');
+    assert.equal(model, '');
+    await waitFor(() => js(`!!document.querySelector('${modal} [role="tablist"]')`), 'client setup ready');
+    await capture('agent-wizard-without-model');
+    await closeWizard();
+    assert.equal(await js('new URL(location.href).searchParams.get("session")'), id);
+    await capture('agent-session-without-model');
+    await input(editor, '稍后选择模型');
+    assert.equal(await js(`document.querySelector(${q(editor)}).value`), '稍后选择模型');
+    await reopenWizard(id);
+    await clickText(await label('agent.nextStep'), modal + ' button');
+    const invite = modal + ' button[aria-label=' + q(await label('agent.invite')) + ']';
+    await waitFor(() => js('document.querySelector(' + q(invite) + ')?.disabled === false'), 'one-time invite available');
+    // Read the invitation as the user would paste it, keeping the system clipboard untouched.
+    await js('void (navigator.clipboard.writeText = async text => { window.copiedAgentInvite = text; })');
+    assert.equal((await sessions()).length, initialIDs.length + 1);
+    await click(invite);
+    await waitFor(() => js('Boolean(window.copiedAgentInvite)'), 'invitation copied');
+    const message = await js('delete navigator.clipboard.writeText; window.copiedAgentInvite');
+    const [before, after] = (await label('agent.invitation')).split('{code}');
+    assert.ok(message.startsWith(before) && message.endsWith(after));
+    assert.equal((await sessions()).length, initialIDs.length + 1);
+    await closeWizard();
+    const agent = require('./fixtures/session-mcp-client.cjs')(home);
+    try {
+      await agent.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'setup-smoke', version: '1' } });
+      const {bindingID} = await agent.call('pudding_connect', { invite: message.slice(before.length, message.length - after.length) });
+      const {turnID} = await agent.call('pudding_turn_begin', { bindingID, task: 'Check time' });
+      await agent.call('pudding_session_call', { bindingID, turnID, tool: 'builtin_time_get_current', arguments: {} });
+      await agent.call('pudding_turn_end', { bindingID, turnID, summary: 'Time checked' });
+      assert.equal((await api('/sessions/' + id + '/mcp-agents')).bindings.length, 1);
+    } finally { agent.close(); }
+    assert.equal((await profiles()).length, 0);
+    await js("import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{draft:'1'}}))");
+    await setupReady();
+    assert.equal(await js('document.querySelector(' + q(textarea) + ').value'), draftText);
+    check('a fresh installation can invite, bind and complete an external agent turn without configuring a model');
+  }
+
+  await clickElement('Array.from(document.querySelectorAll(' + q(grid + ' button') + ')).find(el=>el.textContent.includes("DeepSeek"))');
+  await waitFor(() => js('Boolean(document.querySelector("#provider-preset-api-key"))'), 'preset configuration dialog');
+  await clickText('取消', modal + ' button');
+  await waitFor(() => js('!document.querySelector(' + q(modal) + ')'), 'cancel preset');
+  await setupReady();
+  assert.equal((await profiles()).length, 0);
+  await clickText('自定义', grid + ' button');
+  await waitFor(() => js('Boolean(document.querySelector(' + q(modal) + '))'), 'custom configuration dialog');
+  await click(modal + ' button[aria-label="关闭"]');
+  await waitFor(() => js('!document.querySelector(' + q(modal) + ')'), 'cancel custom');
+  check('preset and custom model setup remain available; cancellation stays on guide');
+
+  const createPreset = async () => {
+    await clickElement('Array.from(document.querySelectorAll(' + q(grid + ' button') + ')).find(el=>el.textContent.includes("DeepSeek"))');
+    await waitFor(() => js('Boolean(document.querySelector("#provider-preset-api-key"))'), 'preset dialog');
+    // Save locally without probing or sending any request to a model provider.
+    await input('#provider-preset-api-key', 'smoke-local-only-not-a-real-key');
+    await clickText('创建模型配置', modal + ' button');
+    await waitFor(() => js('!document.querySelector(\'[data-slot="dialog-overlay"]\')'), 'configuration dialog finished closing');
+    await waitFor(() => js('Boolean(document.querySelector(' + q(textarea) + ')) && !document.querySelector(' + q(grid) + ')'), 'composer restored after creation');
+    const saved = (await profiles())[0];
+    await waitFor(() => js(store + '.then(({useDraftStore})=>{const m=useDraftStore.getState().model;return m.provider===' + q(saved.id) + '&&m.model===' + q(saved.models[0].id) + ';})'), 'newly created model selected');
+    return saved;
+  };
+  const saved = await createPreset();
+  if (home) {
+    assert.equal(await js('document.querySelector(' + q(textarea) + ').value'), draftText);
+    await input(textarea, '');
+    await capture('agent-entry-with-model');
+    const previous = new Set((await sessions()).map(session => session.id));
+    const created = await openWizard();
+    assert.equal(created.provider, saved.id);
+    assert.equal(created.model, saved.models[0].id);
+    const invite = modal + ' button[aria-label=' + q(await label('agent.invite')) + ']';
+    await waitFor(() => js('document.querySelector(' + q(invite) + ')?.disabled === false'), 'invite with model configured');
+    await capture('agent-wizard-with-model');
+    // A retry issues an invitation for the same persisted conversation.
+    await js(`(() => {
+      const original = window.fetch;
+      window.fetch = (url, init) => {
+        if (init?.method === 'POST' && String(url).endsWith('/mcp-agents')) {
+          window.fetch = original;
+          return Promise.resolve(Response.json({error:'unavailable'},{status:503}));
+        }
+        return original(url, init);
+      };
+      navigator.clipboard.writeText = async text => { window.copiedAgentInvite = text; };
+      window.copiedAgentInvite = '';
+    })()`);
+    await click(invite);
+    const retry = modal + ' button[aria-label=' + q(await label('common.retry')) + ']';
+    await waitFor(() => js('!!document.querySelector(' + q(retry) + ')'), 'retry failed invitation');
+    await click(retry);
+    await waitFor(() => js('Boolean(window.copiedAgentInvite)'), 'retried invitation copied');
+    await js('delete navigator.clipboard.writeText');
+    assert.equal((await sessions()).length, previous.size + 1);
+    await closeWizard();
+    await waitFor(() => js('new URL(location.href).searchParams.get("session") === ' + q(created.id)), 'retry keeps the same session');
+    await capture('agent-session-with-model');
+    await input(editor, '可以在这里继续对话');
+    assert.equal(await js(`document.querySelector(${q(editor)}).value`), '可以在这里继续对话');
+    await js("import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{draft:'1'}}))");
+    await waitFor(() => js('!!document.querySelector(' + q(textarea) + ')'), 'return to the configured composer');
+    check('configured users keep the selected model, can type locally and retry an invitation in the same conversation');
+  }
+  const text = 'Keep this draft while configuring models.';
+  await input(textarea, text);
+  await waitFor(() => js(store + '.then(({useDraftStore,defaultDraftKey})=>useDraftStore.getState().drafts[defaultDraftKey]?.text===' + q(text) + ')'), 'draft stored');
+  await js(store + '.then(({useDraftStore})=>useDraftStore.getState().setModel({}))');
+  assert.equal(await js('Boolean(document.querySelector(' + q(grid) + '))'), false);
+  assert.equal(await js('document.querySelector(' + q(textarea) + ').value'), text);
+  await waitFor(() => js('document.querySelector(' + q(stage + ' button[aria-label="发送"]') + ')?.disabled'), 'unselected model disables send');
+  check('configured but unselected model retains the composer and draft');
+
+  await api('/providers/' + encodeURIComponent(saved.id), 'DELETE');
+  await invalidate();
+  await setupReady();
+  assert.equal(await js('document.querySelector(' + q(textarea) + ').value'), text);
+  assert.equal(await js(store + '.then(({useDraftStore,defaultDraftKey})=>useDraftStore.getState().drafts[defaultDraftKey].text)'), text);
+  const restored = await createPreset();
+  assert.equal(await js('document.querySelector(' + q(textarea) + ').value'), text);
+  await waitFor(() => js('document.querySelector(' + q(stage + ' button[aria-label="发送"]') + ')?.disabled === false'), 'configured model enables sending draft');
+  await capture('model-setup-composer-restored');
+  check('removing the last model returns to setup; reconfiguration restores draft and selects the new model');
+  if (home) {
+    const provider = http.createServer((req, res) => {
+      if (req.url === '/v1/models') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ data: restored.models.map(({id}) => ({id, object: 'model'})) }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.end('data: {"choices":[{"index":0,"delta":{"content":"收到了"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    });
+    await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
+    try {
+      await api('/providers/' + encodeURIComponent(restored.id), 'PATCH', {baseURL: 'http://127.0.0.1:' + provider.address().port + '/v1'});
+      const existing = new Set((await sessions()).map(session => session.id));
+      await enter();
+      await waitFor(async () => (await sessions()).some(session => !existing.has(session.id)), 'Enter creates chat');
+      const added = (await sessions()).filter(session => !existing.has(session.id));
+      assert.equal(added.length, 1);
+      assert.equal(added[0].provider, restored.id);
+      await waitFor(async () => (await api('/sessions/' + added[0].id + '/turns')).turns.some(turn => turn.status === 'completed' && turn.messages.some(m => m.role === 'user' && m.text === text)), 'ordinary first turn');
+      check('Enter sends the retained draft in an ordinary conversation using the selected model');
+
+      const scope = '/sessions/' + noModelSession.id;
+      await js(`import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{session:${q(noModelSession.id)}}}))`);
+      const picker = '[data-session-id=' + q(noModelSession.id) + '] button[aria-label=' +
+        q(await label('session.model') + ': ' + await label('picker.selectModel')) + ']';
+      await waitFor(() => js(`!!document.querySelector(${q(picker)})`), 'model picker in the originally model-free conversation');
+      await click(picker);
+      const selected = restored.models[0].id;
+      await click('[data-model-option=' + q(restored.id + ':' + selected) + ']');
+      await waitFor(async () => (await api(scope)).model === selected, 'model selection saved on the same conversation');
+      const reply = '现在继续这段对话';
+      await input(editor, reply);
+      await enter(editor);
+      await waitFor(async () => (await api(scope + '/turns')).turns.some(turn =>
+        turn.status === 'completed' && turn.messages.some(m => m.role === 'user' && m.text === reply)), 'local turn completed after the external turn');
+      assert.equal((await api(scope + '/mcp-agents')).bindings.length, 1);
+      check('the previously model-free conversation keeps its binding and can send from the same composer after choosing a model');
+    } finally {
+      provider.closeAllConnections();
+      await new Promise(resolve => provider.close(resolve));
+    }
+  }
+};

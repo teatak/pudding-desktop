@@ -1,0 +1,16 @@
+html[data-remote] body { margin: 0; overflow: hidden; }
+html[data-remote] #root { height: 100dvh; }
+.pudding-remote { height: 100%; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.pudding-remote .pudding-conversation textarea { max-height: 30dvh; }
+.pudding-remote .pudding-conversation [data-collaboration-progress] { max-width: calc(100vw - 32px); }
+/* Touch screens use the shared layout, with readable inputs and touch targets. */
+@media (pointer: coarse) {
+  html[data-remote] #root {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--remote-viewport-top, 0px);
+    height: var(--remote-viewport-height, 100dvh);
+  }
+  html[data-remote] input, html[data-remote] textarea { font-size: 16px; }
+  html[data-remote] { --toolbar-icon-button-size: 2.5rem; }
+}

@@ -1,0 +1,68 @@
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { APIError, request } from "@/api/client";
+import { queryKeys } from "@/api/queryKeys";
+import { codexAccountState, codexModels, codexAccountActionResult } from "@/contracts/api";
+import { useI18n } from "@/i18n";
+import { openExternalURL } from "@/lib/desktopBridge";
+import { toast } from "@/lib/notifications";
+import { hasAPIAuthentication, usesCookieAuthentication } from "@/state/apiTransport";
+import { remoteMetadataURL } from "@/state/apiBase";
+
+const errorKeys: Record<string, string> = {
+  codex_signed_out: "codex.reconnect", codex_plan_disabled: "codex.planDisabled",
+  codex_login_pending: "codex.waiting",
+  codex_access_restricted: "codex.restricted", codex_usage_limit: "codex.limit",
+  credential_storage_unavailable: "plugins.credentialStorageUnavailable",
+};
+
+export function codexErrorKey(error: unknown) {
+  return (error instanceof APIError && errorKeys[error.code]) || "codex.unavailable";
+}
+
+export function useCodexAccount(token: string, enabled: boolean, pickerOpen = false) {
+  const remote = usesCookieAuthentication();
+  return useQuery({
+    queryKey: remote ? queryKeys.remoteCodexAccount(remoteMetadataURL("/models")) : queryKeys.codexAccount(),
+    queryFn: ({ signal }) => request(token, remote ? "/remote/codex/account" : "/desktop/codex/account", codexAccountState, { signal }),
+    enabled: enabled && hasAPIAuthentication(token), retry: false,
+    staleTime: 60_000, refetchOnMount: pickerOpen ? "always" : true,
+    refetchInterval: query => query.state.data?.pending ? 1000 : pickerOpen ? 5000 : false,
+  });
+}
+
+export function useCodexCatalog(token: string, enabled: boolean, pickerOpen: boolean) {
+  const remote = usesCookieAuthentication();
+  const account = useCodexAccount(token, enabled, pickerOpen);
+  const data = account.data;
+  const active = data?.accounts.find(item => item.id === data.active);
+  const accountID = active?.id ?? "";
+  const path = remote ? "/remote/models/codex" : "/desktop/codex/models";
+  const models = useQuery({
+    queryKey: remote ? queryKeys.remoteCodexModels(remoteMetadataURL("/models"), accountID) : queryKeys.codexModels(accountID),
+    queryFn: ({ signal }) => request(token, accountID ? path + "?account=" + encodeURIComponent(accountID) : path, codexModels, { signal }),
+    enabled: enabled && hasAPIAuthentication(token) && !data?.pending && (remote && account.isError || Boolean(data?.installed && active?.signedIn && active.planEnabled)),
+    staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false,
+  });
+  return { account, active, models };
+}
+
+export function useCodexAction(token: string) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const remote = usesCookieAuthentication();
+  return useMutation({
+    mutationFn: async ({ name, id }: {name: "login" | "logout" | "cancel" | "select"; id?: string}) => {
+      const path = name === "select" && remote ? "/remote/codex/account/select" : "/desktop/codex/account/" + name;
+      const result = await request(token, path, codexAccountActionResult, {
+        method: "POST", body: JSON.stringify({ id }),
+      });
+      if (name === "login" && result.authorizationURL) await openExternalURL(result.authorizationURL);
+    },
+    onError: error => { toast.error(t(codexErrorKey(error))); },
+    onSettled: async () => {
+      const base = remote ? remoteMetadataURL("/models") : "";
+      await client.invalidateQueries({ queryKey: remote ? queryKeys.remoteCodexAccount(base) : queryKeys.codexAccount() });
+      await client.invalidateQueries({ queryKey: remote ? ["remote-codex-models", base] : ["desktop", "codex-models"] });
+    },
+  });
+}

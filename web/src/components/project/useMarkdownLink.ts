@@ -1,0 +1,106 @@
+import { useClientCapabilities } from "@/lib/clientCapabilities";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { toast } from "@/lib/notifications";
+
+import { listProjectBrowserRoots, type ProjectBrowserRoot } from "@/api/client";
+import { queryKeys } from "@/api/queryKeys";
+import { useOpenBrowserTab } from "@/browser/useOpenBrowserTab";
+import { useI18n } from "@/i18n";
+import { openExternalURL } from "@/lib/desktopBridge";
+import { localFileBrowserURL, resolveMarkdownLink } from "@/lib/markdownLinks";
+import { requestProjectFileReveal } from "@/state/projectRevealStore";
+import { projectBrowserError } from "./projectErrors";
+import { resolveProjectMarkdownLink } from "./projectMarkdownLinks";
+import type { ProjectSelection } from "./types";
+
+export function useMarkdownLink({ current, roots, sessionID, token }: {
+  current?: ProjectSelection;
+  roots?: ProjectBrowserRoot[];
+  sessionID?: string;
+  token: string;
+}) {
+  const capabilities = useClientCapabilities();
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const browser = useOpenBrowserTab(token);
+  return useCallback((href: string) => {
+    const open = async () => {
+      const initial = resolveMarkdownLink(href);
+      if (!capabilities.workspace) {
+        if (initial.kind === "external" || initial.kind === "web") await openExternalURL(initial.url);
+        else toast.warning(t("remote.filePathUnavailable"));
+        return;
+      }
+      if (initial.kind === "external") { await openExternalURL(initial.url); return; }
+      let linkHref = href;
+      if (initial.kind === "browser-file") {
+        try {
+          const fileURL = new URL(initial.url);
+          const pathname = decodeURIComponent(fileURL.pathname).replace(/^\/([a-z]:\/)/i, "$1");
+          if (!/\.html?$/i.test(pathname)) {
+            linkHref = `${pathname}${fileURL.hash || ""}`;
+          }
+        } catch {}
+      }
+      const effectiveInitial = linkHref !== href ? resolveMarkdownLink(linkHref) : initial;
+      if (effectiveInitial.kind === "web" || effectiveInitial.kind === "browser-file") {
+        if (!sessionID) {
+          if (effectiveInitial.kind === "web") await openExternalURL(effectiveInitial.url);
+          else toast.warning(t("project.browserLinkMissingSource"));
+          return;
+        }
+        if (!browser.isPending) browser.mutate({ targetSessionID: sessionID, url: effectiveInitial.url });
+        return;
+      }
+      // Relative paths need session roots before their base can be determined.
+      if (effectiveInitial.kind === "invalid" && effectiveInitial.reason !== "missing_source") {
+        toast.warning(t("project.browserLinkUnavailable"));
+        return;
+      }
+      if (!sessionID) { toast.warning(t("project.browserLinkMissingSource")); return; }
+      const cachedRoots = roots || queryClient.getQueryData<{ roots: ProjectBrowserRoot[] }>(queryKeys.projectBrowserRoots(sessionID))?.roots;
+      let effectiveRoots: ProjectBrowserRoot[] = cachedRoots || [];
+      let target = effectiveRoots.length > 0 ? resolveProjectMarkdownLink(linkHref, current, effectiveRoots) : undefined;
+      if (!target || target.kind !== "file") {
+        effectiveRoots = (await queryClient.fetchQuery({
+          queryKey: queryKeys.projectBrowserRoots(sessionID),
+          queryFn: () => listProjectBrowserRoots(token, sessionID),
+          staleTime: 0,
+        })).roots;
+        target = resolveProjectMarkdownLink(linkHref, current, effectiveRoots);
+      }
+      if (target.kind !== "file") {
+        if (initial.kind === "browser-file") {
+          if (!browser.isPending) browser.mutate({ targetSessionID: sessionID, url: initial.url });
+          return;
+        }
+        const message = target.kind === "invalid" && target.reason === "outside_project" ? "project.browserLinkOutsideProject"
+          : target.kind === "invalid" && target.reason === "missing_source" ? "project.browserLinkMissingSource"
+          : "project.browserLinkUnavailable";
+        toast.warning(t(message));
+        return;
+      }
+      const root = effectiveRoots.find(item => item.id === target.selection.rootID)!;
+      if (/\.html?$/i.test(target.selection.path)) {
+        if (!browser.isPending) browser.mutate({
+          targetSessionID: sessionID,
+          url: localFileBrowserURL(`${root.path.replace(/[\\/]+$/, "")}/${target.selection.path}`, target.anchor),
+        });
+        return;
+      }
+      const isDir = target.selection.path.endsWith("/") || target.selection.path === ".";
+      const rangeMatch = target.anchor?.match(/^L([1-9]\d*)(?:-L([1-9]\d*))?$/);
+      const line = rangeMatch ? Number(rangeMatch[1]) : undefined;
+      const endLine = rangeMatch?.[2] ? Number(rangeMatch[2]) : undefined;
+      requestProjectFileReveal({
+        sessionID, rootPath: root.path, relativePath: target.selection.path, kind: isDir ? "dir" : "file",
+        line,
+        endLine,
+        anchor: rangeMatch ? undefined : target.anchor,
+      });
+    };
+    void open().catch(error => toast.warning(projectBrowserError(error, t)));
+    return true;
+  }, [capabilities.workspace, browser.isPending, browser.mutate, current, queryClient, roots, sessionID, t, token]);
+}

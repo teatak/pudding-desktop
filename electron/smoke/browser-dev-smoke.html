@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pudding browser dev smoke</title>
+    <style>
+      html, body, #tabs { width: 100%; height: 100%; margin: 0; }
+      webview { position: absolute; inset: 0; width: 800px; height: 600px; }
+    </style>
+  </head>
+  <body>
+    <textarea id="host-composer" data-composer-text-input="true"></textarea>
+    <input id="host-address" value="https://host.example/path">
+    <div id="tabs"></div>
+    <script>
+      const tabs = new Map();
+      window.puddingBrowserSmoke.onWebviewClosed(({key,webContentsID})=>{
+        const state=tabs.get(key);
+        if(state?.registeredWebContentsID!==webContentsID) return;
+        state.webview.remove();tabs.delete(key);
+      });
+      window.puddingBrowserSmoke.onWebviewRequired((request) => {
+        const key = `${request.sessionID}:${request.tabID}`;
+        const existing = tabs.get(key);
+        if (existing) {
+          existing.request = request;
+          if (existing.ready) {
+            window.puddingBrowserSmoke.registerWebview(request, existing.webview.getWebContentsId());
+          }
+          return;
+        }
+        const webview = document.createElement("webview");
+        webview.dataset.browserKey = key;
+        const state = { request, webview, ready: false, registeredWebContentsID: 0 };
+        tabs.set(key, state);
+        webview.setAttribute("partition", "persist:pudding-default");
+        webview.setAttribute("allowpopups", "true");
+        webview.setAttribute("src", "about:blank");
+        webview.addEventListener("dom-ready", () => {
+          state.ready = true;
+          const webContentsID = webview.getWebContentsId();
+          // Match the production host: navigation does not re-register an
+          // already attached guest. Otherwise a late DOM event can race close.
+          if (state.registeredWebContentsID === webContentsID) return;
+          state.registeredWebContentsID = webContentsID;
+          window.puddingBrowserSmoke.registerWebview(state.request, webContentsID);
+        });
+        document.getElementById("tabs").appendChild(webview);
+      });
+    </script>
+  </body>
+</html>

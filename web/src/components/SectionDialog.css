@@ -1,0 +1,36 @@
+.section-dialog > :is([data-slot="dialog-close"], [data-dialog-dismiss]) {
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.section-dialog :is([data-slot="dialog-header"], [data-slot="alert-dialog-header"]) {
+  gap: 0.5rem;
+  padding-right: 2rem;
+  text-align: left;
+}
+
+.section-dialog :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+
+.section-dialog :is([data-slot="dialog-description"], [data-slot="alert-dialog-description"]) {
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.section-dialog :is([data-slot="dialog-footer"], [data-slot="alert-dialog-footer"]) {
+  margin: 0;
+  gap: 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.25rem 0 0;
+}
+
+.section-dialog :is([data-slot="dialog-footer"], [data-slot="alert-dialog-footer"]) :is([data-slot="button"], [data-slot="alert-dialog-action"], [data-slot="alert-dialog-cancel"]) {
+  height: 2.25rem;
+  border-radius: var(--radius-lg);
+  padding-inline: 1rem;
+}

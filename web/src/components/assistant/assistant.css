@@ -1,0 +1,53 @@
+.assistant-appearance[data-palette="lavender"] { --mascot-body: oklch(0.80 0.09 295); }
+.assistant-appearance[data-palette="mint"] { --mascot-body: oklch(0.81 0.09 165); }
+.dark .assistant-appearance[data-palette="lavender"] { --mascot-body: oklch(0.70 0.09 295); }
+.dark .assistant-appearance[data-palette="mint"] { --mascot-body: oklch(0.72 0.09 165); }
+.assistant-appearance[data-palette="blue"] { --mascot-body: oklch(0.68 0.19 250); }
+.assistant-appearance[data-palette="coral"] { --mascot-body: oklch(0.73 0.19 32); }
+.assistant-appearance[data-palette="yellow"] { --mascot-body: oklch(0.87 0.18 92); }
+.assistant-appearance[data-palette="violet"] { --mascot-body: oklch(0.65 0.23 305); }
+.assistant-appearance[data-palette="emerald"] { --mascot-body: oklch(0.74 0.18 155); }
+.assistant-appearance[data-palette="crimson"] { --mascot-body: oklch(0.65 0.22 22); }
+.assistant-appearance[data-palette="rose"] { --mascot-body: oklch(0.76 0.14 350); }
+.assistant-appearance[data-palette="orange"] { --mascot-body: oklch(0.78 0.16 57); }
+.assistant-appearance[data-palette="teal"] { --mascot-body: oklch(0.76 0.12 195); }
+.assistant-appearance[data-palette="coffee"] { --mascot-body: oklch(0.72 0.075 65); }
+.assistant-appearance:is([data-palette="blue"], [data-palette="coral"], [data-palette="yellow"], [data-palette="violet"], [data-palette="emerald"], [data-palette="crimson"], [data-palette="rose"], [data-palette="orange"], [data-palette="teal"], [data-palette="coffee"], [data-palette="custom"]) {
+  --assistant-body-highlight-mix: 22%;
+}
+.assistant-appearance:not([data-palette="original"]) {
+  --mascot-body-metal-top: color-mix(in oklch, var(--mascot-body), white var(--assistant-body-highlight-mix, 52%));
+  --mascot-shell-outline: color-mix(in oklch, var(--mascot-body), oklch(0.38 0.042 270) 33%);
+}
+.dark .assistant-appearance:not([data-palette="original"]) {
+  --mascot-body-metal-top: color-mix(in oklch, var(--mascot-body), white var(--assistant-body-highlight-mix, 39%));
+  --mascot-shell-outline: color-mix(in oklch, var(--mascot-body), oklch(0.295 0.042 270) 39%);
+}
+
+.assistant-appearance[data-palette="crimson"],
+.dark .assistant-appearance[data-palette="crimson"] {
+  --mascot-body-metal-top: #ed7480;
+  --mascot-shell-outline: #922d42;
+  --mascot-metal-highlight: rgb(255 225 224 / 45%);
+}
+
+.assistant-appearance[data-palette="apricot"],
+.dark .assistant-appearance[data-palette="apricot"] {
+  --mascot-body: #f6decb;
+  --mascot-body-metal-top: #fbeadd;
+  --mascot-body-shade: #eacdb6;
+  --mascot-shell-outline: #ba9280;
+  --mascot-metal-highlight: rgb(255 246 237 / 42%);
+}
+
+.assistant-part-preview {
+  --mascot-feature-outline: color-mix(in oklch, var(--foreground), oklch(0.34 0.025 265) 45%);
+}
+
+.assistant-appearance[data-palette="gold"],
+.dark .assistant-appearance[data-palette="gold"] {
+  --mascot-body: #f2bf55;
+  --mascot-body-metal-top: #ffe29a;
+  --mascot-shell-outline: #b77b2d;
+  --mascot-metal-highlight: rgb(255 247 217 / 55%);
+}

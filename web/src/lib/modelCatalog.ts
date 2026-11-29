@@ -1,0 +1,66 @@
+import type { ProviderModel, ProviderProfile } from "@/api/client";
+import type { LocalAgentCatalog, LocalAgentModel, RemoteModel } from "@/contracts/api";
+import type { ResolvedModelSelection } from "@/lib/modelSelection";
+
+// Picker display data does not imply access to a provider's configuration.
+export type ModelCatalogModel = { id: string; displayName?: string; configuration?: ProviderModel; localAgent?: LocalAgentModel };
+export type ModelCatalogProfile = {
+  id: string;
+  displayName: string;
+  brand?: string;
+  protocol?: ProviderProfile["protocol"];
+  models: ModelCatalogModel[];
+  configuration?: ProviderProfile;
+  localAgent?: true;
+};
+export type AvailableModel = RemoteModel;
+export const codexProfileID = "local_agent:codex";
+export const antigravityProfileID = "local_agent:antigravity";
+
+export function codexModelCatalog(models: LocalAgentModel[] = []): ModelCatalogProfile {
+  return {
+    id: codexProfileID, displayName: "Codex", brand: "OpenAI", localAgent: true,
+    models: models.map(model => ({ id: model.id, displayName: model.displayName, localAgent: model })),
+  };
+}
+
+export function localAgentModelCatalog(catalog?: LocalAgentCatalog): ModelCatalogProfile {
+  return {
+    id: antigravityProfileID, displayName: "Antigravity", localAgent: true,
+    models: catalog?.status === "ready" ? catalog.models.map(model => ({
+      id: model.id, displayName: model.displayName, localAgent: model,
+      configuration: { id: model.id, capabilities: { image: catalog.image, audio: catalog.audio, tools: true } },
+    })) : [],
+  };
+}
+
+export function providerModelCatalog(profiles: ProviderProfile[]): ModelCatalogProfile[] {
+  return profiles.map(profile => ({
+    id: profile.id, displayName: profile.displayName, brand: profile.brand, protocol: profile.protocol, configuration: profile,
+    models: profile.models.map(model => ({ id: model.id, displayName: model.displayName, configuration: model })),
+  }));
+}
+
+export function availableModelCatalog(models: AvailableModel[]): ModelCatalogProfile[] {
+  const profiles = new Map<string, ModelCatalogProfile>();
+  for (const model of models) {
+    let profile = profiles.get(model.provider);
+    if (!profile) {
+      profile = { id: model.provider, displayName: model.providerLabel, brand: model.providerBrand, protocol: model.providerProtocol, models: [] };
+      profiles.set(model.provider, profile);
+    }
+    profile.models.push({ id: model.model, displayName: model.label, configuration: model.configuration });
+  }
+  return [...profiles.values()];
+}
+
+export function resolveCatalogModel(profiles: ModelCatalogProfile[], value: { provider?: string; model?: string }): ResolvedModelSelection | null {
+  const profile = profiles.find(item => item.id === value.provider);
+  const model = profile?.models.find(item => item.id === value.model);
+  if (!profile || !model) return null;
+  return {
+    provider: profile.id, model: model.id,
+    providerBrand: profile.brand, providerProtocol: profile.protocol, modelConfig: model.configuration,
+    ...(model.localAgent ? { localAgent: model.localAgent } : {}),
+  };
+}

@@ -1,0 +1,192 @@
+import { useClientCapabilities } from "@/lib/clientCapabilities";
+import { ArrowUp } from "@/components/icons";
+
+import type { AudioBindings, Session } from "@/api/client";
+import { BackgroundProcessControl } from "@/components/BackgroundProcessControl";
+import { ComposerAddButton } from "@/components/ComposerAddMenu";
+import { composerSendButtonClassName } from "@/components/composerControlStyles";
+import { ContextUsageRing } from "@/components/ContextUsageRing";
+import { ModelReasoningPicker } from "@/components/ModelReasoningPicker";
+import { SessionApprovalPicker } from "@/components/ProjectComposerControls";
+import { SessionAudioControls } from "@/components/SessionAudioControls";
+import { Spinner } from "@/components/Spinner";
+import { UIContextControl } from "@/components/UIContextControl";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useI18n } from "@/i18n";
+import { primaryShortcut } from "@/lib/keyboardShortcuts";
+import { cn } from "@/lib/utils";
+import type { ResolvedModelSelection } from "@/lib/modelSelection";
+import type { UIContextPart } from "@/state/uiContextStore";
+
+type ComposerToolbarProps = {
+  addBusy: boolean;
+  allowLocalAgents?: boolean;
+  audioBindings?: AudioBindings;
+  audioInputSupported?: boolean;
+  cancelPending: boolean;
+  compacting: boolean;
+  context?: UIContextPart;
+  externalAgentRunning?: boolean;
+  mentionMenuOpen: boolean;
+  audioInputDisabled: boolean;
+  inheritsApprovalMode: boolean;
+  reasoningEffort: string;
+  sendEnabled: boolean;
+  session: Session;
+  showSendButton: boolean;
+  showStopButton: boolean;
+  steering: boolean;
+  stopEnabled: boolean;
+  submitPending: boolean;
+  token: string;
+  uiContextEnabled: boolean;
+  onAddClick: () => void;
+  onCancel: () => void;
+  onModelPickerClose: () => void;
+  onReasoningChange: (selection: ResolvedModelSelection, value: string) => void;
+  onUIContextEnabledChange: (enabled: boolean) => void;
+};
+
+export function ComposerToolbar({
+  addBusy,
+  allowLocalAgents,
+  audioBindings,
+  audioInputSupported,
+  cancelPending,
+  compacting,
+  context,
+  externalAgentRunning = false,
+  mentionMenuOpen,
+  audioInputDisabled,
+  inheritsApprovalMode,
+  reasoningEffort,
+  sendEnabled,
+  session,
+  showSendButton,
+  showStopButton,
+  steering,
+  stopEnabled,
+  submitPending,
+  token,
+  uiContextEnabled,
+  onAddClick,
+  onCancel,
+  onModelPickerClose,
+  onReasoningChange,
+  onUIContextEnabledChange,
+}: ComposerToolbarProps) {
+  const capabilities = useClientCapabilities();
+  const { t } = useI18n();
+  const inactiveToolbarClassName = externalAgentRunning ? "pointer-events-none select-none opacity-40" : undefined;
+
+  return (
+    <div data-composer-toolbar className="flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
+      <div
+        data-composer-toolbar-leading
+        inert={externalAgentRunning || undefined}
+        className={cn("flex min-w-0 flex-1 items-center gap-1", inactiveToolbarClassName)}
+      >
+        <ComposerAddButton
+          active={mentionMenuOpen}
+          busy={addBusy}
+          label={t("composer.addMenuTitle")}
+          onClick={onAddClick}
+        />
+        {capabilities.configuration && !inheritsApprovalMode ? <SessionApprovalPicker key={session.id} session={session} token={token} /> : null}
+        {context ? (
+          <UIContextControl
+            context={context}
+            enabled={uiContextEnabled}
+            onEnabledChange={onUIContextEnabledChange}
+          />
+        ) : null}
+        <BackgroundProcessControl sessionID={session.id} token={token} />
+        {compacting ? (
+          <span
+            aria-live="polite"
+            className="min-w-0 max-w-40 truncate px-1 text-xs text-muted-foreground"
+            role="status"
+          >
+            {t("composer.compacting")}
+          </span>
+        ) : null}
+      </div>
+      <div data-composer-toolbar-actions className="contents">
+      <div
+        inert={externalAgentRunning || undefined}
+        className={cn("ml-auto flex min-w-0 items-center gap-1", inactiveToolbarClassName)}
+      >
+        <ContextUsageRing token={token} sessionID={session.id} />
+        {capabilities.modelSettings ? <ModelReasoningPicker
+          allowLocalAgents={allowLocalAgents}
+          className="min-w-0"
+          token={token}
+          session={session}
+          reasoningValue={reasoningEffort}
+          onAfterClose={onModelPickerClose}
+          onReasoningChange={onReasoningChange}
+        /> : <span className="max-w-28 truncate text-xs text-muted-foreground">{session.model}</span>}
+        {capabilities.voice ? <SessionAudioControls
+          inputDisabled={audioInputDisabled}
+          audioInputSupported={audioInputSupported}
+          bindings={audioBindings}
+          token={token}
+          sessionID={session.id}
+        /> : null}
+      </div>
+      {showStopButton ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              aria-label={t("composer.stop")}
+              className="rounded-full !bg-foreground !text-background shadow-sm hover:!bg-foreground/90 hover:!text-background dark:hover:!bg-foreground/90"
+              disabled={!stopEnabled}
+              size="icon"
+              type="button"
+              variant="ghost"
+              onClick={onCancel}
+            >
+              {cancelPending ? (
+                <Spinner />
+              ) : (
+                <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-current" />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("composer.stop")}</TooltipContent>
+        </Tooltip>
+      ) : null}
+      {showSendButton ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              aria-label={t(steering ? "composer.queue" : "composer.send")}
+              aria-keyshortcuts={steering ? `Enter ${primaryShortcut("Enter").aria}` : "Enter"}
+              className={composerSendButtonClassName}
+              disabled={!sendEnabled}
+              size="icon"
+              type="submit"
+              variant="secondary"
+            >
+              {submitPending ? <Spinner /> : <ArrowUp />}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className="grid gap-1">
+            <span className="flex items-center gap-2">
+              <kbd className="font-mono text-[11px]">Enter</kbd>
+              <span>{t("composer.send")}</span>
+            </span>
+            {steering ? (
+              <span className="flex items-center gap-2">
+                <kbd className="font-mono text-[11px]">{primaryShortcut("Enter").label}</kbd>
+                <span>{t("composer.steerShortcut")}</span>
+              </span>
+            ) : null}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+      </div>
+    </div>
+  );
+}

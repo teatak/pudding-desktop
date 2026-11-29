@@ -1,0 +1,53 @@
+{
+  "zh-TW": {
+    "name": "繁體中文",
+    "prefixes": [
+      "zh-tw",
+      "zh-hk",
+      "zh-mo",
+      "zh-hant"
+    ]
+  },
+  "zh-CN": {
+    "name": "简体中文",
+    "prefixes": [
+      "zh"
+    ]
+  },
+  "en": {
+    "name": "English",
+    "prefixes": [
+      "en"
+    ]
+  },
+  "ja": {
+    "name": "日本語",
+    "prefixes": [
+      "ja"
+    ]
+  },
+  "ko": {
+    "name": "한국어",
+    "prefixes": [
+      "ko"
+    ]
+  },
+  "es": {
+    "name": "Español",
+    "prefixes": [
+      "es"
+    ]
+  },
+  "de": {
+    "name": "Deutsch",
+    "prefixes": [
+      "de"
+    ]
+  },
+  "fr": {
+    "name": "Français",
+    "prefixes": [
+      "fr"
+    ]
+  }
+}

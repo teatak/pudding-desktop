@@ -1,0 +1,51 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/lib/notifications";
+
+import { adoptBrowserTab, createBrowserTab, listBrowserTabs, openBrowserTab } from "@/api/client";
+import { queryKeys } from "@/api/queryKeys";
+import { useI18n } from "@/i18n";
+import { browserWorkspaceTabKey, openWorkspaceTab } from "@/state/workspaceStore";
+import { allowElectronBrowserTab, clearElectronBrowserSessionGate, electronBrowserBridge, electronBrowserSnapshotToTab } from "./electronBridge";
+import { upsertBrowserTab } from "./helpers";
+import { openLocalBrowserFile } from "./openLocalFile";
+import type { BrowserTabsData } from "./types";
+
+// User navigation shares the same session-scoped browser tabs in every surface.
+export function useOpenBrowserTab(token: string) {
+  const queryClient = useQueryClient();
+  const { t } = useI18n();
+  return useMutation({
+    mutationFn: async ({ targetSessionID, url }: { targetSessionID: string; url?: string }) => {
+      if (!targetSessionID) throw new Error("browser session id missing");
+      const localFile = url && /^file:/i.test(url) ? url : undefined;
+      const localTab = localFile ? await openLocalBrowserFile({ sessionID: targetSessionID, url: localFile }, t) : undefined;
+      if (localFile && !localTab) return;
+      const existing = localTab || (url ? (await listBrowserTabs(token, targetSessionID)).tabs.find(tab => tab.url === url) : undefined);
+      const bridge = electronBrowserBridge();
+      // A native tab carries its initial destination before it is ever visible.
+      // Webview registration starts navigation; no blank-tab REST round trip.
+      const nativeTab = !existing && url && bridge?.createTab
+        ? await bridge.createTab({ sessionID: targetSessionID, url })
+        : undefined;
+      let tab = existing || (nativeTab ? electronBrowserSnapshotToTab(nativeTab) : await createBrowserTab(token, targetSessionID));
+      const reveal = () => {
+        allowElectronBrowserTab(targetSessionID, tab.id);
+        clearElectronBrowserSessionGate(targetSessionID);
+        queryClient.setQueryData<BrowserTabsData>(queryKeys.browserTabs(targetSessionID), current => ({
+          tabs: upsertBrowserTab(current?.tabs || [], tab),
+          processMode: tab.mode || current?.processMode || (electronBrowserBridge() ? "webview" : "headless"),
+        }));
+        openWorkspaceTab(targetSessionID, browserWorkspaceTabKey(tab.id));
+      };
+      reveal();
+      if (nativeTab) {
+        await adoptBrowserTab(token, targetSessionID, tab.id);
+      } else if (url && !existing) {
+        tab = await openBrowserTab(token, targetSessionID, tab.id, { url });
+        reveal();
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.browserTabs(targetSessionID) });
+    },
+    onError: () => toast.error(t("browser.createFailed")),
+  });
+}

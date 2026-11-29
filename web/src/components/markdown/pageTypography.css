@@ -1,0 +1,22 @@
+:root {
+  /* A4 (210mm) minus the two 16mm print margins. */
+  --pudding-page-content-width: 178mm;
+}
+
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; tab-size: 4; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) > * { margin: 0 0 10px; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) :is(h1,h2,h3,h4,h5,h6) { line-height: 1.3; font-weight: 650; padding: 0; margin: 22px 0 10px; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) h1 { font-size: 1.85em; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) h2 { font-size: 1.45em; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) h3 { font-size: 1.2em; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) :is(h4,h5,h6) { font-size: 1em; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) p { line-height: 1.65; padding: 0; margin: 0 0 8px; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) > :first-child { margin-top: 0; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote { position: relative; box-sizing: border-box; margin: 6px 0 12px; padding: 8px 12px 8px 14px; border: 0; border-left: 3px solid color-mix(in oklch, var(--markdown-link, #2563eb) 60%, transparent); border-radius: 0 6px 6px 0; background: var(--markdown-blockquote-bg, #f7f7f7); color: var(--muted-foreground, #737373); }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote::before { content: none; display: none; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote > :first-child { margin-top: 0; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote > :last-child { margin-bottom: 0; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) a { color: var(--markdown-link, #2563eb); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--markdown-link, #2563eb) 45%, transparent); text-underline-offset: 3px; cursor: pointer; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) a:hover { color: var(--markdown-link-hover, #1d4ed8); text-decoration-color: currentColor; }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) :not(pre) > code { font-family: var(--crepe-font-code, ui-monospace, monospace); font-size: 0.85em; line-height: 1.4286; display: inline-block; margin: 0 1px; padding: 1px 5px; border-radius: 5px; background: var(--markdown-code-bg, #f1f1f1); color: var(--markdown-code, #242424); }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) a code { color: inherit; }

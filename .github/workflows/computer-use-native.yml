@@ -1,0 +1,26 @@
+name: Computer Use Native
+
+on:
+  pull_request:
+    paths:
+      - native/macos/computer-use-helper/**
+      - .github/workflows/computer-use-native.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computer-use-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-helper:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Show Swift toolchain
+        run: swift --version
+      - name: Test Computer Use helper in Debug and Release
+        run: make computer-use-helper-test

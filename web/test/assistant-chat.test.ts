@@ -1,0 +1,307 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { JSDOM } from "jsdom";
+import { act, createElement } from "react";
+import { createTestViteServer } from "./vite-test-server.ts";
+
+const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
+for (const name of ["window", "document", "sessionStorage", "navigator", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "Event", "Element", "Node", "NodeFilter", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+Object.defineProperty(globalThis, "self", { configurable: true, value: dom.window });
+dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+const { createRoot } = await import("react-dom/client");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } = await import("@tanstack/react-router");
+const server = await createTestViteServer();
+const { useAssistantChat } = await server.ssrLoadModule("/src/hooks/useAssistantChat.ts");
+const { useDraftStore } = await server.ssrLoadModule("/src/state/draftStore.ts");
+const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
+const { AssistantActionsMenu } = await server.ssrLoadModule("/src/components/assistant/AssistantActionsMenu.tsx");
+const { RailPanelMenuButton } = await server.ssrLoadModule("/src/components/session-rail/RailPanelLayout.tsx");
+const { SidebarProvider } = await server.ssrLoadModule("/src/components/ui/sidebar.tsx");
+const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
+const { ClientCapabilitiesContext, desktopCapabilities, remoteCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
+const { DEFAULT_ASSISTANT_APPEARANCE } = await server.ssrLoadModule("/src/components/assistant/AssistantAvatar.tsx");
+after(() => dom.window.close());
+const tick = () => new Promise(resolve => setTimeout(resolve, 20));
+async function waitFor(predicate: () => boolean, label: string) {
+  const deadline = Date.now() + 3000;
+  while (!predicate() && Date.now() < deadline) await act(tick);
+  assert.ok(predicate(), label);
+}
+const providers = [{ id: "fixture", displayName: "Fixture", protocol: "openai-compatible", models: [{ id: "first" }, { id: "second" }] }];
+
+async function setup(withModels = true) {
+  setLocale("zh-CN");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  client.setQueryData(queryKeys.providers(), { providers: withModels ? providers : [] });
+  useDraftStore.setState({ model: { provider: "fixture", model: "first" } });
+  const requests: { body: any; resolve: (response: Response) => void }[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (_url, init) => new Promise(resolve => requests.push({ body: JSON.parse(String(init?.body)), resolve }));
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  let chat: ReturnType<typeof useAssistantChat>;
+  function Probe() {
+    chat = useAssistantChat("test", true);
+    return chat.data?.assistant?.sessionID ? createElement("textarea", { defaultValue: "keep this draft" }) : null;
+  }
+  await act(async () => { root.render(createElement(QueryClientProvider, { client }, createElement(Probe))); await tick(); });
+  await waitFor(() => requests.length === 1, "initial assistant request");
+  return {
+    client, container, requests,
+    async respond(index: number, sessionID?: string) {
+      await act(async () => {
+        requests[index].resolve(Response.json({ assistant: {
+          id: "personal", appearanceHistory: [], appearanceFavorites: [], name: "", userName: "", appearance: DEFAULT_ASSISTANT_APPEARANCE,
+          sessionID, revision: 1, createdAt: "2026-10-23T00:00:00Z", updatedAt: "2026-10-23T00:00:00Z",
+        }, memories: [] }));
+        await tick();
+      });
+      await waitFor(() => chat.isSuccess && !chat.isFetching && chat.data?.assistant?.sessionID === sessionID, "assistant response applied");
+    },
+    get chat() { return chat; },
+    async changeModel(model: string) { await act(async () => { useDraftStore.getState().setModel({ provider: "fixture", model }); await tick(); }); },
+    async catalog(available: boolean) { await act(async () => { client.setQueryData(queryKeys.providers(), { providers: available ? providers : [] }); await tick(); }); },
+    async cleanup() { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = originalFetch; },
+  };
+}
+
+test("switching models keeps the assistant conversation and input mounted without reopening it", async () => {
+  const ui = await setup();
+  try {
+    ui.client.setQueryData(queryKeys.projects(), { projects: [] });
+    ui.client.setQueryData(queryKeys.session("assistant-session"), { id: "assistant-session", projectID: "" });
+    await ui.respond(0, "assistant-session");
+    assert.equal(ui.client.getQueryState(queryKeys.projects())?.isInvalidated, false, "opening no longer provisions a project");
+
+    const input = ui.container.querySelector("textarea")!;
+    assert.ok(input);
+    input.focus();
+    input.setSelectionRange(5, 9);
+    await ui.changeModel("second");
+    assert.equal(ui.chat.isPending, false);
+    assert.equal(ui.chat.data.assistant.sessionID, "assistant-session");
+    assert.equal(ui.container.querySelector("textarea"), input);
+    assert.equal(document.activeElement, input);
+    assert.equal(input.selectionStart, 5);
+    assert.equal(input.selectionEnd, 9);
+    await ui.catalog(false);
+    await ui.catalog(true);
+    assert.equal(ui.container.querySelector("textarea"), input);
+    assert.equal(ui.requests.length, 1, "model and catalog changes do not reopen an existing assistant conversation");
+  } finally { await ui.cleanup(); }
+});
+
+test("configuring the first model still binds the assistant's initial conversation", async () => {
+  const ui = await setup(false);
+  try {
+    assert.deepEqual(ui.requests[0].body, { locale: "zh-CN", appearance: DEFAULT_ASSISTANT_APPEARANCE });
+    await ui.respond(0);
+    assert.equal(ui.chat.isPending, false, "without models the setup screen is available");
+    await ui.changeModel("second");
+    assert.equal(ui.requests.length, 1);
+    await ui.catalog(true);
+    assert.equal(ui.chat.isPending, true, "wait for the first assistant conversation before showing a composer");
+    assert.equal(ui.requests.length, 2);
+    assert.deepEqual(ui.requests[1].body, { locale: "zh-CN", provider: "fixture", model: "second", appearance: DEFAULT_ASSISTANT_APPEARANCE });
+    await ui.respond(1, "assistant-session");
+    assert.equal(ui.chat.data.assistant.sessionID, "assistant-session");
+    await ui.changeModel("first");
+    assert.equal(ui.requests.length, 2);
+  } finally { await ui.cleanup(); }
+});
+
+test("reuses cached assistant profile with sessionID immediately without posting /assistant/open", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const cachedSnapshot = {
+    assistant: {
+      id: "personal",
+      appearanceHistory: [],
+      appearanceFavorites: [],
+      name: "Puddy",
+      userName: "",
+      appearance: DEFAULT_ASSISTANT_APPEARANCE,
+      sessionID: "cached-assistant-session",
+      revision: 1,
+      createdAt: "2026-10-23T00:00:00Z",
+      updatedAt: "2026-10-23T00:00:00Z",
+    },
+    memories: [],
+  };
+  client.setQueryData(queryKeys.assistant(), cachedSnapshot);
+  const requests: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (url) => {
+    const target = String(url);
+    requests.push(target);
+    if (target.endsWith("/providers")) return Promise.resolve(Response.json({ providers: [] }));
+    return Promise.resolve(Response.json(cachedSnapshot));
+  };
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  let chat!: ReturnType<typeof useAssistantChat>;
+  function Probe() {
+    chat = useAssistantChat("test", true);
+    return chat.data?.assistant?.sessionID ? createElement("div", { "data-session": chat.data.assistant.sessionID }) : null;
+  }
+  try {
+    await act(async () => {
+      root.render(createElement(QueryClientProvider, { client }, createElement(Probe)));
+      await tick();
+    });
+    assert.equal(chat.isPending, false);
+    assert.equal(chat.isSuccess, true);
+    assert.equal(chat.data?.assistant?.sessionID, "cached-assistant-session");
+    assert.equal(container.querySelector('[data-session="cached-assistant-session"]') !== null, true);
+    assert.deepEqual(
+      requests.filter(url => url.includes("/assistant")),
+      [],
+      "must not call /assistant/open or /assistant when sessionID is already cached",
+    );
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+async function projectMenuFixture(surface = "sidebar", capabilities = desktopCapabilities) {
+  setLocale("en");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } });
+  const project = { id: "assistant-project", name: "Puddy", rootDirs: [], createdAt: "2026-11-06T00:00:00Z", updatedAt: "2026-11-06T00:00:00Z", lastActivityAt: "2026-11-06T00:00:00Z" };
+  let directories = { rootDirs: [] as string[] };
+  const otherProject = { ...project, id: "ordinary-project", rootDirs: ["/puddy-work"] };
+  const session = { id: "assistant-session" };
+  client.setQueryData(queryKeys.projects(), { projects: [otherProject] });
+  client.setQueryData(queryKeys.sessions(), { sessions: [{ id: "ordinary" }] });
+  client.setQueryData(queryKeys.projectBrowserRoots(session.id), { roots: [] });
+  client.setQueryData(queryKeys.projectBrowserRoots("ordinary"), { roots: [] });
+  client.setQueryData(queryKeys.settings(), { settings: {} });
+  const requests: { method: string; url: string; body: any; resolve: (value: Response) => void }[] = [];
+  const originalFetch = globalThis.fetch;
+  const originalBridge = (window as any).puddingElectronDesktop;
+  (window as any).puddingElectronDesktop = { pickDirectories: async () => ["/puddy-work"], getHomeDirectory: async () => "/home" };
+  globalThis.fetch = (url, init) => new Promise(resolve => {
+    const request = { url: String(url), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null, resolve };
+    requests.push(request);
+    if (request.method === "GET" && request.url.endsWith("/sessions/assistant-session/directories")) resolve(Response.json(directories));
+    if (request.method === "GET" && request.url.endsWith("/command-approvals")) resolve(Response.json({ projectDirs: ["/temporary"], grantCount: 1, reusedCount: 0, approvalReasons: {} }));
+  });
+  let opens = 0;
+  const menu = createElement(AssistantActionsMenu, { token: "fixture", session, surface });
+  const contents = surface === "sidebar" ? createElement(SidebarProvider, null,
+    createElement(RailPanelMenuButton, { label: "Puddy", icon: createElement("span"), action: menu, onClick: () => { opens++; } })) : menu;
+  const rootRoute = createRootRoute();
+  const route = createRoute({ getParentRoute: () => rootRoute, path: "/", component: () =>
+    createElement(ClientCapabilitiesContext.Provider, { value: capabilities }, createElement(AppTooltipProvider, null, contents)) });
+  const router = createRouter({ routeTree: rootRoute.addChildren([route]), history: createMemoryHistory({ initialEntries: ["/?assistant=true"] }), isServer: false });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  await act(async () => { await router.load(); root.render(createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router }))); await tick(); });
+  const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.trim().startsWith(label))!;
+  return {
+    client, requests, router, container, get opens() { return opens; },
+    async menuItem(key: string) {
+      await act(async () => {
+        container.querySelector<HTMLElement>("[data-assistant-actions-menu], [data-assistant-menu]")!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+        await tick();
+      });
+      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === translate(key));
+      assert.ok(item, `menu entry ${key}`);
+      await act(async () => { item.click(); await tick(); });
+    },
+    async removeFolder() { await act(async () => {
+      const label = translate("project.removeDirectory").replace("{name}", "puddy-work");
+      const remove = [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.getAttribute("aria-label") === label);
+      assert.ok(remove, "saved folder can be removed");
+      remove.click(); await tick();
+    }); },
+    async addFolder() { await act(async () => { button(translate("project.addFolder")).click(); await tick(); }); },
+    async save() { await act(async () => { document.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); await tick(); }); },
+    async response(request: typeof requests[number], status = 200) {
+      await act(async () => {
+        if (status === 200) directories = { ...directories, ...request.body };
+        request.resolve(Response.json(status === 200 ? directories : { error: "failed" }, { status }));
+        await tick();
+      });
+    },
+    async revoke() { await act(async () => { button(translate("commandApproval.revoke")).click(); await tick(); }); },
+    async cleanup() { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = originalFetch; (window as any).puddingElectronDesktop = originalBridge; },
+  };
+}
+
+for (const surface of ["sidebar", "toolbar"]) test(`assistant ${surface} menu manages persistent directories without a project and refreshes its files`, async () => {
+  const ui = await projectMenuFixture(surface);
+  try {
+    await ui.menuItem("project.manageDirectories");
+    assert.equal(document.querySelector('[role="dialog"] input'), null, "folder management has no project name field");
+    assert.equal(ui.opens, 0, "opening actions must not navigate into the conversation");
+    assert.equal(ui.container.querySelector("button button"), null, "menu actions are siblings of the navigation button");
+    await ui.addFolder();
+    assert.ok(document.querySelector('[role="dialog"]')?.textContent?.includes("/puddy-work"), "configured directories remain visible");
+    await ui.save();
+    const request = ui.requests.find(item => item.method === "PUT")!;
+    assert.ok(request.url.endsWith("/sessions/assistant-session/directories"));
+    assert.deepEqual(request.body, { rootDirs: ["/puddy-work"] });
+    await ui.response(request);
+    await waitFor(() => !document.querySelector('[role="dialog"]'), "editor closes after save");
+    assert.equal(ui.client.getQueryState(queryKeys.projectBrowserRoots("assistant-session"))?.isInvalidated, true);
+    assert.equal(ui.client.getQueryState(queryKeys.projectBrowserRoots("ordinary"))?.isInvalidated, false);
+    assert.deepEqual(ui.client.getQueryData<any>(queryKeys.sessions()).sessions, [{ id: "ordinary" }], "assistant is not inserted into ordinary chats");
+    assert.deepEqual(ui.client.getQueryData<any>(queryKeys.projects()).projects.map((item: any) => item.id), ["ordinary-project"], "directory editing keeps the assistant hidden and does not merge ordinary projects");
+    assert.equal(ui.requests.some(item => item.method === "POST" || item.method === "PATCH" || item.url.endsWith("/projects")), false, "directory editing cannot create or rebind conversations");
+    await ui.menuItem("project.manageDirectories");
+    assert.ok(document.querySelector('[role="dialog"]')?.textContent?.includes("/puddy-work"), "reopening shows saved directories");
+    await ui.removeFolder();
+    await ui.save();
+    const removal = ui.requests.filter(item => item.method === "PUT")[1];
+    assert.deepEqual(removal.body, { rootDirs: [] });
+    await ui.response(removal);
+    await waitFor(() => !document.querySelector('[role="dialog"]'), "removal closes the editor");
+  } finally { await ui.cleanup(); }
+});
+
+test("failed directory edit keeps the draft and retries the same session", async () => {
+  const ui = await projectMenuFixture();
+  try {
+    await ui.menuItem("project.manageDirectories");
+    assert.equal(document.querySelector('[role="dialog"] input'), null, "folder management has no project name field");
+    await ui.addFolder();
+    await ui.save();
+    const first = ui.requests.find(item => item.method === "PUT")!;
+    await ui.response(first, 500);
+    assert.ok(document.querySelector('[role="dialog"]'));
+    assert.deepEqual(ui.client.getQueryData<any>(queryKeys.sessionDirectories("assistant-session")).rootDirs, []);
+    await ui.save();
+    const retry = ui.requests.filter(item => item.method === "PUT")[1];
+    assert.deepEqual(retry.body, first.body);
+    await ui.response(retry);
+    await waitFor(() => !document.querySelector('[role="dialog"]'), "successful retry closes editor");
+  } finally { await ui.cleanup(); }
+});
+
+test("assistant menu exposes temporary directory grants and revokes them for its own session", async () => {
+  const ui = await projectMenuFixture();
+  try {
+    await ui.menuItem("commandApproval.title");
+    await waitFor(() => document.querySelector('[data-temporary-directory-grants]')?.textContent?.includes("/temporary") === true, "temporary directory is shown");
+    await ui.revoke();
+    const request = ui.requests.find(item => item.method === "DELETE")!;
+    assert.ok(request.url.endsWith("/sessions/assistant-session/command-approvals"));
+    await act(async () => { request.resolve(Response.json({ projectDirs: [], grantCount: 0, reusedCount: 0, approvalReasons: {} })); await tick(); });
+    await waitFor(() => !document.querySelector('[data-temporary-directory-grants]'), "revoked directories disappear");
+  } finally { await ui.cleanup(); }
+});
+
+test("remote capabilities do not expose or fetch assistant project management", async () => {
+  const ui = await projectMenuFixture("sidebar", remoteCapabilities);
+  try {
+    assert.equal(ui.container.querySelector("[data-assistant-actions-menu]"), null);
+    assert.deepEqual(ui.requests, []);
+  } finally { await ui.cleanup(); }
+});

@@ -1,0 +1,160 @@
+const assert = require('node:assert/strict');
+
+// The same interactions run in the source desktop smoke and the isolated
+// renderer fixture. All business changes go through the existing task APIs.
+module.exports = async function verifyWorkspaceOverview({
+  api, js, waitFor, click, clickText, input, check, screenshot, rightClick,
+  sessionID, secondaryID, childIDs, setContentSize,
+}) {
+  const chat = `.pudding-conversation[data-session-id="${sessionID}"]`;
+  const overview = '[data-workspace-overview]';
+  const activity = chat + ' [data-conversation-activity-card]';
+  const fixedTab = '[data-workspace-overview-tab]';
+  const task = await api('/scheduled-tasks', 'POST', {
+    sessionID, requestID: 'overview-primary-task', name: '每日城市天气对比',
+    prompt: '整理北京、上海和广州的天气。',
+    schedule: {kind: 'daily', timezone: 'Asia/Shanghai', time: '09:20'},
+  });
+  const other = await api('/scheduled-tasks', 'POST', {
+    sessionID: secondaryID, requestID: 'overview-other-task', name: '其他会话任务',
+    prompt: '独立会话任务。', schedule: {kind: 'daily', timezone: 'Asia/Shanghai', time: '10:20'},
+  });
+  const taskRow = `[data-scheduled-task-id="${task.id}"]`;
+  const taskTab = `[data-workspace-tab-key="task:${task.id}"]`;
+  const detail = `[data-workspace-task-detail="${task.id}"]`;
+  const taskState = async () => (await api('/scheduled-tasks')).tasks.find(t => t.id === task.id);
+  const route = () => js(`({session:new URLSearchParams(location.search).get('session'),split:new URLSearchParams(location.search).get('split'),view:new URLSearchParams(location.search).get('view')})`);
+  const goOverview = async () => {
+    await waitFor(() => js(`(() => {const el=document.querySelector(${JSON.stringify(fixedTab + ' .pudding-workspace-tab-select')});if(!el)return false;const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`), 'overview tab is reachable after route transition');
+    await click(fixedTab + ' .pudding-workspace-tab-select');
+  };
+  const navigate = search => js(`import('/src/main.tsx').then(({router})=>router.navigate({to:'/',search:${JSON.stringify(search)}}))`);
+
+  await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(activity+' '+taskRow)}))`), 'closed workspace shows its task card');
+  assert.equal(await js(`Boolean(document.activeElement?.closest(${JSON.stringify(overview)}))`), false, 'hidden overview cannot steal composer focus');
+  await click('button[aria-label="打开工作区"]');
+  await waitFor(() => js(`document.querySelector(${JSON.stringify(overview)})?.getAttribute('aria-hidden')==='false'`), 'overview opens');
+  await waitFor(() => js(`!Array.from(document.querySelectorAll('.pudding-workspace-stage')).some(el=>['opening','closing'].includes(el.dataset.transition))`), 'workspace entrance settles');
+  assert.equal(await js(`document.querySelector('[data-workspace-tab-key]')?.dataset.workspaceTabKey`), 'library', 'overview is the first tab');
+  assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(fixedTab+' .pudding-workspace-tab-close')}))`), false, 'overview has no close control');
+  assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(fixedTab)})?.closest('.pudding-workspace-tabs-scroll'))`), false, 'overview stays outside the draggable content strip');
+  assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(activity)}))`), false, 'workspace expansion removes the original conversation task rail');
+  assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(overview+' [data-scheduled-task-id="'+other.id+'"]')}))`), false, 'overview excludes another session task');
+  await waitFor(() => js(`document.querySelector(${JSON.stringify(overview)})?.getAttribute('aria-busy')==='false'`), 'overview resources settle before artifact checks');
+  assert.equal(await js(`Boolean(document.querySelector('[data-library-studio]'))`), true, 'open Studio content remains accessible in the overview');
+  const widgetTab = '[data-workspace-tab-key="studio:smoke-01"]';
+  await click(widgetTab+' .pudding-workspace-tab-select');
+  await click(widgetTab+' .pudding-workspace-tab-close');
+  await goOverview();
+  await waitFor(() => js(`!document.querySelector(${JSON.stringify(widgetTab)}) && Boolean(document.querySelector('[data-library-studio]'))`), 'closed Studio content stays in the overview');
+  assert.equal((await api(`/sessions/${sessionID}/studio/mounts`)).items.length, 1, 'closing the view preserves the canonical artifact');
+  for (const marker of ['data-overview-collaboration','data-overview-scheduled-tasks','data-library-studio']) {
+    assert.ok(await js(`Boolean(document.querySelector('[${marker}]'))`), marker);
+  }
+  await waitFor(() => js(`document.querySelector(${JSON.stringify(overview)})?.getAttribute('aria-busy')==='false'`), 'overview resources settle');
+  assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(overview+' [role="alert"]')}))`), false, 'overview fixtures satisfy resource contracts');
+  await screenshot('workspace-overview');
+  check('fixed first overview tab, current-session groups, hidden conversation task rail and no hidden focus theft');
+
+  if (childIDs.length > 3) {
+    assert.equal(await js(`document.querySelectorAll('[data-overview-collaboration] [data-child-session-id]').length`), 0, 'completed group starts collapsed');
+    await click('[data-overview-collaboration] button[aria-expanded="false"]');
+    await waitFor(() => js(`document.querySelectorAll('[data-overview-collaboration] [data-child-session-id]').length===${childIDs.length}`), 'completed children expand');
+    await screenshot('workspace-overview-expanded');
+  }
+  await click(`[data-overview-collaboration] [data-child-session-id="${childIDs[0]}"]`);
+  await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key="child:${childIDs[0]}"][data-selected="true"]'))`), 'collaboration opens existing child workspace tab');
+  assert.equal((await route()).session, sessionID, 'opening child detail retains parent route');
+  await goOverview();
+
+  const browserCount = (await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length;
+  for (let i = 1; i <= 2; i++) {
+    await click('[data-workspace-add]');
+    await waitFor(async () => (await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length === browserCount + i, 'new-browser action creates exactly one browser');
+    await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key^="browser:"][data-selected="true"]'))`), 'new browser selected');
+  }
+  assert.equal(await js(`document.querySelectorAll(${JSON.stringify(fixedTab)}).length`), 1);
+  await goOverview();
+  check('completed collaboration expands and reopens child details; plus creates browser tabs while overview remains fixed');
+
+  await click(overview+' '+taskRow);
+  await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(detail+' h2')}))`), 'task opens inside workspace');
+  assert.equal((await route()).view, null, 'task details do not enter the global task route');
+  assert.ok(await js(`Boolean(document.querySelector(${JSON.stringify(chat+' textarea')}))`), 'main composer remains mounted beside task detail');
+  await clickText('编辑任务',detail+' button');
+  await input('#task-name','每日城市天气对比 · 已编辑');
+  await clickText('保存任务','[role="dialog"] button');
+  await waitFor(async () => (await taskState()).name.endsWith('已编辑'), 'shared task editor persists name');
+  await waitFor(() => js(`!document.querySelector('[role="dialog"]')`), 'editor closes after saving');
+  await click(detail+' button[aria-label="更多操作"]');
+  await clickText('暂停','[role="menuitem"]');
+  await waitFor(async () => !(await taskState()).enabled, 'pause uses shared task mutation');
+  await click(detail+' button[aria-label="更多操作"]');
+  await clickText('恢复','[role="menuitem"]');
+  await waitFor(async () => (await taskState()).enabled, 'resume uses shared task mutation');
+  await click(taskTab+' .pudding-workspace-tab-select');
+  await click(taskTab+' .pudding-workspace-tab-close');
+  await waitFor(() => js(`!document.querySelector(${JSON.stringify(taskTab)})`), 'task tab closes');
+  assert.equal((await taskState()).enabled, true, 'closing a detail does not pause its schedule');
+  await goOverview();
+  await click(overview+' '+taskRow);
+  await waitFor(() => js(`document.querySelector(${JSON.stringify(detail+' h2')})?.textContent.includes('已编辑')`), 'task reopens with authoritative updated name');
+  check('workspace task details reuse edit, pause and resume; closing only closes the view');
+
+  await navigate({session:sessionID,split:secondaryID});
+  await waitFor(() => js(`Boolean(document.querySelector('.pudding-conversation[data-session-id="${secondaryID}"] textarea'))`), 'secondary conversation mounted');
+  await clickText('立即执行',detail+' button');
+  await waitFor(async () => (await api(`/scheduled-tasks/${task.id}/runs`)).runs.some(r => r.status === 'completed'), 'manual run completes');
+  const run=(await api(`/scheduled-tasks/${task.id}/runs`)).runs.find(r => r.status==='completed');
+  assert.equal(run.sessionID,sessionID);assert.ok(run.turnID);
+  await waitFor(() => js(`Array.from(document.querySelectorAll(${JSON.stringify(detail+' button')})).some(el=>el.textContent.trim()==='查看结果')`),'completed result action');
+  await clickText('查看结果',detail+' button');
+  assert.deepEqual(await route(),{session:sessionID,split:secondaryID,view:null},'run result retains primary and split route');
+  await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(chat+' [data-transcript-turn-id="'+run.turnID+'"]')}))`), 'run result reveals its exact turn');
+  assert.equal((await taskState()).enabled,true,'successful recurring run keeps schedule enabled');
+  check('run now completes in its owning conversation; viewing the result preserves split layout and recurring schedule');
+
+  await navigate({session:sessionID});
+  await setContentSize(960,760);
+  await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(detail)}))`),'narrow task detail');
+  await screenshot('workspace-task-detail-narrow');
+  assert.ok(await js(`(()=>{const el=document.querySelector(${JSON.stringify(detail)});return el.scrollWidth<=el.clientWidth+1})()`),'narrow task detail has no horizontal overflow');
+  await setContentSize(1800,1000);
+  await goOverview();
+  await click('button[aria-label="收起工作区"]');
+  await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(activity+' '+taskRow)}))`),'collapsed workspace restores its conversation task card');
+  await waitFor(() => js(`!Array.from(document.querySelectorAll('.pudding-workspace-stage')).some(el=>['opening','closing'].includes(el.dataset.transition))`), 'workspace collapse settles before clicking the moving task card');
+  await click(activity+' '+taskRow);
+  await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(detail+' h2')}))`),'conversation task row opens workspace detail');
+  check('narrow task detail fits; collapsing restores conversation tasks and its row reopens the same workspace detail');
+
+  await navigate({view:'tasks',task:task.id});
+  await waitFor(() => js(`Array.from(document.querySelectorAll('h2')).some(el=>el.textContent==='每日城市天气对比 · 已编辑')`),'global task management reuses updated details');
+  await click('[data-section-back]');
+  await waitFor(() => js(`Boolean(document.querySelector('[data-scheduled-task-item="${task.id}"]'))`),'global task list restored');
+  await click(`[data-scheduled-task-item="${task.id}"] ~ div button[aria-label="更多操作"]`);
+  await clickText('暂停','[role="menuitem"]');
+  await waitFor(async () => !(await taskState()).enabled,'global task pause updates same definition');
+  await navigate({session:sessionID});
+  await waitFor(() => js(`document.querySelector(${JSON.stringify(detail)})?.textContent.includes('已暂停')`),'workspace reflects global pause');
+  await goOverview();
+  await screenshot('workspace-overview-final');
+  check('global task management and workspace detail share one task definition and operations');
+
+  const beforeClose = await taskState();
+  await rightClick('.pudding-workspace-tabs-scroll [data-workspace-tab-key]');
+  await clickText('关闭全部标签','[role="menuitem"]');
+  await waitFor(() => js(`document.querySelectorAll('.pudding-workspace-tabs-scroll [data-workspace-tab-key]').length===0 || Boolean(document.querySelector('[role="alertdialog"]'))`), 'close all resolves content or asks to save');
+  if (await js(`Boolean(document.querySelector('[role="alertdialog"]'))`)) {
+    await clickText('保留修改并关闭','[role="alertdialog"] button');
+  }
+  await waitFor(() => js(`document.querySelectorAll('.pudding-workspace-tabs-scroll [data-workspace-tab-key]').length===0`), 'all content views close');
+  assert.deepEqual(await js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]')).map(el=>el.dataset.workspaceTabKey)`),['library','project'],'close all preserves the fixed overview and project tabs');
+  assert.equal(await js(`document.querySelector(${JSON.stringify(fixedTab)})?.dataset.selected`),'true');
+  assert.equal((await taskState()).enabled,beforeClose.enabled,'close all preserves task state');
+  await click('[data-workspace-add]');
+  await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key^="browser:"][data-selected="true"]'))`),'plus still creates browser after all content closes');
+  check('real close-all menu preserves overview, task definitions and the working new-browser action');
+  await goOverview();
+  await require('./overview-studio.cjs')({api, js, waitFor, click, clickText, input, check, screenshot, goOverview, sessionID, secondaryID});
+};

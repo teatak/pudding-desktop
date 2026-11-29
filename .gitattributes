@@ -1,0 +1,2 @@
+# Markdown uses trailing double spaces for hard line breaks, including preserved release reports.
+*.md whitespace=-blank-at-eol

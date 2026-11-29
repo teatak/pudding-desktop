@@ -1,0 +1,189 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+
+module.exports = async ({ api, js, waitFor, click, check, screenshot, window, home, dialog }) => {
+  const q = JSON.stringify;
+  const navigate = search => js(`import('/src/main.tsx').then(({router})=>router.navigate({to:'/',search:${q(search)}}))`);
+  await api('/providers', 'POST', {id:'workspace-fixture', displayName:'Workspace fixture', protocol:'openai-compatible', baseURL:'http://127.0.0.1:9/v1', apiKey:'fixture', models:[{id:'fixture'}]});
+  await js(`import('/src/main.tsx').then(({router})=>router.options.context.queryClient.invalidateQueries({queryKey:['providers']}))`);
+  await navigate({view:'assistant'});
+  await waitFor(() => js(`!!document.querySelector('[data-assistant-page] textarea')`), 'assistant composer');
+  const assistantID = (await api('/assistant')).assistant.sessionID;
+  const ordinary = await api('/sessions','POST',{title:'Workspace regression', provider:'workspace-fixture', model:'fixture'});
+  const assertAssistant = async () => {
+    await waitFor(() => js(`new URLSearchParams(location.search).get('view')==='assistant' && !!document.querySelector('[data-assistant-page] textarea')`), 'assistant session route and composer');
+    assert.equal(await js(`new URLSearchParams(location.search).has('session')`), false);
+    assert.equal(await js(`document.querySelector('[data-rail-assistant]')?.getAttribute('data-active')`), 'true');
+    assert.equal(await js(`!!document.querySelector('[data-assistant-profile-trigger]')`), true);
+    assert.equal(await js(`!!document.querySelector('[data-assistant-page] .pudding-composer-mascot-anchor .assistant-appearance')`), true);
+    assert.equal(await js(`!!document.querySelector('[data-chat-pane-role="primary"]')`), false);
+  };
+  await navigate({session:ordinary.id});
+  const historyLength = await js('history.length');
+  await navigate({session:assistantID});
+  await assertAssistant();
+  assert.equal(await js('history.length'), historyLength + 1, 'canonicalization replaces the generic entry instead of pushing another');
+  await js('history.back()');
+  await waitFor(() => js(`new URLSearchParams(location.search).get('session')===${q(ordinary.id)}`), 'back returns to the previous conversation');
+  await js('history.forward()');
+  await assertAssistant();
+  await navigate({session:ordinary.id});
+  window.webContents.send('pudding:session:open', {sessionID:assistantID});
+  await assertAssistant();
+  await navigate({session:ordinary.id,split:assistantID});
+  await assertAssistant();
+  await waitFor(() => js(`!!document.querySelector('[data-chat-pane-role="split"] .pudding-conversation[data-session-id="${ordinary.id}"]')`), 'other conversation remains in split');
+  assert.equal(await js(`new URLSearchParams(location.search).get('split')`), ordinary.id);
+  await navigate({view:'tasks',session:assistantID});
+  await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+  assert.equal(await js(`new URLSearchParams(location.search).get('view')`), 'tasks', 'explicit task pages are not redirected by their source session');
+  check('session-ID links, native notifications, history and split entries use the assistant page, profile control, mascot and selected sidebar');
+  const item = await api('/studio/items','POST',{kind:'page', name:'Workspace artifact', body:'# Workspace regression\nKeep artifacts in the open workspace.'});
+  for (const sessionID of [assistantID, ordinary.id]) {
+    await api(`/sessions/${sessionID}/studio/items/${item.id}/open`, 'POST', {});
+    await js(`Promise.all([import('/src/main.tsx'),import('/src/api/queryKeys.ts')]).then(([{router},{queryKeys}])=>router.options.context.queryClient.invalidateQueries({queryKey:queryKeys.studioMounts(${q(sessionID)})}))`);
+  }
+  const toggle = '.pudding-workspace-focus-control button[aria-expanded]';
+  const settle = () => waitFor(() => js(`!document.querySelector('.pudding-workspace-stage[data-transition="opening"], .pudding-workspace-stage[data-transition="closing"]')`), 'workspace transition settles');
+  for (const [theme, width] of [['light',1440], ['dark',1100]]) {
+    window.setContentSize(width, 920);
+    await js(`import('/src/theme/theme.ts').then(m=>m.setTheme('${theme}'))`);
+    for (const [label, sessionID, search] of [['ordinary',ordinary.id,{session:ordinary.id}], ['assistant',assistantID,{view:'assistant'}]]) {
+      const conversation = `.pudding-conversation[data-session-id="${sessionID}"]`;
+      const card = `${conversation} [data-conversation-activity-card]`;
+      await navigate(search);
+      await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspaceOpen(${q(sessionID)},false))`);
+      await settle();
+      await waitFor(() => js(`!!document.querySelector(${q(card)})`), label+' closed workspace shows artifact');
+      await click(toggle);
+      await waitFor(() => js(`document.querySelector('${toggle}')?.getAttribute('aria-expanded')==='true'`), 'workspace opens');
+      await settle();
+      assert.equal(await js(`!!document.querySelector(${q(card)})`), false, label+' open workspace hides duplicate artifact');
+      await screenshot(`${label}-workspace-${theme}`);
+      await click(toggle);
+      await settle();
+      await waitFor(() => js(`!!document.querySelector(${q(card)})`), label+' artifact returns after collapse');
+      await click(card+' button');
+      await waitFor(() => js(`document.querySelector('${toggle}')?.getAttribute('aria-expanded')==='true'`), 'artifact reveals workspace');
+      await settle();
+      assert.equal(await js(`!!document.querySelector(${q(card)})`), false);
+      assert.equal(await js(`import('/src/main.tsx').then(({router})=>router.state.location.search.view || null)`), search.view || null, 'revealing artifact preserves conversation route');
+      check(`${label} ${theme}: artifact hides on open, returns on collapse and reveals without changing route`);
+    }
+  }
+  await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspaceOpen(${q(assistantID)},false))`);
+  await settle();
+  await js(`(async()=>{
+    (await import('/src/state/aiRequestTargetStore.ts')).useAIRequestTargetStore.getState().select('studio:workspace',${q(assistantID)});
+    (await import('/src/state/studioConversationStore.ts')).useStudioConversationStore.getState().update({presentation:'inline',mode:'full',expanded:'full'});
+  })()`);
+  for (let pass=0;pass<3;pass++) {
+    await navigate({view:'assistant'});
+    await assertAssistant();
+    const frames=await js(`(async()=>{
+      const {router}=await import('/src/main.tsx');
+      const frames=[],deadline=performance.now()+5000;
+      let started;
+      const recording=new Promise(resolve=>{
+        function sample(now){
+          const avatar=document.querySelector('[data-studio-conversation] .pudding-composer-mascot-anchor [data-slot="mascot-scene-v1"]');
+          if(avatar?.checkVisibility()) {
+            started ??= now;
+            frames.push({container:avatar.getBoundingClientRect().width,art:avatar.querySelector('.mascot-scene-prototype').getBoundingClientRect().width});
+          }
+          if(now>=deadline || started!==undefined && now-started>200)resolve(frames);else requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      await router.navigate({to:'/',search:{view:'studio',item:${q(item.id)}}});
+      return recording;
+    })()`);
+    assert.ok(frames.length>1,'Studio assistant avatar is visible');
+    assert.ok(frames.every(f=>f.container>0 && f.art<=f.container+1),`avatar never paints at the oversized scene default: ${JSON.stringify(frames)}`);
+    assert.ok(Math.abs(frames.at(-1).art-frames.at(-1).container)<1,'avatar resolves to its actual display size');
+  }
+  check('switching from assistant conversation to Studio never paints an oversized, clipped mascot');
+  await screenshot('studio-assistant-avatar');
+  // A legacy session-only route saved before this fix must recover on a cold
+  // renderer with no assistant/profile query cache.
+  const reloadURL = await js(`(() => {
+    localStorage.setItem('pudding.lastRoute.v1', JSON.stringify({session:${q(assistantID)}}));
+    const url = new URL(location.href); url.search=''; url.hash=''; return url.href;
+  })()`);
+  await window.loadURL(reloadURL);
+  await assertAssistant();
+  await waitFor(() => js(`!!document.querySelector('[data-assistant-page] [data-conversation-activity-card]')`), 'restored assistant history and artifacts loaded');
+  await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+  assert.deepEqual(await js(`JSON.parse(localStorage.getItem('pudding.lastRoute.v1'))`), {view:'assistant'});
+  await screenshot('assistant-session-route-restored');
+  check('cold restore upgrades a persisted session-only link to the assistant page and saves the canonical route');
+  // Both the fixed assistant and ordinary conversations have folders without a project.
+  const folder = path.join(home, 'conversation-folder');
+  fs.mkdirSync(folder);
+  execFileSync('git', ['init', '--quiet', folder]);
+  fs.writeFileSync(path.join(folder, 'consent.txt'), 'Saved conversation directory\n');
+  const scratch = path.join(home, 'temp', '.code', assistantID);
+  fs.mkdirSync(scratch, {recursive:true});
+  assert.equal((await api(`/sessions/${assistantID}`)).projectID || '', '');
+  assert.equal((await api('/projects')).projects.length, 0, 'opening the assistant creates no project');
+  const chooseMenu = async () => {
+    await click('[data-assistant-menu]');
+    await waitFor(() => js(`Array.from(document.querySelectorAll('[role="menuitem"]')).some(e=>e.textContent==='管理目录')`), 'directory action');
+    await js(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(e=>e.textContent==='管理目录').click()`);
+    await waitFor(() => js(`!!document.querySelector('[role="dialog"] form')`), 'directory editor');
+  };
+  const originalPicker = dialog.showOpenDialog;
+  dialog.showOpenDialog = async () => ({canceled:false, filePaths:[folder]});
+  try {
+    await chooseMenu();
+    assert.equal(await js(`!!document.querySelector('[role="dialog"] input')`), false, 'directory editor has no project name');
+    await js(`Array.from(document.querySelectorAll('[role="dialog"] button')).find(e=>e.textContent.includes('添加文件夹')).click()`);
+    await waitFor(() => js(`document.querySelector('[role="dialog"]').textContent.includes('conversation-folder')`), 'chosen folder');
+    await click('[role="dialog"] button[type="submit"]');
+    await waitFor(() => js(`!document.querySelector('[role="dialog"]')`), 'directory saved');
+  } finally { dialog.showOpenDialog = originalPicker; }
+  assert.deepEqual((await api(`/sessions/${assistantID}/directories`)).rootDirs, [folder]);
+  await api(`/sessions/${ordinary.id}/directories`, 'PUT', {rootDirs:[folder]});
+  for (const [label, sid, search] of [['assistant',assistantID,{view:'assistant'}], ['ordinary',ordinary.id,{session:ordinary.id}]]) {
+    await navigate(search);
+    await js(`import('/src/state/workspaceStore.ts').then(m=>m.openWorkspaceView(${q(sid)},'project'))`);
+    await waitFor(() => js(`document.querySelector('[data-project-workspace]')?.textContent.includes('conversation-folder') && document.querySelector('[data-project-workspace]')?.textContent.includes('本会话')`), label+' folder source');
+    if (sid === assistantID) {
+      const tempRoot = (await api(`/sessions/${sid}/project/tree`)).roots.find(root=>root.temporary);
+      assert.ok(tempRoot, 'empty scratch stays authorized');
+      await waitFor(() => js(`import('/src/main.tsx').then(({router})=>router.options.context.queryClient.getQueryData(['session',${q(sid)},'project','tree',${q(tempRoot.id)},'.'])?.entries.length===0)`), 'empty scratch listing loaded');
+      assert.equal(await js(`document.querySelector('[data-project-tree]').textContent.includes('临时文件')`), false);
+      const result = path.join(scratch, 'temporary-result.txt');
+      fs.writeFileSync(result, 'temporary output');
+      await waitFor(() => js(`document.querySelector('[data-project-tree]')?.textContent.includes('临时文件')`), 'temporary folder appears after external file creation');
+      await screenshot('temporary-files-visible');
+      await click('[data-project-workspace] button[aria-label="源代码管理"]');
+      await waitFor(() => js(`document.querySelector('[data-project-git-list]')?.textContent.includes('consent.txt')`), 'Git status loaded');
+      assert.equal(await js(`document.querySelector('[data-project-git-list]').textContent.includes('临时文件')`), false, 'unversioned temporary files do not appear as a repository');
+      execFileSync('git', ['init', '--quiet', scratch]);
+      await waitFor(() => js(`document.querySelector('[data-project-git-repositories]')?.textContent.includes('临时文件')`), 'initialized scratch repository appears');
+      fs.rmSync(path.join(scratch, '.git'), {recursive:true, force:true});
+      await waitFor(() => js(`!document.querySelector('[data-project-git-repositories]')?.textContent.includes('临时文件')`), 'removed scratch Git repository disappears');
+      await click('[data-project-workspace] button[aria-label="项目文件"]');
+      fs.unlinkSync(result);
+      await waitFor(() => js(`!document.querySelector('[data-project-tree]')?.textContent.includes('临时文件')`), 'empty temporary folder disappears again');
+      check('file watching hides empty temporary folders and restores them when files arrive');
+    }
+    await waitFor(() => js(`!!document.querySelector('[data-project-workspace] button[aria-label="源代码管理"]')`), label+' Git without project');
+    await click('[data-project-workspace] button[aria-label="源代码管理"]');
+    await waitFor(() => js(`document.querySelector('[data-project-git-list]')?.textContent.includes('consent.txt')`), label+' Git status');
+    await screenshot(label+'-session-directories');
+    assert.equal((await api(`/sessions/${sid}`)).projectID || '', '');
+  }
+  await navigate({view:'assistant'});
+  await chooseMenu();
+  await click('[role="dialog"] button[aria-label="移除目录“conversation-folder”"]');
+  await click('[role="dialog"] button[type="submit"]');
+  await waitFor(() => js(`!document.querySelector('[role="dialog"]') && !document.querySelector('[data-project-workspace] button[aria-label="源代码管理"]')`), 'revoked roots and Git disappear');
+  assert.deepEqual((await api(`/sessions/${assistantID}/directories`)).rootDirs, []);
+  assert.deepEqual((await api(`/sessions/${ordinary.id}/directories`)).rootDirs, [folder], 'other conversation retains independent consent');
+  assert.equal((await api('/projects')).projects.length, 0, 'directory editing never creates a project');
+  check('assistant and ordinary conversation folders appear in files and Git without a project; folder-only management saves and revokes independently');
+};

@@ -1,0 +1,991 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { app, BrowserWindow } = require("electron");
+
+const webRoot = path.resolve(__dirname, "../../web");
+const smokeHome = fs.mkdtempSync(path.join(os.tmpdir(), "pudding-reasoning-smoke-"));
+app.setPath("userData", path.join(smokeHome, "user-data"));
+app.disableHardwareAcceleration();
+
+let window;
+let server;
+let finishing = false;
+let currentCheck = "startup";
+const timeout = setTimeout(() => finish(new Error(`Timed out during ${currentCheck}`)), 90_000);
+void app.whenReady().then(run).then(() => finish()).catch(finish);
+
+async function run() {
+  assert.equal(process.execPath, path.join(webRoot, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"));
+  const { createServer } = await import(pathToFileURL(require.resolve("vite", { paths: [webRoot] })).href);
+  server = await createServer({
+    root: webRoot,
+    configFile: path.join(webRoot, "vite.config.ts"),
+    cacheDir: path.join(smokeHome, "vite-cache"),
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, ws: false },
+  });
+  await server.listen();
+  const address = server.httpServer.address();
+  assert.ok(address && typeof address === "object");
+  const baseURL = `http://127.0.0.1:${address.port}`;
+  window = new BrowserWindow({
+    width: 620,
+    height: 700,
+    show: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+  });
+  window.webContents.on("render-process-gone", (_event, details) => {
+    void finish(new Error(`Renderer exited: ${details.reason}`));
+  });
+  window.focus();
+  // Test both motion settings explicitly instead of inheriting the CI host's
+  // accessibility preference. Keep CDP attached so the override survives loads.
+  await window.loadURL("about:blank");
+  window.webContents.debugger.attach("1.3");
+  // Keep native desktop focus changes from dismissing a menu mid-assertion.
+  // DOM focus still moves through the real controls and keyboard handlers.
+  await window.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await window.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+  });
+
+  const loadFixture = async (mode) => {
+    await window.loadURL(`${baseURL}/test/fixtures/model-reasoning.html?mode=${mode}`);
+    await waitFor(`new URL(location.href).searchParams.get("mode") === ${JSON.stringify(mode)} && Boolean(window.modelReasoningSmoke && document.querySelector(".pudding-composer-model-picker"))`);
+    app.focus({ steal: true });
+    window.focus();
+    window.webContents.focus();
+    await evaluate('document.querySelector("#composer-a").focus()');
+    await waitFor('document.hasFocus() && document.activeElement?.id === "composer-a"');
+    await frames();
+  };
+
+  currentCheck = "picker height transitions";
+  for (const theme of ["light", "dark"]) {
+    await loadFixture("draft");
+    await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
+    await clickSelector(".pudding-composer-model-picker");
+    assert.equal(await evaluate('Boolean(document.querySelector(\'button[aria-label="Reset to recommended effort"] svg.lucide-rotate-ccw\'))'), true);
+    await beginHeightTransition("Opus smoke");
+    const compact = await heightTransitionFrame(0);
+    const expanding = await heightTransitionFrame(0.25);
+    const catalog = await heightTransitionFrame(1);
+    assert.ok(Math.min(compact.height, catalog.height) < expanding.height && expanding.height < Math.max(compact.height, catalog.height), `${theme}: catalog transition has intermediate heights`);
+    for (const rect of [compact, expanding, catalog]) {
+      assert.ok(Math.abs(rect.bottom - compact.bottom) < 1, `${theme}: popover bottom stays anchored`);
+      assert.ok(rect.top >= 7, `${theme}: popover stays inside the viewport`);
+    }
+    await finishHeightTransition();
+    await checkProfileIconColors();
+    await beginHeightTransition("Back");
+    const collapsing = await heightTransitionFrame(0.25);
+    assert.ok(collapsing.height > Math.min(compact.height, catalog.height) && collapsing.height < Math.max(compact.height, catalog.height), `${theme}: return transition has intermediate heights`);
+    assert.ok(Math.abs(collapsing.bottom - compact.bottom) < 1, `${theme}: collapse stays anchored`);
+
+    // Reverse a partially completed animation through real pointer input.
+    await beginHeightTransition("Opus smoke");
+    const reversed = await heightTransitionFrame(0);
+    assert.ok(Math.abs(reversed.height - collapsing.height) < 1, `${theme}: reversal starts at the visible height`);
+    await finishHeightTransition();
+    await checkProfileTransition("BuzzHive smoke");
+    await checkProfileTransition("Google smoke");
+    const singleProfileHeight = await evaluate('document.querySelector("[data-slot=popover-content]").getBoundingClientRect().height');
+    assert.ok(singleProfileHeight < catalog.height, "switching to fewer models reduces the panel height");
+    const bottomGap = await evaluate(`(() => {
+      const panel = document.querySelector('[data-slot="popover-content"]');
+      const rows = panel.querySelectorAll('[data-model-option]');
+      return panel.getBoundingClientRect().bottom - rows[rows.length - 1].getBoundingClientRect().bottom;
+    })()`);
+    assert.ok(bottomGap <= 8, "short lists leave only padding below the final model");
+    await beginHeightTransition("Gemini smoke");
+    const selected = await heightTransitionFrame(0.25);
+    const selectedEnd = await heightTransitionFrame(1);
+    assert.ok(selected.height > Math.min(singleProfileHeight, selectedEnd.height) && selected.height < Math.max(singleProfileHeight, selectedEnd.height), `${theme}: choosing a model changes height smoothly (${selected.height})`);
+    await finishHeightTransition();
+    assert.equal(await evaluate('document.querySelector("[data-app-floating-content]").style.height'), "", "no fixed height remains after the transition");
+  }
+  console.log("PASS picker expands, collapses and reverses smoothly in both themes with its bottom anchored");
+
+  currentCheck = "picker transition in a short window";
+  window.setContentSize(620, 300);
+  await loadFixture("draft");
+  await evaluate('document.querySelector("#composer-a").parentElement.parentElement.style.paddingTop = "140px"');
+  await clickSelector(".pudding-composer-model-picker");
+  await beginHeightTransition("Opus smoke");
+  for (const progress of [0, 0.25, 0.5, 1]) {
+    const rect = await heightTransitionFrame(progress);
+    assert.ok(rect.top >= 7 && rect.bottom < 300, "animated panel respects the available height");
+  }
+  await finishHeightTransition();
+  await selectProfile("BuzzHive smoke");
+  const scrollPoint = await evaluate(`(() => {
+    const list = Array.from(document.querySelectorAll("[data-app-floating-content] .overflow-y-auto"))
+      .find((element) => element.textContent.includes("DeepSeek smoke"));
+    const rect = list.getBoundingClientRect();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2), scrollable: list.scrollHeight > list.clientHeight };
+  })()`);
+  assert.ok(scrollPoint.scrollable, "catalog retains its scroll container when height is constrained");
+  window.webContents.sendInputEvent({ type: "mouseMove", x: scrollPoint.x, y: scrollPoint.y });
+  await frames();
+  window.webContents.sendInputEvent({ type: "mouseWheel", x: scrollPoint.x, y: scrollPoint.y, deltaX: 0, deltaY: -150 });
+  await waitFor('Array.from(document.querySelectorAll("[data-app-floating-content] .overflow-y-auto")).some((element) => element.scrollTop > 0)');
+  console.log("PASS short-window transitions stay within the viewport and the model list still scrolls");
+
+  currentCheck = "reduced motion picker transition";
+  window.setContentSize(620, 700);
+  try {
+    await window.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
+    await loadFixture("draft");
+    await clickSelector(".pudding-composer-model-picker");
+    await clickButton("Opus smoke");
+    assert.equal(await evaluate(`document.querySelector("[data-app-floating-content]").getAnimations().some(
+      (animation) => animation.effect.getKeyframes().some((frame) => frame.height != null))`), false);
+    await selectProfile("Google smoke");
+    assert.equal(await evaluate('document.querySelector("[data-slot=popover-content]").getAnimations().length'), 0);
+    await clickButton("Back");
+    assert.equal(await evaluate(`document.querySelector("[data-app-floating-content]").getAnimations().some(
+      (animation) => animation.effect.getKeyframes().some((frame) => frame.height != null))`), false);
+  } finally {
+    await window.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+    });
+  }
+  console.log("PASS reduced motion switches panels without a height animation");
+
+  currentCheck = "draft model preferences";
+  await loadFixture("draft");
+  await pickGoogleModel();
+  await waitFor(`window.modelReasoningSmoke.snapshot().selection.model === "gemini-3.1-pro-preview"`);
+  await frames();
+  let snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.equal(snapshot.preferences["anthropic-smoke:claude-opus-4-6"], "max");
+  assert.equal(snapshot.preferences["google-smoke:gemini-3.1-pro-preview"], "low");
+  assert.deepEqual(snapshot.reasoningChanges, [
+    { modelKey: "google-smoke:gemini-3.1-pro-preview", effort: "low" },
+  ]);
+  assert.equal(snapshot.patches.length, 0);
+  console.log("PASS draft model switch preserves the previous model and uses the target preference");
+
+  currentCheck = "session model transaction";
+  await loadFixture("session-slow-usage");
+  await pickGoogleModel();
+  await waitFor(`window.modelReasoningSmoke.snapshot().selection.model === "gemini-3.1-pro-preview"`);
+  await frames();
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.deepEqual(snapshot.patches, [
+    { provider: "google-smoke", model: "gemini-3.1-pro-preview", reasoningEffort: "low" },
+  ]);
+  assert.deepEqual(snapshot.reasoningChanges, []);
+  assert.equal(snapshot.preferences["anthropic-smoke:claude-opus-4-6"], "max");
+  console.log("PASS session model switch sends one model-and-effort PATCH");
+  await waitFor("window.modelReasoningSmoke.snapshot().usageFetching");
+  await clickSelector('[data-slot="popover-content"] button[aria-pressed="false"]');
+  await waitFor("window.modelReasoningSmoke.snapshot().patches.length === 2 && !window.modelReasoningSmoke.snapshot().pending");
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.equal(snapshot.usageFetching, true);
+  assert.equal(snapshot.session.model, "gemini-3.1-pro-preview");
+  assert.notEqual(snapshot.session.reasoningEffort, "low");
+  await evaluate("window.modelReasoningSmoke.releaseUsage()");
+  await waitFor("!window.modelReasoningSmoke.snapshot().usageFetching");
+  console.log("PASS the saved model's effort can change while its context estimate is loading");
+
+  currentCheck = "queued settings updates";
+  await loadFixture("session");
+  await evaluate(`(() => {
+    const smoke = window.modelReasoningSmoke;
+    smoke.respond({ hold: true });
+    void smoke.update({ provider: "anthropic-smoke", model: "claude-opus-4-6", reasoningEffort: "high" });
+    void smoke.update({ provider: "google-smoke", model: "gemini-3.1-pro-preview", reasoningEffort: "low" });
+    return true;
+  })()`);
+  await waitFor("window.modelReasoningSmoke.snapshot().heldResponses === 1 && window.modelReasoningSmoke.snapshot().pending");
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.equal(snapshot.patches.length, 1);
+  assert.equal(snapshot.session.reasoningEffort, "max");
+  assert.equal(snapshot.preferences["anthropic-smoke:claude-opus-4-6"], "max");
+  await evaluate("window.modelReasoningSmoke.release()");
+  await waitFor("window.modelReasoningSmoke.snapshot().patches.length === 2 && window.modelReasoningSmoke.snapshot().heldResponses === 1");
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.equal(snapshot.session.model, "claude-opus-4-6");
+  assert.equal(snapshot.session.reasoningEffort, "high");
+  await evaluate("window.modelReasoningSmoke.release()");
+  await waitFor("!window.modelReasoningSmoke.snapshot().pending");
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.equal(snapshot.session.model, "gemini-3.1-pro-preview");
+  assert.equal(snapshot.session.reasoningEffort, "low");
+  console.log("PASS queued settings updates preserve canonical values until each request succeeds");
+
+  currentCheck = "failed settings retry";
+  await loadFixture("session");
+  const retryPatch = { provider: "google-smoke", model: "gemini-3.1-pro-preview", reasoningEffort: "high" };
+  await evaluate("window.modelReasoningSmoke.respond({ failNext: true })");
+  await evaluate(`window.modelReasoningSmoke.update(${JSON.stringify(retryPatch)})`);
+  await frames();
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.equal(snapshot.pending, false);
+  assert.equal(snapshot.session.model, "claude-opus-4-6");
+  assert.equal(snapshot.session.reasoningEffort, "max");
+  assert.equal(snapshot.preferences["google-smoke:gemini-3.1-pro-preview"], "low");
+  assert.ok(snapshot.lastError);
+  await evaluate(`window.modelReasoningSmoke.update(${JSON.stringify(retryPatch)})`);
+  await frames();
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.equal(snapshot.pending, false);
+  assert.equal(snapshot.session.model, "gemini-3.1-pro-preview");
+  assert.equal(snapshot.session.reasoningEffort, "high");
+  assert.equal(snapshot.preferences["google-smoke:gemini-3.1-pro-preview"], "high");
+  assert.deepEqual(snapshot.patches, [retryPatch, retryPatch]);
+  console.log("PASS a failed update preserves model and effort and allows an explicit retry");
+
+  currentCheck = "Escape focus";
+  await loadFixture("draft");
+  await clickSelector("#composer-a");
+  await clickSelector(".pudding-composer-model-picker");
+  await waitFor(`document.querySelector(".pudding-composer-model-picker")?.getAttribute("aria-expanded") === "true"`);
+  window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+  await waitFor(`document.activeElement?.id === "composer-a" && document.querySelector(".pudding-composer-model-picker")?.getAttribute("aria-expanded") === "false"`);
+  console.log("PASS Escape returns focus to the originating composer");
+
+  currentCheck = "outside focus";
+  await clickSelector(".pudding-composer-model-picker");
+  await waitFor(`document.querySelector(".pudding-composer-model-picker")?.getAttribute("aria-expanded") === "true"`);
+  await clickSelector("#composer-b");
+  await waitFor(`document.querySelector(".pudding-composer-model-picker")?.getAttribute("aria-expanded") === "false"`);
+  await frames();
+  assert.equal(await evaluate("document.activeElement?.id"), "composer-b");
+  await window.webContents.insertText("outside click");
+  assert.equal(await evaluate('document.querySelector("#composer-b").value'), "outside click");
+  assert.equal(await evaluate('document.querySelector("#composer-a").value'), "");
+  console.log("PASS clicking another composer keeps focus and text in that composer");
+
+  currentCheck = "model catalog stays open during automatic and manual sync";
+  await loadFixture("sync");
+  await clickSelector(".pudding-composer-model-picker");
+  await waitFor("window.modelReasoningSmoke.snapshot().syncRequests === 1");
+  await clickButton("Opus smoke");
+  await selectProfile("Google smoke");
+  const viewedGoogle = `document.querySelector("[data-model-profile-trigger]")?.textContent.trim() === "Google smoke"`;
+  const geminiVisible = `Array.from(document.querySelectorAll("[data-app-floating-content] button")).some((button) => button.textContent.includes("Gemini smoke"))`;
+  for (const count of [1, 2]) {
+    if (count === 2) {
+      await clickButton("Sync models");
+      await waitFor("window.modelReasoningSmoke.snapshot().syncRequests === 2");
+    }
+    await evaluate("window.modelReasoningSmoke.releaseSync()");
+    await waitFor(`window.modelReasoningSmoke.snapshot().providers.find((p) => p.id === "google-smoke").models[0].costMultiplier === ${count / 10}`);
+    await frames();
+    assert.equal(await evaluate(viewedGoogle), true);
+    assert.equal(await evaluate(geminiVisible), true);
+  }
+  console.log("PASS automatic and manual model sync preserve the catalog view and viewed provider");
+
+  currentCheck = "reopen initializes model picker; deleted viewed provider does not leave a blank pane";
+  window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+  await waitFor(`document.querySelector(".pudding-composer-model-picker")?.getAttribute("aria-expanded") === "false"`);
+  await clickSelector(".pudding-composer-model-picker");
+  await clickButton("Opus smoke");
+  assert.equal(await evaluate('document.querySelector("[data-model-profile-trigger]")?.textContent.trim()'), "Anthropic smoke");
+  await selectProfile("Google smoke");
+  await evaluate('window.modelReasoningSmoke.removeProfile("google-smoke")');
+  await waitFor(`Array.from(document.querySelectorAll("[data-app-floating-content] button")).some((button) => button.textContent.trim() === "Haiku smoke")`);
+  console.log("PASS reopening selects the current provider and removing a viewed provider keeps the catalog usable");
+
+  currentCheck = "single profile header and empty catalog";
+  await clickSelector("[data-model-profile-trigger]");
+  window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+  await waitFor('!document.querySelector(\'[role="menu"]\')');
+  assert.equal(await evaluate('document.querySelector(".pudding-composer-model-picker").getAttribute("aria-expanded")'), "true");
+  assert.equal(await evaluate('document.activeElement?.hasAttribute("data-model-profile-trigger")'), true);
+  await evaluate('window.modelReasoningSmoke.removeProfile("buzzhive-smoke")');
+  await waitFor('!document.querySelector("[data-model-profile-trigger]")');
+  assert.equal(await evaluate('document.querySelector("[data-model-profile-header]").textContent.trim()'), "Anthropic smoke");
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-model-profile-header] button")).map(button => button.getAttribute("aria-label"))'), ["Back"]);
+  assert.equal(await evaluate('document.querySelectorAll("[data-model-option]").length'), 2);
+  await clickButton("Haiku smoke");
+  await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "claude-haiku-4-5"');
+  await evaluate('window.modelReasoningSmoke.removeProfile("anthropic-smoke")');
+  await waitFor('document.querySelectorAll("[data-model-option]").length === 0 && !document.querySelector("[data-model-profile-header]")');
+  console.log("PASS a single profile has a static header and remains selectable, and removing the last profile clears the catalog");
+
+  currentCheck = "single aggregator model icons and sync";
+  await loadFixture("gpt");
+  await evaluate('window.modelReasoningSmoke.removeProfile("anthropic-smoke")');
+  await evaluate('window.modelReasoningSmoke.removeProfile("google-smoke")');
+  await clickSelector(".pudding-composer-model-picker");
+  await clickSelector("[data-model-catalog-open]");
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-model-profile-trigger]"))'), false);
+  assert.equal(await evaluate('Boolean(document.querySelector(\'[data-model-profile-header] button[aria-label="Sync models"]\'))'), true);
+  const icons = await evaluate(`Array.from(document.querySelectorAll('[data-model-option]')).map(row => ({
+    icon: row.querySelector('[data-slot="identity-icon"]')?.style.backgroundColor,
+    selected: row.getAttribute('aria-current') === 'true',
+    check: Boolean(row.querySelector('svg.lucide-check')),
+  }))`);
+  assert.deepEqual(icons.map(item => item.icon), ["rgb(255, 105, 0)", "rgb(255, 105, 0)", "rgb(1, 1, 3)", "rgb(45, 45, 45)", "rgb(13, 13, 13)", "rgb(77, 107, 254)"]);
+  assert.equal(icons.filter(item => item.selected).length, 1);
+  assert.ok(icons.every(item => !item.check), "selection does not reserve a column after the cost");
+  const costAlignment = await evaluate(`(() => {
+    const row = document.querySelector('[data-model-option][aria-current="true"]');
+    return {
+      text: row.lastElementChild.textContent.trim(),
+      inset: row.getBoundingClientRect().right - row.lastElementChild.getBoundingClientRect().right,
+      padding: parseFloat(getComputedStyle(row).paddingRight),
+      backInHeader: Boolean(document.querySelector('[data-model-profile-header] button[aria-label="Back"]')),
+    };
+  })()`);
+  assert.equal(costAlignment.text, "2.4x");
+  assert.ok(Math.abs(costAlignment.inset - costAlignment.padding) < 1, "cost sits at the row's right padding");
+  assert.equal(costAlignment.backInHeader, true);
+  if (process.env.PUDDING_REASONING_SMOKE_OUTPUT) {
+    fs.mkdirSync(process.env.PUDDING_REASONING_SMOKE_OUTPUT, { recursive: true });
+    for (const theme of ["light", "dark"]) {
+      await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
+      await evaluate(`Promise.all(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity).map((animation) => animation.finished.catch(() => {})))`);
+      await frames();
+      fs.writeFileSync(path.join(process.env.PUDDING_REASONING_SMOKE_OUTPUT, `model-catalog-${theme}.png`), (await window.webContents.capturePage()).toPNG());
+    }
+  }
+  console.log("PASS aggregator rows show the model brands, with sync available for a single profile");
+
+  for (const [mode, model, saved] of [
+    ["mimo", "mimo-v2.6-pro", "Extra high"],
+    ["mimo-chat", "mimo-v2.6-flash", "Extra high"],
+    ["kimi", "kimi-k3", "Extra high"],
+    ["glm", "glm-5.2", "Medium"],
+    ["gpt", "gpt-5.5", "Max"],
+  ]) {
+    currentCheck = `${mode} effort choices`;
+    await loadFixture(mode);
+    await clickSelector(".pudding-composer-model-picker");
+    await waitFor(`Boolean(document.querySelector("[data-app-floating-content] button[aria-pressed=true]"))`);
+    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High", "Extra high", "Max"]);
+    assert.equal(await evaluate('document.querySelector("[data-app-floating-content] button[aria-pressed=true]").getAttribute("aria-label")'), saved);
+    const modelKey = `buzzhive-smoke:${model}`;
+    for (const [label, effort] of [["High", "high"], ["Max", "max"], ["Medium", "medium"], ["Extra high", "xhigh"], ["Low", "low"]]) {
+      await clickButton(label);
+      await waitFor(`window.modelReasoningSmoke.snapshot().preferences[${JSON.stringify(modelKey)}] === ${JSON.stringify(effort)}`);
+    }
+    snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+    assert.deepEqual(snapshot.reasoningChanges.map(change => change.effort), ["high", "max", "medium", "xhigh", "low"]);
+    console.log(`PASS ${mode} exposes all five levels and preserves each selected product preference`);
+  }
+
+  currentCheck = "Anthropic and Google five-level session preferences";
+  await loadFixture("session");
+  await clickSelector(".pudding-composer-model-picker");
+  await clickButton("Extra high");
+  await waitFor('window.modelReasoningSmoke.snapshot().session.reasoningEffort === "xhigh" && !window.modelReasoningSmoke.snapshot().pending');
+  await clickSelector(".pudding-composer-model-picker");
+  await pickGoogleModel();
+  await waitFor('window.modelReasoningSmoke.snapshot().session.model === "gemini-3.1-pro-preview" && !window.modelReasoningSmoke.snapshot().pending');
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High", "Extra high", "Max"]);
+  await clickButton("Max");
+  await waitFor('window.modelReasoningSmoke.snapshot().session.reasoningEffort === "max" && !window.modelReasoningSmoke.snapshot().pending');
+  assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["google-smoke:gemini-3.1-pro-preview"], "max");
+  console.log("PASS Anthropic xhigh and Google max survive canonical session updates");
+
+  for (const mode of ["deepseek", "deepseek-chat", "deepseek-anthropic"]) {
+    currentCheck = `${mode} effort aliases`;
+    await loadFixture(mode);
+    await clickSelector(".pudding-composer-model-picker");
+    await waitFor(`Boolean(document.querySelector("[data-app-floating-content] button[aria-pressed=true]"))`);
+    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High", "Extra high", "Max"]);
+    assert.equal(await evaluate('document.querySelector("[data-app-floating-content] button[aria-pressed=true]").getAttribute("aria-label")'), "Extra high");
+    await clickButton("Medium");
+    await waitFor('window.modelReasoningSmoke.snapshot().preferences["buzzhive-smoke:deepseek-flash"] === "medium"');
+    assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).reasoningChanges, [{ modelKey: "buzzhive-smoke:deepseek-flash", effort: "medium" }]);
+    console.log(`PASS ${mode} keeps all five levels and preserves saved xhigh and selected medium`);
+  }
+
+  for (const mode of ["deepseek-offline-draft", "deepseek-offline-session"]) {
+    currentCheck = `${mode} model switching`;
+    await loadFixture(mode);
+    await clickSelector(".pudding-composer-model-picker");
+    await waitFor("window.modelReasoningSmoke.snapshot().syncRequests === 1");
+    await clickButton("DeepSeek V4 Pro smoke");
+    await clickButton("DeepSeek V4 Flash smoke");
+    await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "deepseek-v4-flash" && !window.modelReasoningSmoke.snapshot().pending');
+    await waitFor('document.querySelector("[data-app-floating-content] button[aria-pressed=true]")?.getAttribute("aria-label") === "High"');
+    // Completing an unsuccessful background sync must not undo the slider view.
+    await evaluate("window.modelReasoningSmoke.releaseSync()");
+    await frames();
+    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High", "Extra high", "Max"]);
+    await clickButton("Extra high");
+    await waitFor('window.modelReasoningSmoke.snapshot().preferences["buzzhive-smoke:deepseek-v4-flash"] === "xhigh" && !window.modelReasoningSmoke.snapshot().pending');
+    await clickButton("DeepSeek V4 Flash smoke");
+    await clickButton("DeepSeek V4 Pro smoke");
+    await waitFor('document.querySelector("[data-app-floating-content] button[aria-pressed=true]")?.getAttribute("aria-label") === "High" && !window.modelReasoningSmoke.snapshot().pending');
+    await clickButton("DeepSeek V4 Pro smoke");
+    await clickButton("DeepSeek V4 Flash smoke");
+    await waitFor('document.querySelector("[data-app-floating-content] button[aria-pressed=true]")?.getAttribute("aria-label") === "Extra high" && !window.modelReasoningSmoke.snapshot().pending');
+    snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+    assert.equal(snapshot.selection.model, "deepseek-v4-flash");
+    assert.equal(snapshot.syncRequests, 1);
+    if (mode.endsWith("session")) {
+      assert.deepEqual(snapshot.patches.map(patch => [patch.model, patch.reasoningEffort]), [
+        ["deepseek-v4-flash", "high"], ["deepseek-v4-flash", "xhigh"],
+        ["deepseek-v4-pro", "high"], ["deepseek-v4-flash", "xhigh"],
+      ]);
+    } else {
+      assert.equal(snapshot.patches.length, 0);
+    }
+    console.log(`PASS ${mode} returns to five-level effort selection during and after failed sync, preserving saved effort`);
+  }
+
+  currentCheck = "unsupported reasoning model";
+  await loadFixture("haiku");
+  await clickSelector(".pudding-composer-model-picker");
+  await waitFor(`Boolean(document.querySelector("[data-app-floating-content]"))`);
+  const unsupportedSnapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.deepEqual(unsupportedSnapshot.reasoningChanges, []);
+  assert.deepEqual(unsupportedSnapshot.patches, []);
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-app-floating-content] button[aria-label=Medium]"))'), false);
+  assert.equal(await evaluate('Boolean(document.querySelector(".pudding-composer-reasoning-detail"))'), false);
+  console.log("PASS Haiku has no reasoning slider and opening it does not persist an effort");
+
+  currentCheck = "stop active audio while model settings are pending";
+  await loadFixture("audio-active");
+  assert.equal(await evaluate('document.querySelector("#audio-controls button").disabled'), false);
+  await clickSelector("#audio-controls button");
+  await waitFor("window.modelReasoningSmoke.snapshot().audioRequests.length === 1 && window.modelReasoningSmoke.snapshot().audioBindings.inputOwner === ''");
+  await frames();
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.deepEqual(snapshot.audioRequests, [{ enabled: false, mode: "transcribe" }]);
+  assert.equal(snapshot.audioBindings.inputMode, "");
+  assert.equal(await evaluate('document.querySelector("#audio-controls button").disabled'), true);
+  console.log("PASS an active microphone can stop while model settings block new input");
+
+  currentCheck = "block idle audio while model settings are pending";
+  await loadFixture("audio-idle");
+  assert.equal(await evaluate('document.querySelector("#audio-controls button").disabled'), true);
+  await clickSelector("#audio-controls button", { allowDisabled: true });
+  snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.deepEqual(snapshot.audioRequests, []);
+  assert.equal(snapshot.audioBindings.inputOwner, "");
+  console.log("PASS an idle microphone cannot start until model settings are ready");
+
+  currentCheck = "local Agent catalog, two columns, errors and zero API profiles";
+  window.setContentSize(920, 700);
+  for (const theme of ["light", "dark"]) {
+    await loadFixture("local-agent");
+    await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
+    await window.webContents.insertText("Keep this draft");
+    await clickSelector(".pudding-composer-model-picker");
+    await clickSelector("[data-model-catalog-open]");
+    const before = await evaluate("window.modelReasoningSmoke.snapshot().selection");
+    const agentSource = `document.querySelector('[data-model-source="local_agent:antigravity"]')`;
+    const sourceLabel = await evaluate(`${agentSource}.getAttribute("aria-label")`);
+    assert.ok(sourceLabel);
+    window.webContents.sendInputEvent({ type: "mouseMove", ...await actionablePoint(agentSource, false) });
+    await waitFor(`document.querySelector('[role="tooltip"]')?.textContent === ${JSON.stringify(sourceLabel)}`);
+    await clickSelector('[data-model-source="local_agent:antigravity"]');
+    await waitFor('Boolean(document.querySelector(\'[data-model-option="local_agent:antigravity:flash"]\'))');
+    const sourceIcon = `document.querySelector('[data-model-source="local_agent:antigravity"] img')`;
+    await waitFor(`${sourceIcon}?.naturalWidth > 0`);
+    assert.equal(await evaluate(`new URL(${sourceIcon}.src).pathname`), "/src/assets/mcp-clients/antigravity.png");
+    await evaluate('document.querySelector(\'[data-model-option="local_agent:antigravity:flash"]\').focus()');
+    await waitFor('!document.querySelector(\'[role="tooltip"]\')');
+    assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().selection"), before);
+    assert.equal(await evaluate(`(() => {
+      const left = document.querySelector('[data-model-source="local_agent:antigravity"]').getBoundingClientRect();
+      const right = document.querySelector('[data-model-option="local_agent:antigravity:flash"]').getBoundingClientRect();
+      return left.right <= right.left && right.width > 0;
+    })()`), true, "source and model are displayed in separate columns");
+    const catalogWidth = await evaluate('document.querySelector("[data-app-floating-content]").getBoundingClientRect().width');
+    assert.equal(catalogWidth, 320, "compact profile rail preserves the model column width");
+    await clickSelector('[data-model-option="local_agent:antigravity:flash"]');
+    await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "flash"');
+    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "High"]);
+    await clickButton("Low");
+    assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:flash"], "low");
+    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+    await waitFor('document.activeElement?.id === "composer-a"');
+    assert.equal(await evaluate('document.querySelector("#composer-a").value'), "Keep this draft");
+    await clickSelector(".pudding-composer-model-picker");
+    await clickSelector("[data-model-catalog-open]");
+    await clickSelector('[data-model-option="local_agent:antigravity:orchestrator"]');
+    await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "orchestrator" && document.querySelector(".pudding-composer-model-picker").getAttribute("aria-expanded") === "false" && document.activeElement?.id === "composer-a"');
+    assert.equal(await evaluate('document.querySelector("#composer-a").value'), "Keep this draft");
+    await clickSelector(".pudding-composer-model-picker");
+    await waitFor(`${agentSource}?.getAttribute("aria-pressed") === "true"`);
+    assert.equal(await evaluate('Boolean(document.activeElement?.matches("[data-model-source]") || document.querySelector(\'[role="tooltip"]\'))'), false, "opening the catalog does not highlight or describe the first profile");
+    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Tab" });
+    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Tab" });
+    await waitFor(`document.activeElement === document.querySelector('[data-model-source]') && document.querySelector('[role="tooltip"]')?.textContent === document.activeElement.getAttribute('aria-label')`);
+  }
+  for (const mode of ["local-agent-empty", "local-agent-missing", "local-agent-error"]) {
+    await loadFixture(mode);
+    await clickSelector(".pudding-composer-model-picker");
+    if (await evaluate('Boolean(document.querySelector("[data-model-catalog-open]"))')) await clickSelector("[data-model-catalog-open]");
+    await clickSelector('[data-model-source="local_agent:antigravity"]');
+    if (mode === "local-agent-empty") {
+      await clickSelector('[data-model-option="local_agent:antigravity:pro"]');
+      await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "pro"');
+    } else {
+      await waitFor('Boolean(document.querySelector("[role=status]"))');
+      assert.match(await evaluate('document.querySelector("[role=status]").textContent'), mode.endsWith("error") ? /Authentication required/ : /not found/);
+      assert.equal(await evaluate('document.querySelectorAll("[data-model-option]").length'), 0);
+    }
+  }
+  currentCheck = "Codex account catalog";
+  await loadFixture("local-agent-codex");
+  await clickSelector(".pudding-composer-model-picker");
+  if (await evaluate('Boolean(document.querySelector("[data-model-catalog-open]"))')) await clickSelector("[data-model-catalog-open]");
+  await clickSelector('[data-model-source="local_agent:codex"]');
+  const accountInHeader = "[data-model-profile-header] [data-codex-account-trigger]";
+  await waitFor(`document.querySelector('${accountInHeader}')?.textContent === "codex@example.test" && document.querySelector('[data-model-option="local_agent:codex:fixture-model"]')`);
+  assert.equal(await evaluate('document.querySelector("[data-model-profile-header]").innerText.trim()'), "codex@example.test");
+  await clickSelector(accountInHeader);
+  await waitFor('document.querySelector(\'[role="menuitemradio"][aria-checked="true"]\')?.textContent === "codex@example.test"');
+  const [addAccountLabel, manageUsageLabel, signOutLabel, loginLabel] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
+    ["codex.addAccount", "codex.manageUsage", "remote.signOut", "codex.continue"].map(key => translate(key)))`);
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(\'[role="menuitem"]\'), item => item.textContent)'), [addAccountLabel, manageUsageLabel, signOutLabel]);
+  await clickSelector('[role="menuitemradio"][aria-checked="false"]');
+  await waitFor(`document.querySelector('${accountInHeader}')?.textContent === "work@example.test" && !document.querySelector('[data-model-option="local_agent:codex:fixture-model"]')`);
+  window.setContentSize(580, 700);
+  await frames();
+  await clickSelector("[data-model-profile-trigger]");
+  await clickSelector('[role="menuitemradio"][title="Antigravity"]');
+  await waitFor('Boolean(document.querySelector(\'[data-model-option="local_agent:antigravity:flash"]\'))');
+  await clickSelector("[data-model-profile-trigger]");
+  await clickSelector('[role="menuitemradio"][title="Codex"]');
+  await waitFor(`document.querySelector('${accountInHeader}')?.textContent === "work@example.test"`);
+  await clickSelector(accountInHeader);
+  await clickElement(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent === ${JSON.stringify(signOutLabel)})`);
+  await waitFor(`Array.from(document.querySelectorAll('[data-codex-account] button')).some(button => button.textContent === ${JSON.stringify(loginLabel)})`);
+  assert.equal(await evaluate('document.querySelectorAll("[data-model-option]").length'), 0);
+  assert.deepEqual(await evaluate(`fetch("/desktop/codex/account").then(res => res.json()).then(state => state.accounts.map(({ id, signedIn }) => [id, signedIn]))`),
+    [["fixture", true], ["work", false]], "signing out affects only the selected account");
+  await clickSelector(accountInHeader);
+  await waitFor('Boolean(document.querySelector(\'[role="menuitemradio"]\'))');
+  assert.equal(await evaluate('Boolean(document.querySelector(\'[role="menuitemradio"][aria-checked="true"]\'))'), false);
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(\'[role="menuitem"]\'), item => item.textContent)'), [addAccountLabel]);
+  await clickElement(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent === "work@example.test")`);
+  await waitFor(`document.querySelector('${accountInHeader}')?.textContent === "work@example.test"`);
+  await clickSelector('[data-model-option="local_agent:codex:work-model"]');
+  await waitFor('window.modelReasoningSmoke.snapshot().selection.provider === "local_agent:codex" && window.modelReasoningSmoke.snapshot().selection.model === "work-model"');
+  const ultraLabel = await evaluate('import("/src/i18n/index.ts").then(({ translate }) => translate("provider.reasoningEffort.ultra"))');
+  await clickButton(ultraLabel);
+  await waitFor('window.modelReasoningSmoke.snapshot().preferences["local_agent:codex:work-model"] === "ultra"');
+  assert.equal(await evaluate('document.querySelector(\'[data-effort-heading="ultra"]\').textContent'), ultraLabel);
+  console.log("PASS Codex account header, current-account logout and re-login, narrow-window source switching, per-account models and localized Ultra");
+  console.log("PASS two-column browsing, actual ACP effort choices, draft/focus preservation, zero API profiles and CLI errors");
+
+  currentCheck = "all effort levels in light and dark themes";
+  window.setContentSize(1120, 820);
+  await loadFixture("palette");
+  const appearances = {};
+  for (const theme of ["light", "dark"]) {
+    await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
+    await frames();
+    await evaluate(`Promise.all(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity).map((animation) => animation.finished.catch(() => {})))`);
+    appearances[theme] = await evaluate(`Array.from(document.querySelectorAll("[data-effort-example]")).map((example) => {
+      const style = (selector) => getComputedStyle(example.querySelector(selector));
+      const expectedPalette = [
+        ["from-zinc-400 to-zinc-500", "text-zinc-600"],
+        ["from-emerald-400 to-emerald-500", "text-emerald-600"],
+        ["from-sky-400 to-blue-500", "text-blue-600"],
+        ["from-purple-400 to-purple-500", "text-purple-600"],
+        ["from-amber-400 to-amber-500", "text-amber-600"],
+      ];
+      const labels = Array.from(example.querySelectorAll("button[aria-pressed]"));
+      const selectedIndex = labels.findIndex((label) => label.getAttribute("aria-pressed") === "true");
+      const expected = expectedPalette[Math.round(selectedIndex / (labels.length - 1) * 4)];
+      const referenceStyle = (className, property) => {
+        const reference = document.createElement("div");
+        reference.className = className;
+        example.append(reference);
+        const value = getComputedStyle(reference)[property];
+        reference.remove();
+        return value;
+      };
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext("2d");
+      const rgb = (color) => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3);
+      };
+      const luminance = (color) => {
+        const linear = rgb(color).map((v) => {
+          const c = v / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+      };
+      const surface = luminance(getComputedStyle(example).backgroundColor);
+      const labelContrasts = Array.from(example.querySelectorAll("button[aria-pressed]")).map((label) => {
+        const text = luminance(getComputedStyle(label).color);
+        return (Math.max(surface, text) + 0.05) / (Math.min(surface, text) + 0.05);
+      });
+      return {
+        id: example.dataset.effortExample,
+        fill: style(".pudding-effort-fill").backgroundImage,
+        fillRGB: rgb(style(".pudding-effort-fill").getPropertyValue("--tw-gradient-to")),
+        track: style(".pudding-effort-track").backgroundColor,
+        thumb: style(".pudding-effort-thumb").backgroundImage,
+        label: style('[aria-pressed="true"]').color,
+        inactiveLabel: style('[aria-pressed="false"]').color,
+        labelContrasts,
+        expectedLight: {
+          fill: referenceStyle("bg-gradient-to-b " + expected[0], "backgroundImage"),
+          label: referenceStyle(expected[1], "color"),
+          inactiveLabel: referenceStyle("text-muted-foreground/80", "color"),
+          track: referenceStyle("bg-muted/60", "backgroundColor"),
+          thumb: referenceStyle("bg-gradient-to-b from-white to-zinc-50", "backgroundImage"),
+        },
+      };
+    })`);
+    assert.equal(appearances[theme].length, 12);
+    for (const appearance of appearances[theme]) {
+      if (theme === "light") {
+        for (const [part, expected] of Object.entries(appearance.expectedLight)) {
+          assert.equal(appearance[part], expected, `${appearance.id}: expected light-mode ${part}`);
+        }
+      } else {
+        assert.ok(appearance.labelContrasts.every((contrast) => contrast >= 4.5), `${theme}/${appearance.id}: label contrast ${appearance.labelContrasts}`);
+      }
+    }
+    const fiveLevels = appearances[theme].filter((appearance) => appearance.id.startsWith("5-"));
+    assert.equal(new Set(fiveLevels.map((appearance) => appearance.fill)).size, 5, `${theme}: every effort level has its own fill`);
+    const [gray, green, blue, purple, gold] = fiveLevels.map((appearance) => appearance.fillRGB);
+    assert.ok(Math.max(...gray) - Math.min(...gray) < 20, `${theme}: gray stays neutral`);
+    assert.ok(green[1] > green[0] * 1.2 && green[1] > green[2] * 1.05, `${theme}: green does not shift yellow`);
+    assert.ok(blue[2] > blue[0] * 1.25 && blue[2] > blue[1] * 1.05, `${theme}: blue does not shift purple`);
+    assert.ok(purple[2] > purple[1] * 1.2 && purple[0] > purple[1] * 1.1, `${theme}: purple stays purple`);
+    assert.ok(purple[0] / purple[2] > 0.6 && purple[0] / purple[2] < 0.8, `${theme}: purple is distinct from blue-violet without becoming pink`);
+    const purpleAppearance = fiveLevels.find((appearance) => appearance.id === "5-xhigh");
+    assert.ok(purpleAppearance.labelContrasts[3] >= 4.5, `${theme}: the purple effort label remains readable`);
+    assert.ok(gold[0] > gold[1] && gold[1] > gold[2] * 1.5, `${theme}: gold stays golden`);
+    if (theme === "dark") assert.ok(gold[0] >= 200 && gold[1] >= 160, "dark: gold must not darken into muddy brown");
+    const triggerColors = await evaluate(`(() => {
+      const trigger = document.querySelector(".pudding-composer-model-picker");
+      const badge = trigger.querySelector(".pudding-composer-reasoning-detail");
+      const reference = document.createElement("span");
+      reference.className = "border border-amber-400/80 dark:border-amber-300/70";
+      trigger.append(reference);
+      const expected = getComputedStyle(reference).borderTopColor;
+      reference.remove();
+      // CSSOM can serialize the same computed color as oklab or oklch.
+      // Compare rendered RGBA values, as the palette contrast checks do above.
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext("2d");
+      const rgba = (color) => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+      };
+      return {
+        text: badge?.textContent?.trim() || "",
+        actual: badge ? rgba(getComputedStyle(badge).borderTopColor) : [],
+        expected: rgba(expected),
+        boxShadow: badge ? getComputedStyle(badge).boxShadow : "none",
+      };
+    })()`);
+    assert.ok(triggerColors.text.length > 0, `${theme}: max effort renders a concise badge label`);
+    assert.deepEqual(triggerColors.actual, triggerColors.expected, `${theme}: max effort badge border uses amber palette color`);
+    assert.notEqual(triggerColors.boxShadow, "none", `${theme}: max effort badge includes a subtle golden glow`);
+    if (process.env.PUDDING_REASONING_SMOKE_OUTPUT) {
+      fs.mkdirSync(process.env.PUDDING_REASONING_SMOKE_OUTPUT, { recursive: true });
+      fs.writeFileSync(path.join(process.env.PUDDING_REASONING_SMOKE_OUTPUT, `effort-${theme}.png`), (await window.webContents.capturePage()).toPNG());
+    }
+  }
+  for (const [index, light] of appearances.light.entries()) {
+    const dark = appearances.dark[index];
+    for (const part of ["fill", "track", "thumb", "label"]) {
+      assert.notEqual(light[part], dark[part], `${light.id}: ${part} must adapt to the theme`);
+    }
+  }
+  console.log("PASS distinct purple and readable labels in both themes; other light colors and neutral trigger preserved at all 3/4/5 levels");
+
+  currentCheck = "theme switches preserve selected effort and geometry";
+  const example = '[data-effort-example="5-max"]';
+  await clickSelector(`${example} button[aria-pressed]:first-child`);
+  await waitFor(`document.querySelector('${example} button[aria-pressed="true"]').textContent.trim() === "Low"`);
+  const before = await evaluate(`document.querySelector('${example}').getBoundingClientRect().toJSON()`);
+  await evaluate('window.modelReasoningSmoke.setTheme("light")');
+  await frames();
+  assert.equal(await evaluate(`document.querySelector('${example} button[aria-pressed="true"]').textContent.trim()`), "Low");
+  assert.deepEqual(await evaluate(`document.querySelector('${example}').getBoundingClientRect().toJSON()`), before);
+  console.log("PASS selecting effort still works and theme changes preserve selection and layout");
+}
+
+async function selectProfile(name) {
+  const before = await evaluate("window.modelReasoningSmoke.snapshot().selection");
+  await clickSelector("[data-model-profile-trigger]");
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).every(item => item.querySelector('[data-slot="identity-icon"]'))`), true, "each profile option shows its brand icon");
+  await clickElement(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent.trim() === ${JSON.stringify(name)})`);
+  await waitFor(`!document.querySelector('[role="menu"]') && document.querySelector('[data-model-profile-trigger]')?.textContent.trim() === ${JSON.stringify(name)}`);
+  await evaluate('Promise.all(document.querySelector("[data-slot=popover-content]").getAnimations().map(animation => animation.finished.catch(() => {})))');
+  await frames();
+  assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().selection"), before, "browsing a profile does not change the selected model");
+}
+
+async function checkProfileTransition(name) {
+  const before = await evaluate(`({
+    profile: document.querySelector('[data-model-profile-trigger]').textContent.trim(),
+    panel: document.querySelector('[data-slot=popover-content]').getBoundingClientRect().toJSON(),
+    selection: window.modelReasoningSmoke.snapshot().selection,
+  })`);
+  await clickSelector("[data-model-profile-trigger]");
+  const menuBefore = await evaluate('document.querySelector("[role=menu]").getBoundingClientRect().toJSON()');
+  await captureHeightTransition();
+  await evaluate(`(() => {
+    const menu = document.querySelector('[role=menu]');
+    window.profileMenuExitAnimation = null;
+    menu.addEventListener('animationstart', event => {
+      if (event.animationName !== 'pudding-model-profile-menu-exit') return;
+      const animation = menu.getAnimations().find(item => item.animationName === event.animationName);
+      animation.pause();
+      animation.currentTime = 0;
+      window.profileMenuExitAnimation = animation;
+    }, { once: true });
+  })()`);
+  try {
+    await clickElement(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent.trim() === ${JSON.stringify(name)})`);
+    await waitFor('Boolean(window.profileMenuExitAnimation)');
+    assert.equal(await evaluate('window.profileMenuExitAnimation.effect.getTiming().duration'), 40);
+    await evaluate('window.profileMenuExitAnimation.currentTime = 20');
+    await frames();
+    const closing = await evaluate(`({
+      profile: document.querySelector('[data-model-profile-trigger]').textContent.trim(),
+      panel: document.querySelector('[data-slot=popover-content]').getBoundingClientRect().toJSON(),
+      menu: document.querySelector('[role=menu]').getBoundingClientRect().toJSON(),
+      opacity: Number(getComputedStyle(document.querySelector('[role=menu]')).opacity),
+      resizing: Boolean(window.modelPickerHeightAnimation),
+    })`);
+    assert.equal(closing.profile, before.profile, "old profile stays visible during menu exit");
+    assert.deepEqual(closing.panel, before.panel, "outer panel stays still during menu exit");
+    assert.deepEqual(closing.menu, menuBefore, "menu fades without moving or scaling");
+    assert.ok(closing.opacity > 0 && closing.opacity < 1);
+    assert.equal(closing.resizing, false);
+    await evaluate('window.profileMenuExitAnimation.finish()');
+    await waitFor('!document.querySelector("[role=menu]") && Boolean(window.modelPickerHeightAnimation)');
+    assert.equal(await evaluate('window.modelPickerHeightAnimation.effect.getTiming().duration'), 120);
+    const start = await heightTransitionFrame(0);
+    const middle = await heightTransitionFrame(0.5);
+    const end = await heightTransitionFrame(1);
+    assert.ok(Math.abs(start.height - before.panel.height) < 1);
+    assert.ok(middle.height > Math.min(start.height, end.height) && middle.height < Math.max(start.height, end.height));
+    for (const rect of [start, middle, end]) assert.ok(Math.abs(rect.bottom - before.panel.bottom) < 1, "height transition stays bottom anchored");
+    await finishHeightTransition();
+    assert.deepEqual(await evaluate('window.modelReasoningSmoke.snapshot().selection'), before.selection);
+  } finally {
+    await evaluate('window.restoreModelPickerAnimate()');
+  }
+}
+
+async function checkProfileIconColors() {
+  await clickSelector("[data-model-profile-trigger]");
+  const appearance = (name) => evaluate(`(() => {
+    const icon = document.querySelector('[role="menuitemradio"][title="${name}"] [data-slot="identity-icon"]');
+    return [icon, ...icon.querySelectorAll('*')].map(node => {
+      const style = getComputedStyle(node);
+      return [style.color, style.fill, style.backgroundColor];
+    });
+  })()`);
+  const buzzBefore = await appearance("BuzzHive smoke");
+  const googleBefore = await appearance("Google smoke");
+  const point = await actionablePoint(`document.querySelector('[role="menuitemradio"][title="BuzzHive smoke"]')`);
+  window.webContents.sendInputEvent({ type: "mouseMove", ...point });
+  await waitFor('document.activeElement?.title === "BuzzHive smoke"');
+  assert.deepEqual(await appearance("BuzzHive smoke"), buzzBefore, "hover keeps the brand icon's colors");
+  window.focus();
+  window.webContents.focus();
+  window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Down" });
+  window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Down" });
+  await waitFor('document.activeElement?.title === "Google smoke"');
+  assert.deepEqual(await appearance("Google smoke"), googleBefore, "keyboard focus keeps the brand icon's colors");
+  window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+  window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+  await waitFor('!document.querySelector(\'[role="menu"]\')');
+}
+
+async function pickGoogleModel() {
+  await clickSelector(".pudding-composer-model-picker");
+  await clickButton("Opus smoke");
+  await selectProfile("Google smoke");
+  await clickButton("Gemini smoke");
+}
+
+async function captureHeightTransition() {
+  // Capture and pause the real animation synchronously when it is created.
+  // An observer on a later frame can miss the entire 200 ms transition on CI.
+  await evaluate(`(() => {
+    window.modelPickerHeightAnimation = null;
+    const panel = document.querySelector("[data-app-floating-content]");
+    const animate = panel.animate;
+    panel.animate = function (...args) {
+      const animation = animate.apply(this, args);
+      if (animation.effect.getKeyframes().some((frame) => frame.height != null)) {
+        animation.pause();
+        animation.currentTime = 0;
+        window.modelPickerHeightAnimation = animation;
+      }
+      return animation;
+    };
+    window.restoreModelPickerAnimate = () => { panel.animate = animate; };
+  })()`);
+}
+
+async function beginHeightTransition(button) {
+  await captureHeightTransition();
+  try {
+    await clickButton(button);
+  } finally {
+    await evaluate("window.restoreModelPickerAnimate()");
+  }
+  assert.equal(await evaluate("Boolean(window.modelPickerHeightAnimation)"), true, `${button}: starts a height animation`);
+}
+
+async function heightTransitionFrame(progress) {
+  await evaluate(`window.modelPickerHeightAnimation.currentTime = window.modelPickerHeightAnimation.effect.getTiming().duration * ${progress}`);
+  await frames();
+  return evaluate('document.querySelector("[data-app-floating-content]").getBoundingClientRect().toJSON()');
+}
+
+async function finishHeightTransition() {
+  await evaluate("window.modelPickerHeightAnimation.finish()");
+  await frames();
+}
+
+async function clickSelector(selector, options) {
+  return clickElement(`document.querySelector(${JSON.stringify(selector)})`, options);
+}
+
+async function clickButton(text) {
+  return clickElement(`Array.from(document.querySelectorAll("[data-app-floating-content] button")).find((button) => button.textContent.trim() === ${JSON.stringify(text)} || button.getAttribute("aria-label") === ${JSON.stringify(text)} || button.getAttribute("title") === ${JSON.stringify(text)})`);
+}
+
+async function clickElement(expression, { allowDisabled = false } = {}) {
+  let point = await actionablePoint(expression, allowDisabled);
+  window.webContents.sendInputEvent({ type: "mouseMove", ...point });
+  // Hover may change styles. Recheck actionability without repeating a click.
+  point = await actionablePoint(expression, allowDisabled);
+  window.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
+  window.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
+  await frames();
+}
+
+function actionablePoint(expression, allowDisabled) {
+  // Radix mounts content before positioning it, and the popover then animates
+  // for 100 ms. DOM presence or two elapsed frames cannot establish a hit target.
+  return evaluate(`(async () => {
+    const deadline = Date.now() + 10_000;
+    let previousElement;
+    let previousBounds;
+    let stableFrames = 0;
+    while (Date.now() < deadline) {
+      const element = ${expression};
+      let reason = "missing element";
+      let bounds;
+      let point;
+      if (element?.isConnected) {
+        const rect = element.getBoundingClientRect();
+        bounds = [rect.x, rect.y, rect.width, rect.height];
+        point = { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+        const visible = element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && rect.width > 0 && rect.height > 0;
+        const disabled = element.matches(":disabled") || element.getAttribute("aria-disabled") === "true" || Boolean(element.closest("[inert]"));
+        const hit = document.elementFromPoint(point.x, point.y);
+        const receivesPointer = hit && (element.contains(hit) || (${allowDisabled} && disabled && hit.contains(element)));
+        const animatedElements = new Set(document.querySelectorAll("[data-app-floating-content]"));
+        for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) animatedElements.add(ancestor);
+        const moving = Array.from(animatedElements).some((target) => target.getAnimations().some((animation) =>
+          (animation.pending || animation.playState === "running") && animation.effect?.getComputedTiming().endTime !== Infinity));
+        reason = !visible ? "not visible"
+          : disabled && !${allowDisabled} ? "disabled"
+          : point.x < 0 || point.y < 0 || point.x >= innerWidth || point.y >= innerHeight ? "outside viewport"
+          : !receivesPointer ? "center is covered"
+          : moving ? "animation running"
+          : "waiting for stable bounds";
+        const unchanged = previousElement === element && previousBounds && bounds.every((value, index) => Math.abs(value - previousBounds[index]) < 0.1);
+        stableFrames = visible && (!disabled || ${allowDisabled}) && receivesPointer && !moving && unchanged ? stableFrames + 1 : 0;
+        if (stableFrames >= 2) {
+          window.modelReasoningSmokeLastAction = { expression: ${JSON.stringify(expression)}, bounds, point, reason: "ready" };
+          return point;
+        }
+      } else {
+        stableFrames = 0;
+      }
+      window.modelReasoningSmokeLastAction = { expression: ${JSON.stringify(expression)}, bounds, point, reason };
+      previousElement = element;
+      previousBounds = bounds;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    throw new Error("Actionability timeout: " + JSON.stringify(window.modelReasoningSmokeLastAction));
+  })()`);
+}
+
+function evaluate(code) {
+  return window.webContents.executeJavaScript(code);
+}
+
+function frames() {
+  return evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+}
+
+async function waitFor(expression) {
+  const deadline = Date.now() + 10_000;
+  do {
+    if (await evaluate(expression)) return;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  } while (Date.now() < deadline);
+  throw new Error(`Timed out during ${currentCheck}: ${expression}`);
+}
+
+async function finish(error) {
+  if (finishing) return;
+  finishing = true;
+  clearTimeout(timeout);
+  if (error) {
+    console.error(error);
+    if (window && !window.webContents.isDestroyed()) {
+      let diagnosticTimeout;
+      try {
+        const diagnosticsRequest = evaluate(`(() => {
+          const describe = (element) => {
+            if (!element) return null;
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return { tag: element.tagName, id: element.id, text: element.textContent?.trim().slice(0, 160), label: element.getAttribute("aria-label"), state: element.getAttribute("data-state"), expanded: element.getAttribute("aria-expanded"), disabled: element.matches(":disabled"), bounds: [rect.x, rect.y, rect.width, rect.height], opacity: style.opacity, transform: style.transform };
+          };
+          return {
+            url: location.href,
+            focused: document.hasFocus(),
+            activeElement: describe(document.activeElement),
+            lastAction: window.modelReasoningSmokeLastAction,
+            state: window.modelReasoningSmoke?.snapshot(),
+            buttons: Array.from(document.querySelectorAll("button")).map(describe),
+            popovers: Array.from(document.querySelectorAll("[data-app-floating-content]")).map(describe),
+          };
+        })()`);
+        const diagnostics = await Promise.race([
+          diagnosticsRequest,
+          new Promise((_resolve, reject) => {
+            diagnosticTimeout = setTimeout(() => reject(new Error("Smoke diagnostics timed out")), 2_000);
+          }),
+        ]);
+        console.error("SMOKE_DIAGNOSTICS", JSON.stringify({ currentCheck, windowFocused: window.isFocused(), ...diagnostics }));
+      } catch (diagnosticError) {
+        console.error("Could not capture smoke diagnostics", diagnosticError);
+      } finally {
+        clearTimeout(diagnosticTimeout);
+      }
+    }
+  }
+  window?.destroy();
+  await server?.close();
+  fs.rmSync(smokeHome, { recursive: true, force: true });
+  app.exit(error ? 1 : 0);
+}

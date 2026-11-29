@@ -1,0 +1,31 @@
+.pudding-editor-toolbar {
+  display:flex; align-items:center; gap:12px; height:44px; min-height:44px; flex-shrink:0; padding:0 var(--workspace-toggle-right);
+  padding-left:var(--toolbar-divider-content-gap);
+  border-bottom:1px solid var(--workspace-border); background:var(--workspace-content-toolbar-background); color:var(--muted-foreground);
+}
+.pudding-editor-toolbar-leading, .pudding-editor-toolbar-actions, .pudding-editor-toolbar-group { display:flex; align-items:center; gap:2px; flex-shrink:0; }
+.pudding-editor-toolbar-leading { gap:6px; }
+.pudding-editor-toolbar-actions { gap:4px; }
+.pudding-editor-toolbar-scroll { display:flex; align-items:center; gap:12px; min-width:0; flex:1; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
+.pudding-editor-toolbar-scroll::-webkit-scrollbar { display:none; }
+.pudding-editor-toolbar.pudding-project-file-toolbar { height:36px; min-height:36px; gap:8px; }
+.pudding-project-file-toolbar .pudding-editor-toolbar-scroll { overflow:hidden; }
+.pudding-editor-toolbar button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; flex-shrink:0; width:var(--toolbar-icon-button-size); min-width:var(--toolbar-icon-button-size); height:var(--toolbar-icon-button-size); min-height:var(--toolbar-icon-button-size);
+  padding:0; border:0; border-radius:var(--radius-md); background:transparent; color:inherit; font-size:12px; white-space:nowrap; cursor:pointer;
+}
+.pudding-editor-toolbar button svg { width:var(--toolbar-icon-size); height:var(--toolbar-icon-size); flex-shrink:0; }
+.pudding-editor-toolbar button .pudding-toolbar-chevron { width:12px; height:12px; }
+.pudding-editor-toolbar button.pudding-toolbar-dropdown { width:auto; padding:0 7px; }
+.pudding-editor-toolbar button.pudding-toolbar-select { min-width:80px; justify-content:space-between; }
+.pudding-editor-toolbar button.pudding-toolbar-select > svg { width:12px; height:12px; }
+.pudding-editor-toolbar button:not(:disabled):hover { background:var(--interactive-hover); color:var(--foreground); }
+.pudding-editor-toolbar button[aria-expanded=true], .pudding-editor-toolbar button[aria-pressed=true]:not([data-selected-background=none]) { background:var(--interactive-selected); color:var(--foreground); }
+.pudding-editor-toolbar button:not(:disabled):active { background:var(--interactive-pressed); }
+.pudding-editor-toolbar button:disabled { opacity:.4; cursor:default; }
+.pudding-editor-toolbar button:focus-visible { outline:none; box-shadow:inset 0 0 0 2px color-mix(in oklch, var(--ring) 50%, transparent); }
+.pudding-editor-save-state { display:block; min-width:6em; margin-right:4px; text-align:right; font-size:12px; white-space:nowrap; color:var(--muted-foreground); }
+.pudding-editor-save-state[data-state=error], .pudding-editor-save-state[data-state=conflict] { color:var(--destructive); }
+.pudding-editor-save-state[data-state=dirty] { color:var(--foreground); }
+.pudding-editor-file-menu [role=menuitem]:not([data-disabled]):hover { background:var(--interactive-hover); color:var(--foreground); }
+@media (max-width:640px) { .pudding-editor-toolbar { gap:8px; } }

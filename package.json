@@ -1,0 +1,37 @@
+{
+  "name": "pudding-desktop",
+  "version": "0.16.0",
+  "private": true,
+  "packageManager": "npm@11.6.0",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/teatak/pudding-desktop",
+  "description": "Pudding desktop workspace",
+  "author": "teatak",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "desktop:dev": "node scripts/desktop-dev.cjs",
+    "test": "npm run test:electron",
+    "test:electron": "node --test --test-reporter=tap --test-concurrency=2 --test-timeout=180000 electron/test/*.test.cjs",
+    "smoke:session-restart": "node scripts/smoke-session-restart.cjs",
+    "smoke:electron-browser": "npm --prefix web run smoke:electron-browser",
+    "test:browser-native": "node scripts/browser-regression.cjs",
+    "smoke:electron-workspace": "npm --prefix web run smoke:electron-workspace",
+    "smoke:windows": "node scripts/windows-smoke.cjs",
+    "smoke:windows:project": "node scripts/windows-smoke.cjs windows-project",
+    "smoke:windows:chrome": "node scripts/windows-smoke.cjs windows-chrome",
+    "smoke:windows:widget": "node scripts/windows-smoke.cjs windows-widget",
+    "smoke:windows:tray": "node scripts/windows-smoke.cjs windows-tray",
+    "package:windows": "node scripts/package-desktop.cjs",
+    "smoke:windows:packaged": "node scripts/windows-packaged-smoke.cjs",
+    "check:secrets": "node scripts/scan-secrets.cjs",
+    "legal:generate": "node scripts/generate-third-party-notices.cjs",
+    "core:prepare": "node scripts/core-dependency.cjs prepare",
+    "pretest:electron": "node scripts/core-dependency.cjs snapshot"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.9"
+  },
+  "devDependencies": {
+    "electron-builder": "26.15.6"
+  }
+}

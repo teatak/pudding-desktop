@@ -1,0 +1,42 @@
+<!doctype html>
+<title>Browser sizing</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f6f6; font: 16px system-ui; }
+  main { margin: 24px; }
+  #chart { height: 160px; background: #3178c6; }
+  table { table-layout: fixed; border-collapse: collapse; background: white; }
+  td { padding: 16px; border: 1px solid #999; }
+  #edge { position: fixed; right: 0; bottom: 0; width: 40px; height: 40px; background: cyan; }
+</style>
+<main>
+  <h1>Browser viewport</h1><input id="draft" value="saved draft">
+  <p>Chart and table resize asynchronously after measuring their container.</p>
+  <div id="chart"></div>
+  <table><tr><td>Page</td><td>Status</td><td>Count</td></tr><tr><td>/example</td><td>Indexed</td><td>5</td></tr></table>
+</main>
+<div id="edge"></div>
+<script>
+  window.viewportSizes = [{width: innerWidth, height: innerHeight}];
+  addEventListener('resize', () => viewportSizes.push({width: innerWidth, height: innerHeight}));
+  const container = document.querySelector('main');
+  const chart = document.querySelector('#chart');
+  const table = document.querySelector('table');
+  let layoutFrame;
+  new ResizeObserver(() => {
+    cancelAnimationFrame(layoutFrame);
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = requestAnimationFrame(() => {
+        const width = container.clientWidth;
+        chart.style.width = width + 'px';
+        table.style.width = width + 'px';
+        chart.textContent = 'Chart width: ' + width;
+      });
+    });
+  }).observe(container);
+  window.contentGeometry = () => ({
+    width: innerWidth, height: innerHeight,
+    expected: container.clientWidth,
+    chart: chart.getBoundingClientRect().width,
+    table: table.getBoundingClientRect().width,
+  });
+</script>

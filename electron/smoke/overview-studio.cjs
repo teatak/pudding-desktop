@@ -1,0 +1,115 @@
+const assert = require('node:assert/strict');
+
+module.exports = async ({ api, js, waitFor, click, clickText, input, check, screenshot, goOverview, sessionID, secondaryID }) => {
+  const section = '[data-library-studio]';
+  const search = '[data-library-studio-search]';
+  const rowCount = () => js(`document.querySelectorAll('${section} [data-library-open]').length`);
+  const scrollTo = async selector => {
+    await js(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);
+    await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+  };
+  const docs = [];
+  for (let i = 1; i <= 7; i++) docs.push(await api('/studio/items', 'POST', {
+    kind: 'page', name: `共享资料 ${i}`, body: `Content ${i}`, sourceSessionID: secondaryID,
+  }));
+  const table = await api('/studio/items', 'POST', {
+    kind: 'sheet', name: '共享表格', body: {columns:[{id:'name',name:'名称',type:'text'}],rows:[]},
+  });
+  const favorite = await api('/studio/items', 'POST', {kind:'page',name:'已收藏文档',body:'Favorite'});
+  await api(`/sessions/${sessionID}/library/favorites`, 'POST', {kind:'studio',savedItemID:favorite.id});
+  const archived = await api('/studio/items', 'POST', {kind:'page',name:'已归档文档',body:'Archived'});
+  await api(`/studio/items/${archived.id}/archive`, 'POST', {expectedRevision:archived.revision});
+  await api(`/sessions/${secondaryID}/studio/items/${docs[0].id}/open`, 'POST', {});
+  const otherMounts = (await api(`/sessions/${secondaryID}/studio/mounts`)).items;
+  const beforeMessages = (await api(`/sessions/${sessionID}/messages`)).messages;
+  await js("import('/src/studio/client.ts').then(async m=>{const {router}=await import('/src/main.tsx');await m.invalidateStudioItems(router.options.context.queryClient)})");
+  await waitFor(() => js(`!!document.querySelector('${search}')`), 'Studio search appears for a large library');
+  await scrollTo(section);
+  assert.equal(await rowCount(), 6, 'only the six most recently updated items are shown initially');
+  assert.equal(await js("document.querySelector('[data-workspace-overview]').textContent.includes('workspace.kind.page')"), false, 'document kind has a translated label');
+  await scrollTo(`${section} > button`);
+  await click(`${section} > button`);
+  await waitFor(async () => await rowCount() === 9, 'view all includes seven documents, a table and the existing widget');
+  assert.equal(await js(`document.querySelector('${section}').textContent.includes('已收藏文档')`), false, 'favorites are not duplicated');
+  assert.equal(await js("document.querySelector('[data-workspace-overview]').textContent.includes('已归档文档')"), false, 'archived content stays hidden');
+  check('overview Studio lists global documents, tables and widgets with six-item preview; favorites and archived content are excluded');
+
+  await scrollTo(search);
+  await input(search, '共享资料 1');
+  await waitFor(async () => await rowCount() === 1, 'search finds content from another conversation');
+  await click(`${section} [data-library-open]`);
+  await waitFor(() => js(`!!document.querySelector('[data-page="${docs[0].id}"]')`), 'unfavorited document opens in the workspace');
+  assert.equal(await js("new URLSearchParams(location.search).get('session')"), sessionID);
+  for (let i = 0; i < 2; i++) {
+    await goOverview();
+    await scrollTo(section);
+    assert.equal(await rowCount(), 1, 'already open content remains in Studio');
+    await click(`${section} [data-library-open]`);
+    await waitFor(() => js("document.querySelector('[data-workspace-tab-key^=\"studio:\"][data-selected=true]')!==null"), 'document tab selected');
+  }
+  assert.equal((await api(`/sessions/${sessionID}/studio/mounts`)).items.filter(item => item.itemID === docs[0].id).length, 1, 'reopening reuses the current conversation mount');
+  assert.deepEqual((await api(`/sessions/${secondaryID}/studio/mounts`)).items, otherMounts, 'opening does not change the source conversation mounts');
+  await goOverview();
+  await scrollTo(search);
+  await input(search, '共享表格');
+  await waitFor(async () => await rowCount() === 1, 'table search result');
+  await click(`${section} [data-library-open]`);
+  await waitFor(() => js(`!!document.querySelector('[data-native-sheet="${table.id}"]')`), 'unfavorited table opens directly');
+  assert.deepEqual((await api(`/sessions/${sessionID}/messages`)).messages, beforeMessages, 'opening Studio content sends no messages');
+  const entries = (await api(`/sessions/${sessionID}/library`)).entries;
+  assert.ok(entries.filter(entry => [docs[0].id, table.id].includes(entry.savedItemID)).every(entry => !entry.favoriteID), 'opening does not favorite content');
+  check('unfavorited documents and tables open in the current conversation without messages or favorites, preserve the source conversation and reuse existing tabs');
+
+  await goOverview();
+  await scrollTo(search);
+  await input(search, '共享资料 1');
+  await waitFor(async () => await rowCount() === 1, 'document search result restored');
+  const menu = 'button[aria-label="更多操作 共享资料 1"]';
+  await click(`${section} ${menu}`);
+  await clickText('收藏', '[role="menuitem"]');
+  await waitFor(async () => await rowCount() === 0, 'favorited content leaves the Studio section');
+  await waitFor(() => js("document.querySelector('[data-library-favorites]').textContent.includes('共享资料 1')"), 'content appears under favorites');
+  await scrollTo(`[data-library-favorites] ${menu}`);
+  await click(`[data-library-favorites] ${menu}`);
+  await clickText('取消收藏', '[role="menuitem"]');
+  await waitFor(async () => await rowCount() === 1, 'unfavorited content returns to Studio even with its tab open');
+  await scrollTo(`${section} ${menu}`);
+  await click(`${section} ${menu}`);
+  await clickText('归档', '[role="menuitem"]');
+  await waitFor(async () => await rowCount() === 0, 'archived content leaves the Studio section');
+  assert.equal(await js("!!document.querySelector('[role=alertdialog]')"), false, 'archive requires no confirmation');
+  assert.ok((await api('/studio/items?scope=archived')).items.some(item => item.id === docs[0].id && item.archivedAt));
+  await input(search, '不存在的内容');
+  await waitFor(() => js(`document.querySelector('${section}').textContent.includes('暂无匹配的内容')`), 'search empty state');
+  await input(search, '');
+  await scrollTo(section);
+  await screenshot('workspace-overview-studio');
+  check('overview Studio supports favorite, unfavorite, archive and search empty states using the same canonical library');
+
+  // New tabs are browser-only; Studio stays accessible from overview.
+  const browserCount = (await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length;
+  await click('[data-workspace-add]');
+  await waitFor(() => js("!!document.querySelector('[data-workspace-tab-key^=\"browser:\"][data-selected=true]')"), 'plus selects a browser tab');
+  await waitFor(() => js("!!document.querySelector('section[aria-label=\"新标签页\"]')"), 'browser start page appears');
+  assert.equal(await js("document.querySelector('[data-workspace-add]').getAttribute('aria-label')"), '新建标签页');
+  assert.equal(await js("document.querySelector('section[aria-label=\"新标签页\"]').textContent.includes('共享资料')"), false, 'new tab does not list Studio documents');
+  assert.equal(await js("!!document.querySelector('[data-new-tab-studio]')"), false, 'new tab has no Studio picker');
+  await goOverview();
+  for (const entry of [docs[1], docs[2]]) {
+    await scrollTo(search);
+    await input(search, entry.name);
+    await waitFor(async () => await rowCount() === 1, 'overview finds the document');
+    await click(`${section} [data-library-open]`);
+    await waitFor(() => js(`!!document.querySelector('[data-page="${entry.id}"]')`), 'document opens from overview');
+    await goOverview();
+  }
+  const mounts = (await api(`/sessions/${sessionID}/studio/mounts`)).items;
+  for (const entry of [docs[1], docs[2]]) {
+    const mount = mounts.find(item => item.itemID === entry.id);
+    assert.ok(mount);
+    assert.ok(await js(`!!document.querySelector('[data-workspace-tab-key="studio:${mount.id}"]')`), 'both documents retain their own tabs');
+  }
+  assert.equal((await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length, browserCount + 1, 'opening documents leaves the browser tab alone');
+  assert.deepEqual((await api(`/sessions/${sessionID}/messages`)).messages, beforeMessages, 'opening content sends no messages');
+  check('new tabs stay browser-only; overview opens two documents in separate tabs without replacing the browser');
+};

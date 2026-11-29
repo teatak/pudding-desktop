@@ -1,0 +1,763 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { JSDOM } from "jsdom";
+import { act, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestViteServer } from "./vite-test-server.ts";
+
+const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
+for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const { createRoot } = await import("react-dom/client");
+after(() => dom.window.close());
+const server = await createTestViteServer();
+const { TurnParts, partsFromMessages, partsFromOverlay, mergeHostToolParts } = await server.ssrLoadModule("/src/components/transcript/TurnParts.tsx");
+const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
+const { toolIcon } = await server.ssrLoadModule("/src/lib/toolPresentation.ts");
+
+async function selectRawTab(dialog: Element, key: string) {
+  const tab = [...dialog.querySelectorAll<HTMLElement>('[role="tab"]')].find(node => node.textContent === translate(key, "en"));
+  assert.ok(tab, key);
+  await act(async () => tab.dispatchEvent(new dom.window.MouseEvent("mousedown", { bubbles: true, button: 0 })));
+  assert.equal(tab.getAttribute("aria-selected"), "true");
+  return JSON.parse(dialog.querySelector('[role="tabpanel"]:not([hidden]) code')!.textContent!);
+}
+
+const image = (id: string) => ({ id, name: `${id}.png`, attachmentKey: `media/${id}.png`, mime: "image/png", size: 100, url: `/sessions/media/attachments/${id}.png` });
+function project(names: string[], live: boolean, sharedImage = false) {
+  const tools = names.map((name, i) => ({ name, id: `call-${i}`, attachment: image(sharedImage ? "shared" : `image-${i}`) }));
+  if (live) return partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: tools.map(({ name, id, attachment }) => ({
+    type: "tool", callID: id, name, phase: "ok", argsText: "{}", resultContent: "{}", resultOk: true, attachments: [attachment],
+  })) }, "");
+  const messages = [{ id: "reply", sessionID: "media", turnID: "turn", role: "assistant", parts: tools.flatMap(({ name, id, attachment }) => [
+    { type: "tool_use", id, name, args: {} },
+    { type: "tool_result", id, name, ok: true, content: "{}", attachments: [attachment] },
+    // The backend also persists model-context images as standalone parts.
+    { type: "attachment", ...attachment },
+  ]) }];
+  const before = structuredClone(messages);
+  const parts = partsFromMessages(messages);
+  assert.deepEqual(messages, before, "presentation leaves canonical attachments untouched");
+  return parts;
+}
+function render(parts: unknown[], open = false, showRawToolInfo = false) {
+  const client = new QueryClient();
+  try {
+    return JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+      parts, token: "", disclosureRootKey: "media", displaySettings: { showRawToolInfo },
+      disclosure: { hasState: () => open, isOpen: () => open, setOpen: () => {} },
+    }))));
+  } finally { client.clear(); }
+}
+
+function renderStreamedText(text: string, status = "streaming", parts: object[] = [{ type: "text", text }]) {
+  return render(partsFromOverlay({ sessionID: "media", turnID: "turn", parts, status, text }, text, "streaming_text"));
+}
+
+test("streamed web and file links keep their formatted label until the destination closes", () => {
+  for (const destination of ["https://example.com/" + "long-path/".repeat(40) + "a(b)", "</folder/long name/report.md>", "/folder/a\\(b\\).md", "url (title with spaces)"]) {
+    const prefix = "查看 [**报告**](";
+    for (const end of new Set([0, 1, Math.ceil(destination.length / 2), destination.length - 1, destination.length])) {
+      const fragment = renderStreamedText(prefix + destination.slice(0, end));
+      assert.equal(fragment.querySelector("p")?.textContent, "查看 报告");
+      assert.equal(fragment.querySelector("strong")?.textContent, "报告");
+      assert.equal(fragment.querySelector("a"), null);
+    }
+    const completed = prefix + destination + ")";
+    const link = renderStreamedText(completed).querySelector("a");
+    assert.equal(link?.textContent, "报告");
+    assert.equal(link?.outerHTML, renderStreamedText(completed, "completed").querySelector("a")?.outerHTML);
+  }
+});
+
+test("pending link projection ends at the text part boundary or when streaming stops", () => {
+  const text = "See [report](/folder/unfinished";
+  for (const status of ["completed", "cancelled", "failed"]) {
+    assert.equal(renderStreamedText(text, status).querySelector("p")?.textContent, text);
+  }
+  const saved = partsFromMessages([{ id: "reply", role: "assistant", parts: [{ type: "text", text }] }]);
+  assert.equal(render(saved).querySelector("p")?.textContent, text);
+  assert.equal(renderStreamedText(text, "streaming", []).querySelector("p")?.textContent, "See report");
+  const parts = [{ type: "text", text }, { type: "thought", text: "thinking" }, { type: "text", text }];
+  const paragraphs = renderStreamedText(text, "streaming", parts).querySelectorAll("p");
+  assert.equal(paragraphs[0].textContent, text);
+  assert.equal(paragraphs[paragraphs.length - 1].textContent, "See report");
+});
+
+test("link-like text in code, escapes and ordinary prose keeps its Markdown meaning", () => {
+  for (const text of ["`[name](url`", "```text\n[name](url", "\\[literal](path", "[x](two words", "already [done](url) and plain text"]) {
+    const actual = renderStreamedText(text);
+    const final = renderStreamedText(text, "completed");
+    assert.equal(actual.textContent, final.textContent);
+    assert.equal(actual.querySelectorAll("a").length, final.querySelectorAll("a").length);
+  }
+});
+
+test("Markdown fences preview by default and keep the original source available during streaming", async (context) => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const client = new QueryClient();
+  const writes: string[] = [];
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (value: string) => { writes.push(value); } } });
+  context.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+  function button(key: string) {
+    const label = translate(key, "en");
+    const match = [...host.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === label);
+    assert.ok(match, label);
+    return match;
+  }
+  async function show(source: string, active: boolean) {
+    const text = "````markdown\n" + source + (active ? "" : "\n````");
+    await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+      parts: [{ type: "text", key: "doc", text, active }], disclosureRootKey: "doc",
+    }))));
+  }
+  const source = '# Guide\n\n1. Run `example`\n\n<img src="/files/demo.png" alt="Demo">\n\n```sh\nexample --help\n```';
+  await show(source, true);
+  assert.equal(host.querySelector("h1")?.textContent, "Guide");
+  assert.equal(host.querySelector("li code")?.textContent, "example");
+  assert.equal(host.querySelector("pre code")?.textContent, "example --help");
+  assert.ok(host.querySelector('img[alt="Demo"]'));
+  // The shell example inside the preview keeps its own wrap control.
+  await act(async () => button("transcript.codeNoWrap").click());
+  assert.equal(button("transcript.codeWrap").getAttribute("aria-pressed"), "false");
+  const toggle = button("project.browserSource");
+  const copy = button("common.copy");
+  assert.deepEqual([...host.querySelectorAll("button")].slice(0, 2), [toggle, copy]);
+  await act(async () => copy.click());
+  assert.equal(writes.at(-1), source);
+  await act(async () => toggle.click());
+  const complete = source + "\n\nDone.";
+  await show(complete, false);
+  assert.equal(host.querySelector("h1"), null);
+  assert.equal(host.querySelector("img"), null);
+  assert.equal(host.querySelector("pre code")?.textContent, complete);
+  assert.equal(button("editor.preview"), toggle);
+  assert.deepEqual([...host.querySelectorAll("button")], [toggle, copy]);
+  await act(async () => copy.click());
+  assert.equal(writes.at(-1), complete);
+  await act(async () => button("editor.preview").click());
+  assert.equal(host.querySelector("h1")?.textContent, "Guide");
+  assert.ok([...host.querySelectorAll("p")].some(node => node.textContent === "Done."));
+
+  const shortFence = renderStreamedText("```MD\n# Heading\n```", "completed");
+  assert.equal(shortFence.querySelector("h1")?.textContent, "Heading");
+});
+
+test("activity titles and the collapsed group follow each tool call through overlapping updates", async () => {
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const { AssistantOutput } = await server.ssrLoadModule("/src/components/transcript/AssistantOutput.tsx");
+  const sessionID = "shimmer", turnID = "shimmer-turn";
+  const client = new QueryClient();
+  const send = (event: object) => useOverlayStore.getState().applyEvent({ sessionID, turnID, ...event });
+  const command = { kind: "turn.tool", callID: "acp:cmd", name: "antigravity.run_command" };
+  const search = { kind: "turn.tool", callID: "search", name: "builtin_web_search" };
+  const approval = { approvalID: "approval", approvalKind: "agent_permission", callID: command.callID };
+  const running = (key: string) => translate("transcript.toolRunningName", "en").replace("{name}", translate(key, "en"));
+  const commandTitle = running("transcript.toolCommandRun");
+  const searchTitle = running("transcript.toolWebSearch");
+  function check(expected: string[]) {
+    const { assistants, turnPhases } = useOverlayStore.getState();
+    for (const open of [true, false]) {
+      const view = createElement(AssistantOutput, {
+        sessionID, token: "", disclosureRootKey: turnID,
+        assistant: { kind: "live", overlay: assistants[turnID], phase: turnPhases[sessionID] },
+        displaySettings: { showRawToolInfo: false },
+        disclosure: { hasState: () => true, isOpen: () => open, setOpen: () => {} },
+      });
+      const root = JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, view)));
+      const titles = Array.from(root.querySelectorAll("[data-transcript-activity-label]"), node => node.textContent || "");
+      const labels = open ? expected : expected.slice(-1);
+      assert.equal(titles.length, labels.length, JSON.stringify({ open, titles, labels }));
+      labels.forEach((label, index) => assert.ok(titles[index].startsWith(label), `${titles[index]} starts with ${label}`));
+    }
+  }
+  try {
+    send({ ...command, phase: "streaming_args" });
+    send({ ...search, phase: "streaming_args" });
+    check([translate("transcript.toolPreparingName", "en").replace("{name}", translate("transcript.toolWebSearch", "en"))]);
+    send({ ...command, phase: "running" });
+    check([commandTitle]);
+    send({ ...search, phase: "output", stream: "stdout", content: "progress" });
+    check([commandTitle, searchTitle]);
+    send({ ...approval, kind: "approval.requested" });
+    check([searchTitle]);
+    send({ ...approval, kind: "approval.resolved", status: "approved" });
+    check([commandTitle, searchTitle]);
+    send({ ...search, phase: "ok", ok: true });
+    check([commandTitle]);
+    send({ kind: "turn.cancelled", seq: 1 });
+    check([]);
+  } finally {
+    client.clear();
+    useOverlayStore.getState().clearSession(sessionID);
+  }
+});
+
+test("thinking, file summaries, fallback phases and compaction share activity styling through completion", async () => {
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const { AssistantOutput, CompactRunMarker } = await server.ssrLoadModule("/src/components/transcript/AssistantOutput.tsx");
+  const sessionID = "activity-states", turnID = "activity-states-turn";
+  const client = new QueryClient();
+  const send = (event: object) => useOverlayStore.getState().applyEvent({ sessionID, turnID, ...event });
+  function activity(open: boolean) {
+    const { assistants, turnPhases } = useOverlayStore.getState();
+    return JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(AssistantOutput, {
+      sessionID, token: "", disclosureRootKey: turnID,
+      assistant: { kind: "live", overlay: assistants[turnID], phase: turnPhases[sessionID] },
+      disclosure: { hasState: () => true, isOpen: () => open, setOpen: () => {} },
+    }))));
+  }
+  function check(label: string | null, summary = "") {
+    for (const open of [false, true]) {
+      const root = activity(open);
+      const labels = root.querySelectorAll("[data-transcript-activity-label]");
+      assert.equal(labels.length, label === null ? 0 : 1, root.textContent || "");
+      if (label !== null) {
+        assert.ok(labels[0].textContent?.includes(label), label);
+        assert.ok(labels[0].textContent?.includes(summary), summary);
+      }
+    }
+  }
+  try {
+    send({ kind: "turn.started", seq: 1 });
+    check(translate("transcript.phaseAwaitingModel", "en"));
+    send({ kind: "turn.compaction", phase: "started" });
+    check(translate("transcript.compactRunning", "en"));
+    send({ kind: "turn.compaction", phase: "finished" });
+    check(translate("transcript.phaseAwaitingModel", "en"));
+    send({ kind: "turn.delta", part: "thought", delta: "Inspect the files" });
+    check(translate("transcript.thinking", "en"));
+    for (const [name, key, args] of [
+      ["builtin_file_slice", "transcript.toolFileSlice", { path: "internal/api/external_agents.go" }],
+      ["builtin_file_search", "transcript.toolFileSearch", { path: "internal/api", pattern: "external" }],
+      ["builtin_file_list", "transcript.toolFileList", { path: "cmd/puddingd" }],
+    ] as const) {
+      const tool = { kind: "turn.tool", callID: name, name, argsText: JSON.stringify(args) };
+      send({ ...tool, phase: "streaming_args" });
+      check(translate("transcript.toolPreparingName", "en").replace("{name}", translate(key, "en")));
+      send({ ...tool, phase: "running" });
+      check(translate("transcript.toolRunningName", "en").replace("{name}", translate(key, "en")));
+      send({ ...tool, phase: "ok", ok: true, content: "{}" });
+      check(translate(key, "en"), args.path);
+    }
+    send({ kind: "turn.tool", callID: "failed", name: "builtin_file_slice", phase: "error", ok: false, content: "permission denied" });
+    check(translate("transcript.phaseAwaitingFollowup", "en"));
+    send({ kind: "turn.delta", part: "text", delta: "Done" });
+    check(null);
+    send({ kind: "turn.completed", seq: 2 });
+    check(null);
+    for (const error of [undefined, { message: "Failed" }, { code: "compact_not_reduced", message: "No gain" }]) {
+      const run = { sessionID, clientMessageID: "compact", startedAt: "", error };
+      const root = JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(CompactRunMarker, { run, token: "" }))));
+      assert.equal(root.querySelectorAll("[data-transcript-activity-label]").length, error ? 0 : 1);
+    }
+  } finally {
+    client.clear();
+    useOverlayStore.getState().clearSession(sessionID);
+  }
+});
+
+test("tool activity is shared by all tool families, including unknown plugin tools and MCP forwarding", () => {
+  for (const name of ["builtin_file_read", "builtin_file_slice", "builtin_file_list", "builtin_file_search", "builtin_command_run",
+    "builtin_web_search", "builtin_browser_observe", "builtin_computer_observe", "builtin_media_read", "builtin_graphql_request",
+    "builtin_request_user_input", "builtin_session_create", "builtin_widget_create", "builtin_content_read",
+    "antigravity.run_command", "antigravity.read_file", "antigravity.mcp_pudding_host_demo_pudding_tools",
+    "antigravity.mcp_pudding_host_demo_pudding_call", "custom_plugin.unlisted_tool"]) {
+    for (const open of [false, true]) {
+      const parts = partsFromOverlay({ sessionID: "tools", turnID: "tools-turn", status: "streaming", text: "", parts: [
+        { type: "thought", text: "Earlier thinking" },
+        { type: "tool", callID: "activity-tool", name, phase: "running", argsText: "{}" },
+      ] }, "", "executing_tool");
+      const root = render(parts, open);
+      assert.equal(root.querySelectorAll("[data-transcript-activity-label]").length, 1, `${name}, open=${open}`);
+      assert.equal(root.querySelectorAll('[data-slot="spinner"]').length, 1, "the visible spinner and sweep agree");
+      const stopped = render(parts.map((part: any) => ({ ...part, active: false })), open);
+      assert.equal(stopped.querySelectorAll("[data-transcript-activity-label]").length, 0, "historical tools never animate");
+    }
+  }
+});
+
+test("a late ACP failure updates its original tool row before the answer", () => {
+  const parts = partsFromMessages([
+    { id: "start", turnID: "turn", role: "assistant", parts: [{ type: "tool_use", id: "acp:slow", name: "antigravity.run_command", args: { command: "search" } }] },
+    { id: "answer", turnID: "turn", role: "assistant", parts: [{ type: "text", text: "The answer" }] },
+    { id: "finish", turnID: "turn", role: "tool", parts: [{ type: "tool_result", id: "acp:slow", name: "antigravity.run_command", ok: false, content: "terminated" }] },
+  ]);
+  assert.deepEqual(parts.map((part: any) => part.type), ["tool_use", "text"]);
+  assert.equal(parts[0].resultOk, false);
+  assert.equal(parts[0].resultContent, "terminated");
+  assert.deepEqual(parts[0].args, { command: "search" });
+  assert.equal(parts[1].text, "The answer");
+});
+
+for (const live of [false, true]) {
+  test(`${live ? "live" : "canonical"} hosted MCP details preserve calls without duplicating the business summary`, () => {
+    const host = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_";
+    const calls = [
+      { id: "acp:catalog", name: host + "tools", ok: true, args: {} },
+      { id: "acp:wrapper", name: host + "call", ok: true, args: { tool: "builtin_file_read", arguments: { path: "a.ts" } } },
+      { id: "file-read", name: "builtin_file_read", ok: true, args: { path: "a.ts" } },
+      { id: "acp:failed", name: host + "call", ok: false, args: { tool: "builtin_file_read", arguments: { path: "b.ts" } } },
+      { id: "file-read-2", name: "builtin_file_read", ok: true, args: { path: "b.ts" } },
+      { id: "acp:native", name: "antigravity.run_command", ok: true, args: {} },
+    ];
+    const parts = live ? partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: calls.map(call => ({
+      type: "tool", callID: call.id, name: call.name, phase: call.ok ? "ok" : "error", resultOk: call.ok,
+      argsText: JSON.stringify(call.args), resultContent: call.ok ? "{}" : "MCP transport failed",
+    })) }, "") : partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: calls.flatMap(call => [
+      { type: "tool_use", id: call.id, name: call.name, args: call.args },
+      { type: "tool_result", id: call.id, name: call.name, ok: call.ok, content: call.ok ? "{}" : "MCP transport failed" },
+    ]) }]);
+    const before = structuredClone(parts);
+    const t = (key: string) => translate(key, "en");
+    const detailsTitle = t("transcript.agentMCPDetails").replace("{count}", "1");
+    const compact = render(parts).querySelector("summary")!;
+    assert.ok(compact.textContent?.includes(t("transcript.toolFileRead")));
+    assert.ok(compact.textContent?.includes(t("transcript.processHasErrors")));
+    assert.ok(!compact.textContent?.includes(t("transcript.toolPuddingCatalog")));
+    assert.ok(!compact.textContent?.includes("e40da5cc3d9d00dc"));
+    for (const showRawInfo of [false, true]) {
+      const opened = render(parts, true, showRawInfo);
+      assert.ok(opened.textContent?.includes(t("transcript.toolPuddingCatalog")), "catalog reads remain regular tool actions");
+      assert.ok(opened.textContent?.includes(t("transcript.toolCommandRun")), "native tools remain in the activity");
+      assert.ok(opened.textContent?.includes(t("transcript.processHasErrors")), "transport failure remains in the activity summary");
+      assert.ok(!opened.textContent?.includes(t("transcript.toolPuddingCall")), "neither successful nor failed forwarding duplicates the inline tool list");
+      assert.ok(!opened.textContent?.includes(detailsTitle), "the former nested forwarding list is removed");
+      assert.equal(opened.querySelector("summary")?.querySelectorAll("button").length, 0, "no MCP badge on the activity group");
+      const badges = [...opened.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === detailsTitle);
+      assert.equal(badges.length, showRawInfo ? 3 : 0, "catalog and each executed tool have their own MCP action");
+      for (const badge of badges) assert.equal(badge.getAttribute("aria-haspopup"), "dialog");
+      assert.ok(!opened.textContent?.includes("MCP"), "the source action is only a plug icon, without an MCP text badge");
+      assert.equal([...opened.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === t("transcript.codeRawData")).length,
+        showRawInfo ? 1 : 0, "native tools retain their ordinary raw-data action");
+    }
+    assert.equal(parts.find((part: { id?: string }) => part.id === "acp:failed").resultContent, "MCP transport failed");
+    assert.deepEqual(parts, before, "canonical and overlay records are not removed or paired by name");
+  });
+}
+
+for (const live of [false, true]) for (const raw of [false, true]) {
+  test(`${live ? "live" : "canonical"} catalog-only greeting renders a normal tool even with raw info ${raw}`, () => {
+    const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_tools";
+    const parts = live ? partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
+      { type: "thought", text: "Read conversation instructions" },
+      { type: "tool", callID: "acp:catalog", name, phase: "ok", resultOk: true, argsText: "{}", resultContent: "{}" },
+    ] }, "") : partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: [
+      { type: "thought", text: "Read conversation instructions" },
+      { type: "tool_use", id: "acp:catalog", name, args: {} },
+      { type: "tool_result", id: "acp:catalog", name, ok: true, content: "{}" },
+    ] }]);
+    const t = (key: string) => translate(key, "en");
+    const result = render(parts, true, raw);
+    assert.ok(result.textContent?.includes(t("transcript.toolPuddingCatalog")));
+    assert.ok(!result.textContent?.includes(t("transcript.agentMCPDetails").replace("{count}", "1")), "no redundant MCP wrapper for a catalog read");
+    assert.equal(toolIcon(name), toolIcon("builtin_skill_read"), "uses the same reading icon as built-in tools");
+  });
+}
+
+for (const name of ["codex.pudding_call", "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call"]) {
+  test(`${name} pairs exact inputs once, retaining repeated executions and calls that never reached a tool`, () => {
+    const wrapper = (id: string, args: object) => ({ type: "tool_use", id, name, turnID: "turn", args: { tool: "builtin_file_search", arguments: args } });
+    const execution = (id: string, args: object) => ({ type: "tool_use", id, name: "builtin_file_search", turnID: "turn", args });
+    const first = { path: "src", query: "first" }, second = { path: "src", query: "second" };
+    const parts = [wrapper("acp:first", first), wrapper("acp:second", second), execution("second", second),
+      execution("first", { query: "first", path: "src" }), wrapper("acp:repeat", first), execution("repeat", first),
+      wrapper("acp:unexecuted", first), execution("different", { path: "src", query: "different" }),
+      { ...execution("other-turn", first), turnID: "other" }];
+    const before = structuredClone(parts);
+    const merged = mergeHostToolParts(parts);
+    assert.deepEqual(merged.map((part: any) => [part.id, part.mcpCall?.id]), [
+      ["first", "acp:first"], ["second", "acp:second"], ["repeat", "acp:repeat"],
+      ["acp:unexecuted", "acp:unexecuted"], ["different", undefined], ["other-turn", undefined],
+    ]);
+    assert.equal(merged[3].name, "builtin_file_search", "a pending call already uses the target tool");
+    assert.deepEqual(mergeHostToolParts(merged), merged, "a second render projection cannot reuse an already paired execution");
+    assert.deepEqual(parts, before, "canonical tool records remain intact");
+  });
+}
+
+test("streamed MCP calls show the target immediately and keep the same row and open details during execution", async () => {
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
+  const sessionID = "mcp-transition", turnID = "mcp-transition-turn";
+  const args = { path: "internal/tool/file.go", start: 1, end: 20 };
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host), client = new QueryClient();
+  const originalAnimations = Object.getOwnPropertyDescriptor(dom.window.HTMLElement.prototype, "getAnimations");
+  Object.defineProperty(dom.window.HTMLElement.prototype, "getAnimations", { configurable: true, value: () => [] });
+  const t = (key: string) => translate(key, "en");
+  const detailsLabel = t("transcript.agentMCPDetails").replace("{count}", "1");
+  async function send(event: object) {
+    useOverlayStore.getState().applyEvent({ kind: "turn.tool", sessionID, turnID, ...event });
+    const overlay = useOverlayStore.getState().assistants[turnID];
+    const phase = useOverlayStore.getState().turnPhases[sessionID]?.phase;
+    const parts = partsFromOverlay(overlay, "", phase);
+    await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+      parts, sessionID, token: "", disclosureRootKey: turnID, displaySettings: { showRawToolInfo: true },
+    }))));
+    assert.ok(!host.textContent?.includes(t("transcript.toolPuddingCall")), "the forwarding name never appears, even for a single event");
+    return mergeHostToolParts(parts);
+  }
+  try {
+    const wrapper = { callID: "acp:wrapper", name, phase: "running" };
+    assert.equal((await send({ ...wrapper, argsText: "{}" })).length, 0, "wait for the target instead of showing a transport row");
+    assert.equal(host.textContent, "");
+    const named = await send({ ...wrapper, argsText: JSON.stringify({ tool: "builtin_file_slice" }) });
+    assert.equal(named[0].name, "builtin_file_slice", "the target name is enough to display the tool while arguments arrive");
+    assert.ok(host.textContent?.includes(t("transcript.toolFileSlice")));
+    const pending = await send({ ...wrapper, argsText: JSON.stringify({ tool: "builtin_file_slice", arguments: args }) });
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].key, named[0].key);
+    assert.equal(pending[0].name, "builtin_file_slice");
+    assert.equal(pending[0].phase, "streaming_args", "transport preparation is not actual tool execution");
+    assert.deepEqual(pending[0].args, args);
+    assert.ok(host.textContent?.includes(t("transcript.toolFileSlice")));
+    const button = [...host.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === detailsLabel)!;
+    assert.ok(button);
+    await act(async () => button.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    assert.ok(dialog);
+    const pendingRecord = JSON.parse(dialog.querySelector("code")!.textContent!);
+    assert.equal(pendingRecord.tool, name);
+    assert.deepEqual(pendingRecord.input.arguments, args);
+    assert.equal(pendingRecord.output, null);
+    assert.equal(dialog.querySelector('[role="tablist"]'), null, "no internal execution record exists yet");
+    const execution = { callID: "execution", name: "builtin_file_slice", argsText: JSON.stringify(args) };
+    const started = await send({ ...execution, phase: "running" });
+    assert.equal(started.length, 1);
+    assert.equal(started[0].id, "execution", "real call identity is retained for tool actions");
+    assert.equal(started[0].key, pending[0].key, "display identity does not change on handoff");
+    assert.equal(document.querySelector('[role="dialog"]'), dialog, "the open dialog survives the internal event");
+    assert.equal([...host.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === detailsLabel), button);
+    const result = { path: args.path, content: "FILE_CONTENT" };
+    await send({ ...execution, phase: "ok", ok: true, content: JSON.stringify(result) });
+    await send({ ...wrapper, phase: "error", ok: false, content: "MCP delivery failed" });
+    const record = JSON.parse(dialog.querySelector("code")!.textContent!);
+    assert.equal(record.tool, name);
+    assert.deepEqual(record.input.arguments, args);
+    assert.equal(record.output, "MCP delivery failed");
+    const raw = await selectRawTab(dialog, "transcript.internalToolJSON");
+    assert.equal(raw.tool, "builtin_file_slice");
+    assert.deepEqual(raw.input, args);
+    assert.deepEqual(raw.output, result, "transport updates cannot overwrite the actual result");
+    assert.equal("mcp" in raw, false, "each tab contains only its own record");
+    assert.equal([...host.querySelectorAll("button")].filter(node => node.getAttribute("aria-label") === detailsLabel).length, 1);
+  } finally {
+    await act(async () => root.unmount()); client.clear(); host.remove();
+    useOverlayStore.getState().clearSession(sessionID);
+    if (originalAnimations) Object.defineProperty(dom.window.HTMLElement.prototype, "getAnimations", originalAnimations);
+    else Reflect.deleteProperty(dom.window.HTMLElement.prototype, "getAnimations");
+  }
+});
+
+test("an MCP question offers an answer action only after the real tool execution arrives", () => {
+  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
+  const parts = partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: [
+    { type: "tool_use", id: "acp:question", name, args: { tool: "builtin_request_user_input", arguments: {} } },
+    { type: "tool_result", id: "acp:question", name, ok: true, content: "{}" },
+  ] }]);
+  const execution = partsFromMessages([{ id: "execution-reply", turnID: "turn", role: "assistant", parts: [
+    { type: "tool_use", id: "question", name: "builtin_request_user_input", args: {} },
+    { type: "tool_result", id: "question", name: "builtin_request_user_input", ok: true, content: '{"requestID":"actual-question"}' },
+  ] }]);
+  const client = new QueryClient();
+  try {
+    for (const arrived of [false, true]) {
+      const output = JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+        parts: arrived ? [...parts, ...execution] : parts, sessionID: "question-session", token: "", disclosureRootKey: "question",
+      }))));
+      assert.equal([...output.querySelectorAll("button")].some(node => node.textContent === translate("inputFlow.answerLater", "en")), arrived);
+    }
+  } finally { client.clear(); }
+});
+
+test("a forwarding call cannot make an execution waiting for approval look active", () => {
+  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
+  const args = { command: "build" };
+  const parts = partsFromOverlay({ sessionID: "media", turnID: "turn", status: "streaming", text: "", parts: [
+    { type: "tool", callID: "acp:wrapper", name, phase: "running", argsText: JSON.stringify({ tool: "builtin_command_run", arguments: args }) },
+    { type: "tool", callID: "execution", name: "builtin_command_run", phase: "running", argsText: JSON.stringify(args) },
+    { type: "approval", approvalID: "approval", sessionID: "media", callID: "execution", approvalKind: "command" },
+  ] }, "", "awaiting_approval");
+  const output = render(parts, true, true);
+  assert.equal(output.querySelectorAll('[data-slot="spinner"]').length, 0, "approval is still pending; the command has not started");
+  assert.equal(output.querySelectorAll("[data-transcript-activity-label]").length, 0);
+});
+
+test("cancelling the MCP transport preserves an already failed execution", () => {
+  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
+  for (const failed of [true, false]) {
+    const parts = partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: [
+      { type: "thought", text: "Change the file" },
+      { type: "tool_use", id: "acp:wrapper", name, args: { tool: "builtin_file_write", arguments: { path: "output.txt" } } },
+      { type: "tool_use", id: "execution", name: "builtin_file_write", args: { path: "output.txt" } },
+      { type: "tool_result", id: "execution", name: "builtin_file_write", ok: !failed, content: failed ? "write failed" : "{}" },
+      { type: "tool_result", id: "acp:wrapper", name, ok: false, summaryKind: "cancelled", content: "cancelled" },
+    ] }]);
+    const output = render(parts, true, true);
+    assert.equal(output.textContent?.includes(translate("transcript.processHasErrors", "en")), failed);
+    assert.equal(output.textContent?.includes(translate("transcript.codeCancelled", "en")), !failed);
+    const merged = mergeHostToolParts(parts).find((part: any) => part.id === "execution");
+    assert.equal(merged.resultOk, !failed);
+    assert.equal(merged.mcpCall.summaryKind, "cancelled", "raw cancellation remains available in the plug dialog");
+  }
+});
+
+test("live MCP calls use the same call's committed input when the running event omitted argsText", () => {
+  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
+  const messages = [{ id: "message", turnID: "turn", role: "assistant", parts: [
+    { type: "tool_use", id: "execution", name: "builtin_file_slice", args: { path: "internal/tool/file.go", start: 1, end: 20 } },
+    { type: "tool_use", id: "other", name: "builtin_file_slice", args: { path: "other.go" } },
+  ] }];
+  const overlay = { sessionID: "media", turnID: "turn", status: "streaming", text: "", parts: [
+    { type: "tool", callID: "acp:wrapper", name, phase: "running", argsText: JSON.stringify({ tool: "builtin_file_slice", arguments: messages[0].parts[0].args }) },
+    { type: "tool", callID: "execution", name: "builtin_file_slice", phase: "running", argsText: "" },
+  ] };
+  const parts = partsFromOverlay(overlay, "", "executing_tool", messages);
+  const merged = mergeHostToolParts(parts);
+  assert.equal(merged.length, 1, "only the actual file tool is displayed");
+  assert.equal(merged[0].id, "execution");
+  assert.deepEqual(merged[0].args, messages[0].parts[0].args);
+  assert.equal(merged[0].phase, "running", "committed input does not replace live progress");
+  assert.equal(merged[0].mcpCall.id, "acp:wrapper");
+  const root = render(parts, true, true);
+  assert.ok(!root.textContent?.includes(translate("transcript.toolPuddingCall", "en")));
+  const button = [...root.querySelectorAll("button")].find(button => button.getAttribute("aria-haspopup") === "dialog");
+  assert.equal(button?.textContent, "", "the source action is an icon, not a text badge");
+});
+
+test("each tool plug defaults to its own MCP record and can switch and copy internal JSON", async (context) => {
+  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
+  const parts = partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: [
+    { type: "tool_use", id: "acp:one", name, args: { tool: "builtin_file_read", arguments: { path: "one.txt" } } },
+    { type: "tool_use", id: "one", name: "builtin_file_read", args: { path: "one.txt" } },
+    { type: "tool_result", id: "one", name: "builtin_file_read", ok: true, content: JSON.stringify({ content: "FIRST_FILE" }) },
+    { type: "tool_result", id: "acp:one", name, ok: true, content: JSON.stringify({ toolCallId: "one-transport", status: "completed" }) },
+    { type: "tool_use", id: "acp:two", name, args: { tool: "builtin_file_read", arguments: { path: "two.txt" } } },
+    { type: "tool_use", id: "two", name: "builtin_file_read", args: { path: "two.txt" } },
+    { type: "tool_result", id: "two", name: "builtin_file_read", ok: true, content: JSON.stringify({ content: "SECOND_FILE" }) },
+    { type: "tool_result", id: "acp:two", name, ok: false, content: "transport failed after execution" },
+    { type: "tool_use", id: "direct", name: "builtin_file_read", args: { path: "direct.txt" } },
+    { type: "tool_result", id: "direct", name: "builtin_file_read", ok: true, content: JSON.stringify({ content: "DIRECT_FILE" }) },
+  ] }]);
+  const copied: string[] = [];
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  context.after(() => {
+    if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+  async function copyCurrent(dialog: Element) {
+    const copy = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(button => button.getAttribute("aria-label") === translate("common.copy", "en"));
+    assert.ok(copy);
+    await act(async () => copy.click());
+    return JSON.parse(copied.at(-1)!);
+  }
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host), client = new QueryClient();
+  const t = (key: string) => translate(key, "en");
+  try {
+    await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+      parts, token: "", disclosureRootKey: "popup", displaySettings: { showRawToolInfo: true },
+      disclosure: { hasState: () => true, isOpen: (key: string) => key.includes("process-compact:"), setOpen() {} },
+    }))));
+    const buttons = [...host.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === t("transcript.agentMCPDetails").replace("{count}", "1"));
+    assert.equal(buttons.length, 2);
+    assert.equal(host.querySelector("summary")?.contains(buttons[0]), false, "badge is on a child tool, not the group");
+    for (const [index, button] of buttons.entries()) {
+      await act(async () => button.click());
+      const dialog = document.querySelector('[role="dialog"]')!;
+      assert.ok(dialog);
+      const record = JSON.parse(dialog.querySelector("code")!.textContent!);
+      assert.equal(record.tool, name);
+      assert.equal(record.input.tool, "builtin_file_read");
+      assert.equal(record.input.arguments.path, index === 0 ? "one.txt" : "two.txt");
+      assert.deepEqual(record.output, index === 0 ? { toolCallId: "one-transport", status: "completed" } : "transport failed after execution");
+      assert.equal(dialog.textContent!.includes(index === 0 ? "FIRST_FILE" : "SECOND_FILE"), false, "large internal results do not bury the MCP record");
+      assert.deepEqual(await copyCurrent(dialog), record);
+      const raw = await selectRawTab(dialog, "transcript.internalToolJSON");
+      assert.equal(raw.tool, "builtin_file_read");
+      assert.deepEqual(raw.input, record.input.arguments);
+      assert.equal(raw.output.content, index === 0 ? "FIRST_FILE" : "SECOND_FILE");
+      assert.equal("mcp" in raw, false);
+      assert.deepEqual(await copyCurrent(dialog), raw);
+      await act(async () => dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
+      assert.equal(document.querySelector('[role="dialog"]'), null);
+      await act(async () => button.click());
+      const reopened = document.querySelector('[role="dialog"]')!;
+      assert.deepEqual(JSON.parse(reopened.querySelector("code")!.textContent!), record, "reopening always defaults to MCP");
+      await act(async () => reopened.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
+    }
+    const direct = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.getAttribute("aria-label") === t("transcript.codeRawData"));
+    assert.ok(direct);
+    await act(async () => direct.click());
+    const directDialog = document.querySelector('[role="dialog"]')!;
+    assert.equal(directDialog.querySelector('[role="tablist"]'), null, "ordinary tools keep their existing JSON view");
+    assert.deepEqual(JSON.parse(directDialog.querySelector("code")!.textContent!), { tool: "builtin_file_read", input: { path: "direct.txt" }, output: { content: "DIRECT_FILE" } });
+  } finally {
+    await act(async () => root.unmount()); client.clear(); host.remove();
+  }
+});
+
+test("host calls that end before execution retain their status and MCP details without the forwarding name", () => {
+  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
+  const t = (key: string) => translate(key, "en");
+  const detailsTitle = t("transcript.agentMCPDetails").replace("{count}", "1");
+  for (const knownTarget of [false, true]) for (const status of ["ok", "error", "cancelled"]) {
+    const parts = partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
+      { type: "tool", callID: "acp:done", name, phase: status === "ok" ? "ok" : "error", resultOk: status === "ok",
+        argsText: JSON.stringify(knownTarget ? { tool: "builtin_file_read", arguments: { path: "a.ts" } } : {}),
+        resultContent: "RAW_MCP_RESULT", summaryKind: status === "cancelled" ? "cancelled" : undefined },
+    ] }, "");
+    const output = render(parts, true, true);
+    assert.ok(!output.textContent?.includes(t("transcript.toolPuddingCall")));
+    assert.ok(output.textContent?.includes(t(knownTarget ? "transcript.toolFileRead" : "transcript.tool")));
+    assert.equal(output.textContent?.includes(t("transcript.codeCancelled")), status === "cancelled");
+    if (status === "error" && !knownTarget) assert.ok(output.textContent?.includes(t("transcript.toolFailed")));
+    assert.equal([...output.querySelectorAll("button")].filter(node => node.getAttribute("aria-label") === detailsTitle).length, 1);
+    const projected = mergeHostToolParts(parts)[0];
+    assert.equal(projected.resultContent, undefined, "the transport envelope is not a builtin result");
+    assert.equal(projected.mcpCall.resultContent, "RAW_MCP_RESULT");
+    assert.equal(projected.mcpCall.resultOk, status === "ok");
+  }
+});
+
+for (const live of [false, true]) {
+  test(`${live ? "live" : "canonical"} native ACP summaries describe results instead of counting protocol fields`, () => {
+    const t = (key: string) => translate(key, "en");
+    for (const call of [
+      { name: "codex.commandExecution", args: { command: "/usr/bin/false" }, output: { exitCode: 1 }, ok: false, label: "transcript.toolCommandRun", summary: t("transcript.codeExitCode").replace("{code}", "1") },
+      { name: "codex.fileChange", args: { changes: [{ path: "src/new.ts" }] }, output: { changes: [{ path: "src/new.ts" }] }, ok: true, label: "transcript.toolFilePatch", summary: "src/new.ts" },
+      { name: "antigravity.run_command", args: { CommandLine: "test-command" }, output: { exit_code: 7, output: "test failure" }, ok: true, label: "transcript.toolCommandRun", summary: t("transcript.codeExitCode").replace("{code}", "7") },
+      { name: "antigravity.run_command", args: { CommandLine: "background-command" }, output: { task_id: "async-task" }, ok: true, label: "transcript.toolCommandRun", summary: t("transcript.toolAgentReturned") },
+      { name: "antigravity.read_file", args: { Path: "src/example.ts" }, output: null, ok: true, label: "transcript.toolFileRead", summary: "src/example.ts" },
+      { name: "antigravity.manage_task", args: { Action: "status", TaskId: "task-123" }, output: null, ok: true, label: "transcript.toolAgentTask", summary: "task-123" },
+      { name: "antigravity.write_to_file", args: { TargetFile: "src/new.ts" }, output: null, ok: true, label: "transcript.toolFileWrite", summary: "src/new.ts" },
+      { name: "antigravity.edit_file", args: { TargetFile: "src/new.ts" }, output: null, ok: false, label: "transcript.toolFilePatch", summary: t("transcript.toolFailed") },
+      { name: "antigravity.grep_search", args: { Query: "TODO" }, output: null, ok: true, label: "transcript.toolAgentSearchContent", summary: "TODO" },
+      { name: "antigravity.search_web", args: { Query: "ACP specification" }, output: null, ok: true, label: "transcript.toolWebSearch", summary: "ACP specification" },
+      { name: "antigravity.browser_subagent", args: { TaskName: "Check documentation" }, output: null, ok: true, label: "transcript.toolAgentBrowser", summary: "Check documentation" },
+      { name: "antigravity.invoke_subagent", args: {}, output: null, ok: true, label: "transcript.toolAgentInvoke", summary: t("transcript.toolAgentReturned") },
+      { name: "antigravity.update_steps", args: {}, output: null, ok: true, label: "transcript.toolAgentSteps", summary: t("transcript.toolAgentReturned") },
+      { name: "antigravity.update_steps", args: { steps: [{ status: "done", title: "Search protocol documentation" }, { status: "done", title: "Complete display QA verification" }] }, output: null, ok: true, label: "transcript.toolAgentSteps", summary: t("transcript.toolAgentStepsProgress").replace("{done}", "2").replace("{total}", "2") },
+      { name: "antigravity.list_resources", args: { server_name: "docs" }, output: null, ok: true, label: "transcript.toolAgentResources", summary: "docs" },
+      { name: "antigravity.ask_question", args: {}, output: null, ok: true, label: "transcript.toolRequestUserInput", summary: t("transcript.toolAgentReturned") },
+      { name: "antigravity.run_command", args: {}, output: { exit_code: -1 }, ok: false, label: "transcript.toolCommandRun", summary: t("transcript.toolFailed") },
+      { name: "antigravity.unknown_action", args: {}, output: null, ok: true, label: "unknown action", summary: t("transcript.toolAgentReturned") },
+    ]) {
+      const result = JSON.stringify(call.name.startsWith("codex.") ? call.output : { sessionUpdate: "tool_call_update", toolCallId: "native", status: call.ok ? "completed" : "failed",
+        rawOutput: call.output, content: [{ type: "content", content: { type: "text", text: "native output" } }] });
+      const parts = live ? partsFromOverlay({ sessionID: "native", turnID: "turn", status: "completed", text: "", parts: [
+        { type: "tool", callID: "acp:native", name: call.name, argsText: JSON.stringify(call.args), phase: call.ok ? "ok" : "error", resultContent: result, resultOk: call.ok },
+      ] }, "") : partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: [
+        { type: "tool_use", id: "acp:native", name: call.name, args: call.args },
+        { type: "tool_result", id: "acp:native", name: call.name, content: result, ok: call.ok },
+      ] }]);
+      const before = structuredClone(parts);
+      const output = render(parts, true, true);
+      assert.ok(output.textContent?.includes(t(call.label)), `${call.name}: localized action`);
+      assert.ok(output.textContent?.includes(call.summary), `${call.name}: ${call.summary}`);
+      assert.ok(!output.textContent?.includes(t("transcript.toolReturnedItems").replace("{count}", "1")), "ACP content blocks are not retrieved data");
+      assert.equal([...output.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === t("transcript.codeRawData")).length, 1, "original call remains inspectable");
+      assert.deepEqual(parts, before, "formatting must not rename stored tools or change their results");
+    }
+  });
+}
+
+for (const live of [false, true]) test(`${live ? "live" : "canonical"} cancelled ACP calls keep their raw result without hiding earlier errors`, () => {
+  const t = (key: string) => translate(key, "en");
+  const raw = JSON.stringify({ sessionUpdate: "tool_call_update", status: "failed", rawOutput: null });
+  for (const content of [raw, "cancelled"]) {
+    const calls = [
+      { id: "acp:stopped", name: "antigravity.run_command", content, summaryKind: content === raw ? "cancelled" : undefined },
+      { id: "acp:failed", name: "antigravity.read_file", content: "file does not exist", summaryKind: undefined },
+    ];
+    const project = (includeFailure: boolean) => {
+      const selected = includeFailure ? calls : calls.slice(0, 1);
+      return live ? partsFromOverlay({ sessionID: "native", turnID: "turn", status: "cancelled", text: "", parts: selected.map(call => ({
+        type: "tool", callID: call.id, name: call.name, phase: "error", resultOk: false, resultContent: call.content, summaryKind: call.summaryKind,
+      })) }, "") : partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: selected.flatMap(call => [
+        { type: "tool_use", id: call.id, name: call.name, args: {} },
+        { type: "tool_result", id: call.id, name: call.name, ok: false, content: call.content, summaryKind: call.summaryKind },
+      ]) }]);
+    };
+    const stoppedParts = project(false);
+    const stopped = render(stoppedParts, true, true);
+    assert.ok(stopped.textContent?.includes(t("transcript.codeCancelled")));
+    assert.equal(stopped.textContent?.includes(t("transcript.toolFailed")), false);
+    assert.equal(stopped.textContent?.includes(t("transcript.processHasErrors")), false);
+    assert.equal(stoppedParts[0].resultContent, content, "raw cancellation data remains inspectable");
+    const mixed = render(project(true), true, true);
+    assert.ok(mixed.textContent?.includes(t("transcript.codeCancelled")));
+    assert.ok(mixed.textContent?.includes(t("transcript.toolFailed")));
+    assert.ok(mixed.textContent?.includes(t("transcript.processHasErrors")));
+  }
+});
+
+test("a failed catalog read remains visible beside a successful built-in tool", () => {
+  const parts = partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
+    { type: "tool", callID: "acp:catalog", name: "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_tools", phase: "error", resultOk: false, argsText: "{}", resultContent: "catalog unavailable" },
+    { type: "tool", callID: "read", name: "builtin_file_read", phase: "ok", resultOk: true, argsText: "{}", resultContent: "{}" },
+  ] }, "");
+  const summary = render(parts).querySelector("summary")!;
+  assert.ok(summary.textContent?.includes(translate("transcript.processHasErrors", "en")));
+  assert.ok(summary.textContent?.includes(translate("transcript.toolPuddingCatalog", "en")));
+});
+
+for (const live of [false, true]) {
+  test(`${live ? "live" : "canonical"} inspection images stay in one compact run and open without duplication`, () => {
+    const names = ["builtin_browser_screenshot", "builtin_desktop_screenshot", "builtin_computer_observe", "widget_inspect", "builtin_media_read", "builtin_attachment_read_image"];
+    const parts = project(names, live);
+    const closed = render(parts);
+    assert.equal(closed.querySelectorAll("details").length, 1, "screenshots do not split the process group");
+    assert.equal(closed.querySelectorAll("img").length, 0, "closed process images are not mounted");
+    const opened = render(parts, true);
+    assert.equal(opened.querySelectorAll("img").length, names.length, "each original image remains inspectable exactly once");
+    assert.equal(new Set([...opened.querySelectorAll("img")].map(node => node.getAttribute("src"))).size, names.length);
+  });
+
+  test(`${live ? "live" : "canonical"} a single screenshot is folded even without neighboring tools`, () => {
+    const parts = project(["builtin_browser_screenshot"], live);
+    assert.equal(render(parts).querySelectorAll("img").length, 0);
+    assert.equal(render(parts, true).querySelectorAll("img").length, 1);
+  });
+
+  test(`${live ? "live" : "canonical"} delivered camera and other tool images remain visible`, () => {
+    for (const name of ["builtin_camera_capture", "external_image_tool"]) {
+      const fragment = render(project([name], live));
+      const images = fragment.querySelectorAll("img");
+      assert.equal(images.length, 1, `${name} remains visible without expanding tools`);
+      assert.equal(images[0].closest("details"), null);
+    }
+  });
+
+  test(`${live ? "live" : "canonical"} inspecting a delivered image preserves its display at the delivery`, () => {
+    for (const names of [["builtin_camera_capture", "builtin_media_read"], ["builtin_media_read", "builtin_camera_capture"]]) {
+      const parts = project(names, live, true);
+      const delivered = parts.findIndex((part: { type: string }) => part.type === "attachment");
+      const camera = parts.findIndex((part: { name?: string }) => part.name === "builtin_camera_capture");
+      assert.equal(delivered, camera + 1, "image stays at the delivering tool rather than an earlier observation");
+      const fragment = render(parts);
+      assert.equal(fragment.querySelectorAll("img").length, 1);
+      assert.equal(fragment.querySelector("img")?.closest("details"), null);
+      assert.equal(render(parts, true).querySelectorAll("img").length, 2, "both the delivery and inspection are accessible");
+    }
+  });
+}
+
+test("an assistant explicitly showing an inspection image in Markdown keeps it visible", () => {
+  const parts = [...project(["builtin_browser_screenshot"], false), { type: "text", text: "![查看结果](/sessions/media/attachments/image-0.png)" }];
+  const fragment = render(parts);
+  assert.equal(fragment.querySelectorAll("img").length, 1);
+  assert.equal(fragment.querySelector("img")?.closest("details"), null);
+});

@@ -1,0 +1,84 @@
+const assert = require("node:assert/strict");
+
+module.exports = async ({ api, js, waitFor, click, type, check, screenshot, navigate, selectParagraph, window, hold, release }) => {
+  const session = await api("/sessions", "POST", { title: "Mini primary target", provider: "p4-smoke", model: "p4" });
+  const doc = await api("/studio/items", "POST", {
+    kind: "page", name: "Mini conversation", body: "First quoted paragraph.\n\nSecond quoted paragraph.\n",
+  });
+  const other = await api("/studio/items", "POST", { kind: "page", name: "Separate draft", body: "Other document." });
+  const root = `[data-page="${doc.id}"]`;
+  const cards = "[data-studio-conversation-references] [data-studio-reference]";
+  const toggle = "[data-studio-conversation-toggle]";
+  const count = () => js(`document.querySelectorAll('${cards}').length`);
+  const pick = async (title) => {
+    await click("[data-ai-request-session]");
+    await type("[data-ai-session-search]", title);
+    await click(`[data-ai-session-title="${title}"]`);
+    await waitFor(() => js("!document.querySelector('[data-ai-session-picker]')"), "session picker closed");
+  };
+  await navigate({ view: "studio", item: doc.id });
+  await waitFor(() => js(`!!document.querySelector('${toggle}')`), "document handle present");
+  assert.equal(await js("!!document.querySelector('[data-studio-conversation]')"), false);
+  await click(toggle);
+  await type("[data-ai-instruction]", "Compare these passages.");
+  await click(toggle);
+  assert.equal(await js("!!document.querySelector('[data-studio-conversation]')"), false);
+  await selectParagraph(root, "First quoted paragraph.");
+  assert.equal(await js("document.querySelector('[data-ai-instruction]').value"), "Compare these passages.");
+  await selectParagraph(root, "Second quoted paragraph.");
+  await selectParagraph(root, "First quoted paragraph.");
+  assert.equal(await count(), 2, "repeated selection is deduplicated");
+  await click(`${cards}:last-child button`);
+  assert.equal(await count(), 1, "each reference can be removed");
+  await selectParagraph(root, "Second quoted paragraph.");
+  await pick(session.title);
+  await navigate({ view: "studio", item: other.id });
+  await click(toggle);
+  assert.equal(await count(), 0);
+  assert.equal(await js("document.querySelector('[data-ai-instruction]').value"), "");
+  await type("[data-ai-instruction]", "Separate unsent text.");
+  await navigate({ view: "studio", item: doc.id });
+  assert.equal(await count(), 2);
+  assert.equal(await js("document.querySelector('[data-ai-instruction]').value"), "Compare these passages.");
+  const bounds = window.getBounds();
+  window.setSize(900, bounds.height);
+  await waitFor(() => js("(()=>{const p=document.querySelector('[data-studio-conversation]'),r=p.getBoundingClientRect();return r.width>200&&r.right<=innerWidth&&p.scrollWidth<=p.clientWidth;})()"), "mini conversation fits narrow document pane");
+  assert.equal(await js(`(()=>{const p=document.querySelector('[data-studio-conversation]'),h=document.querySelector('[data-studio-conversation-toggle]'),shell=p.parentElement;const a=shell.getBoundingClientRect(),b=document.querySelector('${root}').getBoundingClientRect(),style=getComputedStyle(shell);return p.contains(h)&&h.closest('form')===p.querySelector('form')&&Math.abs(b.right-a.right-16)<1&&Math.abs(b.bottom-a.bottom-16)<1&&parseFloat(style.borderTopRightRadius)>0&&parseFloat(style.borderBottomRightRadius)>0;})()`), true, "expanded mini is an inset rounded card with its collapse control inside the footer");
+  await screenshot("studio-mini-multiple-references");
+  window.setBounds(bounds);
+  check("mini handle toggles, adding quotes expands, multiple cards deduplicate/remove, and document drafts stay separate");
+
+  await click("[data-ai-request-submit]");
+  await waitFor(() => js("document.querySelector('[data-ai-instruction]')?.value==='' && !!document.querySelector('[data-studio-request-status]')"), "send clears submitted draft and keeps mini conversation open");
+  assert.equal(await count(), 0);
+  await waitFor(() => js("document.querySelector('[data-studio-request-status]')?.dataset.studioRequestStatus==='completed'"), "canonical reply shown");
+  const messages = (await api(`/sessions/${session.id}/messages`)).messages;
+  const sent = messages.find((message) => message.role === "user" && message.text.startsWith("Compare these passages."));
+  assert.ok(sent);
+  const parsed = await js(`import('/src/lib/studioReferences.ts').then(m=>m.readStudioReferenceMessage(${JSON.stringify(sent.text)}))`);
+  assert.deepEqual(parsed.references.map((r) => r.selectedText), ["First quoted paragraph.", "Second quoted paragraph."]);
+  assert.ok(parsed.references.every((r) => r.revision));
+  await type("[data-ai-instruction]", "Continue discussing this document.");
+  await click("[data-ai-request-submit]");
+  await waitFor(() => js("document.querySelector('[data-ai-instruction]')?.value===''"), "text-only follow-up sent");
+  await waitFor(async () => !(await api(`/sessions/${session.id}`)).running, "follow-up completed");
+  assert.ok((await api(`/sessions/${session.id}/messages`)).messages.some((message) => message.text.startsWith("Continue discussing this document.") && message.text.includes(`@page/${doc.id}`)));
+  await click("[data-ai-request-model]");
+  await click('[data-ai-model-picker] [data-ai-select-model="p4-smoke:p4-mini"]');
+  await waitFor(async () => (await api(`/sessions/${session.id}`)).model === "p4-mini", "model picker updates the actual target session");
+  const second = await api("/sessions", "POST", { title: "Mini second target", provider: "p4-smoke", model: "p4" });
+  await navigate({ view: "studio", item: doc.id });
+  await pick(second.title);
+  assert.equal(await js("!!document.querySelector('[data-studio-request-status]')"), false, "old target reply never appears under a new target");
+  await screenshot("studio-mini-session-switched");
+  check("mini sends multiple canonical quotes, retains input for follow-ups, changes the session model and scopes replies to their target");
+
+  hold();
+  await type("[data-ai-instruction]", "Stop this request.");
+  await click("[data-ai-request-submit]");
+  await waitFor(() => js("!!document.querySelector('[data-studio-conversation-stop]')"), "running target exposes stop");
+  await click("[data-studio-conversation-stop]");
+  await waitFor(async () => !(await api(`/sessions/${second.id}`)).running, "stop cancels the actual target session");
+  release();
+  check("mini conversation can cancel its explicitly selected session");
+};

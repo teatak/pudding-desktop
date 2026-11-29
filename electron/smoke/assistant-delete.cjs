@@ -1,0 +1,80 @@
+const assert = require('node:assert/strict');
+
+module.exports = async ({ api, js, waitFor, click, input, check, screenshot, window }) => {
+  const q = JSON.stringify;
+  const dialog = '[data-assistant-delete-dialog]';
+  const cache = source => js(`import('/src/main.tsx').then(({router})=>{const client=router.options.context.queryClient;${source}})`);
+  await api('/providers','POST',{id:'delete-fixture',displayName:'Fixture',protocol:'openai-compatible',baseURL:'http://127.0.0.1:9/v1',apiKey:'fixture',models:[{id:'fixture'}]});
+  await cache(`return client.invalidateQueries({queryKey:['providers']})`);
+  await click('[data-rail-assistant]');
+  await waitFor(() => js(`!!document.querySelector('[data-assistant-page] textarea')`), 'assistant composer');
+  const original = (await api('/assistant')).assistant;
+  const sessionID = original.sessionID;
+  await api('/assistant','PUT',{expectedRevision:original.revision,name:'小南',userName:'用户',communicationPreference:'记住我喜欢简短回答',appearance:{...original.appearance,palette:'violet'}});
+  await cache(`return client.invalidateQueries({queryKey:['assistant'],exact:true})`);
+  const ordinary = await api('/sessions','POST',{title:'Keep ordinary',provider:'delete-fixture',model:'fixture'});
+  const artifact = await api('/studio/items','POST',{kind:'page',name:'Keep saved artifact',body:'Independent content',sourceSessionID:sessionID});
+  await input('[data-assistant-page] textarea','保留到确认删除的草稿');
+  await js(`import('/src/state/assistantSeasonalStore.ts').then(m=>m.useAssistantSeasonalStore.getState().dismiss('halloween',${q(sessionID)},2026))`);
+  const before = await api('/assistant');
+  const open = async (trigger = '[data-assistant-menu]') => {
+    await click(trigger);
+    const menu = await js(`(() => {
+      const anchor = document.querySelector(${q(trigger)}).getBoundingClientRect();
+      const list = document.querySelector('[role=menu][data-state=open]');
+      const bounds = list.getBoundingClientRect();
+      return { actions: [...list.querySelectorAll('[data-session-menu-action]')].map(item => item.dataset.sessionMenuAction),
+        rightDown: list.dataset.side === 'bottom' && list.dataset.align === 'start' && bounds.x >= anchor.x - 2 && bounds.y >= anchor.bottom - 2 };
+    })()`);
+    const items = ['directories', 'command-approvals', 'app-grants', 'delete-assistant'];
+    assert.deepEqual(menu.actions, trigger === '[data-assistant-menu]' ? ['search', ...items] : items);
+    assert.ok(menu.rightDown, 'assistant menu opens down and aligns to the left edge of the trigger');
+    await click('[data-session-menu-action="delete-assistant"]');
+    await waitFor(() => js(`!!document.querySelector('${dialog}')`), 'permanent deletion confirmation');
+    await js(`new Promise(resolve=>setTimeout(resolve,250))`);
+  };
+  for (const [locale, theme, warning] of [['zh-CN','light','删除后无法恢复'], ['zh-TW','dark','刪除後無法還原'], ['en','light','cannot be undone']]) {
+    await js(`import('/src/i18n/index.ts').then(m=>m.setLocale('${locale}'))`);
+    await js(`import('/src/theme/theme.ts').then(m=>m.setTheme('${theme}'))`);
+    await open(locale === 'zh-TW' ? '[data-assistant-actions-menu]' : undefined);
+    assert.ok(await js(`document.querySelector('${dialog}').textContent.includes(${q(warning)})`));
+    await screenshot(`assistant-delete-${locale}`);
+    await click(`${dialog} [data-slot=alert-dialog-cancel]`);
+    await waitFor(() => js(`!document.querySelector('${dialog}')`), 'cancel closes dialog');
+    assert.deepEqual(await api('/assistant'), before, 'cancel preserves profile and memory');
+  }
+  check('all three locales warn of permanent, unrecoverable deletion; cancellation preserves data');
+  await open();
+  await js(`window.__deleteFetch=window.fetch;window.fetch=(url,init)=>new URL(String(url),location.href).pathname==='/assistant'&&init?.method==='DELETE'?Promise.resolve(Response.json({error:'fixture_delete_failed'},{status:503})):window.__deleteFetch(url,init);true`);
+  await click('[data-assistant-delete-confirm]');
+  await waitFor(() => js(`!!document.querySelector('${dialog} [role=alert]')`), 'delete failure shown');
+  assert.deepEqual(await api('/assistant'),before);
+  assert.equal(await js(`document.querySelector('[data-assistant-page] textarea').value`),'保留到确认删除的草稿');
+  check('failed deletion leaves confirmation, settings, memories and draft available to retry');
+  await js(`window.fetch=window.__deleteFetch;delete window.__deleteFetch`);
+  await click('[data-assistant-delete-confirm]');
+  await waitFor(() => js(`!document.querySelector('[data-assistant-page]')&&!!document.querySelector('[data-chat-pane-role=primary] textarea')`), 'deleted assistant returns to new conversation');
+  await waitFor(async () => (await api('/assistant')).assistant===null, 'assistant remains deleted');
+  assert.deepEqual((await api('/assistant')).memories,[]);
+  assert.equal(await js(`document.querySelector('[data-rail-assistant]').textContent.trim()`),'Puddy');
+  assert.equal((await api('/sessions/'+ordinary.id)).id,ordinary.id);
+  assert.equal((await api('/studio/items/'+artifact.id)).id,artifact.id);
+  await assert.rejects(() => api('/sessions/'+sessionID), /404/);
+  await assert.rejects(() => api('/sessions/'+sessionID+'/restore','POST'), /404/);
+  assert.equal(await js(`import('/src/state/sessionDraftStore.ts').then(m=>Object.hasOwn(m.useSessionDraftStore.getState().drafts,${q(sessionID)}))`),false);
+  assert.deepEqual(await js(`import('/src/state/assistantSeasonalStore.ts').then(m=>m.useAssistantSeasonalStore.getState().dismissedYears)`),{halloween:{},christmas:{},springFestival:{}});
+  await screenshot('assistant-deleted-new-conversation');
+  await new Promise(resolve => { window.webContents.once('did-finish-load',resolve);window.webContents.reload(); });
+  await waitFor(() => js(`!!document.querySelector('[data-rail-assistant]')`), 'default sidebar restored');
+  assert.equal((await api('/assistant')).assistant,null,'reload must not recreate assistant');
+  await click('[data-rail-assistant]');
+  await waitFor(() => js(`!!document.querySelector('[data-assistant-page] textarea')`), 'fresh assistant composer');
+  const fresh = await api('/assistant');
+  assert.notEqual(fresh.assistant.sessionID,sessionID);
+  assert.equal(fresh.assistant.name,'');
+  assert.equal(fresh.assistant.userName,'');
+  assert.equal(fresh.assistant.appearance.palette,'original');
+  assert.deepEqual(fresh.memories,[]);
+  assert.equal((await api(`/sessions/${fresh.assistant.sessionID}/turns`)).turns.length,0);
+  check('deletion clears local state; reload keeps it deleted; explicit entry creates fresh defaults and chat while unrelated data survives');
+};

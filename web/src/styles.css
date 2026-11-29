@@ -1,0 +1,3209 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Fade top notices in place so their entrance/exit never covers the window bar. */
+.app-toaster [data-sonner-toast][data-y-position="top"][data-mounted="false"] {
+    --y: translateY(0);
+}
+
+.app-toaster [data-sonner-toast][data-y-position="top"][data-removed="true"]:not([data-swipe-out="true"]) {
+    --y: translateY(calc(var(--lift) * var(--offset)));
+    pointer-events: none;
+}
+
+.app-toaster [data-sonner-toast][data-styled="true"]:has([data-close-button]) {
+    padding-inline-end: 48px;
+}
+
+.app-toaster [data-sonner-toast][data-styled="true"] .app-toast-close[data-close-button] {
+    left: auto;
+    right: auto;
+    inset-inline-start: auto;
+    inset-inline-end: 10px;
+    top: 50%;
+    width: 28px;
+    height: 28px;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--muted-foreground);
+    box-shadow: none;
+}
+
+.app-toaster [data-sonner-toast][data-styled="true"] .app-toast-close[data-close-button] svg {
+    width: 16px;
+    height: 16px;
+}
+
+.app-toaster [data-sonner-toast][data-styled="true"] .app-toast-close[data-close-button]:hover {
+    background: var(--interactive-hover);
+    color: var(--foreground);
+}
+
+.app-toaster [data-sonner-toast][data-styled="true"] .app-toast-close[data-close-button]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+[data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible) {
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+input:not([aria-invalid="true"]):focus-visible,
+textarea:not([aria-invalid="true"]):focus-visible,
+[data-slot="input-group"]:not(:has([aria-invalid="true"])):has([data-slot="input-group-control"]:focus-visible) {
+    border-color: var(--input-focus-border) !important;
+}
+
+:root {
+    --brand-accent: #584cff;
+    --brand-accent-rgb: 88 76 255;
+}
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable", "Segoe UI", ui-sans-serif, sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-overlay: var(--overlay);
+    --color-warning: var(--warning);
+    --color-success: var(--success);
+    --color-info-foreground: var(--info-foreground);
+    --color-info: var(--info);
+    --color-link: var(--link);
+    --color-git-added: var(--git-added);
+    --color-git-modified: var(--git-modified);
+    --color-git-deleted: var(--git-deleted);
+    --color-git-renamed: var(--git-renamed);
+    --color-git-conflicted: var(--git-conflicted);
+    --color-interactive-hover: var(--interactive-hover);
+    --color-interactive-selected: var(--interactive-selected);
+    --color-interactive-pressed: var(--interactive-pressed);
+    --color-control-disabled: var(--control-disabled);
+    --color-control-accent-foreground: var(--control-accent-foreground);
+    --color-control-accent: var(--control-accent);
+    --color-item-hover: var(--item-hover-background);
+    --color-secondary-hover: var(--secondary-hover);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-destructive-hover: var(--destructive-hover);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+    --pudding-chat-column-inline-gap: 2rem;
+    --pudding-chat-column-max-width: 52rem;
+    /* A wide activity surface leaves the maximum reading column and 48px
+       on each side, enough for turn navigation without widening the gutters. */
+    --pudding-activity-rail-min-width: 1184px;
+    --pudding-activity-rail-wide-width: 16rem;
+    --pudding-composer-radius: 22px;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.18 0 0);
+    --composer-control-foreground: color-mix(in oklch, var(--foreground) 70%, transparent);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.18 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.18 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --info: oklch(0.488 0.243 264.376);
+    --info-foreground: oklch(0.97 0.014 254.604);
+    --control-accent: var(--info);
+    --control-accent-foreground: var(--info-foreground);
+    --link: var(--info);
+    --markdown-foreground: oklch(0.13 0 0);
+    --markdown-strong: oklch(0.1 0 0);
+    --markdown-link: var(--link);
+    --markdown-link-hover: color-mix(in oklch, var(--markdown-link), var(--foreground) 16%);
+    --markdown-code: var(--foreground);
+    --markdown-code-bg: color-mix(in oklch, var(--foreground) 6%, transparent);
+    --markdown-blockquote-bg: color-mix(in oklch, var(--muted) 45%, transparent);
+    --secondary: oklch(0.967 0 0);
+    --secondary-foreground: oklch(0.2 0 0);
+    --secondary-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
+    --secondary-pressed: color-mix(in oklch, var(--secondary), var(--foreground) 9%);
+    --muted: oklch(0.955 0 0);
+    --muted-foreground: oklch(0.535 0 0);
+    --accent: oklch(0.945 0 0);
+    --accent-foreground: oklch(0.2 0 0);
+    --destructive: oklch(0.56 0.22 27.5);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --input-focus-border: var(--ring);
+    --ring: var(--info);
+    --chart-1: oklch(0.809 0.105 251.813);
+    --chart-2: oklch(0.623 0.214 259.815);
+    --chart-3: oklch(0.546 0.245 262.881);
+    --chart-4: oklch(0.488 0.243 264.376);
+    --chart-5: oklch(0.424 0.199 265.638);
+    --radius: 0.625rem;
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.18 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-hover-background: var(--interactive-hover);
+    --sidebar-selected-background: var(--interactive-selected);
+    --sidebar-active-border: color-mix(in srgb, var(--border), var(--primary) 38%);
+    --sidebar-accent: var(--sidebar-hover-background);
+    --sidebar-accent-foreground: oklch(0.2 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: var(--ring);
+    --shell-divider: oklch(0.86 0 0 / 64%);
+    --shell-layer-shadow: oklch(0 0 0 / 7%);
+    /* macOS 红绿灯横向让位:浏览器 0;Electron 壳模式由 data-shell 切换,
+       全屏时红绿灯隐藏、让位归零。 */
+    --traffic-inset: 0px;
+    --shell-traffic-inset: var(--traffic-inset);
+    /* 层次：左侧边栏（--shell-sidebar-background）与右侧内容/工作区（--background）各自从顶到底完整贯穿。 */
+    --shell-chrome-background: color-mix(in oklch, var(--sidebar), var(--foreground) 2%);
+    --shell-sidebar-background: var(--shell-chrome-background);
+    --shell-toolbar-background: var(--background);
+    --shell-frame-ring: transparent;
+    --toolbar-h: 54px;
+    --shell-frame-top: var(--toolbar-h);
+    --browser-runtime-width: 1280px;
+    --browser-runtime-height: 720px;
+    --toolbar-edge-inset: 0.75rem;
+    /* 左上角导航组起止与尺寸：侧栏收起时仅保留侧栏开关、后退、前进 3 个按钮。 */
+    --rail-toggle-left: 0.625rem;
+    --rail-control-button-size: 1.75rem;
+    --rail-controls-gap: 4px;
+    --rail-controls-group-gap: 4px;
+    --rail-controls-width: calc(3 * var(--rail-control-button-size) + 2 * var(--rail-controls-gap));
+    /* 顶栏图标在按钮框里的左右留白。 */
+    --toolbar-icon-inset: calc((var(--toolbar-icon-button-size) - var(--toolbar-icon-size)) / 2);
+    --rail-control-icon-inset: calc((var(--rail-control-button-size) - var(--toolbar-icon-size)) / 2);
+    /* 顶栏分隔线到相邻控件外框（标题图标、插件按钮、工作区标签）的统一留白。 */
+    --toolbar-divider-content-gap: 0.375rem;
+    --toolbar-divider-height: 1.25rem;
+    /* 分隔线两侧的视觉间距：右侧是内容距离加图标留白；侧栏收起时左侧到末尾图标取同样的值，分隔线居中。 */
+    --toolbar-divider-space: calc(var(--toolbar-divider-content-gap) + var(--toolbar-icon-inset));
+    --rail-toggle-icon-end: calc(var(--shell-traffic-inset) + var(--rail-toggle-left) + var(--rail-controls-width) - var(--rail-control-icon-inset));
+    --toolbar-divider-left-folded: calc(var(--rail-toggle-icon-end) + var(--toolbar-divider-space));
+    --rail-controls-end-divided: calc(var(--toolbar-divider-left-folded) + 1px + var(--toolbar-divider-content-gap));
+    --workspace-toggle-right: var(--toolbar-edge-inset);
+    --workspace-toolbar-pl: var(--toolbar-divider-content-gap);
+    --workspace-toolbar-pr: var(--toolbar-edge-inset);
+    --toolbar-icon-button-size: 2rem;
+    --toolbar-icon-size: 1rem;
+    --icon-stroke-subtle: 1.5;
+    --icon-stroke-regular: 1.75;
+    --icon-stroke-strong: 2;
+    --workspace-toolbar-tab-h: 2rem;
+    --workspace-toolbar-tab-padding: 3px;
+    --workspace-toolbar-tab-icon: 18px;
+    --rail-content-align-gap: 0px;
+    --rail-radius: 10px;
+    --rail-left-radius: var(--rail-radius);
+    --rail-item-foreground: color-mix(in oklch, var(--muted-foreground), var(--foreground) 42%);
+    --rail-section-foreground: color-mix(in oklch, var(--muted-foreground), var(--background) 10%);
+    --chrome-icon-button-foreground: var(--muted-foreground);
+    --rail-icon-button-foreground: var(--rail-item-foreground);
+    --surface-subtle: color-mix(in oklch, var(--card), var(--muted) 32%);
+    --chrome-edit-background: color-mix(in oklch, var(--background), var(--card) 76%);
+    --message-user-background: var(--muted);
+    --transcript-reveal-accent: var(--info);
+    --rail-drop-target-background: color-mix(in srgb, var(--sidebar), var(--info) 12%);
+    --interactive-hover: oklch(0 0 0 / 5%);
+    --interactive-selected: oklch(0 0 0 / 7%);
+    --interactive-pressed: oklch(0 0 0 / 9%);
+    --item-hover-background: color-mix(in oklch, var(--card) 95%, var(--foreground));
+    --workspace-background: var(--background);
+    --workspace-chrome-background: var(--workspace-background);
+    --workspace-panel-background: var(--workspace-background);
+    --workspace-tree-background: var(--workspace-background);
+    --workspace-border: oklch(0.895 0 0);
+    --workspace-border-subtle: var(--workspace-border);
+    --workspace-resize-border: var(--workspace-border);
+    --workspace-segment-background: color-mix(in oklch, var(--workspace-panel-background) 65%, transparent);
+    --workspace-segment-border: oklch(0.895 0 0);
+    --workspace-tab-foreground: oklch(0.47 0 0);
+    --workspace-tab-border: oklch(0.84 0 0);
+    --workspace-tab-indicator: oklch(0.56 0 0);
+    --workspace-file-editor-background: #ffffff;
+    /* 内容工具栏（画布、网页、文件预览、差异）属于内容区，与内容同底色，靠底边分隔线区分。 */
+    --workspace-content-toolbar-background: var(--workspace-file-editor-background);
+    --agent-console-background: oklch(0.995 0 0);
+    --agent-console-chrome-background: oklch(0.978 0 0);
+    --agent-console-border: oklch(0.79 0 0);
+    --agent-console-shadow: 0 1px 2px oklch(0 0 0 / 8%), 0 18px 48px -14px oklch(0 0 0 / 24%);
+    --chat-title-max-w: min(42rem, 100%);
+    --success: oklch(0.62 0.12 175);
+    --warning: oklch(0.72 0.14 75);
+    --git-added: #1a7f37;
+    --git-modified: #ca8a04;
+    --git-deleted: #cf222e;
+    --git-renamed: #0969da;
+    --git-conflicted: #bc4c00;
+    --overlay: oklch(0 0 0 / 10%);
+    --control-disabled: oklch(0.708 0 0);
+    --destructive-foreground: oklch(1 0 0);
+    --destructive-hover: color-mix(in oklch, var(--destructive), black 8%);
+    --dropdown-destructive: var(--destructive);
+    --dropdown-destructive-hover: var(--destructive-hover);
+    --floating-surface: oklch(0.995 0 0);
+    --menu-item-gap: 0.25rem;
+    --menu-outline: oklch(0 0 0 / 7%);
+    --menu-shadow: 0 1px 3px oklch(0 0 0 / 8%), 0 10px 30px -8px oklch(0 0 0 / 18%);
+    --mascot-body: oklch(0.85 0.026 270);
+    --mascot-body-metal-top: color-mix(in oklch, var(--mascot-body), white 52%);
+    --mascot-metal-highlight: oklch(0.997 0.007 270 / 94%);
+    --mascot-feature-outline: oklch(0.34 0.025 265);
+    --mascot-shell-outline: color-mix(in oklch, var(--mascot-body), oklch(0.38 0.042 270) 33%);
+    --mascot-screen: oklch(0.94 0.032 95);
+    --mascot-error-screen: oklch(0.89 0.045 25);
+    --mascot-screen-groove: oklch(0.4 0.095 165);
+    --mascot-screen-edge: oklch(0.76 0.16 165);
+    --phase-submitting: oklch(0.879 0.169 91.605);
+    --phase-awaiting-model: oklch(0.828 0.189 84.429);
+    --phase-streaming-text: oklch(0.685 0.169 237.323);
+    --phase-awaiting-followup: oklch(0.769 0.188 70.08);
+    --phase-thinking: var(--info);
+    --phase-streaming-tool-args: oklch(0.723 0.219 149.579);
+    --phase-executing-tool: oklch(0.789 0.154 211.53);
+    --phase-error: var(--destructive);
+    --phase-cancelled: var(--muted-foreground);
+}
+
+/* 侧栏宽度：侧栏与对话列宽度公式共用，用户开合时过渡，分隔线在每一帧保持不动。 */
+@property --shell-sidebar-width {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+
+html[data-shell="electron-mac"] {
+    /* Electron uses trafficLightPosition { x:16, y:16 }; align toolbar to that visual anchor.
+       展开态与收起态共用 --rail-toggle-left，侧栏开合时左侧导航按钮位置不动。 */
+    --traffic-inset: 72px;
+    --rail-toggle-left: 0.75rem;
+    --toolbar-h: 46px;
+    --workspace-toggle-right: 9px;
+    --workspace-toolbar-pr: 9px;
+    --toolbar-icon-size: 0.95rem;
+    --rail-controls-gap: 2px;
+    --rail-controls-group-gap: 7px;
+    --workspace-toolbar-tab-padding: 2px;
+    --workspace-toolbar-tab-icon: 16px;
+    --rail-left-radius: var(--rail-radius);
+}
+
+html[data-shell="electron-mac"][data-fullscreen] {
+    --traffic-inset: 0px;
+}
+
+html[data-shell="electron-windows"] {
+    /* Windows has a separate menu bar; page headers belong to the content surface. */
+    /* Match the rail top action row's 24px centre. */
+    --toolbar-h: 48px;
+    --shell-toolbar-background: var(--background);
+    /* Navigation lives above the content toolbar; don't reserve its old slot. */
+    --rail-controls-end-divided: var(--toolbar-edge-inset);
+    --toolbar-divider-left-folded: var(--toolbar-edge-inset);
+    --shell-frame-top: 0px;
+}
+
+html[data-shell="electron-windows"] .pudding-sidebar-toolbar,
+html[data-shell="electron-windows"] [data-shell-content-drag],
+html[data-shell="electron-windows"] .pudding-page-header[data-empty] {
+    display: none;
+}
+
+html[data-shell="electron-windows"] .pudding-sidebar-drawer,
+html[data-shell="electron-windows"] .pudding-sidebar-backdrop {
+    top: 0;
+}
+
+/* Windows 顶栏属于内容区，工作区分界线连续贯穿标题与内容。 */
+html[data-shell="electron-windows"] .pudding-session-stage .pudding-shell-divider::before {
+    top: 0;
+}
+
+html[data-shell="electron-windows"] .pudding-session-stage .pudding-shell-divider::after {
+    display: none;
+}
+
+html[data-shell="electron-windows"] .pudding-workspace-stage > [data-workspace-portal] > .pudding-workspace-pane > .pudding-workspace-topbar {
+    box-shadow: inset 0 -1px var(--workspace-border);
+}
+
+.pudding-windows-titlebar {
+    height: 40px;
+    --toolbar-icon-button-size: 1.75rem;
+}
+
+.pudding-windows-titlebar-content {
+    margin-left: env(titlebar-area-x, 0px);
+    width: env(titlebar-area-width, 100%);
+    padding-left: 0.625rem;
+}
+
+.pudding-windows-titlebar :is([data-sidebar-toggle], [data-app-history]) {
+    width: var(--toolbar-icon-button-size);
+    height: var(--toolbar-icon-button-size);
+}
+
+/* 壳模式窗口拖拽区:Electron 按 -webkit-app-region 判定;
+   仅 data-shell 下生效,纯浏览器访问无副作用 */
+html[data-shell] .drag-region {
+    -webkit-app-region: drag;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+html[data-shell] body {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+html[data-shell] .no-drag-region,
+html[data-shell] .drag-region :where(button, a, input, textarea, select, [role="button"]) {
+    -webkit-app-region: no-drag;
+}
+
+html[data-shell] .no-drag-region {
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+html[data-workspace-resizing],
+html[data-workspace-resizing] * {
+    cursor: ew-resize !important;
+}
+
+html[data-workspace-resizing] .workspace-split-pane {
+    transition: none !important;
+}
+
+.pudding-workspace-pane [data-slot="resizable-handle"] {
+    background-color: var(--workspace-resize-border);
+}
+
+.pudding-workspace-pane [data-slot="resizable-handle"].pudding-project-sidebar-handle {
+    background-color: transparent;
+}
+
+.pudding-workspace-pane [data-slot="resizable-handle"].pudding-project-sidebar-handle[aria-orientation="horizontal"] {
+    height: 0;
+}
+
+.pudding-workspace-pane [data-slot="resizable-handle"].pudding-project-sidebar-handle[aria-orientation="horizontal"]::after {
+    top: 50%;
+    height: 6px;
+    transform: translateY(-50%);
+}
+
+.pudding-workspace-pane [data-slot="resizable-handle"].pudding-project-sidebar-handle:is(:hover, [data-resize-handle-active]) {
+    background-color: color-mix(in oklch, var(--foreground) 22%, transparent);
+}
+
+.pudding-workspace-tabs-scroll {
+    scrollbar-width: none;
+}
+
+.pudding-workspace-tabs-scroll::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* 标签一律是胶囊，悬停/选中/按下与外框控件共用交互底色。文件标签条在内容区里，与内容同底色，
+   底部一条分隔线；工作区顶部标签栏复用这个容器，由 .pudding-workspace-topbar 改为外框底色并去掉分隔线。 */
+.pudding-workspace-tab-strip {
+    display: flex;
+    height: 36px;
+    min-width: 0;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    background: var(--workspace-file-editor-background);
+    box-shadow: inset 0 -1px var(--workspace-border);
+}
+
+.pudding-workspace-content-tab {
+    position: relative;
+    display: flex;
+    height: 100%;
+    min-width: 96px;
+    align-items: center;
+    gap: 4px;
+    padding-inline: 10px 4px;
+    border-radius: var(--radius-md);
+    color: var(--workspace-tab-foreground);
+    font-size: 12px;
+    transition: background-color 120ms, color 120ms;
+}
+
+.pudding-workspace-content-tab[data-workspace-overview-tab],
+.pudding-workspace-content-tab[data-workspace-fixed-tab] {
+    min-width: 0;
+    padding-inline: 8px;
+}
+
+.pudding-workspace-content-tab:hover {
+    background: var(--interactive-hover);
+    color: var(--foreground);
+}
+
+.pudding-workspace-content-tab[data-selected="true"] {
+    background: var(--interactive-selected);
+    color: var(--foreground);
+}
+
+.pudding-workspace-content-tab:has(.pudding-workspace-tab-select:active) {
+    background: var(--interactive-pressed);
+}
+
+.pudding-workspace-tab-select {
+    display: flex;
+    height: 100%;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    user-select: none;
+}
+
+.pudding-workspace-tab-close {
+    display: grid;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 4px;
+    opacity: 0;
+}
+
+.pudding-workspace-content-tab:is(:hover, :focus-within, [data-selected="true"]) .pudding-workspace-tab-close {
+    opacity: 1;
+}
+
+.pudding-workspace-tab-close:hover {
+    background: var(--interactive-hover);
+}
+
+.pudding-workspace-empty {
+    container-type: inline-size;
+}
+
+.pudding-workspace-empty-actions {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 26.25rem) {
+    .pudding-workspace-empty-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+html[data-shell] input,
+html[data-shell] textarea,
+html[data-shell] [contenteditable="true"],
+html[data-shell] .selectable-text,
+html[data-shell] .selectable-text *,
+html[data-shell] .pudding-markdown,
+html[data-shell] .pudding-markdown * {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+html[data-shell] [data-composer-selection-guard="true"] textarea {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+[data-slot="sheet-content"] > [data-slot="sheet-close"] {
+    z-index: 30;
+}
+
+@layer utilities {
+  .active\:not-aria-\[haspopup\]\:translate-y-px:active:not([aria-haspopup]) {
+    --tw-translate-y: 0px;
+    translate: none;
+  }
+}
+
+/*
+ * Desktop interaction policy: layout surfaces switch immediately. Buttons only
+ * animate painted surfaces; text and icons switch immediately so Chromium never
+ * interpolates their currentColor during hover.
+ */
+html[data-shell]
+  :where(
+    .transition,
+    [class*="transition-all"],
+    [class*="transition-colors"],
+    [class*="transition-[background-color"],
+    [class*="transition-[color"],
+    [class*="[transition-property:background-color"]
+) {
+    transition: none !important;
+}
+
+html[data-shell] :where([data-slot="item"]) * {
+    transition: none !important;
+}
+
+html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resource-tab]) {
+    transition-property: background-color, border-color, box-shadow !important;
+    transition-duration: 120ms !important;
+    transition-timing-function: ease-out !important;
+}
+
+@property --composer-mic-angle {
+    syntax: "<angle>";
+    inherits: true;
+    initial-value: 0deg;
+}
+
+@keyframes composer-mic-rotate {
+    to {
+        --composer-mic-angle: 1turn;
+    }
+}
+
+.pudding-composer-shell {
+    container-type: inline-size;
+    box-shadow: 0 10px 28px -18px rgb(0 0 0 / 0.2);
+}
+
+.pudding-conversation {
+    --pudding-composer-bottom-dock-gap: 0.5rem;
+    --pudding-composer-bottom-dock-inline-safe: 0px;
+    --pudding-composer-mask-height: 1.5rem;
+}
+
+.pudding-conversation[data-assistant-appearance] {
+    --pudding-composer-mascot-size: 3rem;
+    --pudding-composer-mascot-overhang: 2.5rem;
+    --pudding-composer-mascot-right: 0.5rem;
+    --pudding-composer-bottom-dock-inline-safe: calc(
+        var(--pudding-composer-mascot-size) + var(--pudding-composer-mascot-right) + var(--pudding-composer-bottom-dock-gap)
+    );
+    --pudding-composer-mask-height: calc(
+        var(--pudding-composer-mascot-overhang) + var(--pudding-composer-bottom-dock-gap)
+    );
+}
+
+.pudding-composer-floating-panel {
+    bottom: calc(100% + var(--pudding-composer-bottom-dock-gap, 0.5rem));
+}
+
+.pudding-composer-mascot-anchor {
+    position: absolute;
+    z-index: 10;
+    top: 0;
+    right: var(--pudding-composer-mascot-right);
+    width: var(--pudding-composer-mascot-size);
+    height: var(--pudding-composer-mascot-size);
+    overflow: visible;
+    pointer-events: auto;
+    transform: translateY(calc(0px - var(--pudding-composer-mascot-overhang)));
+}
+
+.dark .pudding-composer-shell {
+    box-shadow: 0 12px 30px -18px rgb(0 0 0 / 0.68);
+}
+
+/* Share the composer's first compact breakpoint with the header. Pane width
+   includes the ChatColumn's 2.5rem gutter and the composer's two 1px borders. */
+@container chat-pane (max-width: calc(36rem + 2.5rem + 2px)) {
+    .pudding-chat-project-detail,
+    .pudding-composer-project-name,
+    .pudding-composer-approval-label {
+        display: none;
+    }
+
+    .pudding-session-plugins-wide {
+        display: none;
+    }
+
+    .pudding-session-plugins-compact {
+        display: grid;
+    }
+
+    .pudding-composer-approval-control {
+        width: 1.75rem;
+        height: 1.75rem;
+        max-width: none;
+        padding-inline: 0;
+    }
+}
+
+@container (max-width: 28rem) {
+    .pudding-composer-model-label,
+    .pudding-composer-reasoning-detail {
+        display: none;
+    }
+
+    .pudding-composer-model-picker {
+        width: 2.75rem;
+        max-width: 2.75rem;
+        flex-shrink: 0;
+    }
+}
+
+.pudding-composer-shell.is-mic-active {
+    --conic-primary: color-mix(in srgb, var(--card) 12%, var(--info) 88%);
+    --conic-secondary: color-mix(in srgb, var(--card) 16%, #60a5fa 84%);
+    --conic-tertiary: color-mix(in srgb, var(--card) 18%, #34d399 82%);
+    animation: composer-mic-rotate 8s linear infinite;
+    border-color: var(--border);
+    background: var(--card);
+    box-shadow:
+        0 3px 3px -1.5px rgba(10, 13, 18, 0.04),
+        0 8px 8px -4px rgba(10, 13, 18, 0.03),
+        0 20px 24px -4px rgba(10, 13, 18, 0.08),
+        0 10px 28px -24px color-mix(in srgb, var(--info) 42%, transparent),
+        0 12px 30px -26px rgba(96, 165, 250, 0.28);
+}
+
+.pudding-composer-shell.is-mic-active:focus-within {
+    border-color: var(--border);
+}
+
+.pudding-composer-shell.is-mic-active::before {
+    content: "";
+    position: absolute;
+    inset: -10px -10px -2px;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0.12;
+    filter: blur(16px);
+    background: conic-gradient(
+        from var(--composer-mic-angle) at 50% 50%,
+        color-mix(in srgb, var(--info) 34%, transparent) 0deg,
+        transparent 35deg,
+        transparent 85deg,
+        rgba(96, 165, 250, 0.28) 120deg,
+        transparent 155deg,
+        transparent 205deg,
+        rgba(52, 211, 153, 0.24) 240deg,
+        transparent 275deg,
+        transparent 325deg,
+        color-mix(in srgb, var(--info) 34%, transparent) 1turn
+    );
+}
+
+.pudding-composer-shell.is-mic-active::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: 1;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: conic-gradient(
+        from var(--composer-mic-angle) at 50% 50%,
+        var(--conic-primary) 0deg,
+        transparent 35deg,
+        transparent 85deg,
+        var(--conic-secondary) 120deg,
+        transparent 155deg,
+        transparent 205deg,
+        var(--conic-tertiary) 240deg,
+        transparent 275deg,
+        transparent 325deg,
+        var(--conic-primary) 1turn
+    );
+    opacity: 0.8;
+    filter: brightness(1.05) saturate(1.05);
+    -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pudding-composer-shell.is-mic-active {
+        animation: none;
+    }
+}
+
+.pudding-workspace-width-transition {
+    transition: width var(--workspace-transition-duration) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@property --pudding-activity-rail-reserve {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --pudding-chat-column-gap {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --pudding-chat-column-edge-start {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --pudding-chat-column-edge-end {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+[data-activity-cards][inert] > [data-conversation-activity-card] {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .pudding-agent-console[data-workspace-transition="opening"] .pudding-conversation,
+    .pudding-agent-console[data-workspace-transition="opening"] .pudding-conversation :is(.pudding-chat-column, .pudding-transcript-viewport),
+    .pudding-agent-console[data-workspace-transition="closing"] .pudding-conversation,
+    .pudding-agent-console[data-workspace-transition="closing"] .pudding-conversation :is(.pudding-chat-column, .pudding-transcript-viewport),
+    .pudding-agent-console .pudding-conversation[data-workspace-closing],
+    .pudding-agent-console .pudding-conversation[data-workspace-closing] :is(.pudding-chat-column, .pudding-transcript-viewport) {
+        /* Follow the workspace's width animation without changing geometry on
+           navigation or the first activity measurement. */
+        transition: --pudding-activity-rail-reserve var(--workspace-transition-duration) cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    [data-activity-cards] > [data-conversation-activity-card] {
+        transition: opacity calc(var(--workspace-transition-duration) * 0.6) ease-out;
+    }
+
+    [data-activity-cards="entering"] > [data-conversation-activity-card] {
+        transition: opacity calc(var(--workspace-transition-duration) * 0.4) linear calc(var(--workspace-transition-duration) * 0.6);
+    }
+
+    /* 新挂载的卡片延后淡入；快速反转时，保留中的卡片从当前透明度继续。 */
+    @starting-style {
+        [data-activity-cards="entering"] > [data-conversation-activity-card] {
+            opacity: 0;
+        }
+    }
+}
+
+html[data-agent-console-resizing="true"] .pudding-workspace-width-transition,
+html[data-shell-resizing="true"] .pudding-workspace-width-transition,
+html[data-agent-console-resizing="true"] .pudding-agent-console .pudding-conversation,
+html[data-agent-console-resizing="true"] .pudding-agent-console .pudding-conversation :is(.pudding-chat-column, .pudding-transcript-viewport),
+html[data-shell-resizing="true"] .pudding-agent-console .pudding-conversation,
+html[data-shell-resizing="true"] .pudding-agent-console .pudding-conversation :is(.pudding-chat-column, .pudding-transcript-viewport) {
+    transition: none;
+}
+
+.pudding-session-rail-surface,
+.pudding-sidebar-toolbar {
+    border-right-color: color-mix(in oklch, var(--sidebar-border) 60%, transparent);
+}
+
+.dark .pudding-session-rail-surface,
+.dark .pudding-sidebar-toolbar {
+    border-right-color: color-mix(in oklch, var(--sidebar-border) 48%, transparent);
+}
+
+/* 各列顶栏与所属内容列同底色，从顶到底完整贯穿。 */
+.pudding-shell-toolbar {
+    background: var(--shell-toolbar-background);
+}
+
+/* 主区域顶部分隔线已随各列上下贯穿移除，保留空类兼容。 */
+.pudding-shell-frame-ring-top {
+    display: none;
+}
+
+.pudding-activity-rail-button {
+    color: var(--muted-foreground);
+}
+
+.pudding-activity-rail-button:hover:not(:disabled) {
+    color: color-mix(in oklch, var(--foreground) 40%, var(--muted-foreground));
+}
+
+.pudding-activity-rail-button[aria-current="page"],
+.pudding-activity-rail-button[aria-current="page"]:hover:not(:disabled) {
+    color: color-mix(in oklch, var(--foreground) 68%, var(--muted-foreground));
+}
+
+/* 会话与工作区、Studio 并排分栏的竖线从顶到底连续贯穿。 */
+.pudding-shell-divider::before,
+.pudding-studio-divider::before {
+    top: 0 !important;
+}
+
+.pudding-shell-divider::after,
+.pudding-studio-divider::after {
+    display: none !important;
+}
+
+.pudding-shell-divider::before,
+.pudding-studio-divider:not(:focus-visible)::before {
+    background: var(--shell-divider);
+}
+
+.pudding-session-stage {
+    container-type: inline-size;
+}
+
+.pudding-chat-pane {
+    container: chat-pane / inline-size;
+    --pudding-transcript-toolbar-inset: var(--toolbar-h);
+}
+
+.pudding-chat-pane > .pudding-chat-pane-header {
+    z-index: 30;
+    background: transparent;
+}
+
+.pudding-chat-pane > .pudding-chat-pane-header::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -1rem 0;
+    background: var(--shell-toolbar-background);
+    mask-image: linear-gradient(
+        to bottom,
+        #000 0,
+        #000 calc(100% - 1.25rem),
+        rgb(0 0 0 / 0.72) calc(100% - 0.85rem),
+        rgb(0 0 0 / 0.32) calc(100% - 0.4rem),
+        transparent 100%
+    );
+    pointer-events: none;
+    content: "";
+}
+
+/* Extend only the scrolling messages into the toolbar. The other top controls
+   stay below it and the scroll viewport itself clips the transcript. */
+.pudding-chat-pane :is(.pudding-conversation, .pudding-transcript-shell) {
+    overflow: visible;
+}
+
+.pudding-chat-pane .pudding-transcript-viewport:not([data-transcript-load-error]) {
+    position: absolute;
+    inset: calc(-1 * var(--pudding-transcript-toolbar-inset)) 0 0;
+    height: auto;
+    scroll-padding-top: var(--pudding-transcript-toolbar-inset);
+}
+
+.pudding-chat-pane .pudding-transcript-top-fade {
+    display: none;
+}
+
+/* Only these toolbars reserve room for the workspace buttons. */
+.pudding-session-stage :is(.pudding-chat-pane-header, .pudding-workspace-topbar) {
+    --workspace-control-width: var(--toolbar-icon-button-size);
+}
+
+.pudding-session-stage[data-workspace-controls-expanded] :is(.pudding-chat-pane-header, .pudding-workspace-topbar) {
+    --workspace-control-width: calc(var(--toolbar-icon-button-size) * 2 + var(--rail-controls-gap));
+}
+
+.pudding-agent-console:is([data-workspace-transition="opening"], [data-workspace-transition="closing"]) .pudding-chat-pane-header {
+    transition:
+        padding-right var(--workspace-transition-duration, 220ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 顶栏前导分隔线只有一条（SessionRail 绘制）：侧栏展开时在侧栏右缘、对齐下方分界线，收起时在侧栏开关之后。
+   两处位置都按实时的 --shell-sidebar-width 取较大者，开合滑动中分隔线停在导航按钮之后，直到被侧栏右缘推着走。
+   对话与画布页顶栏的前导内容用同一公式让位，始终在分隔线之后 --toolbar-divider-content-gap 处，
+   不会在动画首帧跳到开关或红绿灯下面。 */
+.pudding-toolbar-leading-divider {
+    left: max(calc(var(--shell-sidebar-width) - 1px), var(--toolbar-divider-left-folded));
+}
+
+.pudding-toolbar-leading-inset {
+    padding-left: max(
+        var(--toolbar-divider-content-gap),
+        calc(var(--rail-controls-end-divided) - var(--shell-sidebar-width))
+    );
+}
+
+/* 让收起态的会话前导图标延续左侧导航按钮的中心间距。 */
+html[data-shell="electron-mac"] .pudding-chat-pane-header.pudding-toolbar-leading-inset {
+    --rail-controls-end-divided: calc(
+        var(--shell-traffic-inset) + var(--rail-toggle-left) + var(--rail-controls-width)
+        + var(--rail-controls-gap) + (var(--rail-control-button-size) - var(--toolbar-icon-button-size)) / 2
+    );
+}
+
+/* 只在用户开合侧栏时过渡；响应式收起与窗口缩放瞬时生效。 */
+[data-sidebar-animating] {
+    transition: --shell-sidebar-width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-shell-resizing="true"] [data-sidebar-animating] {
+    transition: none;
+}
+
+.pudding-sidebar-resize-handle.no-drag-region,
+html[data-sidebar-resizing="true"],
+html[data-sidebar-resizing="true"] * {
+    cursor: ew-resize !important;
+}
+
+html[data-sidebar-resizing="true"] * {
+    user-select: none !important;
+}
+
+/* Guest-rendered pages must not steal the pointer while crossing the divider. */
+html[data-sidebar-resizing="true"] :is(webview, iframe) {
+    pointer-events: none !important;
+}
+
+.pudding-workspace-stage[data-presentation="docked"] {
+    position: relative;
+}
+
+.pudding-workspace-stage[data-presentation="docked"]:is([data-transition="opening"], [data-transition="closing"]) > [data-workspace-portal] > .pudding-workspace-pane {
+    position: absolute;
+    inset-block: 0;
+    width: var(--workspace-inline-content-width);
+    min-width: var(--workspace-inline-content-width);
+}
+
+.pudding-workspace-stage[data-presentation="docked"]:is([data-transition="opening"], [data-transition="closing"])
+  > [data-workspace-portal] > .pudding-workspace-pane {
+    right: 0;
+}
+
+.pudding-workspace-stage[data-presentation="overlay"][data-transition="opening"] {
+    animation: pudding-workspace-drawer-in var(--workspace-transition-duration) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pudding-workspace-stage[data-presentation="overlay"][data-transition="closing"] {
+    animation: pudding-workspace-drawer-out var(--workspace-transition-duration) cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.pudding-workspace-backdrop[data-transition="opening"] {
+    animation: pudding-workspace-backdrop-in var(--workspace-transition-duration) ease-out both;
+}
+
+.pudding-workspace-backdrop[data-transition="closing"] {
+    animation: pudding-workspace-backdrop-out var(--workspace-transition-duration) ease-in both;
+}
+
+@keyframes pudding-workspace-drawer-in {
+    from {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes pudding-workspace-drawer-out {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+}
+
+@keyframes pudding-workspace-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pudding-workspace-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pudding-workspace-width-transition,
+    .pudding-agent-console .pudding-conversation,
+    .pudding-workspace-stage[data-presentation],
+    .pudding-workspace-backdrop,
+    .pudding-chat-pane-header,
+    [data-sidebar-animating] {
+        animation-duration: 1ms;
+        transition-duration: 1ms;
+    }
+}
+
+.dark {
+    --brand-accent: #818cf8;
+    --brand-accent-rgb: 129 140 248;
+    --background: oklch(0.215 0 0);
+    --foreground: oklch(0.96 0 0);
+    --composer-control-foreground: color-mix(in oklch, var(--foreground) 85%, transparent);
+    --card: oklch(0.25 0 0);
+    --card-foreground: oklch(0.96 0 0);
+    --popover: oklch(0.275 0 0);
+    --popover-foreground: oklch(0.96 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --info: oklch(0.623 0.214 259.815);
+    --info-foreground: oklch(0.205 0 0);
+    --control-accent: oklch(0.424 0.199 265.638);
+    --control-accent-foreground: oklch(0.97 0.014 254.604);
+    --link: var(--info);
+    --markdown-foreground: var(--foreground);
+    --markdown-strong: oklch(0.99 0 0);
+    --markdown-link: oklch(0.75 0.14 252);
+    --markdown-link-hover: oklch(0.84 0.13 250);
+    --markdown-code: var(--foreground);
+    --markdown-code-bg: oklch(1 0 0 / 8.5%);
+    --markdown-blockquote-bg: oklch(1 0 0 / 3.5%);
+    --secondary: oklch(0.3 0 0);
+    --secondary-foreground: oklch(0.96 0 0);
+    --secondary-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
+    --muted: oklch(0.275 0 0);
+    --muted-foreground: oklch(0.74 0 0);
+    --accent: oklch(0.305 0 0);
+    --accent-foreground: oklch(0.96 0 0);
+    --destructive: oklch(0.66 0.17 24);
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 16%);
+    --input-focus-border: var(--ring);
+    --ring: var(--info);
+    --chart-1: oklch(0.809 0.105 251.813);
+    --chart-2: oklch(0.623 0.214 259.815);
+    --chart-3: oklch(0.546 0.245 262.881);
+    --chart-4: oklch(0.488 0.243 264.376);
+    --chart-5: oklch(0.424 0.199 265.638);
+    --sidebar: oklch(0.25 0 0);
+    --sidebar-foreground: oklch(0.96 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-hover-background: var(--interactive-hover);
+    --sidebar-selected-background: var(--interactive-selected);
+    --sidebar-active-border: color-mix(in srgb, var(--border), var(--primary) 42%);
+    --sidebar-accent: var(--sidebar-hover-background);
+    --sidebar-accent-foreground: oklch(0.96 0 0);
+    --sidebar-border: oklch(1 0 0 / 12%);
+    --sidebar-ring: var(--ring);
+    --shell-divider: oklch(1 0 0 / 10%);
+    /* 暗色下不画主区域描边和左侧投影，只靠外框与主区域的底色区分。 */
+    --shell-frame-ring: transparent;
+    --shell-frame-shadow: transparent;
+    --transcript-reveal-accent: var(--info);
+    --rail-item-foreground: color-mix(in oklch, var(--muted-foreground), var(--foreground) 52%);
+    --rail-section-foreground: color-mix(in oklch, var(--muted-foreground), var(--foreground) 6%);
+    --interactive-hover: oklch(1 0 0 / 9%);
+    --interactive-selected: oklch(1 0 0 / 12%);
+    --interactive-pressed: oklch(1 0 0 / 15%);
+    --item-hover-background: color-mix(in oklch, var(--card) 90%, var(--foreground));
+    --workspace-background: var(--background);
+    --workspace-chrome-background: var(--workspace-background);
+    --workspace-panel-background: color-mix(in oklch, var(--background), var(--card) 14%);
+    --workspace-tree-background: var(--workspace-panel-background);
+    --workspace-border: oklch(1 0 0 / 9%);
+    --workspace-border-subtle: var(--workspace-border);
+    --workspace-resize-border: var(--workspace-border);
+    --workspace-segment-background: color-mix(in oklch, var(--background) 45%, transparent);
+    --workspace-segment-border: oklch(1 0 0 / 9.5%);
+    --workspace-tab-foreground: var(--muted-foreground);
+    --workspace-tab-border: color-mix(in oklch, var(--border) 90%, transparent);
+    --workspace-tab-indicator: color-mix(in oklch, var(--foreground) 55%, transparent);
+    --workspace-file-editor-background: #191919;
+    --agent-console-background: var(--card);
+    --agent-console-chrome-background: var(--popover);
+    --agent-console-border: var(--border);
+    --agent-console-shadow: 0 1px 3px oklch(0 0 0 / 28%), 0 20px 52px -14px oklch(0 0 0 / 62%);
+    --success: oklch(0.7 0.11 175);
+    --warning: oklch(0.76 0.12 75);
+    --git-added: #3fb950;
+    --git-modified: #d29922;
+    --git-deleted: #f85149;
+    --git-renamed: #58a6ff;
+    --git-conflicted: #db6d28;
+    --overlay: oklch(0 0 0 / 22%);
+    --control-disabled: color-mix(in oklch, var(--foreground) 48%, var(--background));
+    --destructive-foreground: oklch(1 0 0);
+    --destructive-hover: color-mix(in oklch, var(--destructive), black 18%);
+    --dropdown-destructive: var(--destructive);
+    --dropdown-destructive-hover: var(--destructive-hover);
+    --floating-surface: var(--popover);
+    --menu-outline: oklch(1 0 0 / 12%);
+    --menu-shadow: 0 1px 4px oklch(0 0 0 / 16%), 0 12px 30px -8px oklch(0 0 0 / 36%);
+    --mascot-body: oklch(0.745 0.028 270);
+    --mascot-body-metal-top: color-mix(in oklch, var(--mascot-body), white 39%);
+    --mascot-metal-highlight: oklch(0.978 0.009 270 / 81%);
+    --mascot-feature-outline: oklch(0.3 0.025 265);
+    --mascot-shell-outline: color-mix(in oklch, var(--mascot-body), oklch(0.295 0.042 270) 39%);
+    --mascot-screen: oklch(0.82 0.028 95);
+    --mascot-error-screen: oklch(0.67 0.06 25);
+    --mascot-screen-groove: oklch(0.36 0.085 165);
+    --mascot-screen-edge: oklch(0.82 0.14 165);
+    --phase-submitting: oklch(0.879 0.169 91.605);
+    --phase-awaiting-model: oklch(0.828 0.189 84.429);
+    --phase-streaming-text: oklch(0.685 0.169 237.323);
+    --phase-awaiting-followup: oklch(0.769 0.188 70.08);
+    --phase-thinking: var(--info);
+    --phase-streaming-tool-args: oklch(0.723 0.219 149.579);
+    --phase-executing-tool: oklch(0.789 0.154 211.53);
+    --phase-error: var(--destructive);
+    --phase-cancelled: var(--muted-foreground);
+}
+
+[data-slot="dialog-overlay"],
+[data-slot="alert-dialog-overlay"],
+[data-slot="sheet-overlay"] {
+    background-color: var(--overlay);
+}
+
+/* Muted and popover share a dark-mode color. Ghost cancel/dismiss controls use
+   the interaction tokens so their hover remains visible on the dialog surface. */
+.pudding-dialog-content > :is([data-slot="dialog-close"], [data-dialog-dismiss]):is(:hover, :focus-visible):not(:disabled),
+.pudding-dialog-content [data-dialog-cancel][data-variant="ghost"]:is(:hover, :focus-visible):not(:disabled) {
+    background-color: var(--interactive-hover);
+}
+
+.pudding-dialog-content > :is([data-slot="dialog-close"], [data-dialog-dismiss]):active:not(:disabled),
+.pudding-dialog-content [data-dialog-cancel][data-variant="ghost"]:active:not(:disabled) {
+    background-color: var(--interactive-pressed);
+}
+
+[class~="group/button"][data-variant="link"],
+[data-slot="badge"][data-variant="link"] {
+    color: var(--link);
+}
+
+[data-slot="item"] a:hover {
+    color: var(--link);
+}
+
+:where(.pudding-settings-surface, .pudding-settings-control-surface)
+    [data-slot="switch"]:is([data-state="checked"], [data-checked]:not([data-checked="false"])) {
+    background-color: var(--control-accent);
+}
+
+:where(.pudding-settings-surface, .pudding-settings-control-surface)
+    [data-slot="switch"]:is([data-state="checked"], [data-checked]:not([data-checked="false"]))
+    [data-slot="switch-thumb"] {
+    background-color: var(--control-accent-foreground);
+}
+
+:where(.pudding-settings-surface, .pudding-settings-control-surface)
+  :is([data-slot="checkbox"], [data-slot="radio-group-item"]):is([data-state="checked"], [data-checked]:not([data-checked="false"])) {
+    border-color: var(--control-accent);
+    background-color: var(--control-accent);
+    color: var(--control-accent-foreground);
+}
+
+:where(.pudding-settings-surface, .pudding-settings-control-surface) [data-slot="slider-track"] {
+    background-color: var(--input);
+}
+
+:where(.pudding-settings-surface, .pudding-settings-control-surface) :is([data-slot="slider-range"], [data-slot="progress-indicator"]) {
+    background-color: var(--control-accent);
+}
+
+:is(
+    .pudding-composer-shell [class~="group/button"],
+    [class~="group/button"].pudding-shell-action
+)[data-variant="ghost"]:hover:not(:disabled),
+:is(
+    .pudding-composer-shell [class~="group/button"],
+    [class~="group/button"].pudding-shell-action
+)[data-variant="outline"]:hover:not(:disabled),
+[class~="group/button"].pudding-shell-action:focus-visible:not(:disabled) {
+    background-color: var(--interactive-hover);
+}
+
+:is(
+    .pudding-composer-shell [class~="group/button"],
+    [class~="group/button"].pudding-shell-action
+):is([data-variant="ghost"], [data-variant="outline"]):is(
+    [aria-pressed="true"],
+    [aria-current="page"],
+    [aria-expanded="true"],
+    [data-state="open"]
+):not(:disabled):not([data-selected-background="none"]) {
+    background-color: var(--interactive-selected);
+    box-shadow: none;
+}
+
+:is(
+    .pudding-composer-shell [class~="group/button"],
+    [class~="group/button"].pudding-shell-action
+):is([data-variant="ghost"], [data-variant="outline"]):active:not(:disabled) {
+    background-color: var(--interactive-pressed);
+}
+
+[class~="group/button"][data-variant="secondary"]:active:not(:disabled) {
+    background-color: var(--secondary-pressed);
+}
+
+[data-slot="select-trigger"]:hover:not([data-disabled]) {
+    background-color: var(--interactive-hover);
+}
+
+/* Tooltip 的内容和定位外框都不拦截鼠标；覆盖 Radix 在模态层内设置的内联 pointer-events。 */
+[data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]),
+[data-slot="tooltip-content"] {
+    pointer-events: none !important;
+}
+
+/* 去掉 Radix 箭头及其占位，让提示框贴近触发器。 */
+[data-slot="tooltip-content"] > span:has(> svg[viewBox="0 0 30 10"]) {
+    display: none;
+}
+
+[data-slot="select-scroll-up-button"],
+[data-slot="select-scroll-down-button"] {
+    cursor: pointer;
+}
+
+[data-slot="select-scroll-up-button"]:hover,
+[data-slot="select-scroll-down-button"]:hover {
+    background-color: var(--accent);
+}
+
+[data-slot="sidebar-menu-button"]:hover:not(:disabled) {
+    background-color: var(--sidebar-hover-background);
+}
+
+[data-slot="sidebar-menu-button"][data-active="true"] {
+  background-color: var(--sidebar-selected-background);
+    box-shadow: none;
+}
+
+[data-slot="sidebar-menu-button"]:active:not(:disabled) {
+  background-color: var(--interactive-pressed);
+}
+
+[data-slot="sidebar-group-label"][data-active="true"] {
+  background-color: var(--sidebar-selected-background);
+    box-shadow: none;
+    color: var(--sidebar-accent-foreground);
+}
+
+.pudding-agent-console {
+    background-color: var(--agent-console-background);
+}
+
+.pudding-agent-console-resize-shield {
+    position: fixed;
+    z-index: 9999;
+    inset: 0;
+    background: transparent;
+}
+
+/* The native widget/browser layer is z-20; menus and dialogs remain above this. */
+:is(.pudding-native-resize-target, .pudding-sidebar-resize-target) {
+    position: fixed;
+    z-index: 30;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+[data-native-resize-target="true"] > div {
+    visibility: hidden;
+}
+
+:is(.pudding-native-resize-target, .pudding-sidebar-resize-target) > div {
+    pointer-events: none;
+    width: 3px;
+    height: 32px;
+    border-radius: 9999px;
+    background-color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+    opacity: 0;
+    transition: opacity 150ms;
+}
+
+:is(.pudding-native-resize-target, .pudding-sidebar-resize-target)[data-orientation="horizontal"] > div {
+    width: 32px;
+    height: 3px;
+}
+
+:is(.pudding-native-resize-target, .pudding-sidebar-resize-target):is(:hover, [data-active="true"]) > div {
+    opacity: 1;
+}
+
+html[data-agent-console-resizing="true"],
+html[data-agent-console-resizing="true"] * {
+    cursor: var(--agent-console-resize-cursor, ew-resize) !important;
+}
+
+/* Electron <webview> 在独立 guest renderer 中处理鼠标事件。
+   会话缩放期间禁用其命中，避免跨过网页时丢失 move/up。 */
+html[data-agent-console-resizing="true"] :is(webview, iframe) {
+    pointer-events: none !important;
+}
+
+.pudding-browser-viewport-placeholder {
+    anchor-name: var(--pudding-browser-anchor);
+}
+
+.pudding-browser-viewport-overlay {
+    position-anchor: var(--pudding-browser-anchor);
+    top: anchor(top);
+    left: anchor(left);
+    width: anchor-size(width);
+    height: anchor-size(height);
+}
+
+.pudding-browser-runtime-host {
+    width: var(--browser-runtime-width);
+    height: var(--browser-runtime-height);
+}
+
+/* Keep the background page's layout and click coordinates while fitting its
+   surface inside the shell. Chromium omits offscreen pixels from capturePage. */
+.pudding-browser-runtime-host[data-anchored="false"] {
+    transform-origin: top left;
+    transform: scale(min(1, 100vw / var(--browser-runtime-width), 100vh / var(--browser-runtime-height)));
+}
+
+.pudding-browser-runtime-host[data-presentation="visible"] {
+    visibility: visible;
+    opacity: 1;
+}
+
+.pudding-browser-runtime-host[data-presentation="preparing"] {
+    visibility: visible;
+}
+
+.pudding-browser-runtime-host[data-presentation="visible"][data-interactive="true"] {
+    pointer-events: auto;
+}
+
+.pudding-browser-runtime-host[data-presentation="automation"] {
+    visibility: visible;
+}
+
+.pudding-browser-runtime-host[data-presentation="automation"][data-anchored="true"] {
+    opacity: 1;
+}
+
+.pudding-browser-runtime-host[data-pip="true"][data-pip-embedded="false"] {
+    border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+}
+
+.pudding-browser-runtime-host[data-pip-embedded="true"] {
+    border-radius: 0;
+}
+
+.pudding-browser-pip-presence {
+    display: grid;
+    min-height: 0;
+    transform-origin: top;
+    transition:
+        grid-template-rows 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 140ms ease-out,
+        transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pudding-browser-pip-presence[data-presence="opening"],
+.pudding-browser-pip-presence[data-presence="closing"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+}
+
+.pudding-browser-pip-presence[data-presence="visible"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: none;
+}
+
+.pudding-browser-pip-presence > .pudding-browser-pip {
+    min-height: 0;
+}
+
+.pudding-browser-runtime-surface {
+    position: absolute;
+    top: var(--pudding-browser-surface-top, 0);
+    left: var(--pudding-browser-surface-left, 0);
+    width: var(--pudding-browser-surface-width, 100%);
+    height: var(--pudding-browser-surface-height, 100%);
+}
+
+.pudding-browser-runtime-host[data-anchored="true"][data-interactive="false"] .pudding-browser-runtime-surface {
+    right: auto;
+    bottom: auto;
+    width: var(--browser-runtime-width);
+    height: var(--browser-runtime-height);
+    transform: scale(var(--pudding-browser-runtime-scale));
+    transform-origin: top left;
+}
+
+[data-app-floating-content] {
+  box-shadow:
+    0 0 0 1px var(--menu-outline),
+    var(--menu-shadow);
+}
+
+.pudding-model-profile-menu[data-state="closed"] {
+    pointer-events: none;
+    animation: pudding-model-profile-menu-exit 40ms ease-out both;
+}
+
+@keyframes pudding-model-profile-menu-exit {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pudding-model-profile-menu[data-state="closed"] {
+        animation: none;
+    }
+}
+
+:is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="popover-content"]
+) {
+    --popover: var(--floating-surface);
+  --accent: var(--interactive-hover);
+    border-color: transparent;
+    background-color: var(--floating-surface);
+  box-shadow:
+    0 0 0 1px var(--menu-outline),
+    var(--menu-shadow);
+}
+
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-checkbox-item"],
+[data-slot="dropdown-menu-radio-item"],
+[data-slot="dropdown-menu-sub-trigger"],
+[data-slot="context-menu-item"],
+[data-slot="context-menu-checkbox-item"],
+[data-slot="context-menu-radio-item"],
+[data-slot="context-menu-sub-trigger"] {
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 400;
+}
+
+:is(
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="context-menu-item"],
+    [data-slot="context-menu-checkbox-item"],
+    [data-slot="context-menu-radio-item"],
+    [data-slot="context-menu-sub-trigger"],
+    [data-slot="select-item"],
+    [data-slot="command-item"]
+):is(:hover, :focus, [data-highlighted]) {
+  background-color: var(--interactive-hover);
+}
+
+[data-slot="dropdown-menu-item"]:active,
+[data-slot="dropdown-menu-checkbox-item"]:active,
+[data-slot="dropdown-menu-radio-item"]:active,
+[data-slot="dropdown-menu-sub-trigger"]:active,
+[data-slot="context-menu-item"]:active,
+[data-slot="context-menu-checkbox-item"]:active,
+[data-slot="context-menu-radio-item"]:active,
+[data-slot="context-menu-sub-trigger"]:active {
+  background-color: var(--interactive-pressed);
+}
+
+:is(
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="context-menu-item"],
+    [data-slot="context-menu-checkbox-item"],
+    [data-slot="context-menu-radio-item"],
+    [data-slot="context-menu-sub-trigger"],
+    [data-slot="command-item"]
+  )
+  + :is(
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="context-menu-item"],
+    [data-slot="context-menu-checkbox-item"],
+    [data-slot="context-menu-radio-item"],
+    [data-slot="context-menu-sub-trigger"],
+    [data-slot="command-item"]
+) {
+    margin-top: var(--menu-item-gap);
+}
+
+[data-slot="dropdown-menu-item"] svg:not([class*="size-"]),
+[data-slot="dropdown-menu-checkbox-item"] svg:not([class*="size-"]),
+[data-slot="dropdown-menu-radio-item"] svg:not([class*="size-"]),
+[data-slot="dropdown-menu-sub-trigger"] svg:not([class*="size-"]),
+[data-slot="context-menu-item"] svg:not([class*="size-"]),
+[data-slot="context-menu-checkbox-item"] svg:not([class*="size-"]),
+[data-slot="context-menu-radio-item"] svg:not([class*="size-"]),
+[data-slot="context-menu-sub-trigger"] svg:not([class*="size-"]) {
+    width: 14px;
+    height: 14px;
+}
+
+[data-slot="dropdown-menu-item"][data-variant="destructive"],
+[data-slot="context-menu-item"][data-variant="destructive"] {
+    color: var(--dropdown-destructive);
+}
+
+[data-slot="dropdown-menu-item"][data-variant="destructive"] svg,
+[data-slot="context-menu-item"][data-variant="destructive"] svg {
+    color: currentColor;
+}
+
+[data-slot="dropdown-menu-item"][data-variant="destructive"]:is(:hover, :focus, [data-highlighted]),
+[data-slot="context-menu-item"][data-variant="destructive"]:is(:hover, :focus, [data-highlighted]) {
+    background-color: var(--dropdown-destructive-hover);
+    color: var(--destructive-foreground);
+}
+
+.pudding-composer-suggestion {
+  --muted: var(--interactive-hover);
+}
+
+.pudding-rail-toggle [class~="group/button"],
+.pudding-workspace-focus-control [class~="group/button"] {
+    font-weight: 400;
+}
+
+.pudding-rail-toggle [class~="group/button"] {
+    width: var(--rail-control-button-size) !important;
+    height: var(--rail-control-button-size) !important;
+}
+
+.pudding-toolbar-icon-button {
+    width: var(--toolbar-icon-button-size) !important;
+    height: var(--toolbar-icon-button-size) !important;
+}
+
+.pudding-rail-toggle [class~="group/button"] svg,
+.pudding-workspace-focus-control [class~="group/button"] svg,
+.pudding-toolbar-icon-button svg,
+.pudding-chrome-icon svg {
+    width: var(--toolbar-icon-size) !important;
+    height: var(--toolbar-icon-size) !important;
+    stroke-width: var(--icon-stroke-regular);
+}
+
+.pudding-space-switch button svg {
+    width: 0.9375rem !important;
+    height: 0.9375rem !important;
+    flex-shrink: 0;
+    stroke-width: var(--icon-stroke-regular);
+}
+
+.pudding-rail-toggle,
+.pudding-workspace-focus-control,
+.pudding-toolbar-icon-button,
+.pudding-chrome-icon {
+    color: var(--chrome-icon-button-foreground);
+}
+
+.pudding-session-rail [data-slot="sidebar-header"],
+.pudding-session-rail [data-slot="sidebar-content"] {
+    color: var(--rail-item-foreground);
+}
+
+.pudding-session-rail [data-slot="sidebar-content"].pudding-session-rail-content-fade-top {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgb(0 0 0 / 0.45) 14px, #000 40px);
+    mask-image: linear-gradient(to bottom, transparent 0, rgb(0 0 0 / 0.45) 14px, #000 40px);
+}
+
+.pudding-session-rail [data-slot="sidebar-content"].pudding-session-rail-content-fade-bottom {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), rgb(0 0 0 / 0.45) calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), rgb(0 0 0 / 0.45) calc(100% - 14px), transparent 100%);
+}
+
+.pudding-session-rail [data-slot="sidebar-content"].pudding-session-rail-content-fade-both {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgb(0 0 0 / 0.45) 14px,
+    #000 40px,
+    #000 calc(100% - 40px),
+    rgb(0 0 0 / 0.45) calc(100% - 14px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgb(0 0 0 / 0.45) 14px,
+    #000 40px,
+    #000 calc(100% - 40px),
+    rgb(0 0 0 / 0.45) calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+.pudding-session-rail {
+  --sidebar-hover-background: var(--interactive-hover);
+  --sidebar-selected-background: var(--interactive-selected);
+  --sidebar-accent: var(--interactive-hover);
+    font-size: 0.875rem;
+    letter-spacing: -0.006em;
+}
+
+.pudding-session-rail [data-slot="sidebar-menu-button"] {
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.pudding-session-rail [data-slot="sidebar-menu-button"][data-active="true"] {
+  background-color: var(--sidebar-selected-background);
+    color: var(--foreground);
+  font-weight: 500;
+    box-shadow: none;
+}
+
+.pudding-session-rail [data-slot="sidebar-menu-button"]:active:not(:disabled) {
+  background-color: var(--interactive-pressed);
+    color: var(--foreground);
+    box-shadow: none;
+}
+
+.pudding-session-rail [data-slot="sidebar-group-label"][data-active="true"] {
+    background-color: var(--sidebar-selected-background);
+    color: var(--foreground);
+    box-shadow: none;
+}
+
+.pudding-session-rail [data-slot="sidebar-group-label"] {
+    color: var(--rail-section-foreground);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.006em;
+}
+
+.pudding-rail-toggle [class~="group/button"]:not([aria-current="page"]):is(:hover, :focus-visible),
+.pudding-workspace-focus-control [class~="group/button"]:is(:hover, :focus-visible),
+.pudding-toolbar-icon-button:is(:hover, :focus-visible, [aria-expanded="true"], [data-state="open"]) {
+    color: var(--chrome-icon-button-foreground);
+}
+
+.pudding-user-message {
+    background-color: var(--message-user-background);
+}
+
+.pudding-conversation {
+    /* One width for transcript, composer and mask, including classic scrollbars. */
+    container-type: inline-size;
+}
+
+/* Animated geometry belongs only to these boxes. Inheriting the changing
+   reserve/gap/mask through every message invalidates the whole transcript's
+   styles on every frame, even when its reading width stays capped at 832px. */
+.pudding-conversation,
+.pudding-conversation :is(.pudding-chat-column, .pudding-transcript-viewport) {
+    --pudding-activity-rail-reserve: 0px;
+    transition: none;
+    --pudding-chat-column-gap: var(--pudding-chat-column-inline-gap);
+}
+
+.pudding-section-page {
+    --section-page-padding: 48px;
+    --section-page-gap: 32px;
+}
+@media (max-height: 800px) {
+    .pudding-section-page {
+        --section-page-padding: 24px;
+        --section-page-gap: 24px;
+    }
+}
+
+.pudding-conversation[data-activity-rail="wide"],
+.pudding-conversation[data-activity-rail="wide"] :is(.pudding-chat-column, .pudding-transcript-viewport) {
+    --pudding-activity-rail-reserve: var(--pudding-activity-rail-wide-width);
+}
+
+.pudding-conversation .pudding-chat-column {
+    width: min(
+        calc(100cqw - var(--pudding-activity-rail-reserve) - var(--pudding-chat-column-gap)),
+        var(--pudding-chat-column-max-width)
+    );
+    margin-left: max(
+        calc(var(--pudding-chat-column-gap) / 2),
+        calc((100cqw - var(--pudding-activity-rail-reserve) - var(--pudding-chat-column-max-width)) / 2)
+    );
+    margin-right: auto;
+}
+
+.pudding-transcript-viewport {
+    --pudding-chat-column-edge-start: max(
+        calc(var(--pudding-chat-column-gap) / 2),
+        calc((100cqw - var(--pudding-activity-rail-reserve) - var(--pudding-chat-column-max-width)) / 2)
+    );
+    --pudding-chat-column-edge-end: calc(var(--pudding-activity-rail-reserve) + var(--pudding-chat-column-edge-start));
+}
+
+.pudding-transcript-viewport {
+    font-size: 0.875rem;
+    letter-spacing: -0.004em;
+    mask-composite: add;
+    mask-image:
+        linear-gradient(
+            to bottom,
+            #000 0,
+            #000 calc(100% - var(--pudding-composer-overlay-height) - var(--pudding-composer-mask-height)),
+            rgb(0 0 0 / 0.3) calc(100% - var(--pudding-composer-overlay-height)),
+            transparent calc(100% - var(--pudding-composer-overlay-height) + var(--pudding-composer-radius)),
+            transparent 100%
+        ),
+        linear-gradient(
+            to right,
+            #000 0,
+            #000 var(--pudding-chat-column-edge-start),
+            transparent var(--pudding-chat-column-edge-start),
+            transparent calc(100% - var(--pudding-chat-column-edge-end)),
+            #000 calc(100% - var(--pudding-chat-column-edge-end)),
+            #000 100%
+        );
+}
+
+[data-ambient-motion="false"],
+[data-ambient-motion="false"] * {
+    animation: none !important;
+    transition: none !important;
+}
+
+.pudding-title-edit-input {
+    background-color: var(--chrome-edit-background);
+}
+
+[data-settings-dialog] {
+    --border: oklch(0 0 0 / 10%);
+    --input: oklch(0 0 0 / 11%);
+}
+
+.dark [data-settings-dialog] {
+    --border: oklch(1 0 0 / 8%);
+    --input: oklch(1 0 0 / 10%);
+}
+
+.pudding-settings-panel-header {
+    background-color: var(--surface-subtle);
+}
+
+.pudding-settings-group > * {
+    position: relative;
+}
+
+.pudding-settings-group > * + *::before {
+    position: absolute;
+    top: 0;
+    right: 0.75rem;
+    left: 0.75rem;
+    border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+    content: "";
+}
+
+.pudding-session-drop-indicator-active {
+    background-color: var(--rail-drop-target-background);
+}
+
+.pudding-session-drop-row {
+    position: relative;
+}
+
+.pudding-session-drop-row::after {
+    position: absolute;
+    z-index: 20;
+    inset: 0;
+    border: 2px dashed color-mix(in oklch, var(--info) 62%, transparent);
+    border-radius: inherit;
+    pointer-events: none;
+    content: "";
+}
+
+.pudding-session-drop-row-active {
+    background-color: var(--rail-drop-target-background);
+}
+
+.pudding-session-drop-row-active::after {
+    border-color: var(--info);
+}
+
+.pudding-session-drop-project-active {
+    background-color: var(--rail-drop-target-background);
+    outline: 2px solid var(--info);
+    outline-offset: -2px;
+}
+
+.pudding-app-icon[data-has-background="true"] {
+    background-color: var(--app-icon-background);
+}
+
+.pudding-app-icon[data-light-background="true"] {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.dark .pudding-app-icon[data-has-background="true"] {
+    background-color: var(--app-icon-background-dark);
+}
+
+.dark .pudding-app-icon[data-light-background="true"] {
+    box-shadow: none;
+}
+
+.pudding-app-icon[data-has-color="true"] {
+    color: var(--app-icon-color);
+}
+
+.dark .pudding-app-icon[data-has-color="true"] {
+    color: var(--app-icon-color-dark);
+}
+
+.pudding-session-rail [data-slot="sidebar-header"] [data-slot="sidebar-menu-button"] {
+    font-weight: 500;
+}
+
+.pudding-session-rail [data-slot="sidebar-header"] [data-slot="sidebar-menu-button"]:is(:hover, :focus-visible) {
+    background-color: var(--sidebar-accent);
+    color: var(--foreground);
+    font-weight: 500;
+}
+
+.pudding-session-rail [data-slot="sidebar-header"] [data-slot="sidebar-menu-button"][data-active="true"] {
+    background-color: var(--sidebar-selected-background);
+    color: var(--foreground);
+    font-weight: 500;
+}
+
+.pudding-session-rail [data-slot="sidebar-header"] [data-slot="sidebar-menu-button"]:active:not(:disabled) {
+  background-color: var(--interactive-pressed);
+}
+
+.pudding-session-rail [data-slot="sidebar-content"] [data-slot="sidebar-menu-button"] {
+    font-weight: 400;
+}
+
+.pudding-session-rail [data-slot="sidebar-content"] [data-slot="sidebar-menu-button"]:is(:hover, :focus-visible, :active:not(:disabled)) {
+    color: var(--foreground);
+    font-weight: 400;
+}
+
+.pudding-session-rail [data-slot="sidebar-content"] [data-slot="sidebar-menu-button"][data-active="true"] {
+    color: var(--foreground);
+    font-weight: 400;
+}
+
+.pudding-session-rail [data-slot="sidebar-content"] [data-slot="sidebar-menu-badge"] {
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.pudding-session-rail [data-slot="sidebar-group-label"] {
+    color: var(--rail-section-foreground);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.pudding-draft-stage {
+    container-type: inline-size;
+}
+
+.pudding-draft-body {
+    @apply flex min-h-0 flex-1 flex-col justify-center-safe overflow-y-auto px-4 py-8;
+}
+
+.pudding-draft-title {
+    @apply flex items-center justify-center gap-3;
+}
+
+.pudding-draft-heading {
+    @apply text-2xl leading-tight font-medium text-foreground;
+}
+
+.pudding-draft-subtitle-slot {
+    @apply mt-3 min-h-5 px-4 text-center;
+}
+
+.pudding-draft-subtitle {
+    @apply text-sm leading-5 text-muted-foreground;
+}
+
+.pudding-draft-stack {
+    @apply mt-8 flex flex-col;
+}
+
+.pudding-draft-stack-with-setup {
+    @apply mt-6;
+}
+
+.pudding-draft-suggestions {
+    max-width: min(64rem, calc(100% - 2.5rem));
+}
+
+.pudding-draft-preset-panel {
+    @apply mx-auto mb-4 min-w-0;
+    width: calc(100% - var(--pudding-chat-column-inline-gap));
+    max-width: var(--pudding-chat-column-max-width);
+}
+
+.pudding-draft-preset-grid {
+    @apply min-h-0 overflow-y-auto;
+    max-height: clamp(6rem, calc(100dvh - 20rem), 26rem);
+}
+
+@container (min-width: 42rem) {
+    .pudding-draft-heading {
+        @apply text-3xl;
+    }
+
+    .pudding-draft-stack {
+        @apply mt-14;
+    }
+
+    .pudding-draft-stack-with-setup {
+        @apply mt-10;
+    }
+}
+
+.pudding-provider-preset-grid {
+    @apply grid gap-2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pudding-provider-preset-card {
+    @apply flex min-h-10 items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-left hover:bg-accent;
+}
+
+.pudding-provider-preset-surface-dark .pudding-provider-preset-card {
+    @apply bg-background;
+}
+
+.pudding-provider-preset-surface-dark .pudding-provider-preset-card:hover {
+    @apply bg-accent;
+}
+
+.pudding-provider-preset-icon,
+.pudding-provider-preset-custom-icon {
+    @apply size-5 shrink-0 rounded;
+}
+
+.pudding-provider-preset-custom-icon-mark {
+    @apply size-4;
+}
+
+.pudding-provider-preset-text {
+    @apply flex min-w-0 items-baseline gap-1.5;
+}
+
+.pudding-provider-preset-title {
+    @apply min-w-0 flex-1 truncate text-sm font-normal;
+}
+
+.pudding-provider-preset-meta {
+    @apply hidden shrink-0 truncate text-xs text-muted-foreground;
+}
+
+@container (min-width: 42rem) {
+    .pudding-provider-preset-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .pudding-provider-preset-card {
+        @apply min-h-14 gap-3 px-3 py-2;
+    }
+
+    .pudding-provider-preset-icon,
+    .pudding-provider-preset-custom-icon {
+        @apply size-7 rounded-md;
+    }
+
+    .pudding-provider-preset-custom-icon-mark {
+        @apply size-5;
+    }
+
+    .pudding-provider-preset-text {
+        @apply grid gap-0.5;
+    }
+
+    .pudding-provider-preset-title {
+        @apply shrink;
+    }
+
+    .pudding-provider-preset-meta {
+        @apply block;
+    }
+}
+
+@container (min-width: 56rem) {
+    .pudding-draft-heading {
+        @apply text-4xl;
+    }
+
+    .pudding-provider-preset-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .pudding-provider-preset-icon,
+    .pudding-provider-preset-custom-icon {
+        @apply size-8 rounded-lg;
+    }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  svg.lucide {
+    stroke-width: var(--icon-stroke-width, var(--icon-stroke-regular));
+    }
+  svg.lucide[data-icon-weight="subtle"] {
+    --icon-stroke-width: var(--icon-stroke-subtle);
+    }
+  svg.lucide[data-icon-weight="strong"] {
+    --icon-stroke-width: var(--icon-stroke-strong);
+    }
+  body {
+    @apply h-full w-full overflow-hidden text-sm leading-relaxed bg-background text-foreground;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    }
+  html {
+    /* html 涂背景 + 关回弹:overscroll 回弹区露出的是 html 层,不涂会透出
+       webview 底色(壳模式下尤其可见);overscroll-none 关掉整页橡皮筋——
+       trackpad 划到边界整页弹性回弹,会和 absolute/fixed 的 rail 触发器、
+       composer 渐变错位撕裂——同时阻断 scroll chaining 传到文档层。
+       CSS 是正解。 */
+    @apply h-full w-full overflow-hidden overscroll-none bg-background font-sans;
+    }
+  #root {
+    @apply h-full w-full overflow-hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+.pudding-transcript-viewport {
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground), transparent 55%) transparent;
+}
+
+.pudding-transcript-viewport[data-scrollbar-state="hidden"]::-webkit-scrollbar {
+  width: initial;
+  height: initial;
+}
+
+.pudding-transcript-viewport[data-scrollbar-state="hidden"] {
+  scrollbar-color: transparent transparent;
+}
+
+.pudding-transcript-viewport[data-scrollbar-state="hidden"]::-webkit-scrollbar-thumb,
+.pudding-transcript-viewport[data-scrollbar-state="hidden"]::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+.pudding-markdown {
+  @apply grid w-full min-w-0 max-w-full gap-2.5 whitespace-normal break-words;
+  line-height: 1.65;
+}
+
+.pudding-markdown-live-editor .cm-editor {
+  height: 100%;
+  background: var(--workspace-file-editor-background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  -webkit-app-region: no-drag;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pudding-markdown-live-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.pudding-markdown-live-editor .cm-scroller {
+  overflow: auto;
+  font-family: inherit;
+}
+
+.pudding-markdown-live-editor .cm-content {
+  width: min(100%, 56rem);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 24px 24px 80px;
+  caret-color: var(--foreground);
+  line-height: 1.65;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pudding-markdown-live-editor .cm-line {
+  padding: 1px 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pudding-markdown-live-editor .cm-selectionBackground,
+.pudding-markdown-live-editor .cm-content ::selection {
+  background: color-mix(in oklch, var(--ring), transparent 58%) !important;
+}
+
+.pudding-markdown-live-editor .cm-cursor {
+  border-left-color: var(--foreground);
+}
+
+.pudding-markdown-live-editor .cm-live-heading {
+  padding-top: 0.18em;
+  padding-bottom: 0.06em;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.018em;
+}
+
+.pudding-markdown-live-editor .cm-live-frontmatter-summary {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklch, var(--muted), transparent 45%);
+  padding: 0.55rem 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.88rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.pudding-markdown-live-editor .cm-live-frontmatter-summary-line {
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+.pudding-markdown-live-editor .cm-live-frontmatter-hidden-line {
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+.pudding-markdown-live-editor .cm-live-frontmatter-summary:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.pudding-markdown-live-editor .cm-live-frontmatter {
+  background: color-mix(in oklch, var(--muted), transparent 58%);
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+  font-family: var(--editor-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 0.88rem;
+}
+
+.pudding-markdown-live-editor .cm-live-heading * {
+  text-decoration: none !important;
+}
+
+.pudding-markdown-live-editor .cm-live-h1 {
+  font-size: 1.5rem;
+}
+
+.pudding-markdown-live-editor .cm-live-h2 {
+  font-size: 1.25rem;
+}
+
+.pudding-markdown-live-editor .cm-live-h3 {
+  font-size: 1.08rem;
+}
+
+.pudding-markdown-live-editor :where(.cm-live-h4, .cm-live-h5, .cm-live-h6) {
+  font-size: 1rem;
+}
+
+.pudding-markdown-live-editor .cm-live-strong {
+  font-weight: 700;
+}
+
+.pudding-markdown-live-editor .cm-live-emphasis {
+  font-style: italic;
+}
+
+.pudding-markdown-live-editor .cm-live-strikethrough {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.pudding-markdown-live-editor .cm-live-inline-code {
+  border-radius: 5px;
+  background: var(--muted);
+  padding: 0.08em 0.32em;
+  font-family: var(--editor-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 0.88em;
+}
+
+.pudding-markdown-live-editor .cm-live-link {
+  color: var(--markdown-link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--markdown-link), transparent 24%);
+  text-underline-offset: 3px;
+}
+
+.pudding-markdown-live-editor .cm-live-blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 0.9rem;
+  color: var(--muted-foreground);
+}
+
+.pudding-markdown-live-editor .cm-live-code-block {
+  background: color-mix(in oklch, var(--muted), transparent 18%);
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  font-family: var(--editor-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 0.9em;
+}
+
+.pudding-markdown-live-editor .cm-live-list-mark {
+  display: inline-block;
+  min-width: 1.1em;
+  color: var(--muted-foreground);
+  font-weight: 600;
+  text-align: center;
+}
+
+.pudding-markdown-live-editor .cm-live-list-item {
+  padding-left: 0.25rem;
+}
+
+.pudding-markdown-live-editor .cm-live-empty-line {
+  line-height: 0.72;
+}
+
+.pudding-markdown-live-editor .cm-live-table-widget {
+  display: block;
+  overflow: hidden;
+  margin-top: 0.8rem;
+  margin-bottom: 0.8rem;
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--workspace-file-editor-background);
+  white-space: normal;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pudding-markdown-live-editor .cm-live-table-widget-row {
+  display: grid;
+  grid-template-columns: var(--cm-live-table-columns);
+  border-bottom: 1px solid var(--border);
+}
+
+.pudding-markdown-live-editor .cm-live-table-widget-header {
+  background: color-mix(in oklch, var(--muted), transparent 20%);
+  font-weight: 600;
+}
+
+.pudding-markdown-live-editor .cm-live-table-widget-cell {
+  min-width: 0;
+  padding: 0.52rem 0.68rem;
+  border-radius: 0;
+  outline: none;
+  caret-color: var(--foreground);
+  cursor: text;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pudding-markdown-live-editor .cm-live-table-widget-cell + .cm-live-table-widget-cell {
+  border-left: 1px solid var(--border);
+}
+
+.pudding-markdown-live-editor .cm-live-table-widget-cell:focus {
+  background: color-mix(in oklch, var(--accent), transparent 58%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ring), transparent 45%);
+}
+
+.pudding-markdown-live-editor .cm-live-table-widget-strong {
+  font-weight: 700;
+}
+
+.pudding-markdown-live-editor .cm-live-task-marker {
+  display: inline-block;
+  min-width: 1.3em;
+  color: var(--muted-foreground);
+}
+
+.pudding-markdown-live-editor .cm-live-image-label {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--muted);
+  padding: 0.08em 0.45em;
+  color: var(--muted-foreground);
+  font-size: 0.9em;
+}
+
+.pudding-markdown-live-editor .cm-live-horizontal-rule {
+  display: inline-block;
+  width: 100%;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+.pudding-editor-separator { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+.pudding-mermaid-preview { padding: 12px; background: var(--background); overflow-x: auto; }
+.pudding-mermaid-preview:empty { display: none; }
+.pudding-markdown-image { max-width: 100%; height: auto; border-radius: var(--radius-lg); }
+@media (max-width: 640px) {
+  .pudding-editor-toolbar { gap: 8px; }
+}
+[data-page], [data-native-sheet], [data-studio-toolbar] { container: edit-toolbar / inline-size; }
+.pudding-ai-edit-status, .pudding-ai-edit-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.pudding-ai-edit-status { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
+.pudding-ai-edit-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: var(--toolbar-icon-button-size); padding: 0 7px; border: 0; border-radius: var(--radius-md); background: transparent; font: inherit; cursor: pointer; }
+.pudding-ai-edit-trigger:hover, .pudding-ai-edit-trigger[aria-expanded=true] { background: var(--interactive-hover); color: var(--foreground); }
+.pudding-ai-edit-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.pudding-editor-toolbar .pudding-ai-edit-actions button { width: auto; padding-inline: 7px; }
+.pudding-editor-toolbar .pudding-ai-edit-actions button[data-ai-edit-dismiss] { width: var(--toolbar-icon-button-size); padding: 0; }
+@container edit-toolbar (max-width: 640px) {
+  .pudding-ai-edit-label, .pudding-ai-edit-actions { display: none; }
+}
+
+.pudding-markdown > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pudding-markdown-html-images {
+  display: block;
+}
+
+.pudding-markdown-html-images > * + * {
+  margin-top: 0.5rem;
+}
+
+.pudding-markdown-html-images::after {
+  display: block;
+  clear: both;
+  content: "";
+}
+
+.phase-dot-breathe {
+  animation: pudding-phase-dot-breathe 1.4s ease-in-out infinite;
+}
+
+@keyframes pudding-phase-dot-breathe {
+  0%,
+  100% {
+    opacity: 0.14;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.24;
+    transform: scale(1.18);
+  }
+}
+
+.pudding-markdown :where(h1, h2, h3, h4, h5, h6) {
+  @apply mt-1.5 font-semibold leading-snug tracking-tight;
+  color: var(--markdown-strong);
+}
+
+.pudding-markdown h1 {
+  @apply text-lg;
+}
+
+.pudding-markdown h2 {
+  @apply text-base;
+}
+
+.pudding-markdown h3 {
+  @apply text-[0.9375rem];
+}
+
+.pudding-markdown :where(h4, h5, h6) {
+  @apply text-sm;
+}
+
+.pudding-markdown :where(strong, b) {
+  font-weight: 600;
+  color: var(--markdown-strong);
+}
+
+.pudding-markdown :where(ul, ol) {
+  @apply grid gap-1 pl-5;
+}
+
+/* 列表里的代码块和段落必须以列表内容区为宽度边界，不能反向撑宽整条消息。 */
+.pudding-markdown :where(ul, ol, li),
+.pudding-markdown li > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pudding-markdown li > p {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.pudding-markdown :where(p, li) > code {
+  overflow-wrap: anywhere;
+  white-space: break-spaces;
+  word-break: break-word;
+}
+
+.pudding-markdown ul:not(.contains-task-list) {
+  list-style: none;
+  padding-left: 1.25rem;
+}
+
+.pudding-markdown ul:not(.contains-task-list) > li:not(.task-list-item) {
+  position: relative;
+}
+
+.pudding-markdown ul:not(.contains-task-list) > li:not(.task-list-item)::before {
+  content: "";
+  position: absolute;
+  left: -0.875rem;
+  top: calc(0.84em - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background-color: currentColor;
+  pointer-events: none;
+}
+
+.pudding-markdown ul ul:not(.contains-task-list) > li:not(.task-list-item)::before {
+  background-color: transparent;
+  border: 1.25px solid currentColor;
+}
+
+.pudding-markdown ul ul ul:not(.contains-task-list) > li:not(.task-list-item)::before {
+  border-radius: 1px;
+  border: 0;
+  background-color: currentColor;
+}
+
+.pudding-markdown ol {
+  @apply list-decimal;
+}
+
+.pudding-markdown a {
+  color: var(--markdown-link);
+  cursor: pointer;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.pudding-markdown a:hover {
+  color: var(--markdown-link-hover);
+  text-decoration: underline dashed;
+}
+
+.pudding-markdown a[data-file-link] {
+  color: var(--markdown-link);
+  font-family: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.pudding-markdown a[data-file-link]:hover {
+  color: var(--markdown-link-hover);
+  background-color: color-mix(in oklch, var(--markdown-link) 12%, transparent);
+  text-decoration: none;
+}
+
+.pudding-markdown a[data-file-link] code {
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+.pudding-markdown a:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--markdown-link), transparent 30%);
+  outline-offset: 2px;
+}
+
+.pudding-markdown a code {
+  border: 0;
+  margin: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+.pudding-markdown blockquote {
+  @apply rounded-r-md py-2 pl-3.5 pr-3 text-muted-foreground;
+  border-left: 3px solid color-mix(in oklch, var(--markdown-link) 60%, transparent);
+  background-color: var(--markdown-blockquote-bg);
+}
+
+.pudding-markdown hr {
+  @apply border-border;
+}
+
+.pudding-markdown .contains-task-list {
+  @apply list-none pl-0;
+}
+
+.pudding-markdown .task-list-item {
+  @apply flex items-start gap-2;
+}
+
+.pudding-markdown .task-list-item input {
+  @apply mt-1;
+}
+
+.pudding-markdown code {
+  @apply mx-0.5 rounded-[5px] px-1.5 py-[0.1em] font-mono text-[0.85em];
+  background-color: var(--markdown-code-bg);
+  color: var(--markdown-code);
+}
+
+.pudding-markdown pre {
+  @apply max-w-full overflow-x-auto rounded-lg bg-muted p-3;
+}
+
+.pudding-markdown pre code {
+  @apply bg-transparent p-0;
+  border: 0;
+  margin: 0;
+  color: inherit;
+  font-family: var(--editor-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.pudding-markdown .shiki {
+  max-width: 100%;
+  overflow-x: auto;
+  background-color: color-mix(in oklch, var(--muted), var(--background) 32%) !important;
+}
+
+.dark .pudding-markdown .shiki {
+  background-color: color-mix(in oklch, var(--card), var(--background) 34%) !important;
+  color: var(--shiki-dark) !important;
+}
+
+.dark .pudding-markdown .shiki span {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
+}
+
+.pudding-file-preview .shiki {
+  min-height: 100%;
+  margin: 0;
+  overflow: visible;
+  background: transparent !important;
+  padding: 0.75rem 1rem;
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+}
+
+.pudding-editor-typography {
+  font-family: var(--editor-font-family);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+}
+
+.dark .pudding-file-preview .shiki {
+  color: var(--shiki-dark) !important;
+}
+
+.dark .pudding-file-preview .shiki span {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
+}
+
+.pudding-code-surface {
+  --code-block-bg: color-mix(in oklch, var(--muted), var(--background) 32%);
+  --code-block-header-bg: color-mix(in oklch, var(--muted), var(--background) 12%);
+  background-color: var(--code-block-bg);
+}
+
+.dark .pudding-code-surface {
+  --code-block-bg: color-mix(in oklch, var(--card), var(--background) 34%);
+  --code-block-header-bg: color-mix(in oklch, var(--card), var(--background) 18%);
+}
+
+.pudding-code-surface-header {
+  background-color: var(--code-block-header-bg);
+}
+
+.pudding-shiki .shiki {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  border-radius: 0;
+  background-color: transparent !important;
+  padding: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  tab-size: 2;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.pudding-shiki .shiki code,
+.pudding-shiki .shiki code span {
+  white-space: inherit;
+  overflow-wrap: inherit;
+  word-break: inherit;
+}
+
+.dark .pudding-shiki .shiki {
+  color: var(--shiki-dark) !important;
+}
+
+.dark .pudding-shiki .shiki span {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
+}
+
+@keyframes pudding-session-section-open {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes pudding-session-section-close {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+.pudding-session-group-content[data-state="open"] {
+  animation: pudding-session-section-open 160ms ease-out;
+}
+
+.pudding-session-group-content[data-state="closed"] {
+  animation: pudding-session-section-close 140ms ease-in;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pudding-session-group-content {
+    animation: none !important;
+  }
+}
+
+.pudding-markdown .code-block-wrap {
+  --code-block-bg: color-mix(in oklch, var(--muted), var(--background) 32%);
+  --code-block-header-bg: color-mix(in oklch, var(--muted), var(--background) 12%);
+  @apply relative flex min-h-0 w-full min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-border/70;
+  background-color: var(--code-block-bg);
+}
+
+.dark .pudding-markdown .code-block-wrap {
+  --code-block-bg: color-mix(in oklch, var(--card), var(--background) 34%);
+  --code-block-header-bg: color-mix(in oklch, var(--card), var(--background) 18%);
+}
+
+.pudding-markdown .code-block-header {
+  @apply flex h-6.5 shrink-0 items-center justify-between gap-2 border-b border-border/60 pl-3 pr-1;
+  background-color: var(--code-block-header-bg);
+}
+
+.pudding-markdown .code-block-lang {
+  @apply min-w-0 truncate font-mono text-[11px] font-medium tracking-[0.01em] text-muted-foreground select-none;
+}
+
+.pudding-markdown .code-block-actions {
+  @apply flex shrink-0 items-center gap-0.5;
+}
+
+.pudding-markdown .code-block-action {
+  @apply size-5 rounded-md text-muted-foreground/80 hover:bg-interactive-hover hover:text-foreground;
+}
+
+.pudding-markdown .code-block-action[aria-pressed="true"] {
+  @apply bg-interactive-selected/70 text-foreground;
+}
+
+.pudding-markdown .code-block-action[data-copied="1"] {
+  @apply text-success;
+}
+
+.pudding-markdown .code-block-scroll {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden auto;
+}
+
+.pudding-markdown .code-block-wrap[data-wrap="false"] .code-block-scroll {
+  overflow-x: auto;
+}
+
+.pudding-markdown .code-block-scroll > div {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pudding-markdown .code-block-wrap[data-wrap="false"] .code-block-scroll > div {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+}
+
+.pudding-markdown .code-block-scroll pre,
+.pudding-markdown .code-block-scroll .shiki {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 0;
+  background-color: transparent !important;
+  padding: 0.75rem 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  tab-size: 2;
+}
+
+.pudding-markdown .code-block-wrap[data-wrap="false"] .code-block-scroll pre,
+.pudding-markdown .code-block-wrap[data-wrap="false"] .code-block-scroll .shiki {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  overflow: visible;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.pudding-markdown .code-block-scroll pre code,
+.pudding-markdown .code-block-scroll pre code span {
+  white-space: inherit;
+  overflow-wrap: inherit;
+  word-break: inherit;
+}
+
+/* 表格撑满内容区，列宽按内容分配；长列换行，超宽时只在表格内部滚动。 */
+.pudding-markdown .table-wrap {
+  @apply w-full max-w-full overflow-x-auto rounded-lg border border-border/70;
+}
+
+.pudding-markdown table {
+  @apply w-max min-w-full table-auto border-collapse text-sm;
+}
+
+.pudding-markdown th,
+.pudding-markdown td {
+  @apply max-w-[25rem] whitespace-normal border-b border-border/70 px-3 py-2 text-left align-top;
+  overflow-wrap: anywhere;
+}
+
+.pudding-markdown th {
+  @apply bg-muted font-normal;
+}
+
+/* 末行不带底边,避免与 wrapper 圆角边框叠出双线 */
+.pudding-markdown tr:last-child td {
+  @apply border-b-0;
+}
+
+/* 会话正文：保持清晰分节节奏，暗色下略柔化正文对比度，由标题与加粗承担层级。 */
+.pudding-markdown-transcript {
+  @apply gap-2.5 py-1;
+  color: var(--markdown-foreground);
+  line-height: 1.68;
+  letter-spacing: 0;
+}
+
+/* 过程折叠区与紧随其后的正文之间留出明确过渡间距。 */
+.selectable-text :not(.pudding-markdown-transcript) + .pudding-markdown-transcript {
+  margin-top: 0.375rem;
+}
+
+.pudding-markdown-transcript > :where(h1, h2) {
+  @apply mt-3;
+}
+
+.pudding-markdown-transcript > :where(h3, h4, h5, h6) {
+  @apply mt-2;
+}
+
+.pudding-markdown-transcript > :where(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
+}
+
+.pudding-markdown-transcript.pudding-markdown-html-images > * + * {
+  margin-top: 0.625rem;
+}
+
+.pudding-markdown-transcript.pudding-markdown-html-images > :where(h1, h2):not(:first-child) {
+  margin-top: 1.375rem;
+}
+
+.pudding-markdown-transcript.pudding-markdown-html-images > :where(h3, h4, h5, h6):not(:first-child) {
+  margin-top: 1.125rem;
+}
+
+.pudding-markdown-transcript :where(ul, ol) {
+  @apply gap-1.5;
+}
+
+.pudding-markdown-transcript th,
+.pudding-markdown-transcript td {
+  @apply py-1.5;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  [data-transcript-activity-label] {
+    --transcript-shimmer-opacity: 46%;
+    --transcript-shimmer-base: color-mix(in oklab, var(--foreground) var(--transcript-shimmer-opacity), transparent);
+    background-image: linear-gradient(
+      100deg,
+      var(--transcript-shimmer-base) 38%,
+      color-mix(in oklab, white 90%, var(--foreground)) 50%,
+      var(--transcript-shimmer-base) 62%
+    );
+    background-size: 280% 100%;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: pudding-transcript-title-sweep 2.4s linear infinite;
+  }
+
+  .dark [data-transcript-activity-label] {
+    --transcript-shimmer-opacity: 62%;
+  }
+}
+
+@keyframes pudding-transcript-title-sweep {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+@keyframes pudding-transcript-turn-reveal {
+  0%,
+  45% {
+    background-color: color-mix(in oklab, var(--transcript-reveal-accent) 22%, transparent);
+    box-shadow: 0 0 0 0.625rem color-mix(in oklab, var(--transcript-reveal-accent) 22%, transparent);
+    outline-color: color-mix(in oklab, var(--transcript-reveal-accent) 55%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0.625rem transparent;
+    outline-color: transparent;
+  }
+}
+
+.pudding-transcript-viewport [data-transcript-turn-reveal="true"] {
+  border-radius: var(--radius-xl);
+  outline: 1px solid transparent;
+  outline-offset: 0.625rem;
+  animation: pudding-transcript-turn-reveal 2.4s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pudding-transcript-viewport [data-transcript-turn-reveal="true"] {
+    animation-duration: 0.01ms;
+  }
+}
+
+.pudding-workspace-pane {
+  container: workspace-pane / inline-size;
+}
+
+/* The top-level workspace tabs share the header's vertical centre with its controls. */
+.pudding-workspace-topbar {
+  height: var(--toolbar-h);
+  padding-block: 0;
+  background: var(--workspace-chrome-background);
+  box-shadow: inset 0 -1px var(--workspace-border);
+}
+/* 主工作区标签栏与打开内容时的 Studio 顶栏均保留 1px 底部分隔线；Studio 空顶栏（开始创作/内容库）不画底线。 */
+.pudding-workspace-topbar.pudding-shell-toolbar[data-empty] {
+  background: var(--shell-toolbar-background);
+  box-shadow: none;
+}
+.pudding-workspace-stage > [data-workspace-portal] > .pudding-workspace-pane > .pudding-workspace-topbar,
+.pudding-workspace-topbar.pudding-shell-toolbar:not([data-empty]) {
+  background: var(--shell-toolbar-background);
+  box-shadow: inset 0 -1px var(--workspace-border);
+}
+.pudding-workspace-topbar .pudding-workspace-tabs-scroll { height: var(--workspace-toolbar-tab-h); }
+.pudding-workspace-topbar .pudding-workspace-content-tab {
+  min-width: 80px;
+  gap: 6px;
+  padding-inline: 0;
+  font-weight: 500;
+}
+.pudding-workspace-topbar .pudding-workspace-content-tab[data-workspace-overview-tab],
+.pudding-workspace-topbar .pudding-workspace-content-tab[data-workspace-fixed-tab] {
+  min-width: 0;
+}
+/* 把留白放进按钮，让整块标签都能点击，同时保持原来的标签宽度和内容位置。 */
+.pudding-workspace-topbar .pudding-workspace-tab-select {
+  gap: 6px;
+  padding-inline: 8px;
+  border-radius: inherit;
+}
+/* 关闭按钮在标签末尾（放在图标位置太容易误点）：选中标签常驻，其余标签悬停或聚焦时出现；标题提前渐隐给它留位置。 */
+.pudding-workspace-topbar .pudding-workspace-tab-title {
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent calc(100% - 12px));
+}
+.pudding-workspace-topbar .pudding-workspace-tab-close {
+  position: absolute;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  /* 透明边框也能点击；悬停底色仍是居中的 16px，不贴住标签边缘。 */
+  border: 4px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+.pudding-workspace-topbar .pudding-workspace-content-tab[data-closing="true"] .pudding-workspace-tab-close {
+  opacity: 1;
+}
+.pudding-workspace-topbar .pudding-workspace-tab-close:hover {
+  background-color: color-mix(in oklch, var(--foreground) 14%, transparent);
+  color: var(--foreground);
+}
+.pudding-workspace-topbar .pudding-workspace-tab-close:active {
+  background-color: color-mix(in oklch, var(--foreground) 20%, transparent);
+}
+@container workspace-pane (max-width: 25rem) {
+  .pudding-workspace-session-label { display: none; }
+}
+
+/* Studio content controls occupy the shell toolbar instead of a second row. */
+/* Floating mode removes the chat column without changing the saved split or
+   racing the panel library's minimum-size registration. Both panes stay mounted. */
+[data-studio-inline="false"] > [data-studio-chat-column] { display: none; }
+[data-studio-inline="false"] > [data-studio-content-panel] { flex: 1 1 100% !important; }
+[data-studio-content-column] > .pudding-page-header { padding-right: var(--workspace-toggle-right); gap: var(--rail-controls-gap); }
+[data-studio-inline="true"] > [data-studio-content-panel] .pudding-page-header { padding-left: var(--toolbar-divider-content-gap); }
+[data-studio-chat-toolbar] { container: chat-pane / inline-size; }
+.pudding-studio-divider::before { top: var(--toolbar-h); }
+.pudding-studio-divider::after {
+  background: linear-gradient(var(--shell-divider), var(--shell-divider)) center calc((var(--toolbar-h) - var(--toolbar-divider-height)) / 2) / 1px var(--toolbar-divider-height) no-repeat;
+}
+[data-studio-widget-toolbar] { padding-right: var(--workspace-toggle-right); gap: var(--rail-controls-gap); }
+[data-studio-widget-toolbar] .pudding-shell-action {
+  width: var(--toolbar-icon-button-size);
+  height: var(--toolbar-icon-button-size);
+}
+[data-studio-widget-toolbar] .pudding-shell-action svg {
+  width: var(--toolbar-icon-size);
+  height: var(--toolbar-icon-size);
+}
+[data-studio-toolbar] > :is(.pudding-editor-toolbar, div) {
+  height: var(--toolbar-h);
+  min-height: var(--toolbar-h);
+  border-bottom: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+[data-studio-toolbar] { overflow-x: auto; scrollbar-width: none; }
+[data-studio-toolbar] .pudding-editor-toolbar { min-width: max-content; }
+
+.pudding-workspace-stage[data-focused] {
+  --workspace-toolbar-pl: max(var(--toolbar-divider-content-gap), calc(var(--rail-controls-end-divided) - var(--shell-sidebar-width)));
+}
+
+/* Mac promotes content controls into its titlebar. Windows already has a
+   separate menu/titlebar, so its content toolbar must not move the window. */
+html[data-shell]:not([data-shell="electron-windows"]) [data-studio-toolbar] { -webkit-app-region: drag; }
+html[data-shell="electron-windows"] [data-studio-toolbar] { -webkit-app-region: no-drag; }
+html[data-shell] [data-studio-toolbar] :is(button, a, input, textarea, select, [role="button"], [role="combobox"]) { -webkit-app-region: no-drag; }
+[data-studio-toolbar] [data-studio-content-title] { display: none; }
+
+[data-studio-toolbar] [data-studio-widget-toolbar] { justify-content: flex-end; width: 100%; }
+
+/* Monaco Diff Editor 行号与指示符优化 */
+.monaco-diff-editor .original-in-monaco-diff-editor {
+  border-right: 1px solid var(--border);
+}
+
+.monaco-diff-editor .original-in-monaco-diff-editor .margin-view-overlays .line-numbers {
+  padding-right: 6px !important;
+  opacity: 0.65;
+}
+
+.monaco-diff-editor .modified-in-monaco-diff-editor .margin-view-overlays .line-numbers {
+  padding-right: 6px !important;
+}
+
+.monaco-diff-editor .cldr.insert-sign,
+.monaco-diff-editor .cldr.delete-sign,
+.monaco-diff-editor .delete-sign {
+  width: 18px !important;
+  text-align: center;
+}
+
+/* 强制渲染清晰的 + 和 - 增删指示符，解决未加载 codicon 字体导致的方框或缺失 */
+.monaco-diff-editor .insert-sign::before,
+.monaco-editor .insert-sign::before {
+  content: "+" !important;
+  font-family: var(--font-mono, monospace) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: inherit !important;
+  color: var(--git-added) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  text-align: center !important;
+}
+
+.monaco-diff-editor .delete-sign::before,
+.monaco-editor .delete-sign::before {
+  content: "-" !important;
+  font-family: var(--font-mono, monospace) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: inherit !important;
+  color: var(--git-deleted) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  text-align: center !important;
+}
+
+@keyframes pudding-effort-sheen {
+  0%, 74% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+  78% {
+    opacity: 1;
+  }
+  96% {
+    transform: translateX(260%) skewX(-24deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(260%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.pudding-effort-legendary-badge::after,
+.pudding-effort-legendary-fill::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  width: 48%;
+  animation: pudding-effort-sheen 4.8s ease-in-out infinite;
+}
+
+.dark .pudding-effort-legendary-badge::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(254, 243, 199, 0.34) 50%,
+    transparent 100%
+  );
+}
+
+.pudding-effort-legendary-fill::after {
+  width: 32%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pudding-effort-legendary-badge::after,
+  .pudding-effort-legendary-fill::after {
+    animation: none;
+    opacity: 0;
+  }
+}

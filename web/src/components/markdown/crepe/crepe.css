@@ -1,0 +1,515 @@
+@import "../pageTypography.css";
+
+.pudding-crepe-editor { background: var(--background); color: var(--foreground); }
+.pudding-crepe-editor .pudding-editor-viewport { container-type: inline-size; }
+/* Keep the two block controls in the leading gutter, reclaim the other spare space in narrow panes. */
+.pudding-crepe-page { width: 100%; max-width: calc(var(--pudding-page-content-width) + 152px); min-height: 100%; margin: 0 auto; padding: 36px clamp(20px, 9cqw, 76px) 100px clamp(62px, 9cqw, 76px); }
+.pudding-crepe-root .milkdown {
+  --crepe-color-background: var(--background);
+  --crepe-color-on-background: var(--foreground);
+  --crepe-color-surface: var(--muted);
+  --crepe-color-surface-low: var(--popover);
+  --crepe-color-on-surface: var(--foreground);
+  --crepe-color-on-surface-variant: var(--muted-foreground);
+  --crepe-color-outline: var(--muted-foreground);
+  --crepe-color-primary: var(--primary);
+  --crepe-color-secondary: var(--accent);
+  --crepe-color-on-secondary: var(--accent-foreground);
+  --crepe-color-inverse: var(--foreground);
+  --crepe-color-on-inverse: var(--background);
+  --crepe-color-inline-code: var(--markdown-code);
+  --crepe-color-error: var(--destructive);
+  --crepe-color-hover: var(--accent);
+  --crepe-color-selected: color-mix(in srgb, var(--primary) 18%, transparent);
+  --crepe-color-inline-area: var(--muted);
+  --crepe-base-font-size: 14px;
+  --crepe-font-title: var(--font-sans, system-ui, sans-serif);
+  --crepe-font-default: var(--font-sans, system-ui, sans-serif);
+  --crepe-font-code: var(--font-mono, ui-monospace, monospace);
+  --crepe-shadow-1: 0 4px 16px rgb(0 0 0 / 12%);
+  --crepe-shadow-2: 0 8px 24px rgb(0 0 0 / 16%);
+  --pudding-code-keyword: #8a35a6;
+  --pudding-code-string: #287638;
+  --pudding-code-number: #996019;
+  --pudding-code-function: #245eaa;
+  --pudding-code-type: #886015;
+  --pudding-code-tag: #b02c39;
+  --pudding-code-comment: #677080;
+}
+.dark .pudding-crepe-root .milkdown {
+  --pudding-code-keyword: #c792ea;
+  --pudding-code-string: #b3d68b;
+  --pudding-code-number: #e9ad78;
+  --pudding-code-function: #82b1ed;
+  --pudding-code-type: #e9d38b;
+  --pudding-code-tag: #ed8796;
+  --pudding-code-comment: #949eaf;
+}
+.pudding-crepe-root .milkdown .ProseMirror { padding: 0; min-height: 260px; outline: none; line-height: 1.65; overflow-wrap: anywhere; tab-size: 4; }
+.pudding-crepe-root .milkdown .ProseMirror > .ProseMirror-widget { margin: 0; }
+.pudding-crepe-root .milkdown .ProseMirror :is(ul, ol) { padding-left: 0; margin: 0 0 8px; list-style: none; }
+.pudding-crepe-root .milkdown .ProseMirror :is(ul, ol) :is(ul, ol) { padding-left: 20px; margin: 3px 0 0; }
+.pudding-crepe-root .milkdown .milkdown-list-item-block { display: block; padding: 0; margin: 0 0 3px; }
+.pudding-crepe-root .milkdown .milkdown-list-item-block > .list-item { display: flex; align-items: flex-start; gap: 6px; }
+.pudding-crepe-root .milkdown .milkdown-list-item-block .label-wrapper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 20px;
+  min-width: 20px;
+  height: calc(1em * 1.65);
+  line-height: 1.65;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+  user-select: none;
+}
+.pudding-crepe-root .milkdown .milkdown-list-item-block .label-wrapper .label {
+  display: inline-block;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pudding-crepe-root .milkdown .milkdown-list-item-block .label-wrapper .label.bullet {
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pudding-crepe-root .milkdown .milkdown-list-item-block .label-wrapper .label.bullet svg {
+  display: block;
+  margin: auto;
+}
+.pudding-crepe-root .milkdown .milkdown-list-item-block .label-wrapper :is(.checked, .unchecked) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  cursor: pointer;
+}
+.pudding-crepe-root .milkdown .milkdown-list-item-block > .list-item > .children { min-width: 0; flex: 1; }
+.pudding-crepe-root .milkdown .milkdown-list-item-block > .list-item > .children > .content-dom > p { margin: 0 0 3px; line-height: 1.65; }
+.pudding-crepe-root .milkdown .ProseMirror pre { white-space: pre; font-size: 12px; line-height: 1.6; tab-size: 2; overflow-x: auto; }
+.pudding-crepe-root .milkdown .ProseMirror pre code { display: block; font-size: inherit; color: inherit; line-height: inherit; }
+.pudding-crepe-root .milkdown .ProseMirror pre[data-markdown-source] { border: 1px dashed var(--border); border-radius: var(--radius-lg); background: var(--muted); white-space: pre-wrap; }
+.pudding-crepe-root .milkdown .milkdown-code-block { border: 1px solid var(--border); border-radius: var(--radius-lg); margin: 12px 0; padding: 8px 12px 12px; }
+.pudding-crepe-root .milkdown .milkdown-code-block .cm-editor { color: var(--foreground); font-size: 12px; }
+.pudding-crepe-root .milkdown .milkdown-code-block .cm-scroller { font-family: var(--crepe-font-code); line-height: 1.6; }
+.pudding-crepe-root .milkdown .milkdown-code-block .cm-content { caret-color: var(--foreground); }
+.pudding-crepe-root .milkdown .milkdown-code-block .cm-cursor { border-left-color: var(--foreground); }
+.pudding-crepe-root .milkdown .milkdown-code-block .cm-activeLine,
+.pudding-crepe-root .milkdown .milkdown-code-block .cm-activeLineGutter { background: color-mix(in srgb, var(--foreground) 4%, transparent); }
+.pudding-crepe-root .milkdown .milkdown-code-block .cm-selectionBackground { background: var(--crepe-color-selected); }
+.pudding-crepe-root .milkdown .milkdown-code-block .tools .language-button,
+.pudding-crepe-root .milkdown .milkdown-code-block .tools .tools-button-group > button { opacity: 1; }
+.pudding-crepe-root .milkdown :is(.milkdown-slash-menu,.milkdown-link-preview,.milkdown-link-edit) { z-index: 40; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu { max-height: min(420px, 60vh); max-width: calc(100vw - 24px); overflow: hidden; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu[data-show="true"] { display: flex; flex-direction: column; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu > div { display: flex; flex-direction: column; min-height: 0; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu .tab-group { flex-shrink: 0; overflow-x: auto; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu .menu-groups { min-height: 0; max-height: none; }
+.pudding-crepe-editor[data-visible="false"] :is(.milkdown-toolbar,.milkdown-slash-menu,.milkdown-block-handle,.milkdown-link-preview,.milkdown-link-edit) { display: none !important; }
+.pudding-crepe-root .milkdown :is(button,input):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.pudding-crepe-root .milkdown .milkdown-table-block { max-width: 100%; }
+.pudding-crepe-root .milkdown .pudding-ai-editing { background: color-mix(in srgb, var(--info) 12%, transparent); outline: 1px solid color-mix(in srgb, var(--info) 35%, transparent); border-radius: 5px; }
+.pudding-crepe-root .milkdown .pudding-find-match { background: #fde68a; color: #171717; }
+.pudding-crepe-root .milkdown .pudding-find-active { background: #fb923c; color: #171717; }
+@container (max-width: 640px) {
+  .pudding-crepe-page { padding-block: 24px 70px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pudding-crepe-root .milkdown .pudding-ai-editing { animation: none; }
+}
+
+/* Pudding interaction tokens, not Crepe's muted surface color: hover, pressed,
+ * selected and keyboard focus must remain distinct in both color themes. */
+.pudding-crepe-root .milkdown {
+  --crepe-color-hover: var(--interactive-hover);
+}
+.pudding-crepe-editor .pudding-crepe-selection-toolbar {
+  position: fixed;
+  z-index: 50;
+  max-width: calc(100vw - 16px);
+  padding: 3px;
+  color: var(--foreground);
+}
+.pudding-crepe-editor .pudding-crepe-selection-toolbar[data-show="false"] { display: none; }
+.pudding-crepe-editor .pudding-crepe-selection-toolbar[data-show="true"] { display: block; }
+.pudding-crepe-toolbar-items {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 20px;
+}
+.pudding-crepe-toolbar-items > button,
+.pudding-crepe-toolbar-items [data-toolbar-item="block-type"] {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 28px;
+  height: 28px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  background: transparent;
+  cursor: pointer;
+}
+.pudding-crepe-toolbar-items .pudding-crepe-reference,
+.pudding-crepe-toolbar-items .pudding-crepe-block-type { padding-inline: 8px; color: var(--foreground); }
+.pudding-crepe-toolbar-items > button:hover:not(:disabled),
+.pudding-crepe-toolbar-items [data-toolbar-item="block-type"]:hover {
+  background: var(--interactive-hover);
+  color: var(--foreground);
+}
+.pudding-crepe-toolbar-items > button:active:not(:disabled),
+.pudding-crepe-toolbar-items > button[aria-pressed="true"],
+.pudding-crepe-toolbar-items [data-toolbar-item="block-type"][data-state="open"] {
+  background: var(--interactive-pressed);
+  color: var(--foreground);
+}
+.pudding-crepe-toolbar-items button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  background: var(--interactive-hover);
+  color: var(--foreground);
+}
+.pudding-crepe-toolbar-items button:disabled { opacity: .4; cursor: default; }
+.pudding-crepe-toolbar-items .divider { width: 1px; height: 18px; margin: 0 3px; flex: 0 0 1px; background: var(--border); }
+.pudding-crepe-toolbar-items svg { flex-shrink: 0; fill: none; }
+[data-crepe-block-format-menu] [data-active="true"] { background: var(--interactive-pressed); color: var(--foreground); }
+[data-crepe-block-format-menu] [data-highlighted] { background: var(--interactive-hover); color: var(--foreground); }
+.pudding-crepe-root .milkdown svg[data-pudding-icon] {
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pudding-crepe-root .milkdown svg[data-pudding-icon][fill="currentColor"] {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+
+/* Block handle: compact 24px container, 14px icon, Pudding interaction styles */
+.pudding-crepe-root .milkdown .milkdown-block-handle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 20;
+}
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--muted-foreground);
+  background: transparent;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item:first-child {
+  cursor: pointer;
+}
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item:last-child {
+  cursor: grab;
+}
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item:last-child:active {
+  cursor: grabbing;
+}
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item:hover {
+  background: var(--interactive-hover);
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item:active,
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item.active {
+  background: var(--interactive-pressed);
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item svg {
+  width: 14px !important;
+  height: 14px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.pudding-crepe-root .milkdown .milkdown-slash-menu {
+  background: var(--popover);
+  color: var(--foreground);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent), 0 10px 28px rgb(0 0 0 / 18%);
+}
+.dark .pudding-crepe-root .milkdown .milkdown-slash-menu {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent), 0 10px 28px rgb(0 0 0 / 45%);
+}
+
+/* Compact insertion menu; keep upstream keyboard navigation and grouping. */
+.pudding-crepe-root .milkdown .milkdown-slash-menu .tab-group { padding: 6px 6px 0; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu .tab-group ul { padding: 4px 2px; gap: 4px; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu .tab-group li { padding: 3px 8px; font-size: 13px; font-weight: 400; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu .menu-groups { padding: 0 6px 6px; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu .menu-group h6 { padding: 6px 8px; font-size: 13px; font-weight: 400; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu .menu-group li,
+.pudding-crepe-root .milkdown .milkdown-slash-menu .menu-groups .menu-group li {
+  min-width: 180px;
+  min-height: 28px;
+  padding: 4px 8px;
+  gap: 8px;
+  border-radius: 6px;
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-slash-menu .menu-group li > span { font-size: 13px; font-weight: 400; }
+.pudding-crepe-root .milkdown .milkdown-slash-menu .menu-group li svg,
+.pudding-crepe-root .milkdown .milkdown-slash-menu .menu-groups .menu-group li svg {
+  width: 14px !important;
+  height: 14px !important;
+  min-width: 14px;
+  min-height: 14px;
+  color: var(--muted-foreground) !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+.pudding-crepe-root .milkdown .milkdown-slash-menu li:is(.active,.selected) { background: var(--interactive-pressed); }
+.pudding-crepe-root .milkdown .milkdown-slash-menu li:is(:hover,.hover) { background: var(--interactive-hover); color: var(--foreground); }
+.pudding-crepe-root .milkdown .milkdown-slash-menu li:is(:hover,.hover) svg,
+.pudding-crepe-root .milkdown .milkdown-slash-menu li:is(.active,.selected) svg { color: var(--foreground) !important; }
+
+/* Link preview and edit tooltips: compact 13.5px icons, 22px buttons, delicate popover surface */
+.pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview,
+.pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+  gap: 4px;
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent), 0 8px 22px rgb(0 0 0 / 16%);
+}
+.dark .pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview,
+.dark .pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent), 0 8px 24px rgb(0 0 0 / 42%);
+}
+.pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview > .link-display {
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--foreground);
+  max-width: 260px;
+  padding: 0 4px;
+  text-underline-offset: 3px;
+}
+.pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview :is(.link-icon, .button),
+.pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit :is(.button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--muted-foreground);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview :is(.link-icon, .button):hover,
+.pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit :is(.button):hover {
+  background: var(--interactive-hover);
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview :is(.link-icon, .button):active,
+.pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit :is(.button):active {
+  background: var(--interactive-pressed);
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview :is(.link-icon, .button) svg,
+.pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit :is(.button) svg {
+  width: 13.5px !important;
+  height: 13.5px !important;
+  min-width: 13.5px;
+  min-height: 13.5px;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+.pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit > .input-area {
+  outline: none;
+  background: transparent;
+  width: 200px;
+  font-size: 12.5px;
+  color: var(--foreground);
+  padding: 0 4px;
+}
+
+/* Table controls: compact toolbar, clean handles, consistent stroke icons */
+.pudding-crepe-root .milkdown .milkdown-table-block svg {
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group {
+  top: -34px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  z-index: 60;
+}
+.dark .pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group {
+  box-shadow: 0 4px 16px rgb(0 0 0 / 36%);
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group::after {
+  bottom: -6px;
+  height: 6px;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group button {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group button:hover {
+  background-color: var(--interactive-hover);
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group button:active {
+  background-color: var(--interactive-pressed);
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group button svg {
+  width: 13.5px !important;
+  height: 13.5px !important;
+  min-width: 13.5px;
+  min-height: 13.5px;
+  flex-shrink: 0;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle:hover {
+  background-color: var(--accent);
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle[data-role='col-drag-handle'] {
+  width: 24px;
+  height: 14px;
+  border-radius: 4px;
+  padding: 0;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle[data-role='row-drag-handle'] {
+  width: 14px;
+  height: 24px;
+  border-radius: 4px;
+  padding: 0;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle svg {
+  width: 11px !important;
+  height: 11px !important;
+  min-width: 11px;
+  min-height: 11px;
+  opacity: 0.7;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle:hover svg {
+  opacity: 1;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .line-handle .add-button {
+  background-color: var(--popover);
+  color: var(--muted-foreground);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 10%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .line-handle .add-button:hover {
+  background-color: var(--interactive-hover);
+  color: var(--foreground);
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .line-handle[data-role='x-line-drag-handle'] .add-button {
+  width: 14px;
+  height: 22px;
+  border-radius: 4px;
+  padding: 0;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .line-handle[data-role='y-line-drag-handle'] .add-button {
+  width: 22px;
+  height: 14px;
+  border-radius: 4px;
+  padding: 0;
+}
+.pudding-crepe-root .milkdown .milkdown-table-block .line-handle .add-button svg {
+  width: 11px !important;
+  height: 11px !important;
+  min-width: 11px;
+  min-height: 11px;
+}
+
+/* Streaming drafts are view decorations, never persisted editor content. */
+.pudding-crepe-root .milkdown .pudding-ai-original-hidden { display: none !important; }
+.pudding-crepe-root .milkdown .pudding-ai-preview { position: relative; white-space: pre-wrap; pointer-events: none; user-select: none; color: inherit; }
+.pudding-crepe-root .milkdown .pudding-ai-preview-block { white-space: normal; display: block; }
+.pudding-ai-preview-content { white-space: pre-wrap; }
+.pudding-ai-preview-block > .pudding-ai-preview-content { display: flow-root; }
+.pudding-ai-preview-block > .pudding-ai-preview-content > p { min-block-size: 1lh; }
+.pudding-ai-locating > .pudding-ai-caret { position: absolute; inset-inline-start: -4px; top: 0; }
+.pudding-ai-fading { animation: pudding-ai-erase 220ms ease-out both; }
+@keyframes pudding-ai-erase { from { opacity: 1; } to { opacity: 0; } }
+.pudding-ai-caret { position: relative; display: inline-block; height: 1.1em; width: 0; vertical-align: -0.15em; white-space: nowrap; }
+.pudding-ai-caret::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--info); animation: pudding-ai-caret-blink 1s step-end infinite; }
+.pudding-ai-caret[hidden] { display: none; }
+.pudding-ai-author { display: block; position: absolute; inset-inline-start: 6px; top: calc(100% + 2px); box-sizing: border-box; inline-size: max-content; max-inline-size: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 4px; border-radius: 3px; background: var(--info); color: white; font: 500 10px/12px system-ui, sans-serif; letter-spacing: normal; }
+.pudding-ai-author[hidden] { display: none; }
+@keyframes pudding-ai-caret-blink { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .pudding-ai-caret::before, .pudding-ai-fading { animation: none; } }
+@media print { .pudding-ai-preview { display: none !important; } .pudding-crepe-root .milkdown .pudding-ai-original-hidden { display: revert !important; } }
+
+.pudding-crepe-root .milkdown .ProseMirror > .pudding-ai-preview:first-child > .pudding-ai-preview-content > :first-child { margin-top: 0; }

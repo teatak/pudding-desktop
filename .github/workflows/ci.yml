@@ -1,0 +1,53 @@
+name: Desktop CI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - name: Read pinned core revision
+        id: core
+        run: node -e 'require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "commit=" + require("./core.lock.json").commit + "\n")'
+      - uses: actions/checkout@v6
+        with:
+          repository: teatak/pudding-core
+          ref: ${{ steps.core.outputs.commit }}
+          path: .core/source
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: .core/source/go.mod
+          cache-dependency-path: .core/source/go.sum
+      - run: brew install portaudio cmake pkgconf
+      - name: Prepare pinned Abseil for the arm64 audio bridge
+        run: |
+          bash .core/source/scripts/prepare-abseil.sh
+          echo "PKG_CONFIG_PATH=$PWD/.core/source/dist/deps/abseil/lib/pkgconfig" >> "$GITHUB_ENV"
+      - run: npm install --global npm@11.6.0
+      - run: npm ci && npm --prefix web ci
+      - run: npm run core:prepare
+      - run: npm run test:electron
+      - run: npm --prefix web test
+      - run: npm --prefix web run build
+      # The workspace screenshot smoke starts the real bin/puddingd daemon.
+      - run: make desktop
+      - run: npm run test:browser-native -- --output dist/browser-regression
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-regression
+          path: dist/browser-regression
+          if-no-files-found: ignore
+      - run: npm --prefix web run smoke:reasoning
+      - run: npm --prefix web run smoke:repository-split
+      - run: npm run check:secrets
+      - run: npm run legal:generate
