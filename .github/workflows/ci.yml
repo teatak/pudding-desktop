@@ -5,7 +5,11 @@ permissions:
   contents: read
 jobs:
   desktop:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -29,25 +33,35 @@ jobs:
           cache-dependency-path: .core/source/go.sum
       - run: brew install portaudio cmake pkgconf
       - name: Prepare pinned Abseil for the arm64 audio bridge
+        if: runner.arch == 'ARM64'
         run: |
           bash .core/source/scripts/prepare-abseil.sh
           echo "PKG_CONFIG_PATH=$PWD/.core/source/dist/deps/abseil/lib/pkgconfig" >> "$GITHUB_ENV"
       - run: npm install --global npm@11.6.0
       - run: npm ci && npm --prefix web ci
       - run: npm run core:prepare
-      - run: npm run test:electron
-      - run: npm --prefix web test
-      - run: npm --prefix web run build
+      - name: Test Electron and web
+        if: runner.arch == 'ARM64'
+        run: |
+          npm run test:electron
+          npm --prefix web test
+          npm --prefix web run build
       # The workspace screenshot smoke starts the real bin/puddingd daemon.
       - run: make desktop
-      - run: npm run test:browser-native -- --output dist/browser-regression
+      # The public Intel runner has 14 GB for the full native browser suite.
+      - name: Run native browser regression
+        if: runner.arch == 'X64'
+        run: npm run test:browser-native -- --output dist/browser-regression
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && runner.arch == 'X64'
         with:
           name: browser-regression
           path: dist/browser-regression
           if-no-files-found: ignore
-      - run: npm --prefix web run smoke:reasoning
-      - run: npm --prefix web run smoke:repository-split
-      - run: npm run check:secrets
-      - run: npm run legal:generate
+      - name: Check desktop integration, secrets and notices
+        if: runner.arch == 'ARM64'
+        run: |
+          npm --prefix web run smoke:reasoning
+          npm --prefix web run smoke:repository-split
+          npm run check:secrets
+          npm run legal:generate
