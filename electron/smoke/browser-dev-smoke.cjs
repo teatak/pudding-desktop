@@ -1439,10 +1439,12 @@ function waitForLoad(contents) {
 }
 
 async function waitUntil(predicate) {
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  // Native prompts and renderer updates can take several seconds on hosted runners.
+  const deadline = Date.now() + 10_000;
+  do {
     if (await predicate()) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+  } while (Date.now() < deadline);
   throw new Error(`browser condition timed out during ${currentCheck}`);
 }
 
