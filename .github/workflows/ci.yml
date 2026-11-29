@@ -37,6 +37,11 @@ jobs:
         run: |
           bash .core/source/scripts/prepare-abseil.sh
           echo "PKG_CONFIG_PATH=$PWD/.core/source/dist/deps/abseil/lib/pkgconfig" >> "$GITHUB_ENV"
+      - name: Build the pinned Intel audio bridge
+        if: runner.arch == 'X64'
+        run: |
+          brew install bash meson ninja
+          "$(brew --prefix bash)/bin/bash" .core/source/packaging/macos/prepare-deps.sh x64
       - run: npm install --global npm@11.6.0
       - run: npm ci && npm --prefix web ci
       - run: npm run core:prepare
