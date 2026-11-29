@@ -93,9 +93,12 @@ module.exports=async({host,sessionID,activeID,completedID,waitUntil,smokeHome})=
     await click(row(completedID)+' [data-download-action="reveal"]');
     await waitUntil(()=>revealed.length===1);
     assert.equal(revealed[0],host.downloads.records.get(completedID).path);
-    await click(row(activeID)+' [data-download-action="cancel"]');
+    // Reveal reaches the host before its query refresh re-enables the row actions.
+    const cancelButton=row(activeID)+' [data-download-action="cancel"]';
+    await waitUntil(()=>visible(cancelButton+':enabled'));
+    await click(cancelButton);
     await waitUntil(()=>host.downloads.records.get(activeID).state==='cancelled');
-    await waitUntil(async()=>!(await visible(row(activeID)+' [data-download-action="cancel"]')));
+    await waitUntil(async()=>!(await visible(cancelButton)));
     await run("window.fixture.setSession('foreign')");
     await waitUntil(async()=>!(await visible('[role="dialog"]')));
     await click(trigger);await waitUntil(()=>visible('[role="dialog"]'));
