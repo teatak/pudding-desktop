@@ -539,8 +539,11 @@ async function run() {
   let linkedTab;
   await waitUntil(() => {
     linkedTab = host.listTabs({ sessionID: webTab.sessionID }).tabs.find((tab) => !existingTabIDs.has(tab.tabID));
-    return linkedTab?.status === "detached";
+    // The child is registered before Chromium commits its destination.
+    return linkedTab?.status === "detached" && !linkedTab.loading
+      && linkedTab.url === pageBaseURL + "/referrer-child" && linkedTab.title === "Referrer child";
   });
+  currentCheck = "committed target blank referrer";
   let linkedTabText = "";
   await waitUntil(async () => {
     linkedTabText = (await host.observe({ sessionID: linkedTab.sessionID, tabID: linkedTab.tabID })).text;
