@@ -376,7 +376,7 @@ async function run() {
     console.log(`PASS ${mode} exposes all five levels and preserves each selected product preference`);
   }
 
-  currentCheck = "Anthropic and Google five-level session preferences";
+  currentCheck = "Anthropic and Google model-specific session preferences";
   await loadFixture("session");
   await clickSelector(".pudding-composer-model-picker");
   await clickButton("Extra high");
@@ -384,11 +384,11 @@ async function run() {
   await clickSelector(".pudding-composer-model-picker");
   await pickGoogleModel();
   await waitFor('window.modelReasoningSmoke.snapshot().session.model === "gemini-3.1-pro-preview" && !window.modelReasoningSmoke.snapshot().pending');
-  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High", "Extra high", "Max"]);
-  await clickButton("Max");
-  await waitFor('window.modelReasoningSmoke.snapshot().session.reasoningEffort === "max" && !window.modelReasoningSmoke.snapshot().pending');
-  assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["google-smoke:gemini-3.1-pro-preview"], "max");
-  console.log("PASS Anthropic xhigh and Google max survive canonical session updates");
+  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High"]);
+  await clickButton("High");
+  await waitFor('window.modelReasoningSmoke.snapshot().session.reasoningEffort === "high" && !window.modelReasoningSmoke.snapshot().pending');
+  assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["google-smoke:gemini-3.1-pro-preview"], "high");
+  console.log("PASS Anthropic xhigh and Google high survive canonical session updates");
 
   for (const mode of ["deepseek", "deepseek-chat", "deepseek-anthropic"]) {
     currentCheck = `${mode} effort aliases`;
