@@ -42,7 +42,7 @@ module.exports = async function ({ api, js, waitFor, click: clickControl, clickT
   assert.equal((await api('/assistant')).assistant.name, '');
   await api('/providers','POST',{id:'assistant-smoke',displayName:'Assistant fixture',protocol:'openai-compatible',baseURL:'http://127.0.0.1:9/v1',apiKey:'fixture',models:[{id:'fixture'},{id:'fixture-second'}]});
   await cache(`client.invalidateQueries({queryKey:['providers']});`);
-  await waitFor(() => js(`!!document.querySelector('${page} textarea')`), 'assistant conversation composer');
+  await waitFor(() => js(`!!document.querySelector('${page} [data-session-id] [data-conversation-composer] textarea')`), 'bound assistant conversation composer');
   const initial = await api('/assistant');
   assert.equal(initial.assistant.appearance.eyewear,'classic');
   const sessionID = initial.assistant.sessionID;
@@ -100,6 +100,11 @@ module.exports = async function ({ api, js, waitFor, click: clickControl, clickT
     await js(`import('/src/theme/theme.ts').then(m=>m.setTheme('${theme}'))`);
     await click(page+' .pudding-composer-model-picker');
     if (await js(`!!document.querySelector('[data-model-catalog-open]')`)) await click('[data-model-catalog-open]');
+    if (theme === 'light') {
+      await click('[data-model-source="local_agent:codex"]');
+      assert.equal(await js(`document.querySelector('[data-model-source="local_agent:codex"]').getAttribute('aria-pressed')`), 'true');
+      await click('[data-model-source="assistant-smoke"]');
+    }
     await click(`[data-model-option="assistant-smoke:${model}"]`);
     await waitFor(async ()=>(await api(`/sessions/${sessionID}`)).model===model,'assistant model changed');
     await click(page+' .pudding-composer-model-picker');

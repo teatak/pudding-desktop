@@ -1107,7 +1107,7 @@ export function Composer({
                 </div>
               </div>
             ) : <ComposerToolbar
-              allowLocalAgents={!assistantConversation && !parentSessionID}
+              allowLocalAgents={capabilities.nativeActions || (!assistantConversation && !parentSessionID)}
               addBusy={capturingPhoto || capturingScreenshot || pickingAttachment || pickingLocalFolder}
               audioBindings={audioBindings}
               audioInputSupported={audioInputSupported}

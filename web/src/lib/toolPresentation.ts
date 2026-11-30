@@ -265,9 +265,9 @@ function metadataFor(name: string | undefined) {
 // Presentation only: this identifies transport records, never grants permission
 // or associates an ACP call with a particular business tool invocation.
 export function puddingHostToolKind(name: string | undefined): "tools" | "call" | undefined {
-  if (name === "codex.pudding_call") return "call";
-  if (name === "codex.pudding_tools") return "tools";
-  return name?.match(/^antigravity\.mcp_pudding_host_[0-9a-f]{16}_pudding_(tools|call)$/)?.[1] as "tools" | "call" | undefined;
+  const tool = name?.match(/^(?:codex\.|antigravity\.mcp_pudding_host_[0-9a-f]{16}_)(\w+)$/)?.[1];
+  if (tool === "discover_tools" || tool === "pudding_tools") return "tools";
+  if (tool === "run_tool" || tool === "pudding_call") return "call";
 }
 
 export function toolIcon(name: string | undefined): LucideIcon | typeof PluginIcon {

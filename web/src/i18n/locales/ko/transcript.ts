@@ -38,7 +38,6 @@ export default {
   "transcript.toolAgentExitPlanMode": "계획 모드 종료",
   "transcript.toolPuddingCatalog": "도구 및 규칙 읽기",
   "transcript.toolPuddingCall": "Pudding 도구 호출",
-  "transcript.agentMCPDetails": "MCP 호출 상세 · {count}회",
   "transcript.toolBrowserDrag": "페이지에서 드래그",
   "transcript.errorRepeatedToolFailure": "도구 호출이 반복해서 실패합니다",
   "transcript.errorRepeatedToolFailureHint": "같은 오류가 반복되어 작업을 일시 중지했습니다. 정보를 추가하거나 방법을 조정한 후 다시 시도하세요.",

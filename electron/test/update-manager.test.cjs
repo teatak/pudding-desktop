@@ -72,9 +72,9 @@ test("schedules the first check and repeats every six hours", async () => {
   assert.equal(timers[1].delay, 6 * 60 * 60 * 1_000);
 });
 
-function pollingFixture() {
+function pollingFixture(options = {}) {
   const active = new Set();
-  const manager = new UpdateManager({ updater: new FakeUpdater(), isPackaged: true,
+  const manager = new UpdateManager({ updater: new FakeUpdater(), isPackaged: true, ...options,
     setTimeoutFn: (callback, delay) => {
       const timer = { callback, delay, unref() {} };
       active.add(timer);
@@ -194,6 +194,10 @@ test("a background check downloads silently and leaves restart pending in the UI
     onInteractiveResult: result => results.push(result),
     beforeInstall: () => assert.fail("background download must not stop services"),
   });
+  updater.checkForUpdates = async () => {
+    updater.checks++;
+    updater.emit("update-available", { version: "1.2.0" });
+  };
   updater.downloadUpdate = async () => {
     updater.downloads++;
     updater.emit("update-downloaded", { version: "1.2.0" });
@@ -201,13 +205,14 @@ test("a background check downloads silently and leaves restart pending in the UI
   };
 
   await manager.check(false);
-  updater.emit("update-available", { version: "1.2.0" });
   await flushAsync();
 
   assert.deepEqual(results, []);
   assert.equal(updater.downloads, 1);
   assert.equal(updater.installs, 0);
-  assert.equal(await manager.check(false), false);
+  assert.equal(await manager.check(false), true);
+  assert.equal(updater.checks, 2);
+  assert.equal(updater.downloads, 1);
   manager.stop();
   assert.equal(updater.installs, 0, "stopping polling does not install or quit");
   assert.deepEqual(manager.getState(), {
@@ -218,6 +223,72 @@ test("a background check downloads silently and leaves restart pending in the UI
     percent: 100,
     downloadMode: "automatic",
   });
+});
+
+test("macOS polling replaces a staged release only when the feed offers a newer version", async () => {
+  const updater = new FakeUpdater(), nativeUpdater = new EventEmitter();
+  const queries = [], downloads = [], errors = [], states = [];
+  let offer = "1.2.0-beta.9";
+  updater.checkForUpdates = async () => {
+    queries.push(offer);
+    if (offer instanceof Error) {
+      updater.emit("error", offer);
+      throw offer;
+    }
+    updater.emit(offer ? "update-available" : "update-not-available", { version: offer });
+  };
+  updater.downloadUpdate = async () => {
+    downloads.push(offer);
+    updater.emit("update-downloaded", { version: offer });
+  };
+  const { manager, fire } = pollingFixture({ updater, nativeUpdater, receivePreviewUpdates: true,
+    onError: error => errors.push(error), onStateChange: state => states.push(state) });
+  manager.start();
+  await fire(manager.timer);
+  nativeUpdater.emit("update-downloaded");
+  const ready = manager.getState();
+  assert.equal(ready.status, "downloaded");
+  const stateCount = states.length;
+  const offline = new Error("feed offline");
+  for (const nextOffer of [offer, "1.2.0-beta.8", null, offline]) {
+    offer = nextOffer;
+    await fire(manager.timer);
+    assert.deepEqual(manager.getState(), ready);
+  }
+  assert.ok(states.slice(stateCount).every(state => state.status === "downloaded" && state.version === ready.version));
+  assert.deepEqual(errors, [offline]);
+
+  offer = "1.2.0-beta.10";
+  await fire(manager.timer);
+  assert.deepEqual(queries, ["1.2.0-beta.9", "1.2.0-beta.9", "1.2.0-beta.8", null, offline, offer]);
+  assert.deepEqual(downloads, ["1.2.0-beta.9", offer]);
+  assert.equal(manager.getState().status, "downloading");
+  assert.equal(await manager.install(), false);
+  nativeUpdater.emit("update-downloaded");
+  assert.equal(manager.getState().version, offer);
+  assert.equal(manager.getState().status, "downloaded");
+  assert.equal(updater.installs, 0);
+  assert.equal(await manager.install(), true);
+  assert.equal(updater.installs, 1);
+});
+
+test("an explicit restart takes precedence over a pending feed refresh", async () => {
+  const updater = new FakeUpdater();
+  const manager = new UpdateManager({ updater, isPackaged: true });
+  updater.emit("update-downloaded", { version: "1.2.0" });
+  let finish;
+  updater.checkForUpdates = () => new Promise(resolve => {
+    finish = () => { updater.emit("update-available", { version: "1.3.0" }); resolve(); };
+  });
+  const refresh = manager.check(false);
+  await flushAsync();
+  const install = manager.install();
+  finish();
+  await refresh;
+  assert.equal(await install, true);
+  assert.equal(updater.downloads, 0);
+  assert.equal(updater.installs, 1);
+  assert.equal(manager.getState().status, "installing");
 });
 
 test("a blocked restart keeps the downloaded update and permits a later retry", async () => {
@@ -311,7 +382,7 @@ test("a failed background refresh keeps the available update", async () => {
   });
 });
 
-test("failed background downloads stay quiet, retain the offer and permit manual retry", async () => {
+test("a failed replacement download stays quiet and permits manual retry of the new version", async () => {
   const updater = new FakeUpdater();
   const results = [], errors = [];
   const manager = new UpdateManager({
@@ -320,6 +391,7 @@ test("failed background downloads stay quiet, retain the offer and permit manual
     onInteractiveResult: result => results.push(result),
     onError: error => errors.push(error.message),
   });
+  updater.checkForUpdates = async () => updater.emit("update-available", { version: "1.2.0" });
   updater.downloadUpdate = async () => {
     updater.downloads++;
     const error = new Error("download offline");
@@ -327,8 +399,8 @@ test("failed background downloads stay quiet, retain the offer and permit manual
     throw error;
   };
 
+  updater.emit("update-downloaded", { version: "1.1.0" });
   await manager.check(false);
-  updater.emit("update-available", { version: "1.2.0" });
   await flushAsync();
 
   assert.equal(updater.downloads, 1);

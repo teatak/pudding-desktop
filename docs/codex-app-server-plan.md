@@ -4,6 +4,8 @@
 
 **交付目标**　用户在现有双栏选择器中选「本地 Agent → Codex → 模型」，在同一个 Pudding 对话里，通过 Pudding 工具读文件、修一个真实 bug、运行测试。下一次打开 Pudding，授权有效就能继续原对话。首期只接桌面用户主动发起的任务。
 
+桌面端的小布和子会话都可以在输入框的模型菜单里手动选择 Codex，使用 Pudding 当前已授权的 ChatGPT 账号。首次打开小布时，如果上次选的是仍可用的 Codex 模型，就用它开始对话。小布新建独立工作会话时使用已配置的默认 API 模型。原本由 Codex 接手的子会话继续使用派发时的账号。
+
 ## 现有 agy ACP 哪些能复用
 
 | 环节 | 沿用的能力 | Codex 要做的改动 |
@@ -11,7 +13,7 @@
 | 选择模型 | 双栏 Profile／模型选择器、思考强度、无 API Key 时的入口 | Antigravity 与 `local_agent:codex` 分别获取和刷新自己的目录，在同一选择器下使用各自的品牌和状态。[目录 hook](../web/src/hooks/useModelCatalog.ts) · [目录投影](../web/src/lib/modelCatalog.ts) · [选择器](../web/src/components/ModelReasoningPicker.tsx) |
 | 发送与历史 | Core 的 Turn、消息落盘、排队、重试、SSE、历史摘录和输入框行为 | 保留这些入口，在实际启动 Agent 时分发。现有运行时持有 `*acp.Client`，协议调用和输出解析留给各自适配器。Codex 将线程、轮次和工具事件映射回现有 Turn。[Core 会话执行](https://github.com/teatak/pudding-core/blob/7502f73846a4f11ba8cad0aab9668143c8aff6c0/internal/engine/local_agent.go) |
 | 会话续接 | 已交付历史的位置、切换 Profile 后补入近期对话、附件导出、插件说明按上下文去重 | 本地线程已按「Pudding 会话、提供方、账号注册」分别保存，原有记录迁入 Antigravity。Codex 保存自己的 `threadId`、工作目录和历史位置；同账号换模型沿用线程，跨账号切换明确提示上下文变化。[持久化结构](https://github.com/teatak/pudding-core/blob/7502f73846a4f11ba8cad0aab9668143c8aff6c0/internal/store/local_agent_schema.sql) |
-| 工具与审批 | `puddingd mcp --host`、当前 Turn 的权限、业务工具执行与审批栏、工具行上的插头详情 | 每个 Codex 子进程通过本机 HTTP 连接同一个宿主服务，凭证仅对该进程所属的轮次有效。适配 Codex 原生命令、改文件和审批事件；同一宿主调用的内外两条记录合成一个工具行。agy 的工具名前缀和审批选项只适用于 agy。[宿主与轮次绑定](https://github.com/teatak/pudding-core/blob/7502f73846a4f11ba8cad0aab9668143c8aff6c0/internal/engine/local_agent_host.go) · [现有审批映射](https://github.com/teatak/pudding-core/blob/7502f73846a4f11ba8cad0aab9668143c8aff6c0/internal/engine/local_agent_approval.go) · [工具详情](../web/src/components/transcript/TurnParts.tsx) |
+| 工具与审批 | `puddingd mcp --host`、当前 Turn 的权限、业务工具执行与审批栏、工具行的原始数据 | 每个 Codex 子进程通过本机 HTTP 连接同一个宿主服务，凭证仅对该进程所属的轮次有效。适配 Codex 原生命令、改文件和审批事件。同一宿主调用的内外两条记录合成一个工具行。agy 的工具名前缀和审批选项只适用于 agy。[宿主与轮次绑定](https://github.com/teatak/pudding-core/blob/7502f73846a4f11ba8cad0aab9668143c8aff6c0/internal/engine/local_agent_host.go) · [现有审批映射](https://github.com/teatak/pudding-core/blob/7502f73846a4f11ba8cad0aab9668143c8aff6c0/internal/engine/local_agent_approval.go) · [工具详情](../web/src/components/transcript/TurnParts.tsx) |
 | 登录与来源 | Core 凭据存储可按用途隔离，Electron 已提供系统加密桥接；桌面与远程已有来源校验 | 新增 Pudding 自己的 ChatGPT 注册、回调、续期和退出。登录、模型目录、发送、重试与队列启动沿用桌面来源限制。远程请求、小布自动委派和定时任务不能启动这条路径。[凭据存储](https://github.com/teatak/pudding-core/blob/7502f73846a4f11ba8cad0aab9668143c8aff6c0/internal/credentialstore/store.go) · [加密桥接](../electron/plugin-credential-bridge.cjs) · [远程网关](../electron/remote-access-gateway.cjs) |
 
 ## 五步实施与验收
@@ -88,9 +90,9 @@ Core 管理授权状态，Desktop 打开系统浏览器。首次生成稳定的�
 
 ### 4. 接好宿主工具、原生工具和审批
 
-复用连接级宿主凭证，将 `pudding_tools`、`pudding_call` 路由到当前 Turn。工具执行和审批以 Core 为准。Codex 原生工具按 `threadId/turnId/itemId` 关联开始、更新和结束；将命令和改文件的审批请求映射到现有审批栏。只有能确认来自本次宿主连接的包装调用，才合并显示或消除重复确认。账号 token 与 MCP 宿主凭证分别投递，验收时确认普通命令和工具日志拿不到账号 token。[外部 MCP 与宿主工具设计](external-agent-mcp-design.md) · [Codex 工具及审批协议](https://learn.chatgpt.com/docs/app-server)
+复用连接级宿主凭证，将 `discover_tools`、`run_tool` 路由到当前 Turn。工具执行和审批以 Core 为准。Codex 原生工具按 `threadId/turnId/itemId` 关联开始、更新和结束；将命令和改文件的审批请求映射到现有审批栏。只有能确认来自本次宿主连接的包装调用，才合并显示或消除重复确认。账号 token 与 MCP 宿主凭证分别投递，验收时确认普通命令和工具日志拿不到账号 token。[外部 MCP 与宿主工具设计](external-agent-mcp-design.md) · [Codex 工具及审批协议](https://learn.chatgpt.com/docs/app-server)
 
-**验收**　分别跑一次读文件、需审批的修改、失败命令和待审批时停止；核对实际文件、进程退出和工具卡片顺序。每项业务操作只显示一次，插头可查原始 MCP 记录。重连后旧宿主凭证失效；插件说明仅首次或变更时传全文，压缩后可按需查回。图片用盲测确认，PDF 等附件以该版本实际 RPC 输入为准，无法内联时沿用附件导出。[附件处理](attachments.md)
+**验收**　分别跑一次读文件、需审批的修改、失败命令和待审批时停止，核对实际文件、进程退出和工具卡片顺序。每项业务操作只显示一次，打开 `{}` 默认看到工具 JSON，可切换查看宿主的 MCP 调用记录。重连后旧宿主凭证失效。插件说明仅首次或变更时传全文，压缩后可按需查回。图片用盲测确认，PDF 等附件以该版本实际 RPC 输入为准，无法内联时沿用附件导出。[附件处理](attachments.md)
 
 #### 2026-11-29 · 第 4 步现有 dev 实测
 

@@ -5,6 +5,7 @@ export default {
   "picker.agentUnavailable": "无法启动 Antigravity。",
   "picker.agentNotInstalled": "未找到 Antigravity CLI。",
   "picker.agentSetup": "安装官方 agy CLI，并在终端运行 agy 完成登录，然后点击刷新。",
+  "picker.viewQuota": "查看额度",
 
   "hub.sourcesTitle": "Hub 来源",
   "hub.indexFailed": "无法加载 Hub 来源索引",

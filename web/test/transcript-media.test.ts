@@ -18,6 +18,11 @@ const { TurnParts, partsFromMessages, partsFromOverlay, mergeHostToolParts } = a
 const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 const { toolIcon } = await server.ssrLoadModule("/src/lib/toolPresentation.ts");
 
+function detailButtons(root: ParentNode, key: "transcript.codeRawData" | "transcript.mcpCallRecord") {
+  const label = translate(key, "en");
+  return [...root.querySelectorAll<HTMLButtonElement>("button")].filter(button => button.getAttribute("aria-label") === label);
+}
+
 async function selectRawTab(dialog: Element, key: string) {
   const tab = [...dialog.querySelectorAll<HTMLElement>('[role="tab"]')].find(node => node.textContent === translate(key, "en"));
   assert.ok(tab, key);
@@ -255,7 +260,7 @@ test("thinking, file summaries, fallback phases and compaction share activity st
     for (const wrapperFirst of [true, false]) {
       const args = { command: wrapperFirst ? "pwd" : "ls" };
       const execution = { kind: "turn.tool", callID: args.command, name: "builtin_command_run", argsText: JSON.stringify(args) };
-      const wrapper = { kind: "turn.tool", callID: "host-" + args.command, name: "codex.pudding_call",
+      const wrapper = { kind: "turn.tool", callID: "host-" + args.command, name: "codex.run_tool",
         argsText: JSON.stringify({ tool: execution.name, arguments: args }) };
       if (wrapperFirst) send({ ...wrapper, phase: "running" });
       send({ ...execution, phase: "running" });
@@ -326,12 +331,12 @@ test("a late ACP failure updates its original tool row before the answer", () =>
 
 for (const live of [false, true]) {
   test(`${live ? "live" : "canonical"} hosted MCP details preserve calls without duplicating the business summary`, () => {
-    const host = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_";
+    const host = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_";
     const calls = [
-      { id: "acp:catalog", name: host + "tools", ok: true, args: {} },
-      { id: "acp:wrapper", name: host + "call", ok: true, args: { tool: "builtin_file_read", arguments: { path: "a.ts" } } },
+      { id: "acp:catalog", name: host + "discover_tools", ok: true, args: {} },
+      { id: "acp:wrapper", name: host + "run_tool", ok: true, args: { tool: "builtin_file_read", arguments: { path: "a.ts" } } },
       { id: "file-read", name: "builtin_file_read", ok: true, args: { path: "a.ts" } },
-      { id: "acp:failed", name: host + "call", ok: false, args: { tool: "builtin_file_read", arguments: { path: "b.ts" } } },
+      { id: "acp:failed", name: host + "run_tool", ok: false, args: { tool: "builtin_file_read", arguments: { path: "b.ts" } } },
       { id: "file-read-2", name: "builtin_file_read", ok: true, args: { path: "b.ts" } },
       { id: "acp:native", name: "antigravity.run_command", ok: true, args: {} },
     ];
@@ -344,7 +349,6 @@ for (const live of [false, true]) {
     ]) }]);
     const before = structuredClone(parts);
     const t = (key: string) => translate(key, "en");
-    const detailsTitle = t("transcript.agentMCPDetails").replace("{count}", "1");
     const compact = render(parts).querySelector("summary")!;
     assert.ok(compact.textContent?.includes(t("transcript.toolFileRead")));
     assert.ok(compact.textContent?.includes(t("transcript.processHasErrors")));
@@ -356,14 +360,16 @@ for (const live of [false, true]) {
       assert.ok(opened.textContent?.includes(t("transcript.toolCommandRun")), "native tools remain in the activity");
       assert.ok(opened.textContent?.includes(t("transcript.processHasErrors")), "transport failure remains in the activity summary");
       assert.ok(!opened.textContent?.includes(t("transcript.toolPuddingCall")), "neither successful nor failed forwarding duplicates the inline tool list");
-      assert.ok(!opened.textContent?.includes(detailsTitle), "the former nested forwarding list is removed");
       assert.equal(opened.querySelector("summary")?.querySelectorAll("button").length, 0, "no MCP badge on the activity group");
-      const badges = [...opened.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === detailsTitle);
-      assert.equal(badges.length, showRawInfo ? 3 : 0, "catalog and each executed tool have their own MCP action");
-      for (const badge of badges) assert.equal(badge.getAttribute("aria-haspopup"), "dialog");
-      assert.ok(!opened.textContent?.includes("MCP"), "the source action is only a plug icon, without an MCP text badge");
-      assert.equal([...opened.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === t("transcript.codeRawData")).length,
-        showRawInfo ? 1 : 0, "native tools retain their ordinary raw-data action");
+      const mcp = detailButtons(opened, "transcript.mcpCallRecord");
+      const raw = detailButtons(opened, "transcript.codeRawData");
+      assert.equal(mcp.length, showRawInfo ? 1 : 0, "only the catalog has an MCP-only record");
+      assert.equal(raw.length, showRawInfo ? 3 : 0, "both paired tools and the native tool use the raw-data action");
+      for (const button of [...mcp, ...raw]) {
+        assert.equal(button.getAttribute("aria-haspopup"), "dialog");
+        assert.equal(button.textContent, "", "the action is an icon");
+      }
+      assert.ok(!opened.textContent?.includes("MCP"), "a forwarding record does not add another visible row or badge");
     }
     assert.equal(parts.find((part: { id?: string }) => part.id === "acp:failed").resultContent, "MCP transport failed");
     assert.deepEqual(parts, before, "canonical and overlay records are not removed or paired by name");
@@ -372,7 +378,7 @@ for (const live of [false, true]) {
 
 for (const live of [false, true]) for (const raw of [false, true]) {
   test(`${live ? "live" : "canonical"} catalog-only greeting renders a normal tool even with raw info ${raw}`, () => {
-    const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_tools";
+    const name = live ? "codex.discover_tools" : "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_tools";
     const parts = live ? partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
       { type: "thought", text: "Read conversation instructions" },
       { type: "tool", callID: "acp:catalog", name, phase: "ok", resultOk: true, argsText: "{}", resultContent: "{}" },
@@ -384,7 +390,8 @@ for (const live of [false, true]) for (const raw of [false, true]) {
     const t = (key: string) => translate(key, "en");
     const result = render(parts, true, raw);
     assert.ok(result.textContent?.includes(t("transcript.toolPuddingCatalog")));
-    assert.ok(!result.textContent?.includes(t("transcript.agentMCPDetails").replace("{count}", "1")), "no redundant MCP wrapper for a catalog read");
+    assert.equal(detailButtons(result, "transcript.mcpCallRecord").length, raw ? 1 : 0);
+    assert.equal(detailButtons(result, "transcript.codeRawData").length, 0);
     assert.equal(toolIcon(name), toolIcon("builtin_skill_read"), "uses the same reading icon as built-in tools");
   });
 }
@@ -412,7 +419,7 @@ for (const name of ["codex.pudding_call", "antigravity.mcp_pudding_host_e40da5cc
 
 test("streamed MCP calls show the target immediately and keep the same row and open details during execution", async () => {
   const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
-  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
+  const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_run_tool";
   const sessionID = "mcp-transition", turnID = "mcp-transition-turn";
   const args = { path: "internal/tool/file.go", start: 1, end: 20 };
   const host = document.createElement("div"); document.body.append(host);
@@ -420,7 +427,6 @@ test("streamed MCP calls show the target immediately and keep the same row and o
   const originalAnimations = Object.getOwnPropertyDescriptor(dom.window.HTMLElement.prototype, "getAnimations");
   Object.defineProperty(dom.window.HTMLElement.prototype, "getAnimations", { configurable: true, value: () => [] });
   const t = (key: string) => translate(key, "en");
-  const detailsLabel = t("transcript.agentMCPDetails").replace("{count}", "1");
   async function send(event: object) {
     useOverlayStore.getState().applyEvent({ kind: "turn.tool", sessionID, turnID, ...event });
     const overlay = useOverlayStore.getState().assistants[turnID];
@@ -446,7 +452,7 @@ test("streamed MCP calls show the target immediately and keep the same row and o
     assert.equal(pending[0].phase, "streaming_args", "transport preparation is not actual tool execution");
     assert.deepEqual(pending[0].args, args);
     assert.ok(host.textContent?.includes(t("transcript.toolFileSlice")));
-    const button = [...host.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === detailsLabel)!;
+    const [button] = detailButtons(host, "transcript.mcpCallRecord");
     assert.ok(button);
     await act(async () => button.click());
     const dialog = document.querySelector('[role="dialog"]')!;
@@ -462,7 +468,9 @@ test("streamed MCP calls show the target immediately and keep the same row and o
     assert.equal(started[0].id, "execution", "real call identity is retained for tool actions");
     assert.equal(started[0].key, pending[0].key, "display identity does not change on handoff");
     assert.equal(document.querySelector('[role="dialog"]'), dialog, "the open dialog survives the internal event");
-    assert.equal([...host.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === detailsLabel), button);
+    assert.equal(detailButtons(host, "transcript.codeRawData")[0], button, "the same button now opens the tool's raw data");
+    assert.equal(dialog.querySelector('[role="tab"][aria-selected="true"]')?.textContent, t("transcript.mcpCallRecord"),
+      "an open MCP record stays selected as the internal execution arrives");
     const result = { path: args.path, content: "FILE_CONTENT" };
     await send({ ...execution, phase: "ok", ok: true, content: JSON.stringify(result) });
     await send({ ...wrapper, phase: "error", ok: false, content: "MCP delivery failed" });
@@ -476,7 +484,8 @@ test("streamed MCP calls show the target immediately and keep the same row and o
     assert.deepEqual(raw.input, args);
     assert.deepEqual(raw.output, result, "transport updates cannot overwrite the actual result");
     assert.equal("mcp" in raw, false, "each tab contains only its own record");
-    assert.equal([...host.querySelectorAll("button")].filter(node => node.getAttribute("aria-label") === detailsLabel).length, 1);
+    assert.equal(detailButtons(host, "transcript.codeRawData").length, 1);
+    assert.equal(detailButtons(host, "transcript.mcpCallRecord").length, 0);
   } finally {
     await act(async () => root.unmount()); client.clear(); host.remove();
     useOverlayStore.getState().clearSession(sessionID);
@@ -561,7 +570,7 @@ test("live MCP calls use the same call's committed input when the running event 
   assert.equal(button?.textContent, "", "the source action is an icon, not a text badge");
 });
 
-test("each tool plug defaults to its own MCP record and can switch and copy internal JSON", async (context) => {
+test("each raw-data action opens its own tool JSON and can show and copy its MCP record", async (context) => {
   const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
   const parts = partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: [
     { type: "tool_use", id: "acp:one", name, args: { tool: "builtin_file_read", arguments: { path: "one.txt" } } },
@@ -596,35 +605,36 @@ test("each tool plug defaults to its own MCP record and can switch and copy inte
       parts, token: "", disclosureRootKey: "popup", displaySettings: { showRawToolInfo: true },
       disclosure: { hasState: () => true, isOpen: (key: string) => key.includes("process-compact:"), setOpen() {} },
     }))));
-    const buttons = [...host.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === t("transcript.agentMCPDetails").replace("{count}", "1"));
-    assert.equal(buttons.length, 2);
-    assert.equal(host.querySelector("summary")?.contains(buttons[0]), false, "badge is on a child tool, not the group");
-    for (const [index, button] of buttons.entries()) {
+    const buttons = detailButtons(host, "transcript.codeRawData");
+    assert.equal(buttons.length, 3);
+    assert.equal(detailButtons(host, "transcript.mcpCallRecord").length, 0);
+    assert.equal(host.querySelector("summary")?.contains(buttons[0]), false, "the action belongs to a child tool");
+    const [first, second, direct] = buttons;
+    for (const [index, button] of [first, second].entries()) {
       await act(async () => button.click());
       const dialog = document.querySelector('[role="dialog"]')!;
       assert.ok(dialog);
-      const record = JSON.parse(dialog.querySelector("code")!.textContent!);
-      assert.equal(record.tool, name);
-      assert.equal(record.input.tool, "builtin_file_read");
-      assert.equal(record.input.arguments.path, index === 0 ? "one.txt" : "two.txt");
-      assert.deepEqual(record.output, index === 0 ? { toolCallId: "one-transport", status: "completed" } : "transport failed after execution");
-      assert.equal(dialog.textContent!.includes(index === 0 ? "FIRST_FILE" : "SECOND_FILE"), false, "large internal results do not bury the MCP record");
-      assert.deepEqual(await copyCurrent(dialog), record);
-      const raw = await selectRawTab(dialog, "transcript.internalToolJSON");
+      assert.equal(dialog.querySelector('[role="tab"][aria-selected="true"]')?.textContent, t("transcript.internalToolJSON"));
+      const raw = JSON.parse(dialog.querySelector("code")!.textContent!);
       assert.equal(raw.tool, "builtin_file_read");
-      assert.deepEqual(raw.input, record.input.arguments);
+      assert.deepEqual(raw.input, { path: index === 0 ? "one.txt" : "two.txt" });
       assert.equal(raw.output.content, index === 0 ? "FIRST_FILE" : "SECOND_FILE");
       assert.equal("mcp" in raw, false);
       assert.deepEqual(await copyCurrent(dialog), raw);
+      const record = await selectRawTab(dialog, "transcript.mcpCallRecord");
+      assert.equal(record.tool, name);
+      assert.equal(record.input.tool, "builtin_file_read");
+      assert.deepEqual(record.input.arguments, raw.input);
+      assert.deepEqual(record.output, index === 0 ? { toolCallId: "one-transport", status: "completed" } : "transport failed after execution");
+      assert.equal(dialog.textContent!.includes(index === 0 ? "FIRST_FILE" : "SECOND_FILE"), false, "large internal results do not bury the MCP record");
+      assert.deepEqual(await copyCurrent(dialog), record);
       await act(async () => dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
       assert.equal(document.querySelector('[role="dialog"]'), null);
       await act(async () => button.click());
       const reopened = document.querySelector('[role="dialog"]')!;
-      assert.deepEqual(JSON.parse(reopened.querySelector("code")!.textContent!), record, "reopening always defaults to MCP");
+      assert.deepEqual(JSON.parse(reopened.querySelector("code")!.textContent!), raw, "reopening defaults to the executed tool");
       await act(async () => reopened.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
     }
-    const direct = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.getAttribute("aria-label") === t("transcript.codeRawData"));
-    assert.ok(direct);
     await act(async () => direct.click());
     const directDialog = document.querySelector('[role="dialog"]')!;
     assert.equal(directDialog.querySelector('[role="tablist"]'), null, "ordinary tools keep their existing JSON view");
@@ -637,7 +647,6 @@ test("each tool plug defaults to its own MCP record and can switch and copy inte
 test("host calls that end before execution retain their status and MCP details without the forwarding name", () => {
   const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
   const t = (key: string) => translate(key, "en");
-  const detailsTitle = t("transcript.agentMCPDetails").replace("{count}", "1");
   for (const knownTarget of [false, true]) for (const status of ["ok", "error", "cancelled"]) {
     const parts = partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
       { type: "tool", callID: "acp:done", name, phase: status === "ok" ? "ok" : "error", resultOk: status === "ok",
@@ -649,7 +658,8 @@ test("host calls that end before execution retain their status and MCP details w
     assert.ok(output.textContent?.includes(t(knownTarget ? "transcript.toolFileRead" : "transcript.tool")));
     assert.equal(output.textContent?.includes(t("transcript.codeCancelled")), status === "cancelled");
     if (status === "error" && !knownTarget) assert.ok(output.textContent?.includes(t("transcript.toolFailed")));
-    assert.equal([...output.querySelectorAll("button")].filter(node => node.getAttribute("aria-label") === detailsTitle).length, 1);
+    assert.equal(detailButtons(output, "transcript.mcpCallRecord").length, 1);
+    assert.equal(detailButtons(output, "transcript.codeRawData").length, 0);
     const projected = mergeHostToolParts(parts)[0];
     assert.equal(projected.resultContent, undefined, "the transport envelope is not a builtin result");
     assert.equal(projected.mcpCall.resultContent, "RAW_MCP_RESULT");

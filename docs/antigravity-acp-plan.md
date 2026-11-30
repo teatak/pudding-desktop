@@ -8,7 +8,9 @@
 
 首个交付目标是**在现有 macOS dev 中，通过 Pudding MCP 修完一个真实 bug**，包括定位代码、修改、运行测试、查看结果和继续调整。验收同时记录任务是否完成、哪些步骤实际使用了 Pudding 工具，以及需要人工补充提示的环节。
 
-首期采用用户直接交互的方式，接入 Antigravity。小布自动委派、定时任务和后台任务派发明确排除在本次范围外。官方 CLI 负责登录和推理，Pudding 负责工作区、工具、历史和交互。[Google 对交互式 ACP 使用的说明](https://github.com/google-antigravity/antigravity-cli/issues/1493)
+用户可以在桌面端的普通会话、小布和子会话里手动选择 Antigravity 聊天。本机 `agy acp` 复用 CLI 的登录。Pudding 无法从这条连接确认计费方式，因此只在用户直接发起的对话轮次中调用它。[Google 对交互式 ACP 使用的说明](https://github.com/google-antigravity/antigravity-cli/issues/1493)
+
+小布派活或自动创建子会话时，如果要继承的模型是 agy，就选用已配置的 API 模型。没有可用的 API 模型时，派工会提示先配置模型。已经手动选了 agy 的会话会拒绝自动派单和追单。子任务结果会保留，用户下次给 agy 发消息时可继续处理。定时任务也不能调用本机 agy。
 
 Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](codex-app-server-plan.md)。
 
@@ -253,7 +255,7 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 #### 2026-11-24 第 4 步实现与验证
 
 - Core 新增仅桌面可访问的 `GET /desktop/local-agent-catalog`。在独立空目录创建探测 ACP 会话，逐个设置返回的模型并读取实际 `configOptions`，最后关闭会话／进程并清理临时目录。不发 prompt、不挂载宿主工具、不改变正在聊天的会话。前端共享 Query 缓存五分钟，可手动刷新；真实发送仍独立核对模型与档位。
-- 本机独立安装版 `agy 1.5.16` 返回 **11 个模型**，一次完整目录请求约 **2.7 秒**。普通 Neon 有 low／medium／high／xhigh，Flash 有 low／medium／high；不套用 API 模型的固定五档。模型列表 hover 展示实际档位。只有普通桌面对话加入本地 Agent 目录，小布辅助调用、定时任务和远程模型目录不加入。
+- 本机独立安装版 `agy 1.5.16` 返回 **11 个模型**，一次完整目录请求约 **2.7 秒**。普通 Neon 有 low／medium／high／xhigh，Flash 有 low／medium／high；不套用 API 模型的固定五档。模型列表 hover 展示实际档位。当时仅普通桌面对话提供本地 Agent 目录。
 - 双栏点击来源只浏览；选择模型才保存。失败停留在列表，保留原模型。未安装或 CLI 启动／登录错误的条目仍可进入，显示错误及官方登录指引。左侧用分割线分隔 Antigravity。已有配置与新对话共用目录和思考档位逻辑。
 - 在现有「ACP 工具验证」会话，从界面选择 Flash／low 并发送只读任务，**15 秒、一个 completed Turn** 内完成 `builtin_file_read` 与 `builtin_time_get_current`；正确读出测试标记与 UTC 时间，无原生工具调用。内部业务操作沿用原生工具展示，MCP 外层记录仅作为调试信息。
 - 自动化：Core `TestLocalAgent*` 通过（目录、每模型档位、临时目录释放、会话隔离、远程拒绝、现有生命周期与宿主工具）；Web 目录／草稿、思考强度、实时／历史工具展示及八语言检查通过；源码 Electron `smoke:reasoning` 验证双栏、无 API Profile、CLI 错误、实际档位、普通 Profile、明暗主题、窄屏、焦点和保存失败。类型检查使用本地 Core 契约通过。零 API 配置使用自包含夹具，未删除用户真实配置。
@@ -433,9 +435,11 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 
 ### 审批与工具记录
 
+Pudding 启动的 agy 通过当前对话的宿主 MCP 使用 `discover_tools` 查找工具与参数，使用 `run_tool` 执行。若 agy 同时从个人配置拉起 `puddingd mcp --home`，新版启动器在本地完成握手，返回空工具列表。单独启动的 agy 可通过邀请连接 Pudding 会话，再使用 `pudding_session_tools` 和 `pudding_session_call`。
+
 Pudding 工具使用 Core 的审批流程。Antigravity 原生的 `session/request_permission` 转成现有审批栏可处理的待决请求，保留来源、操作内容和实际选项，用户决策后回传 `optionId`，停止时回传取消。[审批栏](../web/src/components/ComposerApprovalBar.tsx)
 
-宿主 Pudding MCP 不重复询问 ACP 权限。Core 在当前托管连接、所属会话及活跃 Turn 均匹配时，精确识别本次生成的 `mcp_pudding_host_<id>_pudding_tools`、`mcp_pudding_host_<id>_pudding_call`，返回请求中实际提供的 `allow_once` 选项。这里信任官方 CLI 上报的工具标识来识别宿主入口；展示标题、近似名字或通用前缀不作为依据。这一步只省去入口确认，实际 MCP 请求仍须通过宿主凭证、Turn 和业务权限检查，修改、命令及其他需要批准的操作由 Core 决定。无活跃轮次、旧连接、原生工具或其他 MCP 不进入静默分支，不创建全局或长期授权。[ACP 工具与权限](https://agentclientprotocol.com/protocol/v1/tool-calls)
+宿主 Pudding MCP 不重复询问 ACP 权限。Core 在当前托管连接、所属会话及活跃 Turn 均匹配时，精确识别本次生成的 `mcp_pudding_host_<id>_discover_tools`、`mcp_pudding_host_<id>_run_tool`，返回请求中实际提供的 `allow_once` 选项。这里信任官方 CLI 上报的工具标识来识别宿主入口；展示标题、近似名字或通用前缀不作为依据。这一步只省去入口确认，实际 MCP 请求仍须通过宿主凭证、Turn 和业务权限检查，修改、命令及其他需要批准的操作由 Core 决定。无活跃轮次、旧连接、原生工具或其他 MCP 不进入静默分支，不创建全局或长期授权。[ACP 工具与权限](https://agentclientprotocol.com/protocol/v1/tool-calls)
 
 文件差异与撤销能力来自 Core。当前未获得可靠的单次调用对应关系，因此保留独立原始记录，在 UI 中将成功的宿主包装调用收进详情，主摘要展示实际业务工具；不依据近似名称、参数或时间把两次操作合并。Antigravity 原生操作保留自己的来源和输出。
 

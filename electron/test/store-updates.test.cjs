@@ -101,11 +101,17 @@ test("manual check joins an in-flight background query and returns one prompt", 
   assert.deepEqual(results, [{ kind: "store-available" }]);
 });
 
-test("automatic Store downloads never install, open the Store, or display a completion dialog", async () => {
-  const f = fixture(), progress = [];
+test("Store polling refreshes the pending package silently and waits for an explicit install", async () => {
+  const f = fixture(), progress = [], downloads = [];
+  let offer = "1.2.0.0";
   f.manager.onStateChange = state => progress.push(state);
-  f.manager.store.downloadSilent = async report => { report(37); report(100); return "completed"; };
-  await f.manager.check(false);
+  f.manager.store.downloadSilent = async report => { downloads.push(offer); report(37); report(100); return "completed"; };
+  f.manager.start();
+  await f.timers[0].callback();
+  assert.equal(f.manager.getState().status, "downloaded");
+  offer = "1.3.0.0";
+  await f.timers[1].callback();
+  assert.deepEqual(downloads, ["1.2.0.0", "1.3.0.0"]);
   assert.equal(f.manager.getState().status, "downloaded");
   assert.equal(f.manager.getState().percent, 100);
   assert.equal(f.manager.getState().downloadMode, "automatic");
@@ -216,7 +222,11 @@ test("explicit Store handoff is separate from download and installation", async 
 
 test("checks and repeated actions cannot overwrite an active Store download", async () => {
   const f = fixture(); let finish;
-  f.manager.store.download = progress => { progress(100); return new Promise(resolve => finish = resolve); };
+  f.manager.store.download = progress => {
+    f.operations.push("download");
+    progress(100);
+    return new Promise(resolve => finish = resolve);
+  };
   await f.manager.check(false);
   const pending = f.manager.download();
   assert.equal(f.manager.getState().status, "downloading");
@@ -225,9 +235,17 @@ test("checks and repeated actions cannot overwrite an active Store download", as
   assert.equal(await f.manager.openStore(), false);
   assert.equal(f.checks(), 1);
   finish("completed"); await pending;
-  await f.manager.check(false);
+  const ready = f.manager.getState();
+  assert.equal(ready.status, "downloaded");
+  // Store can refuse background transfers even for a package already downloaded
+  // with consent. Its Install action still queries the current offer.
+  const attempts = f.silentDownloads();
+  assert.equal(await f.manager.check(false), false);
+  assert.equal(f.silentDownloads(), attempts + 1);
   assert.equal(f.checks(), 1);
-  assert.equal(f.manager.getState().status, "downloaded");
+  assert.deepEqual(f.manager.getState(), ready);
+  assert.deepEqual(f.operations, ["download"]);
+  assert.deepEqual(f.results, []);
 });
 
 for (const result of [true, false, new Error("query offline")]) test(`a stale Store query cannot restart or erase a failed manual retry (${result})`, async () => {

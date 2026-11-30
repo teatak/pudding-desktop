@@ -5,6 +5,7 @@ export default {
   "picker.agentUnavailable": "Antigravity を起動できませんでした。",
   "picker.agentNotInstalled": "Antigravity CLI が見つかりません。",
   "picker.agentSetup": "公式の agy CLI をインストールし、ターミナルで agy を実行してログインした後、ここで更新してください。",
+  "picker.viewQuota": "利用枠を確認",
 
   "hub.sourcesTitle": "ハブソース",
   "hub.indexFailed": "Hubのソースインデックスを読み込むことができなかった",

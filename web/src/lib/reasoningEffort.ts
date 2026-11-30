@@ -43,6 +43,44 @@ const ANTHROPIC_EFFORT_MODELS = new Set([
   "deepseek-v4-pro",
 ]);
 
+const GEMINI_XHIGH_OPTIONS = ["low", "medium", "high", "xhigh"] as const;
+const GEMINI_HIGH_OPTIONS = ["low", "medium", "high"] as const;
+
+const GEMINI_XHIGH_MODELS = new Set([
+  "gemini-4-neon",
+  "gemini-4-hydrogen",
+]);
+
+const GEMINI_HIGH_ONLY_MODELS = new Set([
+  "gemini-4-carbon",
+  "gemini-4-argon",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-pro-preview",
+  "gemini-3-flash-preview",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-pro",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+]);
+
+function normalizeGeminiModelID(model: string) {
+  return model.trim().toLowerCase().replace(/^models\//, "").replace(/^google\//, "");
+}
+
+function geminiReasoningOptions(model: string): string[] | null {
+  const normalized = normalizeGeminiModelID(model);
+  if (GEMINI_XHIGH_MODELS.has(normalized)) {
+    return [...GEMINI_XHIGH_OPTIONS];
+  }
+  if (GEMINI_HIGH_ONLY_MODELS.has(normalized)) {
+    return [...GEMINI_HIGH_OPTIONS];
+  }
+  return null;
+}
+
 export function reasoningEffortOptionsForSelection(selection: ResolvedModelSelection | null): string[] {
   if (!selection) {
     return [];
@@ -52,6 +90,10 @@ export function reasoningEffortOptionsForSelection(selection: ResolvedModelSelec
     return ANTHROPIC_EFFORT_MODELS.has(selection.model) ? [...STANDARD_REASONING_EFFORT_OPTIONS] : [];
   }
   if (supportsStandardReasoning(selection) || supportsGoogleThinking(selection)) {
+    const geminiOptions = geminiReasoningOptions(selection.model);
+    if (geminiOptions) {
+      return geminiOptions;
+    }
     return [...STANDARD_REASONING_EFFORT_OPTIONS];
   }
   return [];
@@ -65,6 +107,9 @@ export function recommendedReasoningEffortForSelection(selection: ResolvedModelS
   const configured = defaultReasoningEffortForSelection(selection);
   if (configured && options.includes(configured)) {
     return configured;
+  }
+  if (GEMINI_XHIGH_MODELS.has(normalizeGeminiModelID(selection.model)) && options.includes("high")) {
+    return "high";
   }
   const recommended = supportsStandardReasoning(selection) ? OPENAI_RECOMMENDED_EFFORT.get(selection.model) : undefined;
   if (recommended) {

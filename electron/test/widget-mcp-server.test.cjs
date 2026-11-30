@@ -461,13 +461,26 @@ test("native stdio shares standalone widgets and route-scoped session tools", as
   const initialized = await rpc("initialize", { protocolVersion: "2025-11-25", clientInfo, capabilities: {} });
   assert.equal(initialized.protocolVersion, "2025-11-25");
   assert.equal(initialized.capabilities.tools.listChanged, true);
-  const initialNames = (await rpc("tools/list", {})).tools.map(tool => tool.name);
+  const initialTools = (await rpc("tools/list", {})).tools;
+  const initialNames = initialTools.map(tool => tool.name);
   assert.ok(initialNames.includes("pudding_connect") && !initialNames.includes("widget_targets"));
+  const byName = Object.fromEntries(initialTools.map(tool => [tool.name, tool.annotations]));
+  assert.equal(byName.pudding_session_tools?.readOnlyHint, true);
+  assert.equal(byName.pudding_session_tools?.destructiveHint, false);
+  assert.equal(byName.pudding_session_status?.readOnlyHint, true);
+  assert.equal(byName.pudding_session_status?.destructiveHint, false);
+  assert.equal(byName.pudding_connect?.destructiveHint, false);
+  assert.equal(byName.pudding_turn_begin?.destructiveHint, false);
+  assert.equal(byName.pudding_turn_end?.destructiveHint, false);
+  assert.equal(byName.pudding_session_call?.readOnlyHint, false);
+  assert.equal(byName.pudding_session_call?.destructiveHint, true);
   windowOpen = true;
   server.widgetToolsChanged();
   assert.deepEqual(JSON.parse((await lines.next()).value), {jsonrpc: "2.0", method: "notifications/tools/list_changed"});
   const names = (await rpc("tools/list", {})).tools.map(tool => tool.name);
   assert.ok(names.includes("widget_targets") && names.includes("pudding_connect"));
+  assert.ok(names.includes("pudding_session_tools") && names.includes("pudding_session_call"));
+  assert.ok(!names.includes("discover_tools") && !names.includes("run_tool"));
   await call("widget_targets", {});
   // Notifications have no reply channel and may not redeem an invite.
   socket.write(JSON.stringify({jsonrpc:"2.0", method:"tools/call", params:{name:"pudding_connect", arguments:{invite:"once"}}}) + "\n");
@@ -491,6 +504,12 @@ test("native stdio shares standalone widgets and route-scoped session tools", as
   const turn = await call("pudding_turn_begin", { bindingID, task: "Read notes" });
   const { turnID } = JSON.parse(turn.content[0].text);
   const input = { bindingID, turnID, tool: "read", arguments: {} };
+  for (const name of ["pudding_call", "pudding_missing"]) {
+    assert.ok(!names.includes(name));
+    const reply = await call(name, input);
+    assert.equal(reply.isError, true);
+    assert.equal(reply.content[0].text, `Unknown MCP tool "${name}"`);
+  }
   for (const [name, args, expected] of [
     ["pudding_turn_begin", { bindingId: bindingID, prompt: "Read notes" }, /Missing required field "task"/],
     ["pudding_session_call", { ...input, arguments: [] }, /Field "arguments" must be of type object/],

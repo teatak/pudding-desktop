@@ -11,6 +11,10 @@ const call = (name: string, args: unknown, externalID = "external-a", signal = n
   handleExternalWidgetMCP("token", { id: "1", externalID, method: "tools/call", params: { name, arguments: args } }, signal);
 const parsed = (result: {content: {text: string}[]}) => JSON.parse(result.content[0].text);
 
+test("unknown external tool names report the received name", async () => {
+  await assert.rejects(call("widget_missing", {}), { message: 'Unknown MCP tool "widget_missing"' });
+});
+
 test("runtime diagnostics do not reveal errors from a run whose target was revoked", async t => {
   const { registerWidgetInspector } = await server.ssrLoadModule("/src/studio/runtime.ts");
   t.after(registerWidgetInspector("game:hash:1", async () => ({}), () => true, () => false, "owner", {

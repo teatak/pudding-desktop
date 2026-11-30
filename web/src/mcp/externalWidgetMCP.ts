@@ -8,8 +8,12 @@ export async function handleExternalWidgetMCP(token: string, request: WidgetMCPR
   if (request.method === "tools/list") return {
     tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
   };
-  const tool = tools.find(tool => tool.name === request.params.name);
-  if (!tool) throw new Error("Unknown widget tool");
+  const name = request.params.name;
+  const tool = tools.find(tool => tool.name === name);
+  if (!tool) {
+    const received = typeof name === "string" ? ` ${JSON.stringify(name)}` : "";
+    throw new Error(`Unknown MCP tool${received}`);
+  }
   const args = request.params.arguments ?? {};
   if (!args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).some(key => key.startsWith("_pudding_")))
     throw new Error("Invalid widget arguments; caller identity is assigned by Pudding");

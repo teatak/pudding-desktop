@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { gt } = require("semver");
 
 function hasUpdateFeed(feedURL, resourcesPath) {
   return Boolean(feedURL) || fs.existsSync(path.join(resourcesPath, "app-update.yml"));
@@ -115,6 +116,11 @@ class UpdateManager {
       if (this.checkGeneration !== this.scheduleGeneration) return;
       const interactive = this.takeInteractiveCheck();
       const version = cleanVersion(info?.version);
+      // The feed compares against the running app, which can be several releases
+      // behind the version already staged for the next restart.
+      if (this.state.status === updateStatuses.downloaded && (this.installPromise || !gt(version, this.state.version))) {
+        return;
+      }
       this.setState({ status: updateStatuses.available, version, percent: null,
         downloadMode: interactive ? "manual" : "automatic" });
       void this.startDownload({ interactive });
@@ -122,6 +128,7 @@ class UpdateManager {
     this.updater.on("update-not-available", () => {
       if (this.checkGeneration !== this.scheduleGeneration) return;
       const interactive = this.takeInteractiveCheck();
+      if (this.state.status === updateStatuses.downloaded) return;
       this.setState({ status: updateStatuses.idle, version: "", percent: null, downloadMode: null });
       if (interactive) {
         void this.onInteractiveResult({ kind: "up-to-date" });
@@ -151,6 +158,9 @@ class UpdateManager {
       }
     });
     this.updater.on("error", (error) => {
+      // A query also rejects its promise. Handle that failure at the call site
+      // while the staged update is still waiting for a restart.
+      if (this.selfCheckPromise && this.state.status === updateStatuses.downloaded) return;
       if (this.state.status !== updateStatuses.installing &&
         this.checkGeneration !== this.scheduleGeneration && this.downloadGeneration !== this.scheduleGeneration) {
         this.onError(error);
@@ -245,15 +255,21 @@ class UpdateManager {
       }
       return false;
     }
+    const { status } = this.state;
+    if (this.openStorePromise || [updateStatuses.downloading, updateStatuses.preparing, updateStatuses.installing].includes(status)) return false;
+    if (interactive && status === updateStatuses.downloaded) {
+      await this.onInteractiveResult(this.store ? { kind: "downloaded" } : { kind: "downloaded", version: this.state.version });
+      return false;
+    }
     if (this.store) {
-      if (this.openStorePromise) return false;
-      if ([updateStatuses.downloading, updateStatuses.downloaded, updateStatuses.preparing, updateStatuses.installing].includes(this.state.status)) {
-        if (interactive && this.state.status === updateStatuses.downloaded) await this.onInteractiveResult({ kind: "downloaded" });
-        return false;
-      }
       if (this.storeCheckPromise) {
         if (interactive) this.interactiveCheck = true;
         return this.storeCheckPromise;
+      }
+      if (status === updateStatuses.downloaded) {
+        // The silent Store helper queries the current offer itself. Store
+        // owns the package cache and only reports availability to the app.
+        return this.startDownload({ interactive: false, silent: true });
       }
       this.interactiveCheck = Boolean(interactive);
       this.storeCheckPromise = this.checkStore(this.scheduleGeneration);
@@ -264,25 +280,14 @@ class UpdateManager {
       if (interactive) this.interactiveCheck = true;
       return this.selfCheckPromise;
     }
-    if (this.state.status === updateStatuses.available && interactive) {
+    if (status === updateStatuses.available && interactive) {
       return this.download();
     }
-    if (
-      this.state.status === updateStatuses.checking ||
-      this.state.status === updateStatuses.downloading ||
-      this.state.status === updateStatuses.downloaded ||
-      this.state.status === updateStatuses.installing
-    ) {
-      if (interactive && this.state.status === updateStatuses.downloaded) {
-        await this.onInteractiveResult({ kind: this.state.status, version: this.state.version });
-      }
-      return false;
-    }
+    if (status === updateStatuses.checking) return false;
 
-    const refreshingAvailable = this.state.status === updateStatuses.available;
     this.checkGeneration = this.scheduleGeneration;
     this.interactiveCheck = Boolean(interactive);
-    if (!refreshingAvailable) {
+    if (status === updateStatuses.idle) {
       this.setState({ status: updateStatuses.checking, percent: null });
     }
     const generation = this.checkGeneration;
@@ -290,7 +295,10 @@ class UpdateManager {
       if (generation !== this.scheduleGeneration) return false;
       return this.updater.checkForUpdates().then(() => generation === this.scheduleGeneration);
     }).catch(error => {
-      if (generation === this.scheduleGeneration && this.state.status === updateStatuses.checking) this.handleError(error);
+      if (generation === this.scheduleGeneration) {
+        if (this.state.status === updateStatuses.downloaded) this.onError(error);
+        else if (this.state.status === updateStatuses.checking) this.handleError(error);
+      }
       return false;
     });
     try {
@@ -383,7 +391,9 @@ class UpdateManager {
   }
 
   async startDownload({ interactive = true, silent = false, downloadMode = interactive ? "manual" : "automatic" } = {}) {
-    if (!this.enabled || this.state.status !== updateStatuses.available || this.openStorePromise) {
+    const initialState = this.state;
+    const refreshingStoreDownload = this.store && silent && initialState.status === updateStatuses.downloaded;
+    if (!this.enabled || (initialState.status !== updateStatuses.available && !refreshingStoreDownload) || this.openStorePromise) {
       return false;
     }
     this.downloadInteractive = interactive;
@@ -401,6 +411,12 @@ class UpdateManager {
         const result = await (silent ? this.store.downloadSilent(progress) : this.store.download(progress));
         if (generation !== this.scheduleGeneration) return false;
         if (!["completed", "canceled", "no-update"].includes(result) && !(silent && result === "requires-user")) throw new Error("Invalid Store download result");
+        if (refreshingStoreDownload && result === "requires-user") {
+          // Store declined before starting a transfer. Its existing Install
+          // action resolves the current offer, even if it needs consent.
+          this.setState(initialState);
+          return false;
+        }
         this.setState({ status: result === "completed" ? updateStatuses.downloaded : result === "no-update" ? updateStatuses.idle : updateStatuses.available,
           percent: result === "completed" ? 100 : null, downloadMode: result === "completed" ? downloadMode : null });
         return result === "completed";
@@ -436,6 +452,12 @@ class UpdateManager {
   }
 
   async finishInstall() {
+    if (this.state.status === updateStatuses.downloaded && this.selfCheckPromise) {
+      // Let the outstanding feed check finish before handing off to the installer.
+      const generation = this.scheduleGeneration;
+      await this.selfCheckPromise;
+      if (generation !== this.scheduleGeneration) return false;
+    }
     if (!this.enabled || this.state.status !== updateStatuses.downloaded || this.openStorePromise) {
       return false;
     }

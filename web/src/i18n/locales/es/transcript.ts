@@ -38,7 +38,6 @@ export default {
   "transcript.toolAgentExitPlanMode": "Salir del modo de planificación",
   "transcript.toolPuddingCatalog": "Leer herramientas y reglas de Pudding",
   "transcript.toolPuddingCall": "Usar herramienta de Pudding",
-  "transcript.agentMCPDetails": "Detalles de MCP · {count} llamadas",
   "transcript.toolBrowserDrag": "Arrastrar en la página",
   "transcript.errorRepeatedToolFailure": "Las llamadas a herramientas siguen fallando",
   "transcript.errorRepeatedToolFailureHint": "Los intentos devolvieron el mismo error y la tarea se pausó. Añade información o ajusta el enfoque antes de reintentar.",

@@ -17,11 +17,12 @@ import { useI18n } from "@/i18n";
 import { primaryShortcut } from "@/lib/keyboardShortcuts";
 import { cn } from "@/lib/utils";
 import type { ResolvedModelSelection } from "@/lib/modelSelection";
+import type { LocalAgentChoices } from "@/hooks/useModelCatalog";
 import type { UIContextPart } from "@/state/uiContextStore";
 
 type ComposerToolbarProps = {
   addBusy: boolean;
-  allowLocalAgents?: boolean;
+  allowLocalAgents?: LocalAgentChoices;
   audioBindings?: AudioBindings;
   audioInputSupported?: boolean;
   cancelPending: boolean;

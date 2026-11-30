@@ -185,7 +185,9 @@ builds require `x.y.z-beta.n`; packaging fails when the version and release chan
 
 Desktop updates check and download in the background without showing progress. Manually initiated downloads
 (including manual update checks) show progress in the sidebar. Both modes show the ready-to-restart action
-in the original sidebar position. macOS installs on an explicit restart action or the next normal app quit; becoming idle never triggers a restart.
+in the original sidebar position. The six-hour poll continues while an update awaits installation.
+macOS downloads a replacement only when its version is newer than the one staged for restart.
+Installation waits for an explicit restart or the next normal app quit.
 The ready action waits for native Squirrel staging, not just completion of the ZIP download. Late query/download
 callbacks during shutdown cannot start another download or show an installation prompt.
 Every macOS package therefore requires a Developer ID identity and notarization credentials. It produces arm64 and x64
@@ -425,11 +427,13 @@ The GitHub preview-channel switch is disabled for Store installations.
 
 Store builds include `bin/StoreUpdateQuery.exe` (AnyCPU .NET Framework/WinRT) and
 `bin/StoreRestart.node` (matching ARM64/x64 Node-API bridge). Check queries only the current
-package family. Automatic downloads use only the silent Store API with the helper's hidden owner window;
-they show no download progress, never activate a Pudding window or fall back to a consent prompt. Manual
-checks/downloads show progress; checking during an existing automatic download does not reveal its progress. If Store policy disallows silent
-downloads (automatic app updates disabled or a metered network), or a download fails, the sidebar keeps
-the manual download action. Only that user action may use the Store request API with a real Electron owner HWND.
+package family. While a downloaded update awaits installation, each poll asks the silent Store helper
+to refresh the package currently offered by Store. Automatic downloads use only the silent Store API with the helper's hidden owner window.
+They show no download progress, never activate a Pudding window or fall back to a consent prompt. Manual
+checks/downloads show progress; checking during an existing automatic download does not reveal its progress.
+If Store policy disallows the initial silent download (automatic app updates disabled or a metered network),
+or a transfer fails, the sidebar offers a manual download. A policy refusal during a later refresh leaves the
+Install action available to request the current offer. Only a user action may request consent using a real Electron owner HWND.
 Installation requires a separate user action; downloading
 never automatically installs. After downloading, a passive hint beside the update icon points to
 the install action. Clicking it checks active work and proceeds without a Pudding confirmation;

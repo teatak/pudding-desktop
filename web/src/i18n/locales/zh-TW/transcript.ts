@@ -38,7 +38,6 @@ export default {
   "transcript.toolAgentExitPlanMode": "退出規劃模式",
   "transcript.toolPuddingCatalog": "讀取工具與規則",
   "transcript.toolPuddingCall": "呼叫 Pudding 工具",
-  "transcript.agentMCPDetails": "MCP 呼叫詳情 · {count} 次",
   "transcript.toolBrowserDrag": "拖曳網頁",
   "transcript.errorRepeatedToolFailure": "工具呼叫重複失敗",
   "transcript.errorRepeatedToolFailureHint": "多次嘗試得到相同錯誤，任務已暫停。可以補充資訊或調整方案後重試。",

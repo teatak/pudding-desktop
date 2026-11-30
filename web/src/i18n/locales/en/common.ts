@@ -5,6 +5,7 @@ export default {
   "picker.agentUnavailable": "Antigravity could not start.",
   "picker.agentNotInstalled": "Antigravity CLI was not found.",
   "picker.agentSetup": "Install the official agy CLI and run agy in a terminal to sign in, then refresh here.",
+  "picker.viewQuota": "View quota",
 
   "hub.sourcesTitle": "Hub sources",
   "hub.indexFailed": "Could not load the Hub source index",

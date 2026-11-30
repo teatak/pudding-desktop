@@ -1211,7 +1211,7 @@ function ToolUsePart({
   const result = useMemo(() => formatToolResult(part.resultContent), [part.resultContent]);
   const liveResult = result;
   const toolName = part.name || part.resultName || "";
-  const viaMCP = Boolean(part.mcpCall || puddingHostToolKind(toolName));
+  const mcpCall = part.mcpCall ?? (puddingHostToolKind(toolName) ? part : undefined);
   const baseTitle = toolDisplayName(toolName, t("transcript.tool"), t);
   const codeTool = isCodeToolName(toolName);
   const mediaInspectionTool = toolAttachmentsRenderInside(toolName);
@@ -1226,7 +1226,7 @@ function ToolUsePart({
   const failed = toolFailed(part);
   const missingPath = codeTool && isMissingPathResult(result?.value);
   let inputAction: ReactNode;
-  const hasExecution = !part.mcpCall || part.id !== part.mcpCall.id;
+  const hasExecution = !mcpCall || part.id !== mcpCall.id;
   if (toolName === "builtin_request_user_input" && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
     const requestID = typeof value.requestID === "string" ? value.requestID : part.turnID && part.id ? `${part.turnID}:${part.id}` : undefined;
@@ -1238,8 +1238,7 @@ function ToolUsePart({
       result={liveResult?.value ?? liveResult?.text}
       title={title.label}
       toolName={toolName}
-      mcpCall={part.mcpCall}
-      viaMCP={viaMCP}
+      mcpCall={mcpCall}
       hasExecution={hasExecution}
     />
   ) : null;
@@ -2271,7 +2270,6 @@ function RawToolDataButton({
   title,
   toolName,
   mcpCall,
-  viaMCP = false,
   hasExecution,
 }: {
   args: unknown;
@@ -2279,15 +2277,14 @@ function RawToolDataButton({
   title: string;
   toolName: string;
   mcpCall?: Extract<TurnPartVM, { type: "tool_use" }>;
-  viaMCP?: boolean;
   hasExecution: boolean;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState("mcp");
+  const [view, setView] = useState("tool");
   const showTabs = Boolean(mcpCall && hasExecution);
-  const showMCP = viaMCP && (!showTabs || view === "mcp");
-  const actionLabel = viaMCP ? t("transcript.agentMCPDetails").replace("{count}", "1") : t("transcript.codeRawData");
+  const showMCP = !hasExecution || view === "mcp";
+  const actionLabel = hasExecution ? t("transcript.codeRawData") : t("transcript.mcpCallRecord");
   const rawJSON = useMemo(() => {
     if (!open) return "";
     return showMCP && mcpCall
@@ -2304,18 +2301,18 @@ function RawToolDataButton({
           open && "bg-interactive-selected text-foreground opacity-100",
         )}
         size="icon-xs"
-        tabIndex={viaMCP ? 0 : -1}
+        tabIndex={mcpCall ? 0 : -1}
         title={actionLabel}
         type="button"
         variant="ghost"
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          setView("mcp");
+          setView(hasExecution ? "tool" : "mcp");
           setOpen(true);
         }}
       >
-        {viaMCP ? <Plug className="size-3" /> : <Braces className="size-3" />}
+        {hasExecution ? <Braces className="size-3" /> : <Plug className="size-3" />}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
@@ -2326,17 +2323,17 @@ function RawToolDataButton({
             <DialogTitle className="flex items-center gap-2 text-sm">
               <span className="truncate">{title}</span>
               <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
-                {viaMCP ? "MCP" : t("transcript.codeRawData")}
+                {actionLabel}
               </span>
             </DialogTitle>
           </DialogHeader>
           {showTabs ? (
             <Tabs value={view} onValueChange={setView} className="min-h-0 min-w-0 flex-1">
               <TabsList aria-label={t("transcript.codeRawData")} className="shrink-0">
-                <TabsTrigger value="mcp">{t("transcript.mcpCallRecord")}</TabsTrigger>
                 <TabsTrigger value="tool">{t("transcript.internalToolJSON")}</TabsTrigger>
+                <TabsTrigger value="mcp">{t("transcript.mcpCallRecord")}</TabsTrigger>
               </TabsList>
-              {["mcp", "tool"].map(value => (
+              {["tool", "mcp"].map(value => (
                 <TabsContent
                   key={value}
                   value={value}

@@ -34,14 +34,52 @@ async function waitFor(predicate: () => boolean, label: string) {
 }
 const providers = [{ id: "fixture", displayName: "Fixture", protocol: "openai-compatible", models: [{ id: "first" }, { id: "second" }] }];
 
-async function setup(withModels = true) {
+function assistantSnapshot(sessionID?: string) {
+  return { assistant: {
+    id: "personal", appearanceHistory: [], appearanceFavorites: [], name: "", userName: "", appearance: DEFAULT_ASSISTANT_APPEARANCE,
+    sessionID, revision: 1, createdAt: "2026-10-23T00:00:00Z", updatedAt: "2026-10-23T00:00:00Z",
+  }, memories: [] };
+}
+
+async function setup({ withModels = true, unboundAssistant = false, antigravityModels = [], codexModels = [], lastModel = { provider: "fixture", model: "first" } }: {
+  withModels?: boolean;
+  unboundAssistant?: boolean;
+  antigravityModels?: string[];
+  codexModels?: string[];
+  lastModel?: { provider: string; model: string };
+} = {}) {
   setLocale("zh-CN");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   client.setQueryData(queryKeys.providers(), { providers: withModels ? providers : [] });
-  useDraftStore.setState({ model: { provider: "fixture", model: "first" } });
+  if (unboundAssistant) {
+    const snapshot = assistantSnapshot();
+    client.setQueryData(queryKeys.assistant(), snapshot);
+    client.setQueryData([...queryKeys.assistant(), "chat"], snapshot);
+  }
+  useDraftStore.setState({ model: lastModel });
   const requests: { body: any; resolve: (response: Response) => void }[] = [];
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (_url, init) => new Promise(resolve => requests.push({ body: JSON.parse(String(init?.body)), resolve }));
+  globalThis.fetch = (url, init) => {
+    const { pathname, searchParams } = new URL(String(url), "http://localhost");
+    const availableModels = (ids: string[]) => ids.map(id => ({ id, displayName: id, reasoningOptions: [], defaultReasoning: "" }));
+    if (pathname.endsWith("/desktop/local-agent-catalog")) {
+      return Promise.resolve(Response.json({
+        status: antigravityModels.length ? "ready" : "not_installed",
+        models: availableModels(antigravityModels),
+        image: true, audio: false, embeddedContext: false,
+      }));
+    }
+    if (pathname.endsWith("/desktop/codex/account")) {
+      const accounts = codexModels.length ? [{ id: "personal", signedIn: true, planEnabled: true }] : [];
+      return Promise.resolve(Response.json({ installed: true, active: accounts[0]?.id ?? "", pending: false, accounts }));
+    }
+    if (pathname.endsWith("/desktop/codex/models")) {
+      assert.equal(searchParams.get("account"), "personal");
+      return Promise.resolve(Response.json({ models: availableModels(codexModels) }));
+    }
+    assert.ok(String(url).endsWith("/assistant/open"), String(url));
+    return new Promise(resolve => requests.push({ body: JSON.parse(String(init?.body)), resolve }));
+  };
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   let chat: ReturnType<typeof useAssistantChat>;
@@ -55,10 +93,7 @@ async function setup(withModels = true) {
     client, container, requests,
     async respond(index: number, sessionID?: string) {
       await act(async () => {
-        requests[index].resolve(Response.json({ assistant: {
-          id: "personal", appearanceHistory: [], appearanceFavorites: [], name: "", userName: "", appearance: DEFAULT_ASSISTANT_APPEARANCE,
-          sessionID, revision: 1, createdAt: "2026-10-23T00:00:00Z", updatedAt: "2026-10-23T00:00:00Z",
-        }, memories: [] }));
+        requests[index].resolve(Response.json(assistantSnapshot(sessionID)));
         await tick();
       });
       await waitFor(() => chat.isSuccess && !chat.isFetching && chat.data?.assistant?.sessionID === sessionID, "assistant response applied");
@@ -97,7 +132,7 @@ test("switching models keeps the assistant conversation and input mounted withou
 });
 
 test("configuring the first model still binds the assistant's initial conversation", async () => {
-  const ui = await setup(false);
+  const ui = await setup({ withModels: false });
   try {
     assert.deepEqual(ui.requests[0].body, { locale: "zh-CN", appearance: DEFAULT_ASSISTANT_APPEARANCE });
     await ui.respond(0);
@@ -112,6 +147,48 @@ test("configuring the first model still binds the assistant's initial conversati
     assert.equal(ui.chat.data.assistant.sessionID, "assistant-session");
     await ui.changeModel("first");
     assert.equal(ui.requests.length, 2);
+  } finally { await ui.cleanup(); }
+});
+
+test("desktop Puddy can start with the user's Antigravity model and no API profile", async () => {
+  const selection = { provider: "local_agent:antigravity", model: "flash" };
+  const ui = await setup({ withModels: false, antigravityModels: ["pro", "flash"], lastModel: selection });
+  try {
+    assert.deepEqual(ui.requests[0].body, { locale: "zh-CN", ...selection, appearance: DEFAULT_ASSISTANT_APPEARANCE });
+    await ui.respond(0, "agy-assistant");
+    assert.equal(ui.chat.data.assistant.sessionID, "agy-assistant");
+  } finally { await ui.cleanup(); }
+});
+
+for (const withModels of [true, false]) {
+  test(`desktop Puddy starts with the remembered Codex model ${withModels ? "when an API default is also available" : "without an API profile"}`, async () => {
+    const selection = { provider: "local_agent:codex", model: "second-codex" };
+    const ui = await setup({ withModels, codexModels: ["first-codex", "second-codex"], lastModel: selection });
+    try {
+      assert.deepEqual(ui.requests[0].body, { locale: "zh-CN", ...selection, appearance: DEFAULT_ASSISTANT_APPEARANCE });
+      await ui.respond(0, "codex-assistant");
+      assert.equal(ui.chat.data.assistant.sessionID, "codex-assistant");
+      assert.equal(ui.requests.length, 1);
+    } finally { await ui.cleanup(); }
+  });
+}
+
+test("a signed-out Codex choice allows Puddy to open with its configured API profile", async () => {
+  const ui = await setup({ lastModel: { provider: "local_agent:codex", model: "unavailable" } });
+  try {
+    assert.equal(ui.requests[0].body.provider, "fixture");
+    await ui.respond(0, "api-assistant");
+    assert.equal(ui.chat.data.assistant.sessionID, "api-assistant");
+  } finally { await ui.cleanup(); }
+});
+
+test("an existing unbound Puddy waits for its remembered Codex model before creating the conversation", async () => {
+  const selection = { provider: "local_agent:codex", model: "second-codex" };
+  const ui = await setup({ unboundAssistant: true, codexModels: ["first-codex", "second-codex"], lastModel: selection });
+  try {
+    assert.deepEqual(ui.requests[0].body, { locale: "zh-CN", ...selection, appearance: DEFAULT_ASSISTANT_APPEARANCE });
+    await ui.respond(0, "codex-assistant");
+    assert.equal(ui.requests.length, 1);
   } finally { await ui.cleanup(); }
 });
 

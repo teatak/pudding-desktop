@@ -38,7 +38,6 @@ export default {
   "transcript.toolAgentExitPlanMode": "プランモードを終了",
   "transcript.toolPuddingCatalog": "ツールとルールを読む",
   "transcript.toolPuddingCall": "Pudding ツールを呼び出す",
-  "transcript.agentMCPDetails": "MCP 呼び出しの詳細 · {count} 回",
   "transcript.toolBrowserDrag": "ページ内でドラッグ",
   "transcript.errorRepeatedToolFailure": "ツール呼び出しが繰り返し失敗しています",
   "transcript.errorRepeatedToolFailureHint": "同じエラーが繰り返されたため、タスクを一時停止しました。情報を追加するか方法を見直してから再試行してください。",

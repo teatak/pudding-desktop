@@ -21,6 +21,34 @@ after(() => dom.window.close());
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 const profile = { id: "fixture", displayName: "Fixture provider", brand: "openrouter", protocol: "openai-compatible", baseURL: "http://localhost/v1", apiKeySet: true, models: [{ id: "fixture-model" }] };
 
+test("a desktop picker restricted to Antigravity lets the user select its model alongside API profiles", async () => {
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const client = new QueryClient();
+  client.setQueryData(queryKeys.providers(), { providers: [profile] });
+  client.setQueryData(queryKeys.localAgentCatalog(), {
+    status: "ready", image: true, audio: false, embeddedContext: false,
+    models: [{ id: "flash", displayName: "Flash", reasoningOptions: [], defaultReasoning: "" }],
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  let picked: { provider: string; model: string } | undefined;
+  try {
+    await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+      createElement(ModelReasoningPicker, { token: "", allowLocalAgents: "antigravity", reasoningValue: "",
+        onChange: (selection: typeof picked) => { picked = selection; }, onReasoningChange() {} })))));
+    await act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+    assert.ok(document.querySelector('[data-model-source="fixture"]'));
+    assert.equal(document.querySelector('[data-model-source="local_agent:codex"]'), null);
+    await act(() => document.querySelector<HTMLButtonElement>('[data-model-source="local_agent:antigravity"]')!.click());
+    await act(() => document.querySelector<HTMLButtonElement>('[data-model-option="local_agent:antigravity:flash"]')!.click());
+    assert.deepEqual(picked, { provider: "local_agent:antigravity", model: "flash" });
+  } finally {
+    await act(() => root.unmount());
+    client.clear();
+    container.remove();
+  }
+});
+
 type EditorHeader = { title: string; onBack: () => void };
 
 async function setup(picker = false, locale = "en", onHeaderChange?: (header: EditorHeader | null) => void) {

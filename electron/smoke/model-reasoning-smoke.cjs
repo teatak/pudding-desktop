@@ -526,6 +526,14 @@ async function run() {
     if (await evaluate('Boolean(document.querySelector("[data-model-catalog-open]"))')) await clickSelector("[data-model-catalog-open]");
     await clickSelector('[data-model-source="local_agent:antigravity"]');
     if (mode === "local-agent-empty") {
+      const quotaLabel = await evaluate('import("/src/i18n/index.ts").then(({ translate }) => translate("picker.viewQuota"))');
+      let openedURL;
+      window.webContents.setWindowOpenHandler(({ url }) => {
+        openedURL = url;
+        return { action: "deny" };
+      });
+      await clickSelector(`a[aria-label=${JSON.stringify(quotaLabel)}]`);
+      assert.equal(openedURL, "https://antigravity.google.com/remote?settingsOpen=true&settingsScreen=Models");
       await clickSelector('[data-model-option="local_agent:antigravity:pro"]');
       await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "pro"');
     } else {

@@ -236,7 +236,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
         protocol: "google",
         baseURL: "https://generativelanguage.googleapis.com",
         models: [
-          "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash",
+          "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash",
         ].map((id) => model(id, {
           contextWindow: 1_048_576,
           capabilities: { image: true, audio: true, tools: true },
@@ -369,6 +369,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
           model("anthropic/claude-haiku-5.5", { displayName: "Claude Haiku 5.5", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
           model("google/gemini-4-argon", { displayName: "Gemini 4 Argon", contextWindow: 1_048_576, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 65_536 } }),
           model("google/gemini-4-carbon", { displayName: "Gemini 4 Carbon", contextWindow: 1_048_576, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 65_536 } }),
+          model("google/gemini-4-neon", { displayName: "Gemini 4 Neon", contextWindow: 1_048_576, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 65_536 } }),
           model("google/gemini-4-hydrogen", { displayName: "Gemini 4 Hydrogen", contextWindow: 1_048_576, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 65_536 } }),
           model("deepseek/deepseek-v4.1-flash", { displayName: "DeepSeek V4.1 Flash", contextWindow: 1_048_576, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 384_000 } }),
           model("qwen/qwen4-max", { displayName: "Qwen4 Max", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 131_072 } }),

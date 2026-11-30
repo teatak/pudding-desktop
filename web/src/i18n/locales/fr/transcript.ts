@@ -38,7 +38,6 @@ export default {
   "transcript.toolAgentExitPlanMode": "Quitter le mode planification",
   "transcript.toolPuddingCatalog": "Lire les outils et règles de Pudding",
   "transcript.toolPuddingCall": "Appeler un outil Pudding",
-  "transcript.agentMCPDetails": "Détails MCP · {count} appels",
   "transcript.toolBrowserDrag": "Glisser sur la page",
   "transcript.errorRepeatedToolFailure": "Les appels aux outils échouent à répétition",
   "transcript.errorRepeatedToolFailureHint": "Les tentatives ont renvoyé la même erreur ; la tâche a été suspendue. Ajoutez des informations ou changez d’approche avant de réessayer.",

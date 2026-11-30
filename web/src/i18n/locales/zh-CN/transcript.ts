@@ -38,7 +38,6 @@ export default {
   "transcript.toolAgentExitPlanMode": "退出规划模式",
   "transcript.toolPuddingCatalog": "读取工具与规则",
   "transcript.toolPuddingCall": "调用 Pudding 工具",
-  "transcript.agentMCPDetails": "MCP 调用详情 · {count} 次",
   "transcript.toolBrowserDrag": "拖拽网页",
   "transcript.errorRepeatedToolFailure": "工具调用重复失败",
   "transcript.errorRepeatedToolFailureHint": "多次尝试得到相同错误，任务已暂停。可以补充信息或调整方案后重试。",

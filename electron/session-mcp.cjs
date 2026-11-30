@@ -57,16 +57,21 @@ async function hasSessionBindings(home) {
 const text = (description, extras) => ({ type: "string", description, ...extras });
 const bindingID = text("The host conversationID passed to pudding_connect, or the bindingID it returned.");
 const turnID = text("The turn returned by pudding_turn_begin for this user request.");
-function tool(name, description, properties, required) {
-  return { name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } };
+const readOnlyAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const sessionMutationAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+const sessionEndAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const sessionCallAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
+
+function tool(name, description, properties, required, annotations) {
+  return { name, description, inputSchema: { type: "object", properties, required, additionalProperties: false }, annotations };
 }
 const tools = [
-  tool("pudding_connect", "Redeem the user's one-time invitation (`invite`) to a Pudding conversation. Also pass `conversationID` if your host provides a stable chat/thread ID so the binding survives context compaction; otherwise save the returned `bindingID`.", { invite: text("One-time invitation code."), conversationID: text("Optional host-provided stable conversation/thread ID (e.g. UUID from your system prompt). When provided, Pudding binds it as your bindingID so it survives context compaction; omit if unavailable.") }, ["invite"]),
-  tool("pudding_session_tools", "Look up a tool schema and instructions (`bindingID`, optional `query`, optional `refresh: true` after compaction). Omit `query` for the full catalog.", { bindingID, query: text("Prefer an exact name from the connection. A keyword returns up to 30 schemas."), refresh: { type: "boolean", description: "After context loss, resend matching instructions. Omit query to restore project rules and all active guides." } }, ["bindingID"]),
-  tool("pudding_turn_begin", "Start one turn for the user's current task (`bindingID`, `task`). Pass its `turnID` to `pudding_session_call` and `pudding_turn_end` (optional on `pudding_session_status`; not accepted by `pudding_session_tools`).", { bindingID, task: text("A brief description of the user's request.") }, ["bindingID", "task"]),
-  tool("pudding_session_call", "Execute one discovered session tool inside the active turn (`bindingID`, `turnID`, `tool`, optional `arguments`). Pass arguments matching its discovered schema.", { bindingID, turnID, tool: text("Exact discovered tool name."), arguments: { type: "object", additionalProperties: true } }, ["bindingID", "turnID", "tool"]),
-  tool("pudding_turn_end", "Finish the turn and release temporary permissions (`bindingID`, `turnID`, `summary`, optional `status`). Always include a concise `summary` of what was done, changed, or concluded in the user's language so the Pudding conversation retains the outcome, then end before replying.", { bindingID, turnID, status: text("Task outcome.", { enum: ["completed", "failed", "cancelled"] }), summary: text("Concise summary of the outcome, changes, or findings in the user's language so the Pudding conversation keeps full context.") }, ["bindingID", "turnID"]),
-  tool("pudding_session_status", "Inspect your binding (`bindingID`—use your host `conversationID` if bound with one; optional `turnID` for turn status and user replies).", { bindingID, turnID }, ["bindingID"]),
+  tool("pudding_connect", "Redeem the user's one-time invitation (`invite`) to a Pudding conversation. Also pass `conversationID` if your host provides a stable chat/thread ID so the binding survives context compaction; otherwise save the returned `bindingID`.", { invite: text("One-time invitation code."), conversationID: text("Optional host-provided stable conversation/thread ID (e.g. UUID from your system prompt). When provided, Pudding binds it as your bindingID so it survives context compaction; omit if unavailable.") }, ["invite"], sessionMutationAnnotations),
+  tool("pudding_session_tools", "Look up a tool schema and instructions (`bindingID`, optional `query`, optional `refresh: true` after compaction). Omit `query` for the full catalog.", { bindingID, query: text("Prefer an exact name from the connection. A keyword returns up to 30 schemas."), refresh: { type: "boolean", description: "After context loss, resend matching instructions. Omit query to restore project rules and all active guides." } }, ["bindingID"], readOnlyAnnotations),
+  tool("pudding_turn_begin", "Start one turn for the user's current task (`bindingID`, `task`). Pass its `turnID` to `pudding_session_call` and `pudding_turn_end` (optional on `pudding_session_status`; not accepted by `pudding_session_tools`).", { bindingID, task: text("A brief description of the user's request.") }, ["bindingID", "task"], sessionMutationAnnotations),
+  tool("pudding_session_call", "Execute one discovered session tool inside the active turn (`bindingID`, `turnID`, `tool`, optional `arguments`). Pass arguments matching its discovered schema.", { bindingID, turnID, tool: text("Exact discovered tool name."), arguments: { type: "object", additionalProperties: true } }, ["bindingID", "turnID", "tool"], sessionCallAnnotations),
+  tool("pudding_turn_end", "Finish the turn and release temporary permissions (`bindingID`, `turnID`, `summary`, optional `status`). Always include a concise `summary` of what was done, changed, or concluded in the user's language so the Pudding conversation retains the outcome, then end before replying.", { bindingID, turnID, status: text("Task outcome.", { enum: ["completed", "failed", "cancelled"] }), summary: text("Concise summary of the outcome, changes, or findings in the user's language so the Pudding conversation keeps full context.") }, ["bindingID", "turnID"], sessionEndAnnotations),
+  tool("pudding_session_status", "Inspect your binding (`bindingID`—use your host `conversationID` if bound with one; optional `turnID` for turn status and user replies).", { bindingID, turnID }, ["bindingID"], readOnlyAnnotations),
 ];
 const actions = new Map([
   ["pudding_connect", "connect"], ["pudding_session_tools", "tools"], ["pudding_turn_begin", "begin"],
@@ -169,7 +174,8 @@ function createSessionRouter(home, invoke, resolveApp) {
     return version;
   }
   return {
-    tools, hasTool: name => actions.has(name),
+    tools,
+    handlesTool: name => typeof name === "string" && name.startsWith("pudding_"),
     instructions: "Redeem session invitations with pudding_connect (pass your host's stable conversationID when available so bindingID survives compaction). Reuse known tool schemas; look up tools with pudding_session_tools using bindingID only (never pass turnID). After context loss, call pudding_session_tools(refresh: true) to restore rules/guides and pudding_session_status(bindingID, optional turnID) to recover an active turnID. Begin one turn per user task, require turnID on pudding_session_call and pudding_turn_end, then end it with a concise summary so the Pudding conversation keeps the outcome. Top-level widget tools run independently.",
     cancel(id) { pending.get(id)?.abort(); },
     close() { for (const controller of pending.values()) controller.abort(); },
@@ -181,10 +187,11 @@ function createSessionRouter(home, invoke, resolveApp) {
       if (pending.has(id)) throw new Error("Duplicate request ID");
       pending.set(id, controller);
       try {
-        const action = actions.get(params.name);
-        const input = params.arguments === undefined ? {} : params.arguments;
         const def = tools.find(t => t.name === params.name);
+        if (!def) throw new Error(`Unknown MCP tool ${JSON.stringify(params.name)}`);
+        const input = params.arguments === undefined ? {} : params.arguments;
         validateArguments(def, input);
+        const action = actions.get(params.name);
         if (action === "connect") {
           const { name, title } = clientInfo;
           appIdentity ??= resolveApp?.();

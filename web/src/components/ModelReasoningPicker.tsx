@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Broom, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "@/components/icons";
+import { Broom, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, RotateCcw } from "@/components/icons";
 import { AppTooltip, AppTooltipProvider } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -25,11 +25,12 @@ import {
   appPopoverSelectedItemStateClassName,
 } from "@/components/AppPopover";
 import { modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
-import { codexProfileID, resolveCatalogModel, type ModelCatalogProfile } from "@/lib/modelCatalog";
-import { useModelCatalog } from "@/hooks/useModelCatalog";
+import { antigravityProfileID, codexProfileID, resolveCatalogModel, type ModelCatalogProfile } from "@/lib/modelCatalog";
+import { useModelCatalog, type LocalAgentChoices } from "@/hooks/useModelCatalog";
 import { useCodexAction } from "@/hooks/useCodexAccount";
 import { useProviderModelSync } from "@/hooks/useProviderModelSync";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
+import { openExternalURL } from "@/lib/desktopBridge";
 import {
   STANDARD_REASONING_EFFORT_OPTIONS,
   reasoningEffortOptionsForSelection,
@@ -46,6 +47,8 @@ import { cn } from "@/lib/utils";
 import { providerBrandForModel } from "@/provider/presets";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
 
+const antigravityUsageURL = "https://antigravity.google.com/remote?settingsOpen=true&settingsScreen=Models";
+
 type ModelReasoningPickerProps = {
   token: string;
   session?: Session;
@@ -55,7 +58,7 @@ type ModelReasoningPickerProps = {
   onAfterClose?: () => void;
   onReasoningChange: (selection: ResolvedModelSelection, value: string) => void;
   iconOnly?: boolean;
-  allowLocalAgents?: boolean;
+  allowLocalAgents?: LocalAgentChoices;
   className?: string;
 };
 
@@ -403,6 +406,26 @@ export function ModelReasoningPicker({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {catalogProfile.id === antigravityProfileID && (
+              <AppTooltip content={t("picker.viewQuota")} side="top">
+                <a
+                  href={antigravityUsageURL}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={t("picker.viewQuota")}
+                  className={cn(
+                    "flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground",
+                    appPopoverItemStateClassName,
+                  )}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void openExternalURL(event.currentTarget.href);
+                  }}
+                >
+                  <ExternalLink aria-hidden className="size-3" />
+                </a>
+              </AppTooltip>
+            )}
             {catalogProfile.localAgent ? (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -493,7 +516,7 @@ export function ModelReasoningPicker({
         clearSliderViewTimer();
         pendingProfileIDRef.current = null;
         if (next) {
-          if (allowLocalAgents && (capabilities.nativeActions || remoteAgents)) void codex.account.refetch({ cancelRefetch: false });
+          if (codex.account.isEnabled) void codex.account.refetch({ cancelRefetch: false });
           if (remoteAgents) {
             if (!agentStatus.isFetching && !agentStatus.data?.models.length) void agentStatus.refetch({ cancelRefetch: false });
             if (codexModels.isEnabled && !codexModels.isFetching && codexModels.isStale) void codexModels.refetch({ cancelRefetch: false });

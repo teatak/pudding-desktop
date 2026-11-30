@@ -216,7 +216,7 @@ function startMCPAdapter({ input, write, onClose, descriptor, name, sessionRoute
     if (message.method === "tools/call" && message.id === undefined) return;
     if (!sessionRouter) return request(message);
     if (message.method === "notifications/cancelled") sessionRouter.cancel(message.params?.requestId);
-    if (message.method === "tools/call" && sessionRouter.hasTool(message.params?.name)) {
+    if (message.method === "tools/call" && sessionRouter.handlesTool(message.params?.name)) {
       if (!initialization) throw new Error("Initialize MCP first");
       await initialization;
       return sessionRouter.call(message, initializeParams.clientInfo);

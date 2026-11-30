@@ -96,12 +96,30 @@ test("OpenAI protocols retain their concrete options and configured recommendati
   }
 });
 
-test("Google offers five levels and reads the configured thinking level", () => {
+test("Google offers five levels for unknown models and concrete levels for known Gemini models", () => {
   const value = selection("gemini-custom", "google", { google: { thinking: { level: "low", include_thoughts: true } } });
   assert.deepEqual(reasoningEffortOptionsForSelection(value), ["low", "medium", "high", "xhigh", "max"]);
   assert.equal(defaultReasoningEffortForSelection(value), "low");
   assert.equal(recommendedReasoningEffortForSelection(value), "low");
   assert.equal(recommendedReasoningEffortForSelection(selection("gemini-custom", "google")), "medium");
+
+  for (const protocol of ["google", "openai-compatible", "openai-responses"] as const) {
+    for (const model of ["gemini-4-neon", "gemini-4-hydrogen", "google/gemini-4-neon", "google/gemini-4-hydrogen"]) {
+      const sel = selection(model, protocol);
+      assert.deepEqual(reasoningEffortOptionsForSelection(sel), ["low", "medium", "high", "xhigh"], `${protocol}:${model}`);
+      assert.equal(recommendedReasoningEffortForSelection(sel), "high", `${protocol}:${model}`);
+      assert.equal(resolveReasoningEffortForSelection(sel, "xhigh"), "xhigh", `${protocol}:${model}`);
+      assert.equal(resolveReasoningEffortForSelection(sel, "max"), "high", `${protocol}:${model}`);
+    }
+    for (const model of ["gemini-4-carbon", "gemini-4-argon", "google/gemini-4-carbon", "google/gemini-4-argon", "gemini-3.8-flash"]) {
+      const sel = selection(model, protocol);
+      assert.deepEqual(reasoningEffortOptionsForSelection(sel), ["low", "medium", "high"], `${protocol}:${model}`);
+      assert.equal(recommendedReasoningEffortForSelection(sel), "medium", `${protocol}:${model}`);
+      assert.equal(resolveReasoningEffortForSelection(sel, "high"), "high", `${protocol}:${model}`);
+      assert.equal(resolveReasoningEffortForSelection(sel, "xhigh"), "medium", `${protocol}:${model}`);
+      assert.equal(resolveReasoningEffortForSelection(sel, "max"), "medium", `${protocol}:${model}`);
+    }
+  }
 });
 
 for (const protocol of ["openai-compatible", "openai-responses"] as const) {

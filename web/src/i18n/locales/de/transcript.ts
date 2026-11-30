@@ -38,7 +38,6 @@ export default {
   "transcript.toolAgentExitPlanMode": "Planungsmodus beenden",
   "transcript.toolPuddingCatalog": "Pudding-Werkzeuge und Regeln lesen",
   "transcript.toolPuddingCall": "Pudding-Werkzeug aufrufen",
-  "transcript.agentMCPDetails": "MCP-Details · {count} Aufrufe",
   "transcript.toolBrowserDrag": "Auf Webseite ziehen",
   "transcript.errorRepeatedToolFailure": "Werkzeugaufrufe schlagen wiederholt fehl",
   "transcript.errorRepeatedToolFailureHint": "Wiederholte Versuche ergaben denselben Fehler. Die Aufgabe wurde angehalten. Ergänzen Sie Informationen oder ändern Sie das Vorgehen vor einem erneuten Versuch.",
