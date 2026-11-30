@@ -204,8 +204,6 @@ export default {
   "transcript.compactStats": "已彙整 {source} 則歷史訊息 · 保留 {tail} 則最近訊息",
   "transcript.compactStatsTurns": "已彙整 {source} 輪歷史對話 · 保留 {tail} 輪最近對話",
   "transcript.phaseAwaitingApproval": "等待核准",
-  "transcript.phaseAwaitingFollowup": "等待模型",
-  "transcript.phaseAwaitingModel": "等待模型",
   "transcript.phaseSteering": "正在引導",
   "transcript.phaseSubmitting": "提交中",
   "transcript.queuedUpdateFailed": "待傳送訊息更新失敗",

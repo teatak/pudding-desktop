@@ -138,7 +138,7 @@ async function run() {
   await evaluate(`window.originalRow = document.querySelector('[data-transcript-turn-id="root"]'); window.originalUser = document.querySelector('.pudding-user-message')`);
   await screenshot('initial');
   await click(retrySelector);
-  await waitFor(`window.metrics().running === 'attempt-1' && document.body.textContent.includes('等待模型')`);
+  await waitFor(`window.metrics().running === 'attempt-1' && !!document.querySelector('[data-transcript-turn-id="root"] [data-turn-phase="awaiting_model"]')`);
   const waitingWide = await turnLayout();
   window.setContentSize(420, 750); await evaluate(`window.setTheme('dark')`);
   const waitingNarrow = await turnLayout();
@@ -237,8 +237,8 @@ async function assertActionRow() {
   })()`);
   assert.equal(layout.buttons.length, 2, 'one details button and one retry action');
   assert.equal(layout.row.height, 24, 'actions occupy a single fixed-height line');
-  assert.equal(layout.row.top - layout.duration.bottom, 4, 'only the duration header has a 4px bottom gap');
-  if (layout.hasHistory) assert.equal(layout.row.bottom, layout.output.top, 'retry history and assistant output have no extra gap');
+  assert.equal(layout.row.top - layout.duration.bottom, 6, 'the turn grid separates the duration and action rows by 6px');
+  if (layout.hasHistory) assert.equal(layout.output.top - layout.row.bottom, 6, 'the same grid gap separates history and assistant output');
   assert.ok(layout.buttons.every(button => Math.abs(button.top - layout.row.top) < 1 && button.right <= layout.row.right + 1));
   assert.equal(layout.overflow, false);
 }

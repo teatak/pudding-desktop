@@ -114,7 +114,7 @@ export function ModelReasoningPicker({
       activeProfile?.models.some((model) => model.id === selectedModel),
   );
   const localAgentSelected = Boolean(activeProfile?.localAgent);
-  const visibleModel = currentModelAvailable || localAgentSelected ? selectedModel : "";
+  const visibleModel = currentModelAvailable || selectedProvider.startsWith("local_agent:") ? selectedModel : "";
   const resolvedSelection = useMemo(
     () => (currentModelAvailable ? resolveSelection(selectedProvider, selectedModel) : null),
     [currentModelAvailable, resolveSelection, selectedModel, selectedProvider],
@@ -827,7 +827,7 @@ function RoundBrandIcon({
     return <AppIcon shape="circle" size="xs" src={antigravityIcon} className={cn("shrink-0 bg-white", sizeClassName)} />;
   }
   if (name === "codex") {
-    return <AppIcon shape="circle" size="xs" src={codexIcon} className={cn("shrink-0", sizeClassName)} />;
+    return <AppIcon shape="circle" size="xs" src={codexIcon} className={cn("shrink-0 bg-white", sizeClassName)} />;
   }
   return <BrandIcon className={cn("shrink-0", sizeClassName)} iconClassName={iconClassName} name={name} shape="circle" />;
 }

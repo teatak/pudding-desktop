@@ -20,6 +20,7 @@
 | `#使用方法` | 当前 Markdown 标题定位 |
 | `guide.md#使用方法` | 目标 Markdown 标题定位 |
 | `../src/main.ts#L12` | 源码第 12 行；`#L12-L20` 仍定位起始行，不声称选中整个范围 |
+| `../src/main.ts:12` | 同样定位到第 12 行。若文件本名为 `main.ts:12`，可用 `../src/main.ts%3A12` 打开 |
 | `docs`、`./` 等实际目录目标 | 定位文件树，不按扩展名猜类型 |
 | `mailto:user@example.com` | 既有系统邮件入口 |
 

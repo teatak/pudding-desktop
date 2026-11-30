@@ -22,7 +22,6 @@ export function resolveMarkdownLink(raw: string, base?: MarkdownLinkBase): Markd
     const hashIndex = value.indexOf("#");
     const anchor = hashIndex < 0 ? undefined : decodeURIComponent(value.slice(hashIndex + 1));
     if (anchor !== undefined && controls.test(anchor)) return { kind: "invalid", reason: "invalid" };
-    let rawPath: string;
     if (/^file:/i.test(value)) {
       // URL() accepts file:relative and file:/path; neither is our file URL contract.
       if (!/^file:\/\/(?:localhost)?\//i.test(value) || value.includes("\\")) return { kind: "invalid", reason: "unsupported" };
@@ -31,11 +30,12 @@ export function resolveMarkdownLink(raw: string, base?: MarkdownLinkBase): Markd
       const pathname = decodeURIComponent(url.pathname);
       if (!normalizeAbsolutePath(pathname) || /%2f|%5c/i.test(url.pathname)) return { kind: "invalid", reason: "invalid" };
       return { kind: "browser-file", url: url.href };
-    } else {
-      if (/^[a-z][a-z\d+.-]*:/i.test(value) && !/^[a-z]:[\\/]/i.test(value)) return { kind: "invalid", reason: "unsupported" };
-      rawPath = value.split(/[?#]/, 1)[0];
     }
+    const path = value.split(/[?#]/, 1)[0];
+    const location = anchor === undefined ? fileLineReference(path) : undefined;
+    const rawPath = location?.path ?? path;
     const pathname = decodeURIComponent(rawPath);
+    if (/^[a-z][a-z\d+.-]*:/i.test(rawPath) && !isAbsolutePath(pathname)) return { kind: "invalid", reason: "unsupported" };
     const source = base ? normalizeAbsolutePath(base.path) : undefined;
     const directory = base?.kind === "directory" ? source : source?.slice(0, source.lastIndexOf("/") + 1);
     const absolute = isAbsolutePath(pathname)
@@ -43,10 +43,26 @@ export function resolveMarkdownLink(raw: string, base?: MarkdownLinkBase): Markd
       : !pathname ? (base?.kind === "file" ? source : undefined) : directory && `${directory}/${pathname}`;
     if (!absolute) return { kind: "invalid", reason: "missing_source" };
     const absolutePath = normalizeAbsolutePath(absolute);
-    return absolutePath ? { kind: "file", absolutePath, anchor } : { kind: "invalid", reason: "invalid" };
+    return absolutePath ? { kind: "file", absolutePath, anchor: anchor ?? location?.anchor } : { kind: "invalid", reason: "invalid" };
   } catch {
     return { kind: "invalid", reason: "invalid" };
   }
+}
+
+// Read the suffix before decoding so %3A can still name a literal colon.
+function fileLineReference(path: string) {
+  const match = /^(.+):([1-9]\d*)$/.exec(path);
+  if (!match) return;
+  const [, file, line] = match;
+  const name = file.split(/[\\/]|%5c|%2f/i).pop() || "";
+  // A directory also identifies an extensionless file. Keep bare schemes such as tel:123.
+  if (looksLikeFileName(name) || (name && name !== file && !name.includes(":"))) {
+    return { path: file, anchor: `L${line}` };
+  }
+}
+
+function looksLikeFileName(name: string) {
+  return /\.[a-z\d_]+$/i.test(name) || /^(dockerfile|makefile)$/i.test(name);
 }
 
 function isAbsolutePath(path: string) {
@@ -100,10 +116,9 @@ export function extractFilePathFromHref(href?: string): string | undefined {
     } catch {
       cleanPath = cleanPath.replace(/^file:\/\/(?:localhost)?/i, "");
     }
+  } else if (!trimmed.includes("#")) {
+    cleanPath = fileLineReference(cleanPath)?.path ?? cleanPath;
   }
-  const filename = cleanPath.split("/").pop() || "";
-  if (/\.[a-zA-Z\d_]+$/i.test(filename) || /^(dockerfile|makefile|cmakelists\.txt)$/i.test(filename)) {
-    return cleanPath;
-  }
-  return undefined;
+  const filename = cleanPath.split(/[\\/]|%5c|%2f/i).pop() || "";
+  return looksLikeFileName(filename) ? cleanPath : undefined;
 }

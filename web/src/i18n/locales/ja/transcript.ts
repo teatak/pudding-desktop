@@ -207,8 +207,6 @@ export default {
   "transcript.compactStats": "{source} 件のメッセージを要約 · 直近の {tail} 件を保持",
   "transcript.compactStatsTurns": "{source} ターンを要約 · 直近の {tail} ターンを保持",
   "transcript.phaseAwaitingApproval": "承認待ち",
-  "transcript.phaseAwaitingFollowup": "モデルを待ってる",
-  "transcript.phaseAwaitingModel": "モデルの応答を待機中",
   "transcript.phaseSteering": "指導",
   "transcript.phaseSubmitting": "送信中",
   "transcript.queuedUpdateFailed": "列のメッセージ更新が失敗",

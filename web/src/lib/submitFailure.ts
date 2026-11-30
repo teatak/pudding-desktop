@@ -1,4 +1,5 @@
 import { APIError } from "@/api/client";
+import { translate } from "@/i18n";
 
 type SubmitFailureCopy = {
   noModel: string;
@@ -17,6 +18,9 @@ const providerConfigErrorPattern = /\b(api[_\s-]?key|invalid[_\s-]?key|credentia
 
 export function getSubmitFailure(error: unknown, copy: SubmitFailureCopy): SubmitFailure {
   if (error instanceof APIError) {
+    if (error.code === "codex_account_changed") {
+      return { surface: "conversation", message: translate("codex.resumeOriginalAccount") };
+    }
     if (error.code === "not_found") {
       return { surface: "toast", message: copy.submitFailed };
     }

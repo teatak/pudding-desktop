@@ -1,4 +1,5 @@
 export default {
+  "codex.resumeOriginalAccount": "请切回这项任务开始时使用的 ChatGPT 账号，再试一次。",
   "codex.account": "ChatGPT 账号",
   "codex.chooseAccount": "请选择一个已授权的账号。",
   "codex.continue": "使用 ChatGPT 继续",

@@ -101,7 +101,7 @@ async function run() {
       await js(`window.fixture.finish(${JSON.stringify(status)})`);
       await waitFor(`!${spinner} && !!document.querySelector('[data-turn-header]')`);
       if (status === 'failed') await waitFor(`!!document.querySelector('[data-current-turn-error]')`);
-      assert.equal(await js(`document.querySelector('main').textContent.includes('等待模型')`), false);
+      assert.equal(await js(`!!document.querySelector('main [data-turn-phase]')`), false);
       await js('window.fixture.ack(); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       assert.equal(await js(`!!${spinner}`), false, 'late ACK must not revive the spinner');
       fs.writeFileSync(path.join(output, status + '-' + (ack ? 'dark' : 'light') + '.png'), (await window.webContents.capturePage()).toPNG());

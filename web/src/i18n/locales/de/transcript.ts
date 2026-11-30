@@ -207,8 +207,6 @@ export default {
   "transcript.compactStats": "{source} Nachrichten zusammengefasst · {tail} aktuelle beibehalten",
   "transcript.compactStatsTurns": "{source} Runden zusammengefasst · {tail} aktuelle beibehalten",
   "transcript.phaseAwaitingApproval": "Warten auf Freigabe",
-  "transcript.phaseAwaitingFollowup": "Ich warte auf ein Modell.",
-  "transcript.phaseAwaitingModel": "Warten auf das Modell",
   "transcript.phaseSteering": "Führung",
   "transcript.phaseSubmitting": "Wird gesendet",
   "transcript.queuedUpdateFailed": "Update der Schlange-Nachricht fehlgeschlagen",

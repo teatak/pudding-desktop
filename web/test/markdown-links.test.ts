@@ -17,6 +17,26 @@ test("source-relative and native absolute paths identify a single file", () => {
   ]) assert.deepEqual(resolveMarkdownLink(href, documentBase), file(path));
 });
 
+test("Codex file:line references resolve to the same source line as a fragment", () => {
+  for (const [href, expectedPath] of [
+    ["main.ts:19", "/work/front/docs/main.ts"],
+    ["./src/main.ts:19", "/work/front/docs/src/main.ts"],
+    ["/work/src/main.ts:19", "/work/src/main.ts"],
+    ["./LICENSE:19", "/work/front/docs/LICENSE"],
+    ["Dockerfile:19", "/work/front/docs/Dockerfile"],
+    ["C:/work/main.ts:19", "C:/work/main.ts"],
+    ["C:\\work\\main.ts:19", "C:/work/main.ts"],
+    ["C:%5Cwork%5Cmain.ts:19", "C:/work/main.ts"],
+  ]) {
+    assert.deepEqual(resolveMarkdownLink(href, documentBase), file(expectedPath, "L19"), href);
+  }
+  assert.deepEqual(resolveMarkdownLink("/work/report%3A19"), file("/work/report:19"));
+  assert.deepEqual(resolveMarkdownLink("/work/report:19#heading"), file("/work/report:19", "heading"));
+  assert.deepEqual(resolveMarkdownLink("/work/source.ts?version=tag:19"), file("/work/source.ts"));
+  assert.deepEqual(resolveMarkdownLink("https://example.com:8443"), { kind: "web", url: "https://example.com:8443/" });
+  assert.equal(resolveMarkdownLink("tel:123", documentBase).kind, "invalid");
+});
+
 test("file URLs and plain paths keep distinct resolution types", () => {
   assert.deepEqual(resolveMarkdownLink("/work/front/docs/README.md?raw=1#使用", documentBase), file(source, "使用"));
   for (const href of ["file:///work/front/docs/README.md?raw=1#使用", "file://localhost/work/front/docs/README.md?raw=1#使用"]) {
@@ -82,6 +102,7 @@ test("extractFilePathFromHref extracts file paths and ignores non-file hrefs", (
   assert.equal(extractFilePathFromHref("file:///work/src/main.ts#L10-L20"), "/work/src/main.ts");
   assert.equal(extractFilePathFromHref("src/components/project/useMarkdownLink.ts"), "src/components/project/useMarkdownLink.ts");
   assert.equal(extractFilePathFromHref("README.md#features"), "README.md");
+  assert.equal(extractFilePathFromHref("src/main.ts:19"), "src/main.ts");
   assert.equal(extractFilePathFromHref("Dockerfile"), "Dockerfile");
   assert.equal(extractFilePathFromHref("https://github.com/project/repo.ts"), undefined);
   assert.equal(extractFilePathFromHref("#heading"), undefined);

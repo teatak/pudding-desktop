@@ -47,7 +47,7 @@ export function useCodexCatalog(token: string, enabled: boolean, pickerOpen: boo
 }
 
 export function useCodexAction(token: string) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const client = useQueryClient();
   const remote = usesCookieAuthentication();
   return useMutation({
@@ -55,6 +55,7 @@ export function useCodexAction(token: string) {
       const path = name === "select" && remote ? "/remote/codex/account/select" : "/desktop/codex/account/" + name;
       const result = await request(token, path, codexAccountActionResult, {
         method: "POST", body: JSON.stringify({ id }),
+        headers: name === "login" ? { "Accept-Language": locale } : undefined,
       });
       if (name === "login" && result.authorizationURL) await openExternalURL(result.authorizationURL);
     },

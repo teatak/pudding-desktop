@@ -1,4 +1,5 @@
 export default {
+  "codex.resumeOriginalAccount": "Wechsle zu dem ChatGPT-Konto zurück, mit dem du diese Aufgabe begonnen hast, und versuche es erneut.",
   "codex.account": "ChatGPT-Konto",
   "codex.chooseAccount": "Wähle ein autorisiertes Konto.",
   "codex.continue": "Mit ChatGPT fortfahren",

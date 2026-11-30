@@ -48,3 +48,23 @@ test("explicitly isolated source and packaged QA cannot replace an existing prot
   assert.deepEqual(register({ packaged: true, platform: "win32", env: { PUDDING_DEV_REGISTER_OAUTH: "0" } }), []);
   assert.deepEqual(register({ packaged: true, platform: "win32" }), [["pudding"]]);
 });
+
+test("returning from Codex focuses the initiating desktop without announcing a plugin connection", () => {
+  const handlers = main.slice(main.indexOf("function handleOAuthReturnURL("), main.indexOf("function bindWindowState("));
+  for (const oauthReturnScheme of ["pudding", "pudding-dev"]) {
+    const calls = [];
+    const window = {};
+    const context = {
+      URL, oauthReturnScheme, app: { isReady: () => true }, getMainWindow: () => window,
+      showMainWindow: target => { assert.equal(target, window); calls.push("focus"); },
+      broadcastToTrustedRenderers: (event, payload) => calls.push([event, payload.provider]),
+    };
+    vm.runInNewContext(handlers, context);
+    const other = oauthReturnScheme === "pudding" ? "pudding-dev" : "pudding";
+    assert.equal(context.handleOAuthReturnURL(`${other}://oauth/return/codex`), false);
+    assert.equal(context.handleOAuthReturnURL(`${oauthReturnScheme}://oauth/return/codex`), true);
+    assert.deepEqual(calls, ["focus"]);
+    assert.equal(context.handleOAuthReturnURL(`${oauthReturnScheme}://oauth/connected/gmail`), true);
+    assert.deepEqual(calls, ["focus", "focus", ["pudding:oauth:connected", "gmail"]]);
+  }
+});

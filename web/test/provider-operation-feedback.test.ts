@@ -296,9 +296,12 @@ test("the paired Codex picker follows desktop login and reports a failed switch 
     }
   };
   try {
-    await act(async () => root.render(createElement(QueryClientProvider, { client },
+    const renderPicker = (allowLocalAgents: boolean) => act(async () => root.render(createElement(QueryClientProvider, { client },
       createElement(ClientCapabilitiesContext.Provider, { value: remoteCapabilities }, createElement(AppTooltipProvider, null,
-        createElement(ModelReasoningPicker, { token: "", value: { provider: "local_agent:codex", model: model.id }, reasoningValue: "", onReasoningChange() {} }))))));
+        createElement(ModelReasoningPicker, { token: "", value: { provider: "local_agent:codex", model: model.id }, allowLocalAgents, reasoningValue: "", onReasoningChange() {} }))))));
+    await renderPicker(false);
+    assert.match(picker().getAttribute("aria-label") ?? "", /fixture/i, "a delegated model stays visible when local choices are hidden");
+    await renderPicker(true);
     await act(() => picker().click());
     await waitFor(() => status() === translate("codex.waiting"), "waiting for desktop login");
     assert.equal(document.querySelector<HTMLButtonElement>("[data-codex-account-trigger]")?.disabled, true);

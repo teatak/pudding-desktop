@@ -207,8 +207,6 @@ export default {
   "transcript.compactStats": "메시지 {source}개 요약 · 최근 메시지 {tail}개 유지",
   "transcript.compactStatsTurns": "{source}턴 요약 · 최근 {tail}턴 유지",
   "transcript.phaseAwaitingApproval": "승인 대기 중",
-  "transcript.phaseAwaitingFollowup": "모델을 기다리고 있습니다.",
-  "transcript.phaseAwaitingModel": "모델 응답 대기 중",
   "transcript.phaseSteering": "인도",
   "transcript.phaseSubmitting": "제출 중",
   "transcript.queuedUpdateFailed": "큐 메시지 업데이트 실패",

@@ -15,6 +15,8 @@ import { isTurnPhaseActive, useOverlayStore, type CompactRun, type TurnPhaseStat
 import { MessageMeta } from "./MessageMeta";
 import {
   assistantTextFromMessages,
+  isComposerOnlyPart,
+  isToolActivityPhase,
   mergeHostToolParts,
   partsFromMessages,
   partsFromOverlay,
@@ -270,15 +272,15 @@ function LiveAssistantOutput({
   const { phase } = assistant;
   const streaming = overlay.status === "streaming";
   const text = overlay.text;
+  const hasVisibleText = text.trim().length > 0;
   const hasThoughtPart = overlay.parts.some((part) => part.type === "thought");
   const hasToolPart = overlay.parts.some((part) => part.type === "tool");
-  const hasApprovalPart = overlay.parts.some((part) => part.type === "approval");
   const activePhaseName: TurnPhaseState["phase"] | undefined =
     !streaming || assistant.canonicalReady
       ? undefined
       : phase && isTurnPhaseActive(phase)
         ? phase.phase
-        : overlay.text
+        : hasVisibleText
           ? "streaming_text"
           : hasThoughtPart
             ? "thinking"
@@ -290,14 +292,17 @@ function LiveAssistantOutput({
     () => mergeHostToolParts(partsFromOverlay(overlay, text, visibleActivePhaseName, assistant.messages)),
     [overlay, text, visibleActivePhaseName, assistant.messages],
   );
+  const visibleParts = useMemo(() => parts.filter((part) => !isComposerOnlyPart(part)), [parts]);
+  const lastVisiblePart = visibleParts.at(-1);
+  const hasVisibleActiveText = lastVisiblePart?.type === "text" ? lastVisiblePart.text.trim().length > 0 : hasVisibleText;
   const phaseCarriedByPart =
-    (visibleActivePhaseName === "thinking" && hasThoughtPart) ||
-    (visibleActivePhaseName === "awaiting_approval" && hasApprovalPart) ||
-    ((visibleActivePhaseName === "streaming_tool_args" ||
-      visibleActivePhaseName === "executing_tool" ||
-      visibleActivePhaseName === "awaiting_followup") &&
-      parts.some((part) => part.type === "tool_use" && part.active));
-  const footerPhaseName = phaseCarriedByPart || visibleActivePhaseName === "streaming_text" ? undefined : visibleActivePhaseName;
+    (visibleActivePhaseName === "thinking" && visibleParts.some((part) => part.type === "thought")) ||
+    (isToolActivityPhase(visibleActivePhaseName) && visibleParts.some((part) => part.type === "tool_use" && part.active));
+  const footerPhaseName = phaseCarriedByPart
+    ? undefined
+    : visibleActivePhaseName === "streaming_text"
+      ? (hasVisibleActiveText ? undefined : "awaiting_model")
+      : visibleActivePhaseName;
   const footerPhase =
     footerPhaseName && phase
       ? { ...phase, phase: footerPhaseName }
@@ -343,7 +348,7 @@ function LiveAssistantOutput({
 function AssistantPhaseItem({ phase }: { phase: TurnPhaseState }) {
   const { t } = useI18n();
   return (
-    <div className="grid h-6 w-full grid-cols-[0.75rem_auto] items-center gap-1 text-xs text-muted-foreground">
+    <div data-turn-phase={phase.phase} className="grid h-6 w-full grid-cols-[0.75rem_auto] items-center gap-1 text-xs text-muted-foreground">
       <span className="relative z-[1] inline-flex h-6 w-3 shrink-0 items-center justify-center opacity-90">
         <PhaseDot phase={phase.phase} />
       </span>
@@ -359,7 +364,7 @@ function phaseLabel(phase: TurnPhaseState, t: (key: string) => string) {
     case "submitting":
       return t("transcript.phaseSubmitting");
     case "awaiting_model":
-      return t(phase.activity === "steering" ? "transcript.phaseSteering" : "transcript.phaseAwaitingModel");
+      return t(phase.activity === "steering" ? "transcript.phaseSteering" : "session.processing");
     case "compacting":
       return t("transcript.compactRunning");
     case "thinking":
@@ -371,7 +376,7 @@ function phaseLabel(phase: TurnPhaseState, t: (key: string) => string) {
     case "awaiting_approval":
       return t("transcript.phaseAwaitingApproval");
     case "awaiting_followup":
-      return t("transcript.phaseAwaitingFollowup");
+      return t("session.processing");
     case "error":
       return t("transcript.toolFailed");
     case "cancelled":

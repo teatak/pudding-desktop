@@ -204,8 +204,6 @@ export default {
   "transcript.compactStats": "Summarized {source} messages · kept {tail} recent messages",
   "transcript.compactStatsTurns": "Summarized {source} turns · kept {tail} recent turns",
   "transcript.phaseAwaitingApproval": "Awaiting approval",
-  "transcript.phaseAwaitingFollowup": "Waiting for model",
-  "transcript.phaseAwaitingModel": "Awaiting model",
   "transcript.phaseSteering": "Steering",
   "transcript.phaseSubmitting": "Submitting",
   "transcript.queuedUpdateFailed": "Queued message update failed",

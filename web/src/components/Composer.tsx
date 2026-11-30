@@ -1085,7 +1085,6 @@ export function Composer({
                     <span className="truncate font-medium">
                       {t("agent.executing", { name: formatExternalAgentDisplayName(externalAgent.name, externalAgent.title) || "MCP" })}
                     </span>
-                    <Spinner className="size-3.5 shrink-0 text-muted-foreground" />
                   </div>
                 )}
               </div>

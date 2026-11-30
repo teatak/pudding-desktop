@@ -230,11 +230,11 @@ test("thinking, file summaries, fallback phases and compaction share activity st
   }
   try {
     send({ kind: "turn.started", seq: 1 });
-    check(translate("transcript.phaseAwaitingModel", "en"));
+    check(translate("session.processing", "en"));
     send({ kind: "turn.compaction", phase: "started" });
     check(translate("transcript.compactRunning", "en"));
     send({ kind: "turn.compaction", phase: "finished" });
-    check(translate("transcript.phaseAwaitingModel", "en"));
+    check(translate("session.processing", "en"));
     send({ kind: "turn.delta", part: "thought", delta: "Inspect the files" });
     check(translate("transcript.thinking", "en"));
     for (const [name, key, args] of [
@@ -250,8 +250,32 @@ test("thinking, file summaries, fallback phases and compaction share activity st
       send({ ...tool, phase: "ok", ok: true, content: "{}" });
       check(translate(key, "en"), args.path);
     }
-    send({ kind: "turn.tool", callID: "failed", name: "builtin_file_slice", phase: "error", ok: false, content: "permission denied" });
-    check(translate("transcript.phaseAwaitingFollowup", "en"));
+    const commandTitle = translate("transcript.toolCommandRun", "en");
+    const commandSummary = translate("transcript.codeExitCode", "en").replace("{code}", "0") + " · 441ms";
+    for (const wrapperFirst of [true, false]) {
+      const args = { command: wrapperFirst ? "pwd" : "ls" };
+      const execution = { kind: "turn.tool", callID: args.command, name: "builtin_command_run", argsText: JSON.stringify(args) };
+      const wrapper = { kind: "turn.tool", callID: "host-" + args.command, name: "codex.pudding_call",
+        argsText: JSON.stringify({ tool: execution.name, arguments: args }) };
+      if (wrapperFirst) send({ ...wrapper, phase: "running" });
+      send({ ...execution, phase: "running" });
+      send({ ...execution, phase: "ok", ok: true, content: JSON.stringify({ exitCode: 0, durationMs: 441 }) });
+      check(commandTitle, commandSummary);
+      if (!wrapperFirst) {
+        send({ ...wrapper, phase: "running" });
+        check(commandTitle, commandSummary);
+      }
+      send({ ...wrapper, phase: "ok", ok: true });
+      check(commandTitle, commandSummary);
+      send({ kind: "turn.delta", part: "text", delta: "Command finished." });
+      check(null);
+    }
+    const failedRead = { kind: "turn.tool", callID: "failed", name: "builtin_file_slice", argsText: '{"path":"missing.go"}' };
+    send({ ...failedRead, phase: "error", ok: false, content: "permission denied" });
+    check(translate("session.processing", "en"));
+    send({ kind: "turn.tool", callID: "host-failed", name: "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call",
+      argsText: JSON.stringify({ tool: failedRead.name, arguments: JSON.parse(failedRead.argsText) }), phase: "ok", ok: true });
+    check(translate("session.processing", "en"));
     send({ kind: "turn.delta", part: "text", delta: "Done" });
     check(null);
     send({ kind: "turn.completed", seq: 2 });
@@ -442,6 +466,7 @@ test("streamed MCP calls show the target immediately and keep the same row and o
     const result = { path: args.path, content: "FILE_CONTENT" };
     await send({ ...execution, phase: "ok", ok: true, content: JSON.stringify(result) });
     await send({ ...wrapper, phase: "error", ok: false, content: "MCP delivery failed" });
+    assert.equal(host.querySelector("[data-transcript-activity-label]"), null, "a failed MCP delivery stops the tool-row spinner");
     const record = JSON.parse(dialog.querySelector("code")!.textContent!);
     assert.equal(record.tool, name);
     assert.deepEqual(record.input.arguments, args);

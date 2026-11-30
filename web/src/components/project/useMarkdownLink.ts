@@ -37,9 +37,9 @@ export function useMarkdownLink({ current, roots, sessionID, token }: {
       if (initial.kind === "browser-file") {
         try {
           const fileURL = new URL(initial.url);
-          const pathname = decodeURIComponent(fileURL.pathname).replace(/^\/([a-z]:\/)/i, "$1");
-          if (!/\.html?$/i.test(pathname)) {
-            linkHref = `${pathname}${fileURL.hash || ""}`;
+          if (!/\.html?$/i.test(decodeURIComponent(fileURL.pathname))) {
+            // Keep URL path escapes intact. A literal colon in a file URL names the file.
+            linkHref = fileURL.pathname.replace(/:/g, "%3A") + fileURL.hash;
           }
         } catch {}
       }

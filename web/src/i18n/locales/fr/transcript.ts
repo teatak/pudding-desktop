@@ -207,8 +207,6 @@ export default {
   "transcript.compactStats": "{source} messages résumés · {tail} messages récents conservés",
   "transcript.compactStatsTurns": "{source} tours résumés · {tail} tours récents conservés",
   "transcript.phaseAwaitingApproval": "En attente d’approbation",
-  "transcript.phaseAwaitingFollowup": "En attendant le modèle",
-  "transcript.phaseAwaitingModel": "En attente du modèle",
   "transcript.phaseSteering": "Les conseils",
   "transcript.phaseSubmitting": "Envoi en cours",
   "transcript.queuedUpdateFailed": "Mise à jour du message en file d'attente échouée",

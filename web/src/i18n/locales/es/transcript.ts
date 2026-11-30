@@ -207,8 +207,6 @@ export default {
   "transcript.compactStats": "{source} mensajes resumidos · {tail} recientes conservados",
   "transcript.compactStatsTurns": "{source} turnos resumidos · {tail} recientes conservados",
   "transcript.phaseAwaitingApproval": "Pendiente de aprobación",
-  "transcript.phaseAwaitingFollowup": "Esperando el modelo",
-  "transcript.phaseAwaitingModel": "Esperando al modelo",
   "transcript.phaseSteering": "La guía",
   "transcript.phaseSubmitting": "Enviando",
   "transcript.queuedUpdateFailed": "Actualización de mensajes en cola falló",

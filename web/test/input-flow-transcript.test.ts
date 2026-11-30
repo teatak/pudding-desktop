@@ -227,7 +227,7 @@ test("terminal rendering wins over stale phases and stale session running summar
       React.createElement(TranscriptTurn, { sessionID, token: "", turn: vm }))));
   assert.ok(html.includes("请求失败"));
   assert.ok(!html.includes("Test failure"), "the failure details stay collapsed");
-  assert.ok(!html.includes("等待模型"));
+  assert.equal(JSDOM.fragment(html).querySelector("[data-turn-phase]"), null, "a failed turn has no active phase row");
   store.clearSession(sessionID);
   const completed = { id: turnID, sessionID, clientMessageID: "initial", status: "completed", createdAt: initial.createdAt, updatedAt: initial.createdAt, messages: [initial] };
   const settled = viewTurns([completed], true);

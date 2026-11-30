@@ -23,7 +23,7 @@ const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
 const { useAIRequestTargetStore } = await server.ssrLoadModule("/src/state/aiRequestTargetStore.ts");
 const { getSubmitFailure } = await server.ssrLoadModule("/src/lib/submitFailure.ts");
 const { APIError } = await server.ssrLoadModule("/src/api/client.ts");
-const { setLocale } = await server.ssrLoadModule("/src/i18n/index.ts");
+const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 after(() => dom.window.close());
 
 test("missing submit targets show readable failure copy instead of backend codes", () => {
@@ -31,9 +31,10 @@ test("missing submit targets show readable failure copy instead of backend codes
     noModel: "No model", providerConfig: "Check provider", submitFailed: "Could not send. Please retry.", turnRunning: "Running", steerBlocked: "Answer the pending approval first. Your message is kept.",
   }), { surface: "toast", message: "Could not send. Please retry." });
 });
-test("blocked ACP steering gives an actionable localized error", () => {
+test("local agent submission failures give actionable localized errors", () => {
   const copy = { noModel: "No model", providerConfig: "Check provider", submitFailed: "Send failed", turnRunning: "Running", steerBlocked: "先处理审批，消息已保留。" };
   assert.deepEqual(getSubmitFailure(new APIError(409, "local_agent_steer_blocked"), copy), { surface: "toast", message: copy.steerBlocked });
+  assert.deepEqual(getSubmitFailure(new APIError(409, "codex_account_changed"), copy), { surface: "conversation", message: translate("codex.resumeOriginalAccount") });
 });
 async function waitFor(check: () => boolean, description: string) {
   const deadline = Date.now() + 5000;

@@ -244,12 +244,12 @@ function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord |
         <span className="font-mono text-[10px] text-muted-foreground/75">{shell.label}</span>
       </div>
       {command ? (
-        <section className="group/process-copy relative border-b border-border/50 px-3 py-2 pr-10">
-          <div className="flex items-start gap-1.5 font-mono text-[12px] leading-5 text-foreground/85">
+        <section className="group/process-copy relative border-b border-border/50 py-2 pr-1 pl-3">
+          <div className="flex max-h-48 items-start gap-1.5 overflow-auto pr-8 font-mono text-[12px] leading-5 text-foreground/85">
             <span className="select-none text-muted-foreground">$</span>
             <HighlightedCode className="min-w-0 flex-1" code={command} lang={shell.highlightLang} />
           </div>
-          <ToolHoverCopyButton className="absolute top-1.5 right-1.5 group-hover/process-copy:opacity-100" text={command} />
+          <ToolHoverCopyButton className="absolute top-1.5 right-3 group-hover/process-copy:opacity-100" text={command} />
         </section>
       ) : null}
       {chunks.length > 0 ? (
@@ -607,12 +607,12 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
         <span className="font-mono text-[10px] text-muted-foreground/75">{shell.label}</span>
       </div>
       {command ? (
-        <section className="group/terminal-copy relative border-b border-border/50 px-3 py-2 pr-10">
-          <div className="flex items-start gap-1.5 font-mono text-[12px] leading-5 text-foreground/85">
+        <section className="group/terminal-copy relative border-b border-border/50 py-2 pr-1 pl-3">
+          <div className="flex max-h-48 items-start gap-1.5 overflow-auto pr-8 font-mono text-[12px] leading-5 text-foreground/85">
             <span className="select-none text-muted-foreground">$</span>
             <HighlightedCode className="min-w-0 flex-1" code={command} lang={shell.highlightLang} />
           </div>
-          <ToolHoverCopyButton className="absolute top-1.5 right-1.5 group-hover/terminal-copy:opacity-100" text={command} />
+          <ToolHoverCopyButton className="absolute top-1.5 right-3 group-hover/terminal-copy:opacity-100" text={command} />
         </section>
       ) : null}
       <section className="group/terminal-copy relative min-h-12 pt-1 pr-1 pb-2 pl-3">
@@ -1236,7 +1236,7 @@ function ErrorDetail({ output, t }: { output: UnknownRecord; t: Translator }) {
   const friendlyDetail = codeErrorMessage(output, t);
   const hint = codeErrorHint(reason, output, t) || readString(output, "hint");
   return (
-    <div className={cn("border-t pt-2 text-[11px]", missingPath ? "border-warning/30" : "border-destructive/30")} role={missingPath ? "status" : "alert"}>
+    <div className={cn("max-h-48 overflow-auto border-t pt-2 text-[11px]", missingPath ? "border-warning/30" : "border-destructive/30")} role={missingPath ? "status" : "alert"}>
       <div className={cn("flex items-start gap-1.5", missingPath ? "text-warning" : "text-destructive")}>
         <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
         <span className="break-words">{friendlyDetail || detail || t("transcript.toolFailed")}</span>

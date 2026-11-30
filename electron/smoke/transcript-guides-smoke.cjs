@@ -147,7 +147,7 @@ async function run() {
   const clockText=()=>js(`document.querySelector('${clock}')?.textContent.trim()`);
   const settle=()=>js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
   const scene=()=>js(`(()=>{const viewport=document.getElementById('viewport'),turn=document.querySelector('${root}');
-    return {height:turn.getBoundingClientRect().height,scrollTop:viewport.scrollTop,waiting:turn.textContent.includes('等待模型'),
+    return {height:turn.getBoundingClientRect().height,scrollTop:viewport.scrollTop,waiting:!!turn.querySelector('[data-turn-phase]'),
       spinner:!!document.querySelector('#test-rail [aria-label="处理中"]')};})()`);
   const checkLateAck=async()=>{
     await settle();

@@ -1266,13 +1266,21 @@ function processOAuthReturn(payload) {
   if (window) {
     showMainWindow(window);
   }
-  broadcastToTrustedRenderers("pudding:oauth:connected", payload);
+  if (!payload.focusOnly) {
+    broadcastToTrustedRenderers("pudding:oauth:connected", payload);
+  }
 }
 
 function oauthReturnPayload(rawURL) {
   try {
     const url = new URL(String(rawURL || ""));
-    if (url.protocol !== `${oauthReturnScheme}:` || url.hostname !== "oauth" || !url.pathname.startsWith("/connected/")) {
+    if (url.protocol !== `${oauthReturnScheme}:` || url.hostname !== "oauth") {
+      return null;
+    }
+    if (url.pathname === "/return/codex") {
+      return { focusOnly: true };
+    }
+    if (!url.pathname.startsWith("/connected/")) {
       return null;
     }
     return {

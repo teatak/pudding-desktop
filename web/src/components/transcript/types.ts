@@ -125,6 +125,7 @@ export type TurnPartVM =
       attachments?: Attachment[];
       args?: unknown;
       argsText?: string;
+      carriesTurnActivity?: boolean;
       id?: string;
       key?: string;
       liveStderr?: string;

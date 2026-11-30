@@ -44,6 +44,8 @@ test("chat relative paths require one project root; fragments still require a so
   for (const href of ["#section", "?raw=1#section", "#"]) {
     assert.deepEqual(resolveProjectMarkdownLink(href, undefined, roots), { kind: "invalid", reason: "missing_source" });
   }
+  assert.deepEqual(resolveProjectMarkdownLink("/work/project/web/BoundAgentIcons.tsx:19", undefined, multiRoots),
+    file("web/BoundAgentIcons.tsx", "L19"));
   assert.deepEqual(resolveProjectMarkdownLink("/work/back/guide.md", undefined, multiRoots), {
     kind: "file", selection: { rootID: "back", path: "guide.md" }, anchor: undefined,
   });

@@ -127,7 +127,7 @@ export function TurnParts({
   );
 }
 
-function isComposerOnlyPart(part: TurnPartVM) {
+export function isComposerOnlyPart(part: TurnPartVM) {
   // Keep retired plan records hidden when rendering older canonical history.
   return (part.type === "tool_use" || part.type === "tool_result") &&
     (part.name === "builtin_plan_update" || part.name === NEXT_PROMPT_TOOL || part.name === TURN_TOPIC_TOOL ||
@@ -316,7 +316,12 @@ export function mergeHostToolParts(parts: TurnPartVM[]): TurnPartVM[] {
     const execution = executionIndex === undefined ? undefined : parts[executionIndex];
     const displayKey = part.key || (part.id ? `tool:${part.id}` : undefined);
     if (executionIndex !== undefined && execution?.type === "tool_use") {
-      projected.set(index, { ...execution, key: displayKey, mcpCall: part });
+      // The last tool record can be either half of an MCP call. Keep its
+      // activity on the completed execution while the result reaches the model.
+      const active = execution.phase === "ok"
+        ? canCarryToolFollowup(execution) && canCarryToolFollowup(part) && (execution.active || part.carriesTurnActivity)
+        : execution.active;
+      projected.set(index, { ...execution, active, key: displayKey, mcpCall: part });
       hidden.add(executionIndex);
       return;
     }
@@ -513,6 +518,14 @@ export function assistantTextFromMessages(messages: Message[]) {
   return textParts.join("\n\n");
 }
 
+export function isToolActivityPhase(phase: TurnPhaseState["phase"] | undefined) {
+  return phase === "streaming_tool_args" || phase === "executing_tool" || phase === "awaiting_followup";
+}
+
+function canCarryToolFollowup(tool: { phase?: string; resultOk?: boolean; summaryKind?: string }) {
+  return tool.phase !== "error" && tool.resultOk !== false && tool.summaryKind !== "cancelled";
+}
+
 export function partsFromOverlay(
   overlay: AssistantOverlay,
   streamedText: string,
@@ -556,14 +569,15 @@ export function partsFromOverlay(
             title: part.title,
           }];
         }
-        const awaitingFollowup = index === lastToolIndex && activePhaseName === "awaiting_followup" &&
-          part.phase !== "error" && part.resultOk !== false && part.summaryKind !== "cancelled";
-        const active = activePhaseName !== undefined && !blockedToolIDs.has(part.callID) &&
-          (part.phase === "running" || part.phase === "streaming_args" || awaitingFollowup);
+        const unblocked = !blockedToolIDs.has(part.callID);
+        const carriesTurnActivity = index === lastToolIndex && isToolActivityPhase(activePhaseName) && unblocked && canCarryToolFollowup(part);
+        const active = activePhaseName !== undefined && unblocked &&
+          (part.phase === "running" || part.phase === "streaming_args" || (activePhaseName === "awaiting_followup" && carriesTurnActivity));
         return [
           {
             type: "tool_use",
             active,
+            carriesTurnActivity,
             attachments: part.attachments,
             args: savedArgs.get(part.callID),
             argsText: part.argsText,

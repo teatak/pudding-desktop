@@ -2,7 +2,7 @@ import { newClientID } from "@/lib/id";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "@/lib/notifications";
-import { retryTurn } from "@/api/client";
+import { APIError, retryTurn } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { Play } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
@@ -27,7 +27,8 @@ export function RetryTurnButton({ sessionID, turnID, token }: { sessionID: strin
       await refreshLatestTurns(queryClient, token, sessionID);
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions() });
     },
-    onError: () => toast.error(t("transcript.retryFailed")),
+    onError: error => toast.error(t(error instanceof APIError && error.code === "codex_account_changed"
+      ? "codex.resumeOriginalAccount" : "transcript.retryFailed")),
   });
   return (
     <button
