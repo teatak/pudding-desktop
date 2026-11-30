@@ -49,7 +49,7 @@ import { RailIconAction } from "@/components/session-rail/RailIconAction";
 import { SessionDirectoriesDialog } from "@/components/session-rail/SessionDirectoriesDialog";
 import { CommandApprovalsDialog } from "@/components/session-rail/CommandApprovalsDialog";
 import { ComputerAppGrantsDialog } from "@/components/session-rail/ComputerAppGrantsDialog";
-import { RailPanelContent, RailPanelHeader, RailPanelMenuButton } from "@/components/session-rail/RailPanelLayout";
+import { RailGroup, RailPanelContent, RailPanelHeader, RailPanelMenuButton } from "@/components/session-rail/RailPanelLayout";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import {
   Sidebar,
@@ -691,36 +691,6 @@ export function RailPanel({
               </span>}
               onClick={onOpenAssistant}
             />
-            {capabilities.plugins && onOpenPlugins ? (
-              <RailPanelMenuButton
-                aria-current={pluginsActive ? "page" : undefined}
-                data-rail-plugins
-                icon={<PluginIcon />}
-                isActive={Boolean(pluginsActive)}
-                label={t("rail.plugins")}
-                onClick={onOpenPlugins}
-              />
-            ) : null}
-            {capabilities.tasks && onOpenTasks ? (
-              <RailPanelMenuButton
-                aria-current={tasksActive ? "page" : undefined}
-                data-rail-tasks
-                icon={<ClockIcon />}
-                isActive={Boolean(tasksActive)}
-                label={t("schedule.title")}
-                onClick={onOpenTasks}
-              />
-            ) : null}
-            {capabilities.projects && onOpenProjects ? (
-              <RailPanelMenuButton
-                aria-current={projectsActive ? "page" : undefined}
-                data-rail-projects
-                icon={<Folders />}
-                isActive={Boolean(projectsActive)}
-                label={t("project.overview")}
-                onClick={onOpenProjects}
-              />
-            ) : null}
           </RailPanelHeader>
           <RailPanelContent
             ref={scrollContainerRef}
@@ -737,6 +707,40 @@ export function RailPanel({
             onScroll={(event) => updateContentFade(event.currentTarget)}
           >
             <div ref={scrollContentRef} className="flex shrink-0 flex-col gap-0.5">
+              {(capabilities.plugins && onOpenPlugins) || (capabilities.tasks && onOpenTasks) || (capabilities.projects && onOpenProjects) ? (
+                <RailGroup>
+                  {capabilities.plugins && onOpenPlugins ? (
+                    <RailPanelMenuButton
+                      aria-current={pluginsActive ? "page" : undefined}
+                      data-rail-plugins
+                      icon={<PluginIcon />}
+                      isActive={Boolean(pluginsActive)}
+                      label={t("rail.plugins")}
+                      onClick={onOpenPlugins}
+                    />
+                  ) : null}
+                  {capabilities.tasks && onOpenTasks ? (
+                    <RailPanelMenuButton
+                      aria-current={tasksActive ? "page" : undefined}
+                      data-rail-tasks
+                      icon={<ClockIcon />}
+                      isActive={Boolean(tasksActive)}
+                      label={t("schedule.title")}
+                      onClick={onOpenTasks}
+                    />
+                  ) : null}
+                  {capabilities.projects && onOpenProjects ? (
+                    <RailPanelMenuButton
+                      aria-current={projectsActive ? "page" : undefined}
+                      data-rail-projects
+                      icon={<Folders />}
+                      isActive={Boolean(projectsActive)}
+                      label={t("project.overview")}
+                      onClick={onOpenProjects}
+                    />
+                  ) : null}
+                </RailGroup>
+              ) : null}
               {isLoading ? (
                 <SessionListSkeleton />
               ) : isError ? (
