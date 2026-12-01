@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Broom, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, RotateCcw } from "@/components/icons";
+import { Broom, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "@/components/icons";
 import { AppTooltip, AppTooltipProvider } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -14,6 +14,7 @@ import {
 import { queryKeys } from "@/api/queryKeys";
 import antigravityIcon from "@/assets/mcp-clients/antigravity.png";
 import codexIcon from "@/assets/mcp-clients/codex.png";
+import { AntigravityQuota } from "@/components/AntigravityQuota";
 import { CodexAccountMenu, CodexAccountStatus } from "@/components/CodexAccountMenu";
 import { BrandIcon } from "@/components/BrandIcons";
 import { AppIcon } from "@/components/AppIcon";
@@ -30,7 +31,6 @@ import { useModelCatalog, type LocalAgentChoices } from "@/hooks/useModelCatalog
 import { useCodexAction } from "@/hooks/useCodexAccount";
 import { useProviderModelSync } from "@/hooks/useProviderModelSync";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
-import { openExternalURL } from "@/lib/desktopBridge";
 import {
   STANDARD_REASONING_EFFORT_OPTIONS,
   reasoningEffortOptionsForSelection,
@@ -46,8 +46,6 @@ import { formatModelLabel } from "@/lib/model";
 import { cn } from "@/lib/utils";
 import { providerBrandForModel } from "@/provider/presets";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
-
-const antigravityUsageURL = "https://antigravity.google.com/remote?settingsOpen=true&settingsScreen=Models";
 
 type ModelReasoningPickerProps = {
   token: string;
@@ -187,13 +185,15 @@ export function ModelReasoningPicker({
 
   const viewedProfile = selectableProfiles.find((profile) => profile.id === viewedProfileID) || selectableProfiles[0];
   const viewingCodex = viewedProfile?.id === codexProfileID;
-  const viewingAntigravity = viewedProfile?.localAgent && !viewingCodex;
   const { localQuery: agentStatus, remoteAgents, codex } = providersQuery;
+  const viewingAntigravity = viewedProfile?.id === antigravityProfileID;
   const codexModels = codex.models;
   const showCodexAccount = viewingCodex && (capabilities.configuration || Boolean(remoteAgents && codex.account.data?.accounts.length));
   const waitingForRemoteModels = remoteAgents && selectableProfiles.length === 0 &&
     (providersQuery.isFetching || agentStatus.isFetching || codex.account.isFetching || codexModels.isFetching);
-  const showAgentStatus = !remoteAgents && viewingAntigravity && (agentStatus.isFetching || agentStatus.error || agentStatus.data?.status !== "ready");
+  const waitingForModels = waitingForRemoteModels ||
+    (providersQuery.isLoading && !selectableProfiles.some(profile => profile.models.length > 0));
+  const showAgentPlaceholder = !remoteAgents && viewingAntigravity && agentStatus.data?.status !== "ready";
 
   const isSliderViewActive = open && view === "slider" && reasoningOptions.length > 0;
 
@@ -225,7 +225,8 @@ export function ModelReasoningPicker({
     }
   }, [isSliderViewActive, open, displayAsSliderView, preservedWidth, clearSliderViewTimer]);
 
-  const activeReasoning = selectedReasoning || effectiveReasoning;
+  const activeReasoning = selectedReasoning ?? effectiveReasoning;
+  const sliderOptions = reasoningOptions.length > 0 && !recommendedReasoning ? ["", ...reasoningOptions] : reasoningOptions;
   const activeBrand = localAgentSelected ? providerBrandKey(activeProfile) : visibleModel
     ? modelBrandKey(visibleModel, activeProfile?.models.find(model => model.id === visibleModel)?.displayName, activeProfile)
     : "";
@@ -235,10 +236,10 @@ export function ModelReasoningPicker({
   const effortLabel = (value: string) => reasoningOptionLabel(value, resolvedSelection, t);
   const reasoningLabel = reasoningOptions.length > 0 ? effortLabel(activeReasoning) : "";
   const activeReasoningIndex = reasoningOptions.length > 0
-    ? Math.max(0, reasoningOptions.indexOf(activeReasoning))
+    ? Math.max(0, sliderOptions.indexOf(activeReasoning))
     : -1;
   const reasoningEffortColor = reasoningLabel
-    ? getEffortColor(activeReasoningIndex, reasoningOptions.length)
+    ? getEffortColor(activeReasoningIndex, sliderOptions.length)
     : null;
   const modelLabel = localAgentSelected ? `${activeProfile?.displayName} · ${label}` : label;
   const triggerLabel = reasoningLabel ? `${modelLabel} · ${reasoningLabel}` : modelLabel;
@@ -407,24 +408,7 @@ export function ModelReasoningPicker({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {catalogProfile.id === antigravityProfileID && (
-              <AppTooltip content={t("picker.viewQuota")} side="top">
-                <a
-                  href={antigravityUsageURL}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={t("picker.viewQuota")}
-                  className={cn(
-                    "flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground",
-                    appPopoverItemStateClassName,
-                  )}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    void openExternalURL(event.currentTarget.href);
-                  }}
-                >
-                  <ExternalLink aria-hidden className="size-3" />
-                </a>
-              </AppTooltip>
+              <AntigravityQuota token={token} remote={providersQuery.remoteAgents} />
             )}
             {catalogProfile.localAgent ? (
               <Tooltip>
@@ -434,7 +418,7 @@ export function ModelReasoningPicker({
                     aria-label={t("picker.syncModels")}
                     disabled={localSync.isFetching}
                     className="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground cursor-default"
-                    onClick={() => void localSync.refetch()}
+                    onClick={() => void localSync.refetch({ cancelRefetch: false })}
                   >
                     {localSync.isFetching ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
                   </button>
@@ -694,7 +678,7 @@ export function ModelReasoningPicker({
             {/* 分段滑块 */}
             <div className="pt-2.5 px-0.5" inert={modelSettingsPending}>
               <SteppedSlider
-                options={reasoningOptions}
+                options={sliderOptions}
                 optionLabel={effortLabel}
                 showLabels={false}
                 value={activeReasoning}
@@ -707,7 +691,7 @@ export function ModelReasoningPicker({
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {providersQuery.isLoading || waitingForRemoteModels ? (
+            {waitingForModels ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
                 <div role="status" className="px-2.5 py-1.5 text-xs text-muted-foreground">{t("common.loading")}</div>
               </div>
@@ -754,20 +738,27 @@ export function ModelReasoningPicker({
                   className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-gutter:stable]"
                 >
                   {showCodexAccount && <CodexAccountStatus catalog={codex} action={codexAction} manageAccounts={capabilities.configuration} />}
-                  {showAgentStatus ? (
+                  {showAgentPlaceholder ? (
                     <div role="status" className="space-y-2 p-2.5 text-xs text-muted-foreground">
-                      <p>{t(providersQuery.localQuery.isFetching ? "picker.agentLoading" : providersQuery.localQuery.error ? "picker.agentUnavailable" : "picker.agentNotInstalled")}</p>
-                      {!providersQuery.localQuery.isFetching && <p>{t("picker.agentSetup")}</p>}
-                      {providersQuery.localQuery.error && <p className="break-words text-destructive">{providersQuery.localQuery.error.message}</p>}
+                      <p>{t(agentStatus.isFetching ? "picker.agentLoading" : agentStatus.error ? "picker.agentUnavailable" : "picker.agentNotInstalled")}</p>
+                      {!agentStatus.isFetching && <p>{t("picker.agentSetup")}</p>}
+                      {!agentStatus.isFetching && agentStatus.error && <p className="break-words text-destructive">{agentStatus.error.message}</p>}
                     </div>
                   ) : (!viewingCodex || viewedProfile.models.length > 0) && (
-                  <ProfileModels
-                    currentModel={currentModelAvailable && selectedProvider === viewedProfile.id ? selectedModel : ""}
-                    isCurrentProfile={currentModelAvailable && selectedProvider === viewedProfile.id}
-                    profile={viewedProfile}
-                    disabled={modelSettingsPending}
-                    onPick={(model) => void handleModelPick(viewedProfile, model)}
-                  />
+                    <>
+                      <ProfileModels
+                        currentModel={currentModelAvailable && selectedProvider === viewedProfile.id ? selectedModel : ""}
+                        isCurrentProfile={currentModelAvailable && selectedProvider === viewedProfile.id}
+                        profile={viewedProfile}
+                        disabled={modelSettingsPending}
+                        onPick={(model) => void handleModelPick(viewedProfile, model)}
+                      />
+                      {viewingAntigravity && agentStatus.isRefetchError && !agentStatus.isFetching && (
+                        <p role="status" className="break-words px-2.5 py-1.5 text-xs text-destructive">
+                          {remoteAgents ? t("picker.modelsRefreshFailed") : agentStatus.error.message}
+                        </p>
+                      )}
+                    </>
                   )}
                 </ScrollFadeArea>
                 </div>
@@ -864,6 +855,7 @@ function providerBrandKey(profile?: ModelCatalogProfile) {
 }
 
 function reasoningOptionLabel(value: string, selection: ResolvedModelSelection | null, t: (key: string) => string) {
+  if (!value) return t("provider.reasoningEffort.auto");
   if (selection?.provider === codexProfileID && value === "ultra") return t("provider.reasoningEffort.ultra");
   return (STANDARD_REASONING_EFFORT_OPTIONS as readonly string[]).includes(value)
     ? t(`provider.reasoningEffort.${value}`)

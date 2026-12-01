@@ -1,4 +1,4 @@
-import { AssistantTaskCard } from "@/components/assistant/AssistantTaskCard";
+import { AssistantTaskList } from "@/components/assistant/AssistantTaskCard";
 import { useAssistantTasks } from "@/hooks/useAssistantTasks";
 import { useConversationSubmitError } from "@/hooks/useConversationSubmitError";
 import { useChildSessions } from "@/hooks/useChildSessions";
@@ -107,8 +107,8 @@ export function Conversation({
   );
   const activeChildren = useMemo(() => children.filter((child) => !child.archivedAt), [children]);
   const assistantTasks = useAssistantTasks(token, session.id, Boolean(composerOptions?.assistantConversation && active && !floating && (!workspaceOpen || activityRailExiting)));
-  const assistantTask = assistantTasks.data?.tasks[0];
-  const showAssistantTask = composerOptions?.assistantConversation && (!workspaceOpen || activityRailExiting) && Boolean(assistantTask || assistantTasks.isError);
+  const assignedTasks = assistantTasks.data?.tasks ?? [];
+  const showAssistantTask = composerOptions?.assistantConversation && (!workspaceOpen || activityRailExiting) && Boolean(assignedTasks.length || assistantTasks.isError);
   const showTasks = (!workspaceOpen || activityRailExiting) && (scheduledTasks.length > 0 || (!parentSessionID && activeChildren.length > 0));
   const showArtifacts = (!workspaceOpen || activityRailExiting) && orderedWorkspaceArtifacts.length > 0;
   // The overview owns task and artifact cards while this session's workspace is open.
@@ -119,7 +119,7 @@ export function Conversation({
   const activityCardProps = {
     sessionID: session.id,
     token,
-    assistantTask: showAssistantTask ? <AssistantTaskCard token={token} task={assistantTask} error={assistantTasks.isError} onRetry={() => void assistantTasks.refetch()} /> : undefined,
+    assistantTask: showAssistantTask ? <AssistantTaskList token={token} tasks={assignedTasks} error={assistantTasks.isError} onRetry={() => void assistantTasks.refetch()} /> : undefined,
     artifacts: showArtifacts ? orderedWorkspaceArtifacts : [],
     children: showTasks && !parentSessionID ? activeChildren : [],
     scheduledTasks: showTasks ? scheduledTasks : [],

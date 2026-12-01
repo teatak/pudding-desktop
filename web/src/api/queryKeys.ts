@@ -4,6 +4,7 @@ export const queryKeys = {
   remoteCodexAccount: (base: string) => ["remote-codex-account", base] as const,
   remoteCodexModels: (base: string, id: string) => ["remote-codex-models", base, id] as const,
   localAgentCatalog: () => ["desktop", "local-agent-catalog"] as const,
+  localAgentQuota: () => ["desktop", "local-agent-quota"] as const,
   browserSiteInfo: (sessionID: string, tabID: string) => ["desktop", "browser", "siteInfo", sessionID, tabID] as const,
   browserSiteData: () => ["desktop", "browser", "siteData"] as const,
   browserDownloads: (sessionID: string) => ["desktop", "browser", "downloads", sessionID] as const,

@@ -526,16 +526,46 @@ async function run() {
     if (await evaluate('Boolean(document.querySelector("[data-model-catalog-open]"))')) await clickSelector("[data-model-catalog-open]");
     await clickSelector('[data-model-source="local_agent:antigravity"]');
     if (mode === "local-agent-empty") {
-      const quotaLabel = await evaluate('import("/src/i18n/index.ts").then(({ translate }) => translate("picker.viewQuota"))');
-      let openedURL;
-      window.webContents.setWindowOpenHandler(({ url }) => {
-        openedURL = url;
-        return { action: "deny" };
-      });
-      await clickSelector(`a[aria-label=${JSON.stringify(quotaLabel)}]`);
-      assert.equal(openedURL, "https://antigravity.google.com/remote?settingsOpen=true&settingsScreen=Models");
+      const [view, account, refresh, fiveHours, inactive] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
+        ["picker.viewQuota", "picker.quotaAccount", "picker.quotaRefresh", "picker.quotaFiveHours", "picker.quotaInactive"].map(key => translate(key)))`);
+      const trigger = `button[aria-label=${JSON.stringify(view)}]`;
+      const dialogSelector = `[role="dialog"][aria-label=${JSON.stringify(account)}]`;
+      const dialog = `document.querySelector(${JSON.stringify(dialogSelector)})`;
+      const requests = "window.modelReasoningSmoke.snapshot().quotaRequests";
+      assert.deepEqual(await evaluate(requests), []);
+      await clickSelector(trigger);
+      await waitFor(`${dialog}?.textContent.includes("50%")`);
+      for (const text of ["Gemini Models", "7%", "Claude and GPT models", "0%"]) {
+        assert.ok((await evaluate(`${dialog}.textContent`)).includes(text));
+      }
+      const claudeGroup = `[...${dialog}.querySelectorAll("section")].find(group => group.querySelector("h4")?.textContent === "Claude and GPT models")`;
+      const fiveHourSelector = `[role="meter"][aria-label=${JSON.stringify(fiveHours)}]`;
+      const fiveHourRing = `${claudeGroup}.querySelector(${JSON.stringify(fiveHourSelector)})`;
+      assert.equal(await evaluate(`Number(${fiveHourRing}.getAttribute("aria-valuenow"))`), 0.01646759919822216);
+      assert.ok((await evaluate(`${fiveHourRing}.getAttribute("aria-valuetext")`)).includes("2%"));
+      assert.ok((await evaluate(`${claudeGroup}.textContent`)).includes(inactive));
+      assert.equal(await evaluate(`${claudeGroup}.querySelector("time") === null`), true);
+      assert.equal(await evaluate(`[...${dialog}.querySelectorAll('[role="meter"]')].filter(meter => meter.getBoundingClientRect().width > 0).length`), 4);
+      assert.equal(await evaluate(`${dialog}.querySelectorAll("time[datetime]").length`), 2);
+      await clickSelector(`button[aria-label=${JSON.stringify(refresh)}]`);
+      await waitFor(`${dialog}?.textContent.includes("75%")`);
+      window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+      await waitFor(`!${dialog} && document.activeElement?.matches(${JSON.stringify(trigger)})`);
+      await clickSelector(trigger);
+      await waitFor(`${dialog}?.textContent.includes("75%")`);
+      assert.deepEqual(await evaluate(requests), [false, true], "quota loads on demand and reuses the refreshed result");
+      await clickSelector(trigger);
       await clickSelector('[data-model-option="local_agent:antigravity:pro"]');
       await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "pro"');
+      const [auto, high] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
+        ["provider.reasoningEffort.auto", "provider.reasoningEffort.high"].map(key => translate(key)))`);
+      const autoOption = `button[aria-pressed][aria-label=${JSON.stringify(auto)}]`;
+      await waitFor(`document.querySelector(${JSON.stringify(autoOption)})?.getAttribute("aria-pressed") === "true"`);
+      await clickButton(high);
+      assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:pro"], "high");
+      await clickSelector(autoOption);
+      assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:pro"], undefined);
     } else {
       await waitFor('Boolean(document.querySelector("[role=status]"))');
       assert.match(await evaluate('document.querySelector("[role=status]").textContent'), mode.endsWith("error") ? /Authentication required/ : /not found/);
@@ -675,35 +705,25 @@ async function run() {
     assert.ok(purpleAppearance.labelContrasts[3] >= 4.5, `${theme}: the purple effort label remains readable`);
     assert.ok(gold[0] > gold[1] && gold[1] > gold[2] * 1.5, `${theme}: gold stays golden`);
     if (theme === "dark") assert.ok(gold[0] >= 200 && gold[1] >= 160, "dark: gold must not darken into muddy brown");
-    const triggerColors = await evaluate(`(() => {
-      const trigger = document.querySelector(".pudding-composer-model-picker");
-      const badge = trigger.querySelector(".pudding-composer-reasoning-detail");
+    const triggerLabel = await evaluate(`(() => {
+      const label = document.querySelector('.pudding-composer-model-picker [data-effort-level="max"]');
+      const selected = document.querySelector('[data-effort-example="5-max"] [aria-pressed="true"]');
+      const style = getComputedStyle(label);
       const reference = document.createElement("span");
-      reference.className = "border border-amber-400/80 dark:border-amber-300/70";
-      trigger.append(reference);
-      const expected = getComputedStyle(reference).borderTopColor;
+      reference.style.color = "var(--muted-foreground)";
+      label.after(reference);
+      const expectedColor = getComputedStyle(reference).color;
       reference.remove();
-      // CSSOM can serialize the same computed color as oklab or oklch.
-      // Compare rendered RGBA values, as the palette contrast checks do above.
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 1;
-      const ctx = canvas.getContext("2d");
-      const rgba = (color) => {
-        ctx.clearRect(0, 0, 1, 1);
-        ctx.fillStyle = color;
-        ctx.fillRect(0, 0, 1, 1);
-        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
-      };
       return {
-        text: badge?.textContent?.trim() || "",
-        actual: badge ? rgba(getComputedStyle(badge).borderTopColor) : [],
-        expected: rgba(expected),
-        boxShadow: badge ? getComputedStyle(badge).boxShadow : "none",
+        text: label.textContent.trim(), selectedText: selected.textContent.trim(),
+        color: style.color, expectedColor, borderWidth: style.borderTopWidth, shadow: style.boxShadow,
       };
     })()`);
-    assert.ok(triggerColors.text.length > 0, `${theme}: max effort renders a concise badge label`);
-    assert.deepEqual(triggerColors.actual, triggerColors.expected, `${theme}: max effort badge border uses amber palette color`);
-    assert.notEqual(triggerColors.boxShadow, "none", `${theme}: max effort badge includes a subtle golden glow`);
+    assert.ok(triggerLabel.text);
+    assert.equal(triggerLabel.text, triggerLabel.selectedText, `${theme}: the trigger displays the selected effort`);
+    assert.equal(triggerLabel.color, triggerLabel.expectedColor, `${theme}: the inline label follows the theme`);
+    assert.equal(triggerLabel.borderWidth, "0px");
+    assert.equal(triggerLabel.shadow, "none");
     if (process.env.PUDDING_REASONING_SMOKE_OUTPUT) {
       fs.mkdirSync(process.env.PUDDING_REASONING_SMOKE_OUTPUT, { recursive: true });
       fs.writeFileSync(path.join(process.env.PUDDING_REASONING_SMOKE_OUTPUT, `effort-${theme}.png`), (await window.webContents.capturePage()).toPNG());

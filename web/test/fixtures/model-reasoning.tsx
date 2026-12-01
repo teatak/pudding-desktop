@@ -135,6 +135,7 @@ const slowUsage = new Promise<number>((resolve) => { releaseUsage = () => resolv
 const heldResponses: (() => void)[] = [];
 const heldSyncResponses: (() => void)[] = [];
 let syncRequests = 0;
+const quotaRequests: boolean[] = [];
 let serverProviders = providers;
 const codexAccounts = [
   { id: "fixture", email: "codex@example.test", signedIn: true, planEnabled: true },
@@ -171,12 +172,27 @@ window.fetch = async (input, init) => {
     return Response.json({ models: [{ id: activeCodexAccount + "-model", displayName: "Codex fixture model",
       reasoningOptions: [{ value: "low", name: "low" }, { value: "ultra", name: "ultra" }], defaultReasoning: "low" }] });
   }
+  if (url.pathname === "/desktop/local-agent-quota") {
+    const refresh = url.searchParams.get("refresh") === "1";
+    quotaRequests.push(refresh);
+    const resetIn = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    return Response.json({ groups: [
+      { name: "Gemini Models", windows: [
+        { window: "weekly", remainingFraction: 0.071, resetAt: resetIn(5 * 24 + 4.5) },
+        { window: "5h", remainingFraction: refresh ? 0.75 : 0.5, resetAt: resetIn(2.5) },
+      ] },
+      { name: "Claude and GPT models", windows: [
+        { window: "5h", remainingFraction: 0.01646759919822216, disabled: true },
+        { window: "weekly", remainingFraction: 0, resetAt: "1970-01-01T00:00:00Z" },
+      ] },
+    ] });
+  }
   if (url.pathname === "/desktop/local-agent-catalog") {
     if (mode === "local-agent-error") return Response.json({ error: "local_agent_unavailable", detail: "Authentication required: run agy to sign in" }, { status: 400 });
     return Response.json({ status: mode === "local-agent-missing" ? "not_installed" : "ready", image: true, audio: false, embeddedContext: true,
       models: mode === "local-agent-missing" ? [] : [
         { id: "flash", displayName: "ACP Flash", defaultReasoning: "high", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"}] },
-        { id: "pro", displayName: "ACP Pro", defaultReasoning: "max", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"},{value:"max",name:"Maximum"}] },
+        { id: "pro", displayName: "ACP Pro", defaultReasoning: "", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"},{value:"max",name:"Maximum"}] },
         { id: "orchestrator", displayName: "ACP Orchestrator", defaultReasoning: "", reasoningOptions: [] },
       ] });
   }
@@ -247,6 +263,7 @@ type Snapshot = {
   audioRequests: { enabled: boolean; mode?: AudioInputMode }[];
   audioBindings: AudioBindings;
   syncRequests: number;
+  quotaRequests: boolean[];
   providers: ProviderProfile[];
 };
 declare global {
@@ -311,6 +328,7 @@ function Fixture() {
       audioRequests,
       audioBindings: queryClient.getQueryData<{ bindings: AudioBindings }>(queryKeys.audioBindings())!.bindings,
       syncRequests,
+      quotaRequests: [...quotaRequests],
       providers: queryClient.getQueryData<{ providers: ProviderProfile[] }>(queryKeys.providers())!.providers,
     }),
     respond: (options) => {

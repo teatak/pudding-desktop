@@ -25,6 +25,10 @@ test("ACP models use only negotiated effort options and defaults", () => {
   assert.equal(recommendedReasoningEffortForSelection(value), "high");
   assert.equal(resolveReasoningEffortForSelection(value, "xhigh"), "high");
   assert.equal(resolveReasoningEffortForSelection(value, "low"), "low");
+  const presets = { ...value, localAgent: { ...value.localAgent, defaultReasoning: "" } };
+  assert.equal(resolveReasoningEffortForSelection(presets), "");
+  assert.equal(resolveReasoningEffortForSelection(presets, "xhigh"), "");
+  assert.equal(resolveReasoningEffortForSelection(presets, "high"), "high");
   assert.deepEqual(reasoningEffortOptionsForSelection({ ...value, localAgent: { ...value.localAgent, reasoningOptions: [] } }), []);
 });
 

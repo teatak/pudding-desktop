@@ -212,6 +212,14 @@ test('first-use selection generates once and follows the project across sessions
   const chooser = () => ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('picker.selectModel')}"]`)!;
   const click = async (element: HTMLElement) => act(async () => element.click());
   const option = (id: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent?.trim() === id)!;
+  async function checkGenerateTooltip(container: HTMLElement, choice: string) {
+    const button = pencil(container);
+    await act(async () => button.focus());
+    const tooltip = document.getElementById(button.getAttribute('aria-describedby')!);
+    assert.equal(tooltip?.getAttribute('role'), 'tooltip');
+    assert.equal(tooltip.textContent, [translate('project.gitGenerateCommitMessage'), choice].join(' · '));
+    await act(async () => button.blur());
+  }
   async function checkPickerOwner(opener: HTMLButtonElement, other: HTMLButtonElement) {
     const dialog = document.querySelector('[role="dialog"]')!;
     assert.equal(opener.getAttribute('aria-controls'), dialog.id);
@@ -229,7 +237,7 @@ test('first-use selection generates once and follows the project across sessions
   await click(option(model));
   assert.deepEqual(drafts, [{ rootID: 'root', provider, model, language: 'en' }]);
   assert.equal(ui.textarea.value, 'feat: generated');
-  assert.ok(pencil(ui.container).title.includes(model));
+  await checkGenerateTooltip(ui.container, 'Test profile · ' + model);
   await click([...ui.container.querySelectorAll('span')].find(el => el.textContent === 'repo2')!);
   await click(pencil(ui.container));
   assert.deepEqual(drafts.at(-1), { rootID: 'root2', provider, model, language: 'en' });
@@ -245,7 +253,7 @@ test('first-use selection generates once and follows the project across sessions
   await act(async () => chooser().dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
   await click(option('other-model'));
   assert.equal(drafts.length, 3, 'changing an existing selection only updates the binding');
-  assert.ok(pencil(another.container).title.includes('other-model'));
+  await checkGenerateTooltip(another.container, 'Test profile · other-model');
 
   const unbound = await setup(t, 0, 1, undefined, 'third');
   unbound.client.setQueryData(['providers'], catalog);
@@ -255,12 +263,17 @@ test('first-use selection generates once and follows the project across sessions
   assert.ok(option(model));
   await click(option(model));
   assert.equal(drafts.at(-1)?.model, model);
-  assert.ok(pencil(ui.container).title.includes('other-model'));
+  await checkGenerateTooltip(ui.container, 'Test profile · other-model');
   await click(chooser());
-  const clear = [...document.querySelectorAll('button')].find(el => el.textContent === translate('project.gitClearModel'))!;
+  const clear = document.querySelector<HTMLButtonElement>(`[role="dialog"] button[aria-label="${translate('project.gitClearModel')}"]`)!;
+  await act(async () => clear.focus());
+  const enter = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  await act(async () => clear.dispatchEvent(enter));
+  assert.equal(enter.defaultPrevented, false, 'Enter on Clear must reach the native button activation');
+  // JSDOM does not synthesize the button click for an uncancelled Enter.
   await click(clear);
-  assert.ok(pencil(another.container).title.includes(translate('picker.selectModel')));
-  assert.ok(pencil(unbound.container).title.includes(model));
+  await checkGenerateTooltip(another.container, translate('picker.selectModel'));
+  await checkGenerateTooltip(unbound.container, 'Test profile · ' + model);
   assert.equal(JSON.parse(localStorage.getItem('pudding.gitCommitModels')!).state.selections['project:project-model'], undefined);
   await click(pencil(another.container));
   assert.equal(drafts.length, 4, 'the first click after clearing opens the picker without generating');
@@ -288,15 +301,18 @@ test('a removed commit model opens the picker and waits for an explicit replacem
   assert.equal(ui.textarea.value, 'fix: replacement');
 });
 
-test('commit model picker lists every provider group and searches across them', async t => {
+test('commit model picker shows loading only while empty and searches available provider groups during refresh', async t => {
   const ui = await setup(t, 0, 1, 'model-search');
-  ui.client.setQueryData(['providers'], { providers: [
+  const catalog = { providers: [
     { id: 'p1', displayName: 'One', models: [{ id: 'engine-a', displayName: 'Flash' }] },
     { id: 'p2', displayName: 'Two', models: [{ id: 'engine-b', displayName: 'Flash' }, { id: 'other' }] },
-  ] });
+  ] };
+  ui.client.setQueryData(['providers'], { providers: [] });
+  const accountRefresh = Promise.withResolvers<Response>();
+  t.after(() => accountRefresh.resolve(Response.json({ installed: false, accounts: [] })));
   const requests: Record<string, string>[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (String(url).endsWith('/codex/account')) return Response.json({ installed: false, accounts: [] });
+    if (String(url).endsWith('/codex/account')) return accountRefresh.promise;
     if (String(url).endsWith('/local-agent-catalog')) return Response.json({ status: 'not_installed', models: [], image: false, audio: false, embeddedContext: false });
     assert.ok(String(url).endsWith('/commit/draft'));
     requests.push(JSON.parse(String(init.body)));
@@ -305,6 +321,13 @@ test('commit model picker lists every provider group and searches across them', 
   const click = async (element: HTMLElement) => act(async () => element.click());
   const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
   await click(ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!);
+  const status = () => document.querySelector('[role="dialog"] [role="status"]');
+  assert.equal(status()?.textContent, translate('common.loading'));
+  await act(async () => {
+    ui.client.setQueryData(['providers'], catalog);
+    await new Promise(done => setTimeout(done, 0));
+  });
+  assert.equal(status(), null);
   assert.deepEqual(options().map(el => el.textContent), ['Flash', 'Flash', 'other']);
   const groups = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="group"]')];
   assert.deepEqual(groups.map(group => group.querySelectorAll('[role="option"]').length), [1, 2]);

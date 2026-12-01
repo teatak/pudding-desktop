@@ -38,7 +38,9 @@ function CommitModelMenu({ token, selected, onSelect, onClear }: {
   const profiles = catalog.profiles
     .map(profile => ({ ...profile, models: profile.models.filter(model => !model.configuration?.unavailable) }))
     .filter(profile => profile.models.length > 0);
-  const loading = catalog.isFetching || catalog.localQuery.isFetching || catalog.codex.account.isFetching || catalog.codex.models.isFetching;
+  const showLoading = profiles.length === 0 && (
+    catalog.isFetching || catalog.localQuery.isFetching || catalog.codex.account.isFetching || catalog.codex.models.isFetching
+  );
   const loadError = catalog.error ? "provider.loadFailed" : catalog.localQuery.error ? "picker.agentUnavailable"
     : catalog.codex.account.error || catalog.codex.models.error ? "codex.unavailable" : null;
   const [search, setSearch] = useState("");
@@ -67,6 +69,10 @@ function CommitModelMenu({ token, selected, onSelect, onClear }: {
                   type="button"
                   aria-label={t("project.gitClearModel")}
                   className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
+                  onKeyDown={event => {
+                    // Let Enter activate this button without selecting the highlighted model in Command.
+                    if (event.key === "Enter") event.stopPropagation();
+                  }}
                   onClick={onClear}
                 >
                   <X className="size-3" />
@@ -93,12 +99,12 @@ function CommitModelMenu({ token, selected, onSelect, onClear }: {
               </CommandItem>)}
             </CommandGroup>;
           })}
-          {!loading && (profiles.length > 0 || !loadError) && <CommandEmpty>
+          {!showLoading && (profiles.length > 0 || !loadError) && <CommandEmpty>
             {t(profiles.length ? "selectionComment.noMatchingModels" : "picker.noModels")}
           </CommandEmpty>}
         </CommandList>
       </Command>
-      {loading && <div role="status" className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground"><Spinner />{t("common.loading")}</div>}
+      {showLoading && <div role="status" className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground"><Spinner />{t("common.loading")}</div>}
       {loadError && <div role="status" className="px-3 py-1.5 text-xs text-muted-foreground">{t(loadError)}</div>}
     </AppPopoverContent>
   );
@@ -125,7 +131,7 @@ export function CommitMessageGenerator({ token, scope, disabled, generating, onG
     if (!choice || menu === "generate") void generate(next);
   }} onClear={() => { select(scope); setMenu(null); }} />;
   const buttonClass =
-    "flex h-5 w-5.5 cursor-default items-center justify-center text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-interactive-hover data-[state=open]:text-foreground";
+    "flex h-5 w-5.5 cursor-default items-center justify-center text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-interactive-hover aria-expanded:text-foreground";
   return (
     <div
       role="group"

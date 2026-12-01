@@ -1,6 +1,7 @@
 import {
   approvalMode,
   localAgentCatalog,
+  localAgentQuota,
   createSessionRequest,
   scheduledTask,
   scheduledTaskRun,
@@ -1445,6 +1446,11 @@ export function listProviders(token: string): Promise<{ providers: ProviderProfi
 
 export function fetchLocalAgentCatalog(token: string, signal?: AbortSignal) {
   return request(token, "/desktop/local-agent-catalog", localAgentCatalog, { signal });
+}
+
+export function fetchLocalAgentQuota(token: string, { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {}) {
+  const path = refresh ? "/desktop/local-agent-quota?refresh=1" : "/desktop/local-agent-quota";
+  return request(token, path, localAgentQuota, { signal });
 }
 
 export function createProvider(

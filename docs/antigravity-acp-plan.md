@@ -86,6 +86,10 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 
 **2026-11-29 · 套餐额度查询保持下线。** 本机 `agy 1.5.18` 的 ACP 握手和新会话公布了 15 个命令，未列出 `/usage` 或 `/quota`。核对已有 17 次 prompt 回包和 45 条用量更新，只观察到会话 token 和上下文占用，没有套餐剩余比例或重置时间。旧版 Pudding 的后台 `agy -p /usage` 探测已下线。用户可在 Antigravity App 的模型选择器点 **View Usage**，或在交互式 `agy` 终端输入 `/usage`。CLI 的 `statusLine` 是终端定制入口，Pudding 不接入。[官方额度说明](https://antigravity.google/docs/cli/commands/usage) · [Google FAQ](https://antigravity.google/docs/faq) · [终端状态栏](https://antigravity.google/docs/cli/statusline/)
 
+**2026-12-01 · 恢复桌面端套餐额度面板。** 在模型选择器的 Antigravity 标题栏点击仪表盘，Pudding 用本机已登录的官方 CLI 执行 `agy -p /usage --output-format json`，并为本次调用开启斜杠命令。实测 `agy 1.5.21` 返回 `Gemini Models` 和 `Claude and GPT models` 两组额度，报告 0 轮对话、0 个 token。在现有 dev 中点击仪表盘，两组的每周和 5 小时剩余比例、重置时间均与回包一致。面板内只有刷新按钮，1 分钟内重开复用结果，手动刷新重新查询。远程网页端沿用 Google 官方额度页。[官方额度命令](https://antigravity.google/docs/cli/commands/usage) · [官方 CLI 使用说明](https://antigravity.google/docs/faq#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts)
+
+当 CLI 给某个时段返回 `disabled: true` 和剩余比例时，面板仍显示取整的百分比和进度环，并注明「此时段限额暂不生效」。倒计时使用该时段返回的重置时间。
+
 本地原始证据位于被 Git 忽略的 `.codex-tmp/acp-probe/`：`discovery-result.json`、`main.jsonl`、`resume-*.jsonl`、`load-*.jsonl`、`mcp-*.jsonl` 和 `bundled.jsonl`。原始日志含一次性邀请及本地会话信息，不提交到仓库；本文记录可共享的结论。
 
 **剩余边界：** 未登录测试改用空数据目录后仍自动复用系统钥匙串，因此不能标为已覆盖；没有退出用户现有登录。握手另声明 `_meta.antigravity.systemPrompt.append`，本轮没有验证其请求格式及生效方式，不能据此声称已接通系统提示词。长任务原生进程收尾、异常退出和完整 Skill 热加载仍按第 2、3 步验收。现有实测支持继续第 2 步，暂不调整总工期估算。
@@ -262,7 +266,7 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 
 #### 2026-11-24 第 4 步实现与验证
 
-- Core 新增仅桌面可访问的 `GET /desktop/local-agent-catalog`。在独立空目录创建探测 ACP 会话，逐个设置返回的模型并读取实际 `configOptions`，最后关闭会话／进程并清理临时目录。不发 prompt、不挂载宿主工具、不改变正在聊天的会话。前端共享 Query 缓存五分钟，可手动刷新；真实发送仍独立核对模型与档位。
+- 首版 `GET /desktop/local-agent-catalog` 仅供桌面访问，在独立空目录逐个切换模型读取档位。前端共享五分钟缓存，支持手动刷新。现行实现在一次 `session/new` 回包中读取完整目录，详见下文「模型与输入」。
 - 本机独立安装版 `agy 1.5.16` 返回 **11 个模型**，一次完整目录请求约 **2.7 秒**。普通 Neon 有 low／medium／high／xhigh，Flash 有 low／medium／high；不套用 API 模型的固定五档。模型列表 hover 展示实际档位。当时仅普通桌面对话提供本地 Agent 目录。
 - 双栏点击来源只浏览；选择模型才保存。失败停留在列表，保留原模型。未安装或 CLI 启动／登录错误的条目仍可进入，显示错误及官方登录指引。左侧用分割线分隔 Antigravity。已有配置与新对话共用目录和思考档位逻辑。
 - 在现有「ACP 工具验证」会话，从界面选择 Flash／low 并发送只读任务，**15 秒、一个 completed Turn** 内完成 `builtin_file_read` 与 `builtin_time_get_current`；正确读出测试标记与 UTC 时间，无原生工具调用。内部业务操作沿用原生工具展示，MCP 外层记录仅作为调试信息。
@@ -421,7 +425,7 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 
 `ModelCatalogProfile` 承载展示目录，来源标识和模型 ID 确定调用路径。专用 Provider 标识可采用 `local_agent:antigravity`，具体命名在实施时确定。Core 对它按本地 Agent 解析，覆盖 `resolveModel`、`SessionUsage` 和 `AudioInputSupported` 的相关分支。上下文用量采用 ACP 可提供的数据，缺失时显示未知，压缩由 Antigravity 管理。自动标题、提交信息生成及系统任务使用各自适用的执行路径。
 
-本次 `1.5.16` 的模型目录由 `session/new` 返回，首期使用专用空工作目录建立探测会话，读取 `configOptions` 后用 `session/close` 释放。探测仅提供可选配置，正式执行时在真实会话上核对和应用用户选择。先设置 `model`，再使用返回的有效选项设置 `thought_level`；恢复会话后也重新应用这两项。[ACP 会话配置](https://agentclientprotocol.com/protocol/v1/session-config-options)
+每次向 agy 查询模型目录时，Core 在空工作目录创建一个临时 ACP 会话。`session/new` 回包的 `configOptions` 中，`model` 列出可选模型，`thought_level` 给出当前模型的可选强度和选中值。其他模型的可选强度取自同一回包的 `models.availableModels`，默认强度由 agy 决定。三个 Orchestrator 预设在选择器中各占一项。读完即请求 `session/close`，再由后台按会话 ID 删除，失败会重试。整个查询只读取配置。[ACP 会话配置](https://agentclientprotocol.com/protocol/v1/session-config-options)
 
 模型选择先保存到 Pudding，真实 ACP 配置在发送时确认。正在运行时保存后续消息的目标选择，当前 Turn 和已排队消息沿用各自配置快照。新建或恢复真实会话后，发出 `session/prompt` 前核对目标模型及思考强度，失败则该轮报错，不静默改用其他配置。[模型设置入口](../web/src/hooks/useSessionModelSettings.ts)
 
@@ -442,6 +446,20 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 宿主 MCP 目录按当前会话模式、项目规则、插件和权限提供业务工具，支持读取与刷新 Skill。每次执行仍使用 Core 的实际权限检查。
 
 ### 审批与工具记录
+
+Antigravity 沿用输入框的三档会话审批。每轮开始时，Core 将会话当时的档位应用到 agy 原生工具，排队消息和继承父会话设置的子会话也走这条路径。运行中切档，Pudding 自带工具从下一次调用起使用新档位。输入框按钮显示当前选择，菜单说明两类工具各自的生效时间。
+
+| Pudding 档位 | agy 的实际设置 |
+| --- | --- |
+| 请求批准（`ask`） | ACP `mode=default`，编辑和命令按 agy 本机权限规则处理 |
+| 替我审批（`auto`） | ACP `mode=auto`，由 agy 判断是否请求审批 |
+| 完全访问（`full`） | 当前会话的 agy 进程使用 `--dangerously-skip-permissions --sandbox=false` 和 `mode=default` |
+
+进出完全访问时，Core 重启该会话的 agy 进程，使用已保存的 ACP 会话 ID 恢复上下文。同一档位的连续消息以及请求批准和替我审批之间的切换均复用进程。Pudding MCP 工具继续执行 Core 的审批规则。[agy 权限设置](https://antigravity.google/docs/agent-settings/)
+
+2026-12-02 在现有 macOS dev 和 agy 1.5.21 上，用同一个会话跑了六轮。由 agy 原生 `run_command` 启动的系统探针，在 auto、full、再回到 auto 时分别报告沙箱开启、关闭、开启。完全访问下删除专用测试目录时收到 0 次审批请求。重建相同目录并切回 auto 后，同一命令先被沙箱拦下，接着收到 1 次沙箱外执行审批。拒绝后两个样本文件均保留。六轮的 ACP 会话 ID 相同，首次进入 full 和随后回到 auto 的回复均能说出第一轮的随机口令。普通文件创建在本次 auto 测试中被直接放行。
+
+同版本另用原生 ACP 验证了运行中切档。在 `default` 下第一条命令等待审批时发送 `mode=auto`，收到确认后才批准第一条命令。同一轮的第二条命令仍弹审批，两条命令都报告沙箱关闭。反向从 `auto` 切到 `default` 时，同样在第二条命令前收到确认，两条命令均免审批且都在沙箱内运行。该版本接受会话配置更新，本轮的原生工具仍使用轮次开始时的权限。[ACP 会话配置](https://agentclientprotocol.com/protocol/session-config-options#setting-a-config-option)
 
 Pudding 启动的 agy 通过当前对话的宿主 MCP 使用 `discover_tools` 查找工具与参数，使用 `run_tool` 执行。若 agy 同时从个人配置拉起 `puddingd mcp --home`，新版启动器在本地完成握手，返回空工具列表。单独启动的 agy 可通过邀请连接 Pudding 会话，再使用 `pudding_session_tools` 和 `pudding_session_call`。
 

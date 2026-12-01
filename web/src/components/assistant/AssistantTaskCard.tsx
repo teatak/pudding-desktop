@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { MessageCircle, RefreshCw } from "lucide-react";
 import { APIError, getSession } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
@@ -24,26 +24,52 @@ const statusDotClass = {
   unavailable: "bg-muted-foreground",
 };
 
-export function AssistantTaskCard({ token, task, error = false, onRetry, presentation = "rail" }: {
+type Presentation = "rail" | "overview";
+const recentTaskCount = 2;
+
+export function AssistantTaskList({ token, tasks, error = false, onRetry, presentation = "rail" }: {
   token: string;
-  task?: AssistantTask;
+  tasks: AssistantTask[];
   error?: boolean;
   onRetry: () => void;
-  presentation?: "rail" | "overview";
+  presentation?: Presentation;
 }) {
   const { t } = useI18n();
   const headingID = useId();
+  const [expanded, setExpanded] = useState(false);
+  if (!tasks.length && !error) return null;
+  const active = tasks.filter(task => task.status === "running" || task.status === "queued");
+  const settled = tasks.filter(task => task.status !== "running" && task.status !== "queued");
+  const hiddenCount = settled.length - recentTaskCount;
+  const visible = [...active, ...(expanded ? settled : settled.slice(0, recentTaskCount))];
+  return <section aria-labelledby={headingID} className="pointer-events-auto min-w-0">
+    <h2 id={headingID} className={cn("font-medium", presentation === "rail"
+      ? "flex min-h-6 items-center px-4 py-1.5 text-xs"
+      : "mb-2.5 text-sm")}>{t("assistant.tasks")}</h2>
+    {error && <div role="alert" className="flex min-w-0 items-center gap-2 p-2 text-xs text-destructive">
+      <span className="min-w-0 flex-1">{t("assistant.tasksLoadFailed")}</span>
+      <Button type="button" size="xs" variant="ghost" aria-label={`${t("assistant.tasksLoadFailed")} · ${t("common.retry")}`} onClick={onRetry}><RefreshCw className="size-3" />{t("common.retry")}</Button>
+    </div>}
+    <ul className={cn("flex flex-col", presentation === "rail" ? "gap-0.5" : "gap-2")}>
+      {visible.map(task => <AssistantTaskCard key={task.taskID} token={token} task={task} presentation={presentation} />)}
+    </ul>
+    {hiddenCount > 0 && <Button type="button" size="xs" variant="ghost" aria-expanded={expanded}
+      className={cn("mt-1 text-muted-foreground", presentation === "rail" && "mx-2")}
+      onClick={() => setExpanded(!expanded)}>
+      {expanded ? t("session.showLess") : t("session.showMore").replace("{count}", String(hiddenCount))}
+    </Button>}
+  </section>;
+}
+
+function AssistantTaskCard({ token, task, presentation }: { token: string; task: AssistantTask; presentation: Presentation }) {
+  const { t } = useI18n();
   const target = useQuery({
-    queryKey: queryKeys.session(task?.sessionID || ""),
-    queryFn: () => getSession(token, task!.sessionID),
-    enabled: Boolean(task) && hasAPIAuthentication(token),
+    queryKey: queryKeys.session(task.sessionID),
+    queryFn: () => getSession(token, task.sessionID),
+    enabled: hasAPIAuthentication(token),
     retry: false,
   });
   const unavailable = Boolean(target.data?.archivedAt) || target.error instanceof APIError && target.error.status === 404;
-  if (!task) return error ? <div role="alert" className="pointer-events-auto flex min-w-0 items-center gap-2 p-2 text-xs text-destructive">
-    <span className="min-w-0 flex-1">{t("assistant.tasksLoadFailed")}</span>
-    <Button type="button" size="xs" variant="ghost" aria-label={`${t("assistant.tasksLoadFailed")} · ${t("common.retry")}`} onClick={onRetry}><RefreshCw className="size-3" />{t("common.retry")}</Button>
-  </div> : null;
   const status = task.pendingApprovals ? "pendingApproval" : task.pendingUserInputs ? "pendingInput" : task.status;
   const summary = assistantTaskPreview(task.summary || "");
   const statusLabel = t(unavailable ? "session.unavailable" : `collaboration.${status}`);
@@ -66,11 +92,7 @@ export function AssistantTaskCard({ token, task, error = false, onRetry, present
     </div>
     {summary && <p data-assistant-task-summary className="mt-2 truncate text-xs text-muted-foreground">{summary}</p>}
   </>;
-  return <section aria-labelledby={headingID} data-assistant-task={task.taskID} data-task-status={status}
-    className="pointer-events-auto min-w-0">
-    <h2 id={headingID} className={cn("font-medium", presentation === "rail"
-      ? "flex min-h-6 items-center px-4 py-1.5 text-xs"
-      : "mb-2.5 text-sm")}>{t("assistant.tasks")}</h2>
+  return <li data-assistant-task={task.taskID} data-task-status={status} className="min-w-0">
     {unavailable ? <div className={bodyClassName}>{content}</div> : (
       <Link
         to="/"
@@ -82,5 +104,5 @@ export function AssistantTaskCard({ token, task, error = false, onRetry, present
         {content}
       </Link>
     )}
-  </section>;
+  </li>;
 }

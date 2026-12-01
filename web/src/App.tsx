@@ -968,7 +968,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
 
   return (
     <FloatingLayerScope scopeKey={JSON.stringify([view, selectedSessionID, splitSessionID, selectedStudioItemID, selectedStudioRevision])}>
-    <AppTooltipProvider delayDuration={250}>
+    <AppTooltipProvider delayDuration={150} skipDelayDuration={300}>
       <ApplicationServices token={token}>
             <SessionAttentionProvider token={token} activeSessionIDs={activeSessionIDs} readSessionIDs={readSessionIDs}>
             <WorkspaceActivityPreviewProvider sessionID={workspaceSessionID}>

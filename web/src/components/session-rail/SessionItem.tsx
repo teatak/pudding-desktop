@@ -1,8 +1,9 @@
 import { AssistantTaskSourceBadge } from "@/components/assistant/AssistantTaskSourceBadge";
-import { TruncatedTooltip } from "@/components/AppTooltip";
 import {
   type PointerEvent as ReactPointerEvent,
+  type TransitionEvent as ReactTransitionEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -71,6 +72,12 @@ type SessionItemProps = {
   onPointerDragCancel: () => void;
 };
 
+function updateTitleMask(event: ReactTransitionEvent<HTMLSpanElement>) {
+  if (event.nativeEvent.propertyName === "transform") {
+    event.currentTarget.toggleAttribute("data-session-title-scrolling", event.type === "transitionstart");
+  }
+}
+
 export function SessionItem({
   session,
   scheduledTaskCount,
@@ -115,6 +122,9 @@ export function SessionItem({
   const savingRef = useRef(false);
   const title = session.title || t("session.untitled");
   const titleRef = useRef<HTMLSpanElement>(null);
+  const [titleHovered, setTitleHovered] = useState(false);
+  const [titleFocused, setTitleFocused] = useState(false);
+  const revealTitle = (titleHovered || titleFocused) && !editing && !dragging && !suppressInteractiveState;
   const scheduledTaskLabel = t("schedule.sessionCount").replace("{count}", String(scheduledTaskCount));
   const inputRef = useRef<HTMLInputElement>(null);
   const browserMenuCommandRef = useRef<SessionMenuActionID | null>(null);
@@ -129,6 +139,22 @@ export function SessionItem({
   const menuGroups = useSessionMenuGroups({
     session, surface: "sidebar", running, hasProjects, projectChangePending, archivePending,
   });
+
+  useLayoutEffect(() => {
+    const text = titleRef.current;
+    const viewport = text?.parentElement;
+    if (!revealTitle || !text || !viewport) return;
+
+    const measure = () => {
+      const overflow = Math.max(0, text.scrollWidth - viewport.clientWidth);
+      text.style.setProperty("--session-title-overflow", String(overflow));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [revealTitle]);
 
   useEffect(() => {
     if (!editing) {
@@ -150,6 +176,8 @@ export function SessionItem({
 
   function startEditing() {
     if (!capabilities.sessionManagement) return;
+    setTitleHovered(false);
+    setTitleFocused(false);
     setDraft(session.title);
     setEditing(true);
   }
@@ -314,6 +342,7 @@ export function SessionItem({
   }
 
   function releasePointerFocus(event: ReactPointerEvent<HTMLButtonElement>) {
+    setTitleHovered(false);
     if (document.activeElement === event.currentTarget && !event.currentTarget.matches(":focus-visible")) {
       event.currentTarget.blur();
     }
@@ -397,64 +426,74 @@ export function SessionItem({
           </div>
         </SidebarMenuButton>
       ) : (
-        <TruncatedTooltip content={title} textRef={titleRef}>
-          <SidebarMenuButton
-            data-slot="sidebar-menu-button"
-            asChild
-            className={cn(
-              "col-span-full row-start-1 grid h-[30px] grid-cols-subgrid px-2 py-1 focus-visible:bg-sidebar-accent focus-visible:text-sidebar-accent-foreground focus-visible:ring-inset",
-              suppressInteractiveState
-                ? "hover:bg-transparent hover:text-sidebar-foreground active:bg-transparent active:text-sidebar-foreground"
-                : "group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-focus-within/menu-item:bg-sidebar-accent group-focus-within/menu-item:text-sidebar-accent-foreground",
-              actionsOpen && !selected && "bg-sidebar-accent text-sidebar-accent-foreground",
-            )}
-            isActive={selected}
-          >
-            <button
-              data-rail-session-action
-              data-session-item-id={session.id}
-              data-session-id={session.id}
-              type="button"
-              onClick={(event) => {
-                if (suppressClickRef.current) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  return;
-                }
-                selectSession();
-              }}
-              onDoubleClick={(event) => {
+        <SidebarMenuButton
+          data-slot="sidebar-menu-button"
+          asChild
+          className={cn(
+            "col-span-full row-start-1 grid h-[30px] grid-cols-subgrid px-2 py-1 focus-visible:bg-sidebar-accent focus-visible:text-sidebar-accent-foreground focus-visible:ring-inset",
+            suppressInteractiveState
+              ? "hover:bg-transparent hover:text-sidebar-foreground active:bg-transparent active:text-sidebar-foreground"
+              : "group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-focus-within/menu-item:bg-sidebar-accent group-focus-within/menu-item:text-sidebar-accent-foreground",
+            actionsOpen && !selected && "bg-sidebar-accent text-sidebar-accent-foreground",
+          )}
+          isActive={selected}
+        >
+          <button
+            data-rail-session-action
+            data-session-item-id={session.id}
+            data-session-id={session.id}
+            type="button"
+            onFocus={(event) => setTitleFocused(event.currentTarget.matches(":focus-visible"))}
+            onBlur={() => setTitleFocused(false)}
+            onPointerEnter={(event) => setTitleHovered(event.pointerType !== "touch")}
+            onClick={(event) => {
+              if (suppressClickRef.current) {
                 event.preventDefault();
                 event.stopPropagation();
-                startEditing();
-              }}
-              onPointerCancel={cancelPointerDrag}
-              onPointerDown={handlePointerDown}
-              onPointerLeave={releasePointerFocus}
-              onPointerMove={handlePointerMove}
-              onPointerUp={finishPointerDrag}
+                return;
+              }
+              selectSession();
+            }}
+            onDoubleClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              startEditing();
+            }}
+            onPointerCancel={cancelPointerDrag}
+            onPointerDown={handlePointerDown}
+            onPointerLeave={releasePointerFocus}
+            onPointerMove={handlePointerMove}
+            onPointerUp={finishPointerDrag}
+          >
+            {/* 标题前的 16px 位：有定时任务时放时钟标记，否则留空，标题左缘始终与画布项名称对齐。 */}
+            {session.assistantTaskActive ? <AssistantTaskSourceBadge iconOnly /> : scheduledTaskCount > 0 ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    role="img"
+                    aria-label={scheduledTaskLabel}
+                    className="flex size-4 shrink-0 items-center justify-center text-muted-foreground/50"
+                  >
+                    <Clock3 className="size-3.5!" aria-hidden="true" />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{scheduledTaskLabel}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <span aria-hidden="true" className="w-4 shrink-0" />
+            )}
+            <span
+              className="min-w-0 overflow-hidden font-medium"
+              onTransitionStart={updateTitleMask}
+              onTransitionEnd={updateTitleMask}
+              onTransitionCancel={updateTitleMask}
             >
-              {/* 标题前的 16px 位：有定时任务时放时钟标记，否则留空，标题左缘始终与画布项名称对齐。 */}
-              {session.assistantTaskActive ? <AssistantTaskSourceBadge iconOnly /> : scheduledTaskCount > 0 ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
-                      role="img"
-                      aria-label={scheduledTaskLabel}
-                      className="flex size-4 shrink-0 items-center justify-center text-muted-foreground/50"
-                    >
-                      <Clock3 className="size-3.5!" aria-hidden="true" />
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{scheduledTaskLabel}</TooltipContent>
-                </Tooltip>
-              ) : (
-                <span aria-hidden="true" className="w-4 shrink-0" />
-              )}
-              <span ref={titleRef} className="min-w-0 truncate font-medium">{title}</span>
-            </button>
-          </SidebarMenuButton>
-        </TruncatedTooltip>
+              <span ref={titleRef} className="pudding-session-title block w-max max-w-full truncate" data-reveal={revealTitle || undefined}>
+                {title}
+              </span>
+            </span>
+          </button>
+        </SidebarMenuButton>
       )}
       {!editing ? (
         <>

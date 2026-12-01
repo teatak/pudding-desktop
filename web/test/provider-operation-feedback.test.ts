@@ -49,6 +49,121 @@ test("a desktop picker restricted to Antigravity lets the user select its model 
   }
 });
 
+for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antigravity refresh preserves the selection and reports a failed refresh`, async (t) => {
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { ClientCapabilitiesContext, remoteCapabilities, desktopCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
+  const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
+  const { configureRemoteAPIBase, initAPIBase } = await server.ssrLoadModule("/src/state/apiBase.ts");
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity } } });
+  if (remote) {
+    configureRemoteAPIBase("fixture");
+    configureCookieAuthentication(true);
+  } else {
+    client.setQueryData(queryKeys.providers(), { providers: [] });
+  }
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear(); container.remove();
+    if (remote) { configureCookieAuthentication(false); initAPIBase(); }
+  });
+
+  let finishProviders: (response: Response) => void;
+  let finishRequest: (response: Response) => void;
+  let catalogRequests = 0;
+  t.mock.method(globalThis, "fetch", (url: string) => {
+    const path = new URL(url, "http://localhost").pathname;
+    if (remote && path === "/d/fixture/remote/models") return new Promise<Response>(resolve => { finishProviders = resolve; });
+    assert.equal(path, remote ? "/d/fixture/api/remote/models/antigravity" : "/desktop/local-agent-catalog");
+    catalogRequests++;
+    return new Promise<Response>(resolve => { finishRequest = resolve; });
+  });
+  const reply = (response: Response) => act(async () => { finishRequest(response); await tick(); });
+  const catalog = (...ids: string[]) => Response.json({
+    status: "ready", image: true, audio: false, embeddedContext: false,
+    models: ids.map(id => ({ id, displayName: id, reasoningOptions: [], defaultReasoning: "" })),
+  });
+  const option = (id: string) => document.querySelector<HTMLButtonElement>(`[data-model-option="local_agent:antigravity:${id}"]`);
+  const status = () => document.querySelector('[role="dialog"] [role="status"]')?.textContent;
+  const refresh = () => document.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.syncModels")}"]`)!;
+
+  await act(() => root.render(createElement(QueryClientProvider, { client },
+    createElement(ClientCapabilitiesContext.Provider, { value: remote ? remoteCapabilities : desktopCapabilities }, createElement(AppTooltipProvider, null,
+      createElement(ModelReasoningPicker, { token: remote ? "" : "test", allowLocalAgents: "antigravity",
+        value: { provider: "local_agent:antigravity", model: "current" }, reasoningValue: "", onReasoningChange() {} }))))));
+  await act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+  assert.equal(status(), translate(remote ? "common.loading" : "picker.agentLoading"));
+  await reply(catalog("current", "previous"));
+  const current = option("current");
+  assert.equal(current?.getAttribute("aria-current"), "true", "ready Agent models are visible even while API models are loading");
+  if (remote) await act(async () => { finishProviders(Response.json({ models: [] })); await tick(); });
+
+  await act(async () => { refresh().click(); refresh().click(); await tick(); });
+  assert.equal(catalogRequests, 2, "the initial load and one refresh each issue one request");
+  assert.equal(refresh().disabled, true);
+  assert.equal(status(), undefined);
+  assert.equal(option("current"), current);
+  assert.equal(option("previous")?.disabled, false);
+
+  await reply(Response.json(remote ? { error: "local_agent_unavailable" } : { error: "local_agent_unavailable", detail: "catalog unavailable" }, { status: 503 }));
+  assert.equal(status(), remote ? translate("picker.modelsRefreshFailed") : "catalog unavailable");
+  assert.equal(option("current"), current);
+  await act(async () => { refresh().click(); await tick(); });
+  assert.equal(option("previous")?.disabled, false);
+  await reply(catalog("current", "new"));
+  assert.equal(option("previous"), null);
+  assert.ok(option("new"));
+  assert.equal(option("current")?.getAttribute("aria-current"), "true");
+  assert.equal(status(), undefined);
+});
+
+test("connecting an Agent waits for the remembered model and creates the session with that model", async (t) => {
+  const { NewAgentSessionButton } = await server.ssrLoadModule("/src/components/DraftConversation.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useDraftStore } = await server.ssrLoadModule("/src/state/draftStore.ts");
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  client.setQueryData(queryKeys.providers(), { providers: [] });
+  client.setQueryData(queryKeys.codexAccount(), { installed: false, active: "", accounts: [] });
+  const model = { provider: "local_agent:antigravity", model: "flash" };
+  const previous = useDraftStore.getState().model;
+  useDraftStore.setState({ model });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear(); container.remove(); useDraftStore.setState({ model: previous });
+  });
+  let finishCatalog: (response: Response) => void;
+  let created: string | undefined;
+  const requests: Array<{ provider?: string; model?: string; externalAgent?: boolean }> = [];
+  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+    const path = new URL(url, "http://localhost").pathname;
+    if (path === "/desktop/local-agent-catalog") return new Promise<Response>(resolve => { finishCatalog = resolve; });
+    assert.equal(path, "/sessions");
+    assert.equal(init.method, "POST");
+    requests.push(JSON.parse(String(init.body)));
+    const now = new Date().toISOString();
+    return Response.json({ id: "connected", title: "", ...model, activeMode: "chat", modeLease: "none", approvalMode: "auto",
+      pinned: false, pinnedOrder: 0, running: false, backgroundProcessCount: 0, createdAt: now, updatedAt: now, lastActivityAt: now });
+  });
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+    createElement(NewAgentSessionButton, { token: "test", approvalMode: "auto", onCreated: (id: string) => { created = id; } })))));
+  const button = () => container.querySelector<HTMLButtonElement>('[data-draft-action="create-agent-session"]')!;
+  assert.equal(button().disabled, true);
+  await act(() => button().click());
+  assert.equal(requests.length, 0);
+  await act(async () => { finishCatalog(Response.json({ status: "ready", image: true, audio: false, embeddedContext: false,
+    models: [{ id: model.model, displayName: "Flash", reasoningOptions: [], defaultReasoning: "" }] })); await tick(); });
+  assert.equal(button().disabled, false);
+  await act(async () => { button().click(); await tick(); });
+  assert.equal(created, "connected");
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].provider, model.provider);
+  assert.equal(requests[0].model, model.model);
+  assert.equal(requests[0].externalAgent, undefined);
+});
+
 type EditorHeader = { title: string; onBack: () => void };
 
 async function setup(picker = false, locale = "en", onHeaderChange?: (header: EditorHeader | null) => void) {

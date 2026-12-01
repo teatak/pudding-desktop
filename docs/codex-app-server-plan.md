@@ -109,6 +109,22 @@ Core 管理授权状态，Desktop 打开系统浏览器。首次生成稳定的�
 
 本次修复了原生失败命令摘要遗漏退出码，以及 PDF 无法内联时缺少导出指引。宿主回归测试覆盖连接关闭后拒绝工具调用，Codex 协议测试覆盖其他线程、过期轮次和取消后的审批请求。真实开发结果见第 5 步。
 
+#### Codex 原生工具的会话审批
+
+Core 在每轮开始时读取该会话的审批档位，通过 `thread/start` 或 `thread/resume` 同时设置原生工具的沙箱和审批策略。运行中切档，Pudding 自带工具从下一次调用起使用新档位，Codex 原生工具从下一轮起使用新档位。已启动的命令按启动时的权限运行。需要用户决定的请求显示在 Pudding 的审批栏。[Codex 审批与沙箱](https://developers.openai.com/codex/agent-approvals-security/)
+
+| Pudding 档位 | Codex 沙箱 | Codex 审批 | 实际行为 |
+| --- | --- | --- | --- |
+| 请求批准（`ask`） | `read-only` | `untrusted` | 只读检查可以直接进行。原生文件修改和不受信任的命令请求批准。 |
+| 替我审批（`auto`） | `workspace-write` | `on-request` | 可在工作区内编辑和运行命令，需要在沙箱外操作时请求批准。 |
+| 完全访问（`full`） | `danger-full-access` | `never` | 原生补丁和命令免审批，命令在终端沙箱外运行。 |
+
+2026-12-02 在现有 macOS dev 的同一个 GPT-6.2-Sol 会话实测。接入前，选 full 后原生补丁仍会弹审批。接入后，ask 下修改工作区文件弹了 1 次，拒绝后文件保留原内容。切到 auto 后，同一处工作区内修改直接成功。full 下，原生补丁成功修改了工作区外的专用样本文件，审批 0 次。还原样本再切回 auto，同一个补丁弹了 1 次，拒绝后文件保留原内容。
+
+同一个 macOS 进程沙箱探针通过 Codex 原生命令在 auto、full、再回到 auto 时分别返回 `1 → 0 → 1`。通过 Pudding 自己的 `builtin_command_run` 以默认参数执行同一探针，full 返回 `0`（宿主执行），切回 auto 返回 `1`（沙箱执行）。六轮均续接原来的 Codex 线程，进入 full 和恢复 auto 后都能说出第一轮的随机口令。
+
+在同一 dev 会话中又验证了运行中切档。原生补丁等待审批时切到 full，拒绝该补丁后，Pudding 的下一条命令已在沙箱外，Codex 原生命令仍在沙箱内。此前排队的下一轮启动后，两者都在沙箱外。反向在运行中通过桌面菜单切回 auto，Pudding 的下一条命令立即回到沙箱，Codex 原生命令在下一轮回到沙箱。两次切换都续接同一个 Codex 线程，后续回复均能说出首轮口令。[Codex 运行中引导](https://developers.openai.com/codex/app-server/#steer-an-active-turn)
+
 ### 5. 完成真实开发验收与开源发布准备
 
 用现有 dev 修一个可复现的 Pudding 工具问题：确认修复前测试失败，让 Codex 通过 Pudding MCP 检索、修改、运行同一个测试，核对实际 diff 和通过结果。再覆盖写入审批被拒、运行中停止、会话内小组件，以及远程发送／重试被拒。用 agy 回归原有登录、续接、审批和工具展示。

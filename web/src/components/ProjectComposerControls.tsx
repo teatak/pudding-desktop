@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
 import { pathBasename } from "@/lib/displayPath";
+import { antigravityProfileID, codexProfileID } from "@/lib/modelCatalog";
 import { cn } from "@/lib/utils";
 
 const approvalModes: ApprovalMode[] = ["ask", "auto", "full"];
@@ -64,22 +65,31 @@ export function SessionApprovalPicker({ session, token, onSaved }: { session: Se
     },
     onError: () => toast.error(t("composer.projectApprovalSaveFailed")),
   });
-  return <ApprovalModePicker value={session.approvalMode} busy={save.isPending} onChange={value => save.mutate(value)} />;
+  return <ApprovalModePicker value={session.approvalMode} provider={session.provider}
+    busy={save.isPending} onChange={value => save.mutate(value)} />;
 }
 
 export function ApprovalModePicker({
   value,
+  provider,
   busy = false,
   onChange,
 }: {
   value: ApprovalMode;
+  provider?: string;
   busy?: boolean;
   onChange: (approvalMode: ApprovalMode) => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const agent = provider === antigravityProfileID ? "Antigravity" : provider === codexProfileID ? "Codex" : undefined;
   const CurrentApprovalIcon = value ? approvalModeIcons[value] : null;
   const currentLabel = value ? t(`composer.projectApproval.${value}`) : t("composer.projectApproval");
+  function describeMode(mode: ApprovalMode) {
+    if (!agent) return t(`composer.projectApproval.${mode}.desc`);
+    if (mode === "full") return t("composer.localAgentApproval.full", { agent });
+    return t(`composer.${agent === "Codex" ? "codexApproval" : "agyApproval"}.${mode}`);
+  }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -110,7 +120,7 @@ export function ApprovalModePicker({
         sideOffset={8}
       >
         <p data-session-approval-scope className="px-2 py-1.5 text-xs text-muted-foreground">
-          {t("composer.projectApproval.scope")}
+          {agent ? t("composer.localAgentApproval.scope", { agent }) : t("composer.projectApproval.scope")}
         </p>
         {approvalModes.map((mode) => {
           const ApprovalIcon = approvalModeIcons[mode];
@@ -142,7 +152,7 @@ export function ApprovalModePicker({
                   {t(`composer.projectApproval.${mode}`)}
                 </span>
                 <span className="text-[11px] leading-4 text-muted-foreground">
-                  {t(`composer.projectApproval.${mode}.desc`)}
+                  {describeMode(mode)}
                 </span>
               </span>
               {selected ? <Check className="absolute top-2 right-2 size-3.5" /> : null}

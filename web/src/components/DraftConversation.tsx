@@ -112,7 +112,8 @@ const draftAttachmentSessionID = "draft";
 const emptyDraftModel: DraftModelValue = {};
 
 export function draftModelStatus(catalog: ReturnType<typeof useModelCatalog>, value: DraftModelValue) {
-  if (!catalog.isSuccess) return "pending";
+  const localAgent = value.provider === antigravityProfileID || value.provider === codexProfileID;
+  if (!localAgent && !catalog.isSuccess) return "pending";
   if (resolveCatalogModel(catalog.profiles, value)) return "available";
   if (value.provider === antigravityProfileID && !catalog.localQuery.isSuccess) return "pending";
   if (value.provider === codexProfileID && (!catalog.codex.account.isSuccess ||
@@ -247,7 +248,7 @@ export function DraftConversation({ token, projectID, widgetDraft, ...approval }
     }
   }, [modelStatus, modelValue.model, modelValue.provider, setModelValue]);
 
-  if (providersQuery.isPending) {
+  if (providersQuery.isPending && !hasConfiguredModel) {
     return <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" />;
   }
 
@@ -426,9 +427,14 @@ export function NewAgentSessionButton({ token, projectID, approvalMode, onCreate
   const { t } = useI18n();
   const modelValue = useDraftStore((state) => state.model);
   const providersQuery = useModelCatalog(token, true);
-  const resolvedModel = providersQuery.isSuccess && resolveCatalogModel(providersQuery.profiles, modelValue)
-    ? modelValue
-    : emptyDraftModel;
+  const modelStatus = draftModelStatus(providersQuery, modelValue);
+  const resolvedModel = modelStatus === "available" ? modelValue : emptyDraftModel;
+  let catalogLoading = providersQuery.isPending;
+  if (modelValue.provider === antigravityProfileID) {
+    catalogLoading = providersQuery.localQuery.isFetching;
+  } else if (modelValue.provider === codexProfileID) {
+    catalogLoading = providersQuery.codex.account.isFetching || providersQuery.codex.models.isFetching;
+  }
   return (
     <NewAgentSessionAction
       approvalMode={approvalMode}
@@ -436,7 +442,7 @@ export function NewAgentSessionButton({ token, projectID, approvalMode, onCreate
       token={token}
       projectID={projectID}
       modelValue={resolvedModel}
-      loading={providersQuery.isPending}
+      loading={modelStatus === "pending" && catalogLoading}
       label={t("agent.connect")}
       onCreated={onCreated}
     />
@@ -1286,7 +1292,7 @@ function DraftComposer({
               {capabilities.configuration && projectID ? <DraftProjectName projectID={projectID} token={token} /> : null}
               {capabilities.configuration && (draftVoiceSession
                 ? <SessionApprovalPicker session={draftVoiceSession} token={token} onSaved={updated => { setDraftVoiceSession(updated); onApprovalModeChange(updated.approvalMode); }} />
-                : <ApprovalModePicker value={approvalMode} onChange={onApprovalModeChange} busy={submitPending} />)}
+                : <ApprovalModePicker value={approvalMode} provider={modelValue.provider} onChange={onApprovalModeChange} busy={submitPending} />)}
               {needsModelSetup && !capabilities.nativeActions ? <span className="ml-auto text-xs text-muted-foreground">{t("draft.configureToSend")}</span> : <ModelReasoningPicker
                 className="ml-auto min-w-0"
                 token={token}

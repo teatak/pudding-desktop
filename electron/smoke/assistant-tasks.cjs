@@ -17,6 +17,7 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
 建议：注意防晒，穿轻薄透气衣物。详见[天气报告](https://example.com/weather)。`;
   let assistantRound = 0, taskID;
   const releases = new Map(), failures = [], workers = [];
+  const parallelTasks = ['Parallel alpha', 'Parallel beta'];
   const provider = http.createServer(async (req, res) => {
     try {
       let raw = ''; for await (const chunk of req) raw += chunk;
@@ -32,7 +33,9 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
         assert.ok(!body.tools?.some(tool => tool.function.name.startsWith('builtin_assistant_')));
         assert.ok(!system.includes('PRIVATE_USER') && !system.includes('PRIVATE_PREFERENCE'));
         const last = JSON.stringify(body.messages.findLast(m => m.role === 'user')?.content);
-        if (last.includes('MANUAL_INPUT')) finish({ content: 'UNRELATED_MANUAL_REPLY' });
+        const parallel = parallelTasks.find(title => last.includes(title));
+        if (parallel) releases.set(parallel, () => finish({ content: parallel + ' verified' }));
+        else if (last.includes('MANUAL_INPUT')) finish({ content: 'UNRELATED_MANUAL_REPLY' });
         else releases.set(last.includes('WORK_TWO') ? 'two' : 'one', () => finish({ content: last.includes('WORK_TWO') ? 'FOLLOWUP_VERIFIED_RESULT' : originalResult }));
         return;
       }
@@ -42,6 +45,12 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
         assert.ok(body.tools.some(tool => tool.function.name === name));
         const args = round === 0 ? { title: 'Assigned work fixture', prompt: 'WORK_ONE: produce a short result and state validation.' } : { task_id: taskID, prompt: 'WORK_TWO: continue the same task and verify the change.' };
         finish({ tool_calls: [{ index: 0, id: `assignment-${round}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, 'tool_calls');
+      } else if (round === 6) {
+        const tool_calls = parallelTasks.map((title, index) => ({
+          index, id: 'parallel-' + index, type: 'function',
+          function: { name: 'builtin_assistant_task_dispatch', arguments: JSON.stringify({ title, prompt: title }) },
+        }));
+        finish({ tool_calls }, 'tool_calls');
       } else if (round === 2 || round === 5) {
         const expected = round === 2 ? 'ORIGINAL_VERIFIED_RESULT' : 'FOLLOWUP_VERIFIED_RESULT';
         assert.ok(body.messages.some(m => String(m.content).includes('Assigned work result:') && String(m.content).includes(expected)));
@@ -215,5 +224,25 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
     assert.equal((await tasks(sid)).tasks.length, 0);
     assert.equal(assistantRound, 6, 'deletion does not create or report new work');
     check('archived task cards disable opening; archived and deleted deep links never open another conversation; permanent deletion removes the task card');
+    await input(composer, '请同时派两项独立任务');
+    await click('[data-assistant-page] button[type=submit]');
+    await waitFor(() => parallelTasks.every(title => releases.has(title)), 'both workers reached the provider');
+    const parallel = (await tasks(sid)).tasks;
+    assert.deepEqual(parallel.map(t => t.title).sort(), parallelTasks);
+    assert.equal(new Set(parallel.map(t => t.sessionID)).size, 2);
+    const readCards = scope => js(`Array.from(document.querySelectorAll(${JSON.stringify(scope + ' [data-assistant-task]')}), row => ({
+      id: row.dataset.assistantTask, status: row.dataset.taskStatus,
+      session: new URL(row.querySelector('a').href).searchParams.get('session'),
+      summary: row.querySelector('[data-assistant-task-summary]')?.textContent
+    }))`);
+    const matches = (rows, status) => parallel.every(t => rows.some(row =>
+      row.id === t.taskID && row.session === t.sessionID && row.status === status
+      && (status === 'running' || row.summary === t.title + ' verified')));
+    await waitFor(async () => matches(await readCards('[data-activity-cards]'), 'running'), 'two independently linked running cards');
+    await click('.pudding-workspace-focus-control button[aria-expanded]');
+    await waitFor(async () => matches(await readCards('[data-overview-assistant-tasks]'), 'running'), 'both running assignments in overview');
+    for (const title of parallelTasks) releases.get(title)();
+    await waitFor(async () => matches(await readCards('[data-overview-assistant-tasks]'), 'completed'), 'each card shows its own result');
+    check('parallel work conversations have distinct running cards, destinations and result previews');
   } finally { provider.closeAllConnections(); await new Promise(resolve => provider.close(resolve)); }
 };

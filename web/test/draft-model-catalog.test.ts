@@ -39,6 +39,8 @@ test("an Antigravity draft waits for its own catalog before clearing a remembere
     ...configured, localAgentModelCatalog({ status: "ready", models: [{ id: "flash" }] }),
   ] };
   assert.equal(draftModelStatus(ready, selection), "available");
+  assert.equal(draftModelStatus({ ...ready, isSuccess: false }, selection), "available");
+  assert.equal(draftModelStatus({ ...ready, isSuccess: false }, { provider: "mock", model: "mock" }), "pending");
   assert.equal(draftModelStatus(ready, { ...selection, model: "removed" }), "unavailable");
 });
 
@@ -106,13 +108,13 @@ test("expired metadata authentication dispatches the shared expiry event and nev
   }
 });
 
-async function draftHTML(remote: boolean, selectedModel = "mock", options: { profiles?: typeof profile[]; widgetDraft?: string; userMessagesPending?: boolean; localAgent?: "antigravity" | "codex"; codexCatalogError?: boolean; antigravityIconURL?: string } = {}) {
+async function draftHTML(remote: boolean, selectedModel = "mock", options: { profiles?: typeof profile[]; apiModelsPending?: boolean; widgetDraft?: string; userMessagesPending?: boolean; localAgent?: "antigravity" | "codex"; codexCatalogError?: boolean; antigravityIconURL?: string } = {}) {
   configureRemoteAPIBase("desktop-test");
   configureCookieAuthentication(remote);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   // Deliberately seed private provider cache even in the remote case: the browser
   // must resolve only approved metadata, never reuse a configuration cache.
-  client.setQueryData(queryKeys.providers(), { providers: options.profiles ?? [profile] });
+  if (remote || !options.apiModelsPending) client.setQueryData(queryKeys.providers(), { providers: options.profiles ?? [profile] });
   const metadataURL = remoteMetadataURL("/models");
   if (options.localAgent === "antigravity") client.setQueryData(remote ? ["remote-antigravity-models", metadataURL] : queryKeys.localAgentCatalog(), {
     status: "ready", image: true, audio: false, embeddedContext: true,
@@ -136,7 +138,7 @@ async function draftHTML(remote: boolean, selectedModel = "mock", options: { pro
   if (options.antigravityIconURL) client.setQueryData(queryKeys.desktopApplicationIdentity("com.google.antigravity", "en"), {
     appID: "com.google.antigravity", name: "Antigravity", iconURL: options.antigravityIconURL,
   });
-  client.setQueryData(["remote-models", metadataURL], { models: metadata });
+  if (!options.apiModelsPending) client.setQueryData(["remote-models", metadataURL], { models: metadata });
   if (!options.userMessagesPending) client.setQueryData(queryKeys.userMessages(), bundledCatalog);
   client.setQueryData(queryKeys.starterPrompts(), { version: 1, items: [] });
   useDraftStore.setState({ model: { provider: options.localAgent ? `local_agent:${options.localAgent}` : "mock", model: selectedModel }, drafts: { [defaultDraftKey]: { text: "Shared new conversation", attachments: [], localFolders: [], partOrder: [] } } });
@@ -181,6 +183,18 @@ test("paired browsers can use either desktop Agent alongside ordinary model meta
     assert.ok(send);
     assert.doesNotMatch(send, /\sdisabled(?:=|\s|>)/);
     assert.ok(html.includes(label));
+  }
+});
+
+test("a draft can use its selected Agent while the API model list is loading", async () => {
+  for (const remote of [false, true]) {
+    for (const [localAgent, model, label] of [["antigravity", "flash", "ACP Flash"], ["codex", "fixture-codex", "Fixture Codex"]] as const) {
+      const html = await draftHTML(remote, model, { localAgent, apiModelsPending: true });
+      const send = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
+      assert.ok(send, `${localAgent} draft must render while waiting for API models`);
+      assert.doesNotMatch(send, /\sdisabled(?:=|\s|>)/);
+      assert.ok(html.includes(label));
+    }
   }
 });
 

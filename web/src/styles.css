@@ -1700,6 +1700,18 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
     font-weight: 500;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  [data-session-title-scrolling] {
+    mask-image: linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent);
+  }
+
+  .pudding-session-title[data-reveal] {
+    max-width: none;
+    transform: translateX(calc(-1px * var(--session-title-overflow, 0)));
+    transition: transform calc(30ms * var(--session-title-overflow, 0)) linear 450ms;
+  }
+}
+
 .pudding-session-rail [data-slot="sidebar-menu-button"][data-active="true"] {
   background-color: var(--sidebar-selected-background);
     color: var(--foreground);
@@ -2137,7 +2149,8 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
   }
 }
 
-.pudding-transcript-viewport {
+.pudding-transcript-viewport,
+[data-project-git-actions] textarea {
   scrollbar-color: color-mix(in oklch, var(--muted-foreground), transparent 55%) transparent;
 }
 

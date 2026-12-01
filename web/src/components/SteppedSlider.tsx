@@ -94,7 +94,7 @@ export function SteppedSlider({
       const ratio = relativeX / innerWidth;
       const nearestIndex = Math.round(ratio * totalSteps);
       const clampedIndex = Math.max(0, Math.min(nearestIndex, options.length - 1));
-      return { ratio, option: options[clampedIndex] || activeOptionRef.current };
+      return { ratio, option: options[clampedIndex] ?? activeOptionRef.current };
     },
     [activeIndex, options, totalSteps],
   );
@@ -137,7 +137,7 @@ export function SteppedSlider({
     setDragRatio(null);
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
     const finalOption = activeOptionRef.current;
-    if (finalOption) {
+    if (options.includes(finalOption)) {
       onChange(finalOption);
     }
   };

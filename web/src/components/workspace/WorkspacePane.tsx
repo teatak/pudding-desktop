@@ -10,7 +10,7 @@ import { ScheduledTaskDetail } from "@/components/ScheduledTasksPane";
 import { useChildSessions } from "@/hooks/useChildSessions";
 import { useAssistant } from "@/hooks/useAssistant";
 import { useAssistantTasks } from "@/hooks/useAssistantTasks";
-import { AssistantTaskCard } from "@/components/assistant/AssistantTaskCard";
+import { AssistantTaskList } from "@/components/assistant/AssistantTaskCard";
 import { useScheduledTasks } from "@/lib/scheduledTasks";
 import { useSessionEvents } from "@/hooks/useSessionEvents";
 import { refreshLatestTurns } from "@/components/transcript/useTranscriptTurns";
@@ -151,7 +151,7 @@ export const WorkspacePane = memo(function WorkspacePane({
   const assistant = useAssistant(token);
   const assistantConversation = actorSessionID === assistant.data?.assistant?.sessionID;
   const assistantTasks = useAssistantTasks(token, actorSessionID, presented && assistantConversation);
-  const assistantTask = assistantTasks.data?.tasks[0];
+  const assignedTasks = assistantTasks.data?.tasks ?? [];
   const scheduledTasksQuery = useScheduledTasks(token);
   const scheduledTasks = useMemo(() => (scheduledTasksQuery.data?.tasks || []).filter(
     (task) => task.sessionID === actorSessionID && task.state !== "deleted",
@@ -534,7 +534,7 @@ export const WorkspacePane = memo(function WorkspacePane({
         <WorkspaceLibrary key={actorSessionID} searchRef={librarySearchRef}
           active={presented && activeApp === "library"} sessionID={actorSessionID} token={token} entries={libraryQuery.data?.entries || []}
           childSessions={children} childrenQuery={childrenQuery}
-          assistantTask={assistantConversation && (assistantTask || assistantTasks.isError) ? <AssistantTaskCard token={token} task={assistantTask} error={assistantTasks.isError}
+          assistantTask={assistantConversation && (assignedTasks.length > 0 || assistantTasks.isError) ? <AssistantTaskList token={token} tasks={assignedTasks} error={assistantTasks.isError}
             onRetry={() => void assistantTasks.refetch()} presentation="overview" /> : undefined}
           scheduledTasks={scheduledTasks} scheduledTasksQuery={scheduledTasksQuery}
           browserTabsQuery={browserTabsQuery}
