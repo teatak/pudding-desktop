@@ -461,6 +461,38 @@ test('popup crash recovery stays with its owner and a recovered page dismisses i
   popupContents.emit('responsive');assert.equal(prompts[0].signal.aborted,true);
 });
 
+test('a popup can recover when a crash interrupts its initial frame tracking setup', {timeout: 2000}, async t => {
+  const {host,slot,request}=await recoveryFixture(t);
+  const contents=new FakeWebContents(903),debug=contents.debugger;
+  contents.url='https://popup.test/';
+  const started=Promise.withResolvers(),interrupted=Promise.withResolvers();
+  const send=debug.sendCommand.bind(debug);
+  let interruptedOnce=false;
+  debug.sendCommand=(method,params)=>{
+    if(method==='Page.addScriptToEvaluateOnNewDocument' && !interruptedOnce) {
+      interruptedOnce=true;
+      started.resolve();
+      return interrupted.promise;
+    }
+    return send(method,params);
+  };
+  const loads=[];
+  contents.loadURL=async url=>{
+    loads.push(url);
+    // Electron delivers the old command's failure when recovery navigates.
+    interrupted.reject(new Error('Target crashed'));
+    contents.emit('dom-ready');
+  };
+  host.bindPopupWindow(slot,new FakeBrowserWindow(contents),{url:contents.url});
+  await started.promise;
+  contents.emit('render-process-gone');
+  const [{windowID}]=host.listWindows(slot);
+  await host.reload({...request,windowID});
+  assert.deepEqual(loads,[contents.url]);
+  assert.ok(debug.commands.some(command=>command.method==='Target.setAutoAttach'),
+    'frame tracking must finish on the recovered popup');
+});
+
 test('a popup end from a failed generation cannot restore the next operation\'s host window', async t => {
   const {host,slot}=await recoveryFixture(t);
   const contents=new FakeWebContents(904),window=new FakeBrowserWindow(contents);

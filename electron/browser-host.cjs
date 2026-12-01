@@ -1659,8 +1659,14 @@ class BrowserHost {
       if(!current()) return;
       const error=slot.runtime.fail(code);
       slot.loading=false;slot.selectionText='';slot.findRequestID=0;
-      slot.cdpAttached=false;slot.cdpReady=null;
       cancelNavigationSettlement(slot);rejectNavigationWaiter(slot,error);rejectWebviewWaiters(slot,error);
+      if(code==='browser_renderer_crashed') {
+        // Electron can keep the debugger attached after a crash. End that session
+        // so recovery installs frame tracking on the new renderer.
+        detachDebugger(slot);
+      } else {
+        slot.cdpAttached=false;slot.cdpReady=null;
+      }
       publish();
       if(slot.popupWindow && this.showRecovery && !slot.recovering) {
         slot.recoveryPrompt?.abort();
