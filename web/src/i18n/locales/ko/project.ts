@@ -35,6 +35,7 @@ export default {
   "project.gitCommitAll": "모두 스테이징 후 커밋",
   "project.gitCommitMessage": "커밋 메시지",
   "project.gitCommitPlaceholder": "커밋 메시지 입력",
+  "project.gitClearModel": "모델 선택 지우기",
   "project.gitGenerateCommitMessage": "커밋 메시지 생성",
   "project.gitCommitMessageGenerated": "커밋 메시지가 생성되었습니다",
   "project.gitStartTitle": "변경 사항을 비교할 파일 선택",

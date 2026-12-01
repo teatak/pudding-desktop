@@ -66,7 +66,9 @@ app.whenReady().then(async () => {
     menu.find(item => item.label === 'inspectElement').click();
     await opened;
     assert.equal(guest.isDevToolsOpened(), true);
+    const inspectClosed = once(guest, 'devtools-closed');
     guest.closeDevTools();
+    await inspectClosed;
     console.log('PASS main open, close/reopen and Inspect Element:', targetSession === widgetSession ? 'widget' : 'browser');
   }
   const [widget] = guestsForHost(webContents.getAllWebContents(), window.webContents, widgetSession);

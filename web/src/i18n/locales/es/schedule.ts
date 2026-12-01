@@ -84,6 +84,8 @@ export default {
   "schedule.awaiting_input": "Requiere una respuesta",
   "schedule.completed": "Completado",
   "schedule.failed": "Fallido",
+  "schedule.localAgentStartDeclined": "Esta ejecución requería iniciarse desde la aplicación de escritorio. Pulsa «{action}» en Pudding para volver a ejecutarla.",
+  "schedule.codexManualRun": "Codex requiere un inicio manual. Pulsa «{action}» en la aplicación de escritorio o selecciona Antigravity o un modelo de API en la conversación vinculada para ejecutar la tarea según el horario.",
   "schedule.cancelled": "Cancelado",
   "schedule.skipped": "Omitido",
   "schedule.missed": "Sin ejecutar",

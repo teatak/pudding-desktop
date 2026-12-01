@@ -20,6 +20,7 @@ import {
   taskDate,
   taskShortDate,
   taskNextRunLabel,
+  scheduledRunReason,
   scheduledTaskStatus,
   scheduleLabel,
   reportTaskError,
@@ -800,6 +801,7 @@ export function ScheduledTaskDetail({
   });
   const visibleRuns = showHistory ? runs.data?.runs : runs.data?.runs.slice(0, runPreviewCount);
   const canExpandHistory = Boolean(runs.data && (runs.data.runs.length > runPreviewCount || runs.data.hasMore));
+  const runAction = t(task.state === "ended" && task.latestRun ? "schedule.runAgain" : "schedule.run");
   const openRun = (run: ScheduledTaskRun) => {
     revealScheduledRun(run);
     onOpenSession(run.sessionID);
@@ -852,11 +854,7 @@ export function ScheduledTaskDetail({
             ) : (
               <Play className="size-3.5" />
             )}
-            {t(
-              task.state === "ended" && task.latestRun
-                ? "schedule.runAgain"
-                : "schedule.run",
-            )}
+            {runAction}
           </PageActionButton>
           <ScheduledTaskActionsMenu
             action={action}
@@ -961,9 +959,7 @@ export function ScheduledTaskDetail({
         ) : (
           <div className={sectionListClassName}>
             {visibleRuns.map((run) => {
-              const reason = run.reason === "missed" || run.reason === "busy"
-                ? t(`schedule.${run.reason}`)
-                : run.detail || run.reason;
+              const reason = scheduledRunReason(run, runAction, t);
               const inlineReason = run.status === "skipped" && (run.reason === "missed" || run.reason === "busy");
               return (
                 <Collapsible className="px-4 py-2.5" data-scheduled-task-history-run={run.id} key={run.id}>
@@ -1184,7 +1180,10 @@ function TaskForm({
     enabled: !task,
   });
   const values = form.watch();
-  const { profiles } = useModelCatalog(token);
+  const { profiles } = useModelCatalog(
+    token,
+    !task && values.sessionID === newSessionValue ? "antigravity" : false,
+  );
   const modelAvailable = profiles.some(
     (profile) =>
       profile.id === values.provider &&

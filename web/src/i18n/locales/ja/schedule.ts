@@ -84,6 +84,8 @@ export default {
   "schedule.awaiting_input": "入力が必要",
   "schedule.completed": "完了",
   "schedule.failed": "失敗",
+  "schedule.localAgentStartDeclined": "このタスクの実行にはデスクトップアプリからの操作が必要でした。Pudding デスクトップアプリで「{action}」をクリックすると再実行できます。",
+  "schedule.codexManualRun": "Codex は手動で起動します。デスクトップアプリで「{action}」をクリックするか、定刻に自動実行するには関連する会話で Antigravity または API モデルを選択してください。",
   "schedule.cancelled": "キャンセル済み",
   "schedule.skipped": "スキップ済み",
   "schedule.missed": "未実行",

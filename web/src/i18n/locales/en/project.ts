@@ -35,6 +35,7 @@ export default {
   "project.gitCommitAll": "Stage all and commit",
   "project.gitCommitMessage": "Commit message",
   "project.gitCommitPlaceholder": "Enter a commit message",
+  "project.gitClearModel": "Clear model selection",
   "project.gitGenerateCommitMessage": "Generate commit message",
   "project.gitCommitMessageGenerated": "Commit message generated",
   "project.gitStartTitle": "Select a file to view diff",

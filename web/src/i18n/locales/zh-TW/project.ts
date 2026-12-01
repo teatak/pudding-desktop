@@ -35,6 +35,7 @@ export default {
   "project.gitCommitAll": "全部暫存並提交",
   "project.gitCommitMessage": "提交訊息",
   "project.gitCommitPlaceholder": "輸入提交訊息",
+  "project.gitClearModel": "清除模型選擇",
   "project.gitGenerateCommitMessage": "產生提交訊息",
   "project.gitCommitMessageGenerated": "已產生提交訊息",
   "project.gitStartTitle": "選取檔案比對變更",

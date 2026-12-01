@@ -667,6 +667,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       git={gitRepositories.length > 0 ? (
         <ProjectGitSection
           key={sessionID}
+          projectID={rootsQuery.data?.projectID}
           dirtyRootIDs={dirtyRootIDs}
           repositories={gitRepositories}
           sessionID={sessionID}

@@ -84,6 +84,8 @@ export default {
   "schedule.awaiting_input": "需要回覆",
   "schedule.completed": "執行完成",
   "schedule.failed": "執行失敗",
+  "schedule.localAgentStartDeclined": "當時需要在桌面版手動啟動，這次任務未執行。可在 Pudding 桌面版點選「{action}」補執行。",
+  "schedule.codexManualRun": "Codex 需要手動啟動。可在桌面版點選「{action}」，或在關聯對話改選 Antigravity 或 API 模型，讓任務依排程自動執行。",
   "schedule.cancelled": "已取消",
   "schedule.skipped": "已跳過",
   "schedule.missed": "未執行",

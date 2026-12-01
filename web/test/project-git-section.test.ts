@@ -5,9 +5,10 @@ import { act, createElement } from 'react';
 import { createTestViteServer } from './vite-test-server.ts';
 
 const dom = new JSDOM('<!doctype html><body></body>', { url: 'http://localhost', pretendToBeVisual: true });
-for (const name of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'Event', 'Element', 'Node', 'DocumentFragment', 'CustomEvent', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame'] as const) {
+for (const name of ['window', 'document', 'localStorage', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'Event', 'Element', 'Node', 'NodeFilter', 'DocumentFragment', 'CustomEvent', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame'] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
 const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
@@ -29,7 +30,7 @@ test('temporary folders enter version control only when Git is present, without 
   assert.equal(showProjectGitRepository({ ...temporary, root: { id: 'folder', name: 'Folder' }, status: { ...status, available: false } }), true, 'ordinary folders retain their initialization action');
 });
 
-async function setup(t: any, stagedCount = 0, repositoryCount = 1) {
+async function setup(t: any, stagedCount = 0, repositoryCount = 1, projectID?: string, sessionID = 'session') {
   setLocale('en');
   const requests: any[] = [], opened: any[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -42,7 +43,7 @@ async function setup(t: any, stagedCount = 0, repositoryCount = 1) {
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
   await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, { delayDuration: 0 }, createElement(ProjectGitSection, {
-    dirtyRootIDs: new Set(), sessionID: 'session', token: 'token',
+    dirtyRootIDs: new Set(), projectID, sessionID, token: 'token',
     repositories: Array.from({ length: repositoryCount }, (_, index) => ({
       root: { id: index ? `root${index + 1}` : 'root', name: index ? `repo${index + 1}` : 'repo' },
       status: { ...status, rootID: index ? `root${index + 1}` : 'root', stagedCount },
@@ -56,7 +57,7 @@ async function setup(t: any, stagedCount = 0, repositoryCount = 1) {
     textarea.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   });
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  return { textarea, requests, opened, container };
+  return { textarea, requests, opened, container, client };
 }
 
 for (const mode of ['native', 'legacy', 'composition', 'composition-end', 'shift', 'plain', 'control', 'meta']) {
@@ -189,4 +190,130 @@ test('truncated branches in the picker reveal their full name in a tooltip on ho
     await new Promise(done => setTimeout(done, 20));
   });
   assert.equal(document.querySelector('[role="tooltip"]'), null);
+});
+
+test('first-use selection generates once and follows the project across sessions and repositories', async t => {
+  const ui = await setup(t, 0, 2, 'project-model', 'first');
+  const provider = 'test-profile', model = 'draft-model';
+  const drafts: Record<string, string>[] = [];
+  const catalog = { providers: [{ id: provider, displayName: 'Test profile', models: [{ id: model }, { id: 'other-model' }] }] };
+  ui.client.setQueryData(['providers'], catalog);
+  const serve = async (url: string, init: RequestInit) => {
+    if (String(url).endsWith('/commit/draft')) {
+      drafts.push(JSON.parse(String(init.body)));
+      return Response.json({ message: 'feat: generated' });
+    }
+    if (String(url).endsWith('/codex/account')) return Response.json({ installed: false, accounts: [] });
+    if (String(url).endsWith('/local-agent-catalog')) return Response.json({ status: 'not_installed', models: [], image: false, audio: false, embeddedContext: false });
+    throw new Error('unexpected request ' + url);
+  };
+  t.mock.method(globalThis, 'fetch', serve);
+  const pencil = (container: HTMLElement) => container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!;
+  const chooser = () => ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('picker.selectModel')}"]`)!;
+  const click = async (element: HTMLElement) => act(async () => element.click());
+  const option = (id: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent?.trim() === id)!;
+  async function checkPickerOwner(opener: HTMLButtonElement, other: HTMLButtonElement) {
+    const dialog = document.querySelector('[role="dialog"]')!;
+    assert.equal(opener.getAttribute('aria-controls'), dialog.id);
+    assert.equal(opener.getAttribute('aria-expanded'), 'true');
+    assert.notEqual(other.getAttribute('aria-expanded'), 'true');
+    await act(async () => dialog.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.equal(document.activeElement, opener);
+  }
+  await click(pencil(ui.container));
+  await checkPickerOwner(pencil(ui.container), chooser());
+  await click(pencil(ui.container));
+  assert.equal(drafts.length, 0);
+  await click(option(model));
+  assert.deepEqual(drafts, [{ rootID: 'root', provider, model, language: 'en' }]);
+  assert.equal(ui.textarea.value, 'feat: generated');
+  assert.ok(pencil(ui.container).title.includes(model));
+  await click([...ui.container.querySelectorAll('span')].find(el => el.textContent === 'repo2')!);
+  await click(pencil(ui.container));
+  assert.deepEqual(drafts.at(-1), { rootID: 'root2', provider, model, language: 'en' });
+
+  const another = await setup(t, 0, 1, 'project-model', 'second');
+  t.mock.method(globalThis, 'fetch', serve);
+  await click(pencil(another.container));
+  assert.equal(drafts.length, 3);
+  assert.equal(another.textarea.value, 'feat: generated');
+
+  await click(chooser());
+  await checkPickerOwner(chooser(), pencil(ui.container));
+  await act(async () => chooser().dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+  await click(option('other-model'));
+  assert.equal(drafts.length, 3, 'changing an existing selection only updates the binding');
+  assert.ok(pencil(another.container).title.includes('other-model'));
+
+  const unbound = await setup(t, 0, 1, undefined, 'third');
+  unbound.client.setQueryData(['providers'], catalog);
+  t.mock.method(globalThis, 'fetch', serve);
+  await click(pencil(unbound.container));
+  assert.equal(drafts.length, 3);
+  assert.ok(option(model));
+  await click(option(model));
+  assert.equal(drafts.at(-1)?.model, model);
+  assert.ok(pencil(ui.container).title.includes('other-model'));
+  await click(chooser());
+  const clear = [...document.querySelectorAll('button')].find(el => el.textContent === translate('project.gitClearModel'))!;
+  await click(clear);
+  assert.ok(pencil(another.container).title.includes(translate('picker.selectModel')));
+  assert.ok(pencil(unbound.container).title.includes(model));
+  assert.equal(JSON.parse(localStorage.getItem('pudding.gitCommitModels')!).state.selections['project:project-model'], undefined);
+  await click(pencil(another.container));
+  assert.equal(drafts.length, 4, 'the first click after clearing opens the picker without generating');
+});
+
+test('a removed commit model opens the picker and waits for an explicit replacement', async t => {
+  const ui = await setup(t, 0, 1, 'removed-model');
+  ui.client.setQueryData(['providers'], { providers: [{ id: 'p', displayName: 'P', models: [{ id: 'gone' }, { id: 'replacement' }] }] });
+  const attempts: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (String(url).endsWith('/codex/account')) return Response.json({ installed: false, accounts: [] });
+    if (String(url).endsWith('/local-agent-catalog')) return Response.json({ status: 'not_installed', models: [], image: false, audio: false, embeddedContext: false });
+    if (String(url).endsWith('/providers')) return Response.json({ providers: [{ id: 'p', displayName: 'P', protocol: 'openai-compatible', baseURL: '', apiKeySet: true, models: [{ id: 'replacement' }] }] });
+    assert.ok(String(url).endsWith('/commit/draft'));
+    const { model } = JSON.parse(String(init.body));
+    attempts.push(model);
+    return model === 'gone' ? Response.json({ error: 'no_model' }, { status: 400 }) : Response.json({ message: 'fix: replacement' });
+  });
+  const select = async (name: string) => act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === name)!.click());
+  await act(async () => ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!.click());
+  await select('gone');
+  assert.deepEqual(attempts, ['gone']);
+  await select('replacement');
+  assert.deepEqual(attempts, ['gone', 'replacement']);
+  assert.equal(ui.textarea.value, 'fix: replacement');
+});
+
+test('commit model picker lists every provider group and searches across them', async t => {
+  const ui = await setup(t, 0, 1, 'model-search');
+  ui.client.setQueryData(['providers'], { providers: [
+    { id: 'p1', displayName: 'One', models: [{ id: 'engine-a', displayName: 'Flash' }] },
+    { id: 'p2', displayName: 'Two', models: [{ id: 'engine-b', displayName: 'Flash' }, { id: 'other' }] },
+  ] });
+  const requests: Record<string, string>[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (String(url).endsWith('/codex/account')) return Response.json({ installed: false, accounts: [] });
+    if (String(url).endsWith('/local-agent-catalog')) return Response.json({ status: 'not_installed', models: [], image: false, audio: false, embeddedContext: false });
+    assert.ok(String(url).endsWith('/commit/draft'));
+    requests.push(JSON.parse(String(init.body)));
+    return Response.json({ message: 'fix: draft' });
+  });
+  const click = async (element: HTMLElement) => act(async () => element.click());
+  const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  await click(ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!);
+  assert.deepEqual(options().map(el => el.textContent), ['Flash', 'Flash', 'other']);
+  const groups = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="group"]')];
+  assert.deepEqual(groups.map(group => group.querySelectorAll('[role="option"]').length), [1, 2]);
+  const search = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(search, 'Two engine-b');
+    search.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  assert.deepEqual(options().map(el => el.textContent), ['Flash']);
+  await act(async () => search.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  assert.deepEqual(requests, [{ rootID: 'root', provider: 'p2', model: 'engine-b', language: 'en' }]);
 });

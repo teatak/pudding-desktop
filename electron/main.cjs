@@ -31,7 +31,7 @@ const packageMetadata = require("../package.json");
 const { createWidgetBuildQueue } = require("./widget-build.cjs");
 const { WidgetDevelopment } = require("./widget-development.cjs");
 const { widgetPartition, hardenWidgetWebview, configureWidgetSession, configureWidgetGuest, captureWidgetGuest } = require("./widget-webview.cjs");
-const { guestsForHost, openGuestDevTools, guestDevToolsShortcut } = require("./guest-devtools.cjs");
+const { guestsForHost, openGuestDevTools, openOrChooseGuestDevTools, guestDevToolsShortcut } = require("./guest-devtools.cjs");
 const { operateWidgetGuest } = require("./widget-page-operations.cjs");
 const { WidgetPermissionController } = require("./widget-permissions.cjs");
 const { createWidgetPermissionPrompts } = require("./widget-permission-prompts.cjs");
@@ -617,14 +617,16 @@ function createMainWindow() {
   window.webContents.on("did-attach-webview", (_event, guestContents) => {
     configureWidgetGuest(guestContents, widgetSession, openAllowedExternalURL);
     bindEditContextMenu(guestContents, window);
+    const isBrowserGuest = guestContents.session === session.fromPartition(managedBrowserPartition);
     guestContents.on("before-input-event", (event, input) => {
       if (input.type !== "keyDown") return;
       const isCmdOrCtrl = process.platform === "darwin" ? input.meta : input.control;
-      const devToolsTarget = guestDevToolsShortcut(input, process.platform);
+      const devToolsTarget = guestDevToolsShortcut(input, process.platform, isBrowserGuest);
       if (!app.isPackaged && devToolsTarget) {
         event.preventDefault();
         if (devToolsTarget === "focused") openGuestDevTools(guestContents);
-        else showGuestDevTools(devToolsTarget === "widget" ? widgetPartition : managedBrowserPartition);
+        else if (devToolsTarget === "widget") showWidgetDevTools();
+        else sendDesktopMenuCommand("inspect-browser-tab");
         return;
       }
       if (!isCmdOrCtrl) return;
@@ -834,22 +836,15 @@ function toggleApplicationDevTools() {
   window.webContents.toggleDevTools();
 }
 
-function showGuestDevTools(partition) {
+function showWidgetDevTools() {
   const window = getMainWindow();
   if (!window || window.isDestroyed()) return;
-  const guests = guestsForHost(webContents.getAllWebContents(), window.webContents, session.fromPartition(partition));
-  const focused = guests.find(guest => guest.isFocused());
-  if (focused || guests.length === 1) {
-    openGuestDevTools(focused || guests[0]);
-  } else if (guests.length > 1) {
-    // Several guests can share a partition and URL. Never pick an arbitrary one.
-    Menu.buildFromTemplate(guests.map(guest => ({
-      label: `${guest.getTitle() || guest.getURL()} (#${guest.id})`,
-      click: () => { if (!guest.isDestroyed()) openGuestDevTools(guest); },
-    }))).popup({ window });
-  } else {
-    console.info(`[electron] no attached guest to inspect in ${partition}`);
+  const guests = guestsForHost(webContents.getAllWebContents(), window.webContents, session.fromPartition(widgetPartition));
+  if (!guests.length) {
+    console.info(`[electron] no attached guest to inspect in ${widgetPartition}`);
+    return;
   }
+  openOrChooseGuestDevTools(guests, items => Menu.buildFromTemplate(items).popup({ window }));
 }
 
 function updateApplicationMenu() {
@@ -944,13 +939,13 @@ function updateApplicationMenu() {
         id: "widget-open-devtools",
         label: nativeMenuText("widgetDevTools"),
         accelerator: "CmdOrCtrl+Alt+Shift+I",
-        click: () => showGuestDevTools(widgetPartition),
+        click: showWidgetDevTools,
       },
       {
         id: "browser-open-devtools",
         label: nativeMenuText("browserDevTools"),
         accelerator: "CmdOrCtrl+Alt+Shift+B",
-        click: () => showGuestDevTools(managedBrowserPartition),
+        click: () => sendDesktopMenuCommand("inspect-browser-tab"),
       },
       { type: "separator" },
     );

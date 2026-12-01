@@ -5,6 +5,7 @@ import { toast } from "@/lib/notifications";
 import {
   APIError,
   listScheduledTasks,
+  type ScheduledTaskRun,
   type TaskSchedule,
   type ScheduledTaskView,
 } from "@/api/client";
@@ -74,6 +75,24 @@ export function scheduledTaskStatus(task: ScheduledTaskView) {
       ? task.latestRun.status
       : task.state)
   );
+}
+export function scheduledRunReason(
+  run: ScheduledTaskRun,
+  runAction: string,
+  t: (key: string, values?: Record<string, string | number>) => string,
+) {
+  if (run.reason === "missed" || run.reason === "busy") {
+    return t(`schedule.${run.reason}`);
+  }
+  const detail = run.detail || run.reason;
+  if (run.handoff === "failed") {
+    if (detail === "Codex requires a manual start for scheduled tasks")
+      return t("schedule.codexManualRun", { action: runAction });
+    // Older records only contain the source error, without the model name.
+    if (detail === "local Agent conversations require an interactive desktop request")
+      return t("schedule.localAgentStartDeclined", { action: runAction });
+  }
+  return detail;
 }
 export function taskDate(
   value: string | undefined,

@@ -35,6 +35,7 @@ export default {
   "project.gitCommitAll": "すべてをステージしてコミット",
   "project.gitCommitMessage": "コミットメッセージ",
   "project.gitCommitPlaceholder": "コミットメッセージを入力",
+  "project.gitClearModel": "モデルの選択を解除",
   "project.gitGenerateCommitMessage": "コミットメッセージを生成",
   "project.gitCommitMessageGenerated": "コミットメッセージが生成されました",
   "project.gitStartTitle": "変更を比較するファイルを選択",

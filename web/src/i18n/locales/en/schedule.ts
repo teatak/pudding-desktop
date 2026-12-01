@@ -84,6 +84,8 @@ export default {
   "schedule.awaiting_input": "Needs input",
   "schedule.completed": "Completed",
   "schedule.failed": "Failed",
+  "schedule.localAgentStartDeclined": "This run required a desktop request. Click “{action}” in the Pudding desktop app to run it again.",
+  "schedule.codexManualRun": "Codex requires a manual start. Click “{action}” in the desktop app, or select Antigravity or an API model in the linked conversation to run on schedule.",
   "schedule.cancelled": "Cancelled",
   "schedule.skipped": "Skipped",
   "schedule.missed": "Not running",

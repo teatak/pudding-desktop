@@ -580,17 +580,19 @@ export function ModelReasoningPicker({
               <ChevronDown className={cn("size-3 shrink-0", visibleModel ? "text-muted-foreground" : "text-current")} />
             </span>
           ) : (
-            <span className={cn("flex h-5 min-w-0 flex-1 items-center gap-1.5", !visibleModel && "text-warning")}>
+            <span className={cn("flex h-5 min-w-0 flex-1 items-center gap-1 overflow-hidden", !visibleModel && "text-warning")}>
               <span className="pudding-composer-model-label min-w-0 flex-1 truncate">{label}</span>
-              {reasoningLabel && reasoningEffortColor ? (
+              {reasoningLabel ? (
+                <span className="pudding-composer-reasoning-detail shrink-0 text-muted-foreground/70">
+                  ·
+                </span>
+              ) : null}
+              {reasoningLabel ? (
                 <span
-                  className={cn(
-                    "pudding-composer-reasoning-detail relative inline-flex h-[18px] shrink-0 items-center overflow-hidden rounded border px-1.5 text-[11px] leading-none font-medium transition-[border-color,background-color,color,box-shadow] duration-150",
-                    reasoningEffortColor.badge,
-                  )}
+                  className="pudding-composer-reasoning-detail shrink-0 text-muted-foreground"
                   data-effort-level={activeReasoning}
                 >
-                  <span>{reasoningLabel}</span>
+                  {reasoningLabel}
                 </span>
               ) : null}
               <ChevronDown className={cn("size-3 shrink-0", visibleModel ? "text-muted-foreground" : "text-current")} />

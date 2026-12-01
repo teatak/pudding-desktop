@@ -35,6 +35,7 @@ export default {
   "project.gitCommitAll": "Alles vormerken und committen",
   "project.gitCommitMessage": "Commit-Nachricht",
   "project.gitCommitPlaceholder": "Commit-Nachricht eingeben",
+  "project.gitClearModel": "Modellauswahl löschen",
   "project.gitGenerateCommitMessage": "Commit-Nachricht generieren",
   "project.gitCommitMessageGenerated": "Commit-Nachricht generiert",
   "project.gitStartTitle": "Datei auswählen, um Änderungen zu vergleichen",

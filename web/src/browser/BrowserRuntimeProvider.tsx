@@ -42,6 +42,7 @@ import { Check, Globe, X } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { useI18n } from "@/i18n";
 import { AUTOMATION_PREVIEW_DISMISS_DELAY_MS } from "@/lib/automationPreview";
+import { onDesktopMenuCommand } from "@/lib/desktopBridge";
 
 type RuntimeEntry = {
   handle: ElectronWebviewRuntimeHandle;
@@ -90,6 +91,12 @@ export function BrowserRuntimeProvider({
   const automationHideTimersRef = useRef(new Map<string, number>());
   const automationLeasesRef = useRef(new Map<string, AutomationLease>());
   const retainedTokenRef = useRef(token);
+
+  useEffect(() => onDesktopMenuCommand(command => {
+    if (command !== "inspect-browser-tab") return;
+    const viewport = selectActiveViewport(viewportsRef.current);
+    if (viewport?.interactive) runtimesRef.current.get(viewport.key)?.handle.openDevTools();
+  }), []);
 
   useEffect(() => {
     if (retainedTokenRef.current === token) {

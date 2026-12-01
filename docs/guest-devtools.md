@@ -47,10 +47,10 @@ widgetSession.webRequest.onBeforeRequest((details, callback) => {
 | 在小组件或浏览器网页上右键 → 检查元素 | 打开该 guest 的独立 DevTools 并定位元素 |
 | guest 内按 macOS `⌘⌥I`、Windows/Linux `Ctrl+Shift+I`，或 `F12` | 打开当前 guest DevTools |
 | 查看 → 小组件开发者工具，`CmdOrCtrl+Alt+Shift+I` | 打开小组件 DevTools |
-| 查看 → 浏览器开发者工具，`CmdOrCtrl+Alt+Shift+B` | 打开内置浏览器 DevTools |
+| 查看 → 浏览器开发者工具，`CmdOrCtrl+Alt+Shift+B` | 直接调试当前内置浏览器标签页 |
 | 查看 → 切换开发者工具 | 保持打开主应用 DevTools |
 
-上述菜单和快捷键只在非打包开发版启用。专用菜单优先选中聚焦的匹配 guest；只有一个时直接打开；存在多个时弹出标题和 WebContents ID 选择列表。右键检查始终能精确选择目标。
+上述菜单和快捷键只在非打包开发版启用。在网页内按快捷键会直接打开该页的 DevTools。从地址栏或「视图」菜单触发时，调试工作区当前显示的网页。小组件菜单优先打开已聚焦的小组件。
 
 ## 主进程实现
 

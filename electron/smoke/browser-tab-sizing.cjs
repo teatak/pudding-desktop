@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {webContents} = require('electron');
+const {Menu, webContents} = require('electron');
 
 module.exports = async ({api, js, waitFor, click, check, screenshot, window, sessionID, reportDir}) => {
   const q = JSON.stringify;
@@ -185,4 +185,24 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window, ses
     check('transient presentation failure retries and reveals the selected page without another navigation');
   } finally { guests[0].capturePage = capture; }
   check('all sampled visible frames match the workspace');
+
+  const sharedURL = guests[0].getURL();
+  await api(`${route}/${tabs[1].id}/open`, 'POST', {url: sharedURL});
+  await waitFor(() => guests[1].getURL() === sharedURL && !guests[1].isLoading(), 'both tabs have the same URL');
+  for (const [i, guest] of guests.entries()) {
+    await select(tabs[i]);
+    if (i === 0) {
+      Menu.getApplicationMenu().getMenuItemById('browser-open-devtools').click();
+    } else {
+      guest.focus();
+      const modifiers = [process.platform === 'darwin' ? 'meta' : 'control', 'alt', 'shift'];
+      guest.sendInputEvent({type: 'keyDown', keyCode: 'B', modifiers});
+      guest.sendInputEvent({type: 'keyUp', keyCode: 'B', modifiers});
+    }
+    await waitFor(() => guest.isDevToolsOpened(), 'selected browser tab opens its own DevTools');
+    assert.equal(guests[1-i].isDevToolsOpened(), false);
+    guest.closeDevTools();
+    await waitFor(() => !guest.isDevToolsOpened(), 'selected tab DevTools closed');
+  }
+  check('menu and page shortcut inspect the selected tab with two identical URLs');
 };

@@ -474,11 +474,13 @@ export function generateProjectGitCommitMessage(
   token: string,
   sessionID: string,
   rootID: string,
+  provider: string,
+  model: string,
   language?: string,
 ): Promise<{ message: string }> {
-  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/commit/generate`, projectGitGenerateCommitMessageResponse, {
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/commit/draft`, projectGitGenerateCommitMessageResponse, {
     method: "POST",
-    body: JSON.stringify(projectGitGenerateCommitMessageRequest.parse({ rootID, language })),
+    body: JSON.stringify(projectGitGenerateCommitMessageRequest.parse({ rootID, provider, model, language })),
   });
 }
 

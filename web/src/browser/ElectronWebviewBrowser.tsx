@@ -42,6 +42,7 @@ import { Spinner } from "@/components/Spinner";
 import { useI18n } from "@/i18n";
 
 type WebviewElement = HTMLElement & {
+  openDevTools: () => void;
   getWebContentsId?: () => number;
   getURL?: () => string;
 };
@@ -69,6 +70,7 @@ type BrowserAutomationCursorState = {
 };
 
 export type ElectronWebviewRuntimeHandle = {
+  openDevTools: () => void;
   prepareForPresentation: () => Promise<boolean>;
   focusForAutomation: () => boolean;
   readyForCapture: () => boolean;
@@ -160,6 +162,9 @@ export const ElectronWebviewBrowser = forwardRef<ElectronWebviewRuntimeHandle, {
   }, [releaseAutomationFocus]);
 
   useImperativeHandle(ref, () => ({
+    openDevTools: () => {
+      if (webviewReadyRef.current) webviewRef.current?.openDevTools();
+    },
     prepareForPresentation: async () => {
       const node = webviewRef.current;
       if (!node?.isConnected) return false;

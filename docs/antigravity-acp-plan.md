@@ -8,9 +8,17 @@
 
 首个交付目标是**在现有 macOS dev 中，通过 Pudding MCP 修完一个真实 bug**，包括定位代码、修改、运行测试、查看结果和继续调整。验收同时记录任务是否完成、哪些步骤实际使用了 Pudding 工具，以及需要人工补充提示的环节。
 
-用户可以在桌面端的普通会话、小布和子会话里手动选择 Antigravity 聊天。本机 `agy acp` 复用 CLI 的登录。Pudding 无法从这条连接确认计费方式，因此只在用户直接发起的对话轮次中调用它。[Google 对交互式 ACP 使用的说明](https://github.com/google-antigravity/antigravity-cli/issues/1493)
+Pudding 通过本机官方 `agy acp` 运行 Antigravity，由 CLI 管理用户登录。Google 允许第三方界面通过 ACP 使用原版运行时，也允许其他 Agent 把它作为工具或子 Agent 调用。[Google Antigravity 条款第 6 节](https://antigravity.google/terms) · [官方 FAQ](https://antigravity.google/docs/faq)
 
-小布派活或自动创建子会话时，如果要继承的模型是 agy，就选用已配置的 API 模型。没有可用的 API 模型时，派工会提示先配置模型。已经手动选了 agy 的会话会拒绝自动派单和追单。子任务结果会保留，用户下次给 agy 发消息时可继续处理。定时任务也不能调用本机 agy。
+普通会话、小布和子会话都可直接选择 agy。定时任务到点后使用关联会话当时选择的模型，新建定时任务时也可以为新会话选择 agy。小布使用 agy 时，新建的工作会话继承该模型，也可以派给已有的 agy 会话或向它追单。向用户已有的会话派工仍要经过原有的派工审批。自动创建的 subsession 默认继承父轮次的 agy 模型，也可以显式选择其他可用模型。工作结果会自动通知父会话。
+
+**2026-12-01 · macOS dev 实测。** 新建定时任务的模型菜单可选「Antigravity · Gemini 4 Neon」。定时器到点触发 Gemini 4 Neon，父会话派发时只给了标题和任务内容。子会话自动继承 Gemini 4 Neon，算出 `17 × 23 = 391` 并回传。
+
+小布第一次派工时提出先查源码，经一次引导后，用 Orchestrator (Neon) 新建 agy 工作会话，收到 `19 × 29 = 551`。另一条定时任务到点后，小布自动向同一工作会话追单并收到 `23 × 29 = 667`。两条定时记录的触发来源均为 `scheduled`。
+
+同日复查发现，前端的消息类型漏了小布的派工回执 `assistant_task_result`，导致包含回执的整页历史加载失败。补齐后，在现有 dev 重新打开原小布会话，最近 20 轮（含两条回执）加载成功，界面显示了原来的 `667` 回复。
+
+另在独立的 dev 会话里让 Gemini 4 Neon 立即运行一个已暂停的定时任务。工具返回已入队，当前轮次结束后，任务运行一次并回复 `23 × 31 = 713`，计划仍为暂停。Core 回归测试也确认，小布按派工轮次的模型新建工作会话，派工后从 API 切到 agy 也能收到工作结果。
 
 Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](codex-app-server-plan.md)。
 
@@ -76,7 +84,7 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 | 取消后继续与关闭 | 同一会话在取消后成功回复 `ACP_CONTINUE_OK`；最后 `session/close` 返回成功。Pudding 最终为两个 completed Turn、一个 cancelled Turn | 普通取消保留会话，关闭才释放会话；后续新请求无需重建 |
 | 用量 | 观察到 `usage_update {used, size}`，prompt 结果还带 input/output/cachedRead/cachedWrite/thought/total token 字段 | 上下文占用和本轮累计用量分别保存；不能把累计 token 当作当前上下文大小 |
 
-**2026-11-29 · 套餐额度查询保持下线。** 本机 `agy 1.5.18` 的 ACP 握手和新会话公布了 15 个命令，未列出 `/usage` 或 `/quota`。核对已有 17 次 prompt 回包和 45 条用量更新，只观察到会话 token 和上下文占用，没有套餐剩余比例或重置时间。旧版 Pudding 曾在后台调用 `agy -p /usage`；Google 说明消费套餐不支持第三方应用封装该无界面模式。用户可在 Antigravity App 的模型选择器点 **View Usage**，或在交互式 `agy` 终端输入 `/usage`。CLI 的 `statusLine` 是终端定制入口，Pudding 不接入。[官方额度说明](https://antigravity.google/docs/cli/commands/usage) · [Google FAQ](https://antigravity.google/docs/faq) · [终端状态栏](https://antigravity.google/docs/cli/statusline/)
+**2026-11-29 · 套餐额度查询保持下线。** 本机 `agy 1.5.18` 的 ACP 握手和新会话公布了 15 个命令，未列出 `/usage` 或 `/quota`。核对已有 17 次 prompt 回包和 45 条用量更新，只观察到会话 token 和上下文占用，没有套餐剩余比例或重置时间。旧版 Pudding 的后台 `agy -p /usage` 探测已下线。用户可在 Antigravity App 的模型选择器点 **View Usage**，或在交互式 `agy` 终端输入 `/usage`。CLI 的 `statusLine` 是终端定制入口，Pudding 不接入。[官方额度说明](https://antigravity.google/docs/cli/commands/usage) · [Google FAQ](https://antigravity.google/docs/faq) · [终端状态栏](https://antigravity.google/docs/cli/statusline/)
 
 本地原始证据位于被 Git 忽略的 `.codex-tmp/acp-probe/`：`discovery-result.json`、`main.jsonl`、`resume-*.jsonl`、`load-*.jsonl`、`mcp-*.jsonl` 和 `bundled.jsonl`。原始日志含一次性邀请及本地会话信息，不提交到仓库；本文记录可共享的结论。
 
@@ -89,7 +97,7 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 - [x] 发送一条消息得到一个 Pudding Turn，正文、思考与终态可显示和读回。相同 `clientMessageID` 重试沿用已有接纳结果。
 - [x] 本地 Agent 选择经过 `resolveModel`、`SessionUsage` 等入口后仍正确，语音能力使用实际声明。创建、恢复或配置失败时有明确结果和可恢复的用户输入。
 - [x] 提交先保存消息并返回 Turn，再准备 ACP。准备或执行失败均保留消息和失败轮次，不恢复为草稿；新消息会带上此前未获 ACP 确认的历史。重复提交仍按 `clientMessageID` 处理。
-- [x] 零 API 配置时，自动标题使用首条消息生成的临时标题，手动生成提交信息提示需要可用的 API 模型。验证正常聊天和任务执行能继续使用 Antigravity。
+- [x] 零 API 配置时，自动标题使用首条消息生成的临时标题，手动生成提交信息可选择 Antigravity、Codex 或已配置的 API 模型。验证正常聊天和任务执行能继续使用 Antigravity。
 - [x] 普通停止、CLI 异常退出、停止后立即发送下一条消息均能正确收尾。页面刷新后能读回已完成记录和当前运行状态。
 - [x] 重启后恢复同一 ACP 会话，回放只用于恢复，历史消息数量正确。切换 Profile 后自动补齐近期历史，用户消息不改写（2026-11-25 自动交接调整）。
 - [x] 远程网关、重试与排队路径带上正确的请求来源，在启动本地 Agent 前执行桌面端范围检查。
@@ -105,7 +113,7 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 - 当时即时准备失败返回具体错误，输入仍在草稿里（2026-11-25 统一审查已改为先接纳，见下方记录）。重复 `clientMessageID` 在启动 CLI 前查已有接纳结果。退出、取消和恢复复用原 Turn 收尾；失败后的 Retry 同时提供原请求，避免准备失败时 Agent 从未收到原任务。
 - 普通停止发送 `session/cancel`，等待原 prompt 收尾；超时才结束所属进程组。Core 关闭时释放托管 CLI。恢复优先 resume，load 的历史通知在 prompt 开始前不进入实时记录。
 - 交接采用近期历史的有界摘录，不额外调用 LLM。2026-11-25 改为自动处理：同目录切回优先复用；首次切入、目录变化或明确不可恢复时才新建，提示随 Turn 保存，摘录只进入 ACP prompt。早期确认弹窗的验收记录保留在下方，已由新流程替代。
-- 远程网关注入来源标记，覆盖客户端伪造头；Core 在创建／切换、Submit、Retry、队列编辑和实际执行入口检查范围。零 API Profile 不妨碍 ACP 对话；辅助标题保留临时标题，提交信息生成明确要求 API 模型。
+- 远程网关注入来源标记，覆盖客户端伪造头；Core 在创建／切换、Submit、Retry、队列编辑和实际执行入口检查范围。零 API Profile 不妨碍 ACP 对话；辅助标题保留临时标题，提交信息由用户为项目选定的模型生成。
 
 **现有 dev 的真实结果：** 继续使用 `PUDDING_UPDATE_TEST_STATE=available make desktop-dev-local`、`127.0.0.1:9679` 和 `~/.pudding-dev`，没有另开数据目录或另一份 Pudding。
 
@@ -419,7 +427,7 @@ Codex 的授权方式、协议适配和可复用部分见 [Codex 接入计划](c
 
 `Submit` 只做桌面来源、归属、幂等与配置快照等接纳检查，通过 `BeginTurn` 保存用户消息后立即返回。CLI 启动、真实会话创建或恢复、模型与思考强度确认都在该 Turn 内执行，必须在 `session/prompt` 前完成。前端收到接纳结果就清理本次草稿，不等待历史刷新；ACP 准备或调用失败标记失败轮次，消息不撤回，也不会覆盖用户新输入。只有接纳前的请求拒绝等情形保留草稿，交接不再阻塞发送。[输入框提交处理](../web/src/components/Composer.tsx) · [新对话提交处理](../web/src/components/DraftConversation.tsx)
 
-自动标题先由首条消息生成临时标题。存在适用的 API 模型时再按辅助调用路径生成标题，零 API 配置是正常状态，保留临时标题即可。存储或真实调用故障仍按现有错误处理。手动触发提交信息生成时，缺少适用 API 模型就提示配置模型或手工填写。辅助调用直接使用所选 API 配置，当前会话仍保存 Antigravity 的选择。
+自动标题先由首条消息生成临时标题。存在适用的 API 模型时再按辅助调用路径生成标题，零 API 配置是正常状态，保留临时标题即可。存储或真实调用故障仍按现有错误处理。首次生成提交信息时选择模型，选择保存在当前设备，同一项目的会话和仓库共用；独立会话单独保存。点铅笔使用已选模型，小箭头可更换模型。
 
 运行中的普通发送仍进入队列，下一轮执行；「立即引导」或引导快捷键则向同一个 ACP 会话追加 `session/prompt`，继续归属当前 Pudding Turn。等待 ACP 原生审批时拒绝引导并提示先处理审批，队列消息或草稿保留；远程来源不能通过引导接口驱动本地 Agent。图片、音频和文本内容按实际会话协商能力发送；PDF 等无法内联的附件保留元数据和附件引用，引导 Agent 通过 Pudding 导出到 temp 后读取或转换，附件缺失仍报错。
 

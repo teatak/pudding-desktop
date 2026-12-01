@@ -8,7 +8,6 @@ import {
   GitBranch,
   GitCommitHorizontal,
   Minus,
-  PenLine,
   Plus,
   RefreshCw,
   Undo2,
@@ -19,6 +18,7 @@ import { toast } from "@/lib/notifications";
 import { useImeCompositionGuard } from "@/hooks/useImeCompositionGuard";
 
 import {
+  APIError,
   discardProjectGit,
   generateProjectGitCommitMessage,
   getSettings,
@@ -31,6 +31,7 @@ import {
   type ProjectGitStatusFile,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
+import { antigravityProfileID, codexProfileID } from "@/lib/modelCatalog";
 import { gitCommitLanguageSetting, SETTINGS_KEYS } from "@/lib/appSettings";
 import {
   AppContextMenuContent,
@@ -64,6 +65,7 @@ import { ProjectFileTypeIcon } from "../ProjectFileTypeIcon";
 import type { ProjectGitDiffSelection, ProjectSelection } from "../types";
 import { projectGitOperationError, projectGitReadError } from "../projectErrors";
 import { isProjectGitStaged, isProjectGitWorking, projectGitStatusLabel, projectGitStatusTone } from "./gitStatus";
+import { CommitMessageGenerator, type CommitModel } from "./CommitMessageGenerator";
 import { ProjectGitBranchPicker } from "./ProjectGitBranchPicker";
 import type { ProjectGitRepositoryState } from "./types";
 
@@ -81,8 +83,9 @@ function projectGitBranchStatusSuffix(status?: ProjectGitStatus): string {
   return "*";
 }
 
-export function ProjectGitSection({ dirtyRootIDs, repositories, sessionID, token, onOpenDiff, onOpenFile }: {
+export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessionID, token, onOpenDiff, onOpenFile }: {
   dirtyRootIDs: ReadonlySet<string>;
+  projectID?: string;
   repositories: ProjectGitRepositoryState[];
   sessionID: string;
   token: string;
@@ -211,12 +214,12 @@ export function ProjectGitSection({ dirtyRootIDs, repositories, sessionID, token
     };
   }, []);
   const [generatingRootIDs, setGeneratingRootIDs] = useState<Record<string, boolean>>({});
-  const handleGenerate = useCallback(async (rootID: string) => {
+  const handleGenerate = useCallback(async (rootID: string, choice: CommitModel): Promise<"unavailable" | void> => {
     setGeneratingRootIDs((current) => ({ ...current, [rootID]: true }));
     try {
       const commitLangPref = gitCommitLanguageSetting(settingsQuery.data?.settings?.[SETTINGS_KEYS.gitCommitLanguage]);
       const language = commitLangPref === "auto" ? locale : commitLangPref;
-      const data = await generateProjectGitCommitMessage(token, sessionID, rootID, language);
+      const data = await generateProjectGitCommitMessage(token, sessionID, rootID, choice.provider, choice.model, language);
       if (mountedRef.current && data.message) {
         forgetGitAttempt(queryClient, token, sessionID, rootID, "commit");
         setCommitMessages((current) => ({ ...current, [rootID]: data.message }));
@@ -224,6 +227,13 @@ export function ProjectGitSection({ dirtyRootIDs, repositories, sessionID, token
       }
     } catch (error) {
       if (mountedRef.current) {
+        if (error instanceof APIError && error.code === "no_model") {
+          const catalogKey = choice.provider === codexProfileID ? ["desktop", "codex-models"]
+            : choice.provider === antigravityProfileID ? queryKeys.localAgentCatalog() : queryKeys.providers();
+          void queryClient.invalidateQueries({ queryKey: catalogKey });
+          toast.error(t("models.unavailableTip"));
+          return "unavailable";
+        }
         toast.error(projectGitOperationError(error, t));
       }
     } finally {
@@ -387,7 +397,7 @@ export function ProjectGitSection({ dirtyRootIDs, repositories, sessionID, token
                         <Textarea
                           ref={(el) => { inputRefs.current[repository.root.id] = el; }}
                           aria-label={t("project.gitCommitMessage")}
-                          className="min-h-7 max-h-32 resize-none px-2 py-1 pr-7 text-xs leading-5"
+                          className="min-h-7 max-h-32 resize-none px-2 py-1 pr-14 text-xs leading-5"
                           disabled={committing || isGenerating}
                           maxLength={16 * 1024}
                           placeholder={t("project.gitCommitPlaceholder")}
@@ -409,20 +419,13 @@ export function ProjectGitSection({ dirtyRootIDs, repositories, sessionID, token
                             }
                           }}
                         />
-                        <ShellActionButton
-                          aria-label={t("project.gitGenerateCommitMessage")}
-                          className="absolute right-1 top-1 size-5 p-0 text-muted-foreground hover:text-foreground"
+                        <CommitMessageGenerator
+                          token={token}
+                          scope={projectID ? `project:${projectID}` : `session:${sessionID}`}
+                          generating={isGenerating}
                           disabled={repositoryPending || !gitWrite || status.fileCount === 0 || isGenerating}
-                          size="icon-xs"
-                          title={t("project.gitGenerateCommitMessage")}
-                          onClick={() => void handleGenerate(repository.root.id)}
-                        >
-                          {isGenerating ? (
-                            <Spinner className="size-3" />
-                          ) : (
-                            <PenLine className="size-3" />
-                          )}
-                        </ShellActionButton>
+                          onGenerate={choice => handleGenerate(repository.root.id, choice)}
+                        />
                       </div>
                       <ButtonGroup className="w-full">
                         <Button

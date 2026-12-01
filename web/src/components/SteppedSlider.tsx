@@ -12,7 +12,7 @@ type SteppedSliderProps = {
   showLabels?: boolean;
 };
 
-type EffortColorConfig = { bg: string; text: string; badge: string; legendary?: boolean };
+type EffortColorConfig = { bg: string; text: string; legendary?: boolean };
 
 // Gray, green, blue, purple, gold. Use a warmer purple to separate it from blue;
 // dark surfaces keep that hue vivid without making the fill fluorescent.
@@ -20,27 +20,22 @@ const COLOR_PALETTE: EffortColorConfig[] = [
   {
     bg: "bg-gradient-to-b from-zinc-400 to-zinc-500 dark:from-zinc-400/90 dark:to-zinc-500/90",
     text: "text-zinc-600 dark:text-zinc-300 font-semibold",
-    badge: "border-zinc-400/55 bg-zinc-500/[0.06] text-zinc-600 dark:border-zinc-400/45 dark:bg-zinc-400/[0.08] dark:text-zinc-300",
   },
   {
     bg: "bg-gradient-to-b from-emerald-400 to-emerald-500 dark:from-emerald-400/85 dark:to-emerald-500/90",
     text: "text-emerald-600 dark:text-emerald-400 font-semibold",
-    badge: "border-emerald-500/55 bg-emerald-500/[0.08] text-emerald-600 dark:border-emerald-400/50 dark:bg-emerald-400/[0.1] dark:text-emerald-400",
   },
   {
     bg: "bg-gradient-to-b from-sky-400 to-blue-500 dark:from-sky-400/85 dark:to-blue-500/90",
     text: "text-blue-600 dark:text-blue-400 font-semibold",
-    badge: "border-blue-500/55 bg-blue-500/[0.08] text-blue-600 dark:border-blue-400/50 dark:bg-blue-400/[0.1] dark:text-blue-400",
   },
   {
     bg: "bg-gradient-to-b from-purple-400 to-purple-500 dark:from-purple-400/90 dark:to-purple-500/95",
     text: "text-purple-600 dark:text-purple-400 font-semibold",
-    badge: "border-purple-500/55 bg-purple-500/[0.08] text-purple-600 dark:border-purple-400/50 dark:bg-purple-400/[0.1] dark:text-purple-400",
   },
   {
     bg: "bg-gradient-to-b from-amber-400 to-amber-500 dark:from-amber-300/90 dark:to-amber-400/90",
     text: "text-amber-600 dark:text-amber-300/90 font-semibold",
-    badge: "pudding-effort-legendary-badge border-amber-400/80 bg-gradient-to-b from-amber-50/90 to-amber-100/75 text-amber-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_0_8px_rgba(245,158,11,0.32)] dark:border-amber-300/70 dark:from-amber-400/[0.18] dark:to-amber-500/[0.1] dark:text-amber-300 dark:shadow-[inset_0_1px_0_rgba(254,243,199,0.22),0_0_10px_rgba(251,191,36,0.34)]",
     legendary: true,
   },
 ];
@@ -66,15 +61,18 @@ export function SteppedSlider({
   const { t } = useI18n();
   const label = optionLabel || ((value: string) => t(`provider.reasoningEffort.${value}`));
   const trackRef = useRef<HTMLDivElement>(null);
-  const isDraggingRef = useRef(false);
+  const pointerDownRef = useRef(false);
+  const hasDraggedRef = useRef(false);
+  const dragStartXRef = useRef(0);
 
   const [isDragging, setIsDragging] = useState(false);
+  const [dragRatio, setDragRatio] = useState<number | null>(null);
   const [activeOption, setActiveOption] = useState(value);
   const activeOptionRef = useRef(value);
 
   // 外部 value 变更时（非拖拽中）同步内部即时状态
   useEffect(() => {
-    if (!isDraggingRef.current) {
+    if (!pointerDownRef.current) {
       setActiveOption(value);
       activeOptionRef.current = value;
     }
@@ -85,10 +83,10 @@ export function SteppedSlider({
   const currentIndex = options.indexOf(activeOption);
   const activeIndex = currentIndex >= 0 ? currentIndex : Math.max(options.indexOf(value), 0);
 
-  const calculateNearestOption = useCallback(
-    (clientX: number): string => {
+  const calculatePointerPosition = useCallback(
+    (clientX: number): { ratio: number; option: string } => {
       const track = trackRef.current;
-      if (!track) return activeOptionRef.current;
+      if (!track) return { ratio: activeIndex / totalSteps, option: activeOptionRef.current };
       const rect = track.getBoundingClientRect();
       const innerLeft = rect.left + 4 + 12;
       const innerWidth = Math.max(rect.width - 8 - 24, 1);
@@ -96,25 +94,34 @@ export function SteppedSlider({
       const ratio = relativeX / innerWidth;
       const nearestIndex = Math.round(ratio * totalSteps);
       const clampedIndex = Math.max(0, Math.min(nearestIndex, options.length - 1));
-      return options[clampedIndex] || activeOptionRef.current;
+      return { ratio, option: options[clampedIndex] || activeOptionRef.current };
     },
-    [options, totalSteps],
+    [activeIndex, options, totalSteps],
   );
 
   const handlePointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
-    isDraggingRef.current = true;
-    setIsDragging(true);
+    pointerDownRef.current = true;
+    hasDraggedRef.current = false;
+    dragStartXRef.current = e.clientX;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    const nextOption = calculateNearestOption(e.clientX);
-    setActiveOption(nextOption);
-    activeOptionRef.current = nextOption;
-    onPreviewChange?.(nextOption);
+    const { option: nextOption } = calculatePointerPosition(e.clientX);
+    if (nextOption !== activeOptionRef.current) {
+      setActiveOption(nextOption);
+      activeOptionRef.current = nextOption;
+      onPreviewChange?.(nextOption);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDraggingRef.current) return;
-    const nextOption = calculateNearestOption(e.clientX);
+    if (!pointerDownRef.current) return;
+    if (!hasDraggedRef.current) {
+      if (Math.abs(e.clientX - dragStartXRef.current) < 4) return;
+      hasDraggedRef.current = true;
+      setIsDragging(true);
+    }
+    const { ratio, option: nextOption } = calculatePointerPosition(e.clientX);
+    setDragRatio(ratio);
     if (nextOption !== activeOptionRef.current) {
       setActiveOption(nextOption);
       activeOptionRef.current = nextOption;
@@ -123,9 +130,11 @@ export function SteppedSlider({
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    if (!isDraggingRef.current) return;
-    isDraggingRef.current = false;
+    if (!pointerDownRef.current) return;
+    pointerDownRef.current = false;
+    hasDraggedRef.current = false;
     setIsDragging(false);
+    setDragRatio(null);
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
     const finalOption = activeOptionRef.current;
     if (finalOption) {
@@ -134,6 +143,7 @@ export function SteppedSlider({
   };
 
   const handleSelect = (opt: string) => {
+    setDragRatio(null);
     setActiveOption(opt);
     activeOptionRef.current = opt;
     onPreviewChange?.(opt);
@@ -150,9 +160,9 @@ export function SteppedSlider({
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const stepRatio = activeIndex / totalSteps;
-  const animClass = enableTransition
-    ? "transition-[left,width] duration-200 ease-out"
+  const displayRatio = dragRatio ?? (activeIndex / totalSteps);
+  const animClass = enableTransition && !isDragging
+    ? "transition-[left,width] duration-150 ease-out"
     : "";
   const currentEffortColor = getEffortColor(activeIndex, options.length);
 
@@ -180,7 +190,7 @@ export function SteppedSlider({
               animClass,
             )}
             style={{
-              width: `calc(${stepRatio} * (100% - 24px) + 24px)`,
+              width: `calc(${displayRatio} * (100% - 24px) + 24px)`,
             }}
           />
         </div>
@@ -191,7 +201,7 @@ export function SteppedSlider({
           {/* 各刻度圆点：hover 放大动画 + 平滑过渡，保持 cursor-default */}
           {options.map((opt, idx) => {
             const r = idx / totalSteps;
-            const isFilled = idx <= activeIndex;
+            const isFilled = r <= displayRatio + 0.001;
             return (
               <button
                 key={opt}
@@ -222,7 +232,7 @@ export function SteppedSlider({
               animClass,
             )}
             style={{
-              left: `calc(${stepRatio} * (100% - 24px))`,
+              left: `calc(${displayRatio} * (100% - 24px))`,
             }}
           >
             <div

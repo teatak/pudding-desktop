@@ -35,6 +35,7 @@ export default {
   "project.gitCommitAll": "Preparar todo y crear commit",
   "project.gitCommitMessage": "Mensaje de commit",
   "project.gitCommitPlaceholder": "Introducir mensaje de commit",
+  "project.gitClearModel": "Borrar la selección de modelo",
   "project.gitGenerateCommitMessage": "Generar mensaje de commit",
   "project.gitCommitMessageGenerated": "Mensaje de commit generado",
   "project.gitStartTitle": "Seleccione un archivo para comparar cambios",

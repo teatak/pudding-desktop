@@ -5,6 +5,24 @@ import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
 const { refreshLatestTurns, upsertTurnIntoPages, turnPagesReadyToReveal } = await server.ssrLoadModule("/src/components/transcript/useTranscriptTurns.ts");
+const { listTurns } = await server.ssrLoadModule("/src/api/client.ts");
+
+test("Puddy's history loads the assigned-work receipt and the reply together", async (t) => {
+  const sessionID = "puddy";
+  const turnID = "wake";
+  const createdAt = "2026-12-01T05:00:00Z";
+  const messages = [
+    { id: "receipt", role: "system", kind: "assistant_task_result", text: "Work completed" },
+    { id: "reply", role: "assistant", kind: "text", text: "The answer is 667" },
+  ].map((message, turnIndex) => ({
+    ...message, sessionID, turnID, turnIndex, createdAt, parts: [{ type: "text", text: message.text }],
+  }));
+  const turn = { id: turnID, sessionID, clientMessageID: "assigned-work", status: "completed", createdAt, updatedAt: createdAt, messages };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ turns: [turn], hasMore: false }));
+
+  const page = await listTurns("test", sessionID, { limit: 20 });
+  assert.deepEqual(page.turns[0].messages, messages);
+});
 
 test("revealing a page boundary waits for leading history and counts retries as one row", () => {
   const turns = [
