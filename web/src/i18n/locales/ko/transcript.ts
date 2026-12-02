@@ -9,6 +9,7 @@ export default {
   "transcript.approvalAgentLabel.rejectOnce": "이번만 거부",
   "transcript.approvalAgentLabel.rejectAlways": "거부하고 기억",
   "transcript.toolAgentStepsProgress": "{done}/{total} 단계 완료",
+  "transcript.turnPlanTitle": "실행 단계",
   "transcript.toolAgentWorkflow": "워크플로 실행",
   "transcript.toolAgentSwarm": "에이전트 조정",
   "transcript.toolAgentCodeItem": "코드 항목 보기",

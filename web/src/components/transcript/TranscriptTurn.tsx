@@ -11,6 +11,8 @@ import { errorFromTurn, TurnErrorRow } from "./TurnErrorRow";
 import { AssistantOutput, AssistantOutputMeta, CompactRunMarker } from "./AssistantOutput";
 import { TurnFileChanges } from "./TurnFileChanges";
 import { TurnHeader } from "./TurnHeader";
+import { TurnPlanCard } from "./TurnPlanCard";
+import { extractTurnPlan } from "./turnPlan";
 import { assistantDisclosureKey, type TranscriptDisplaySettings, type TranscriptTurnVM, type TurnDisclosureState } from "./types";
 import { UserInput } from "./UserInput";
 import { WidgetNotificationCard } from "./WidgetNotificationCard";
@@ -77,6 +79,8 @@ function TranscriptTurnView({
   })}`;
   const sequenceAssistants = turn.sequence?.filter((item) => item.kind === "assistant").map((item) => item.assistant) || [];
   const metaAssistant = sequenceAssistants.at(-1) || turn.assistant;
+  const turnPlan = extractTurnPlan(turn);
+  const showTurnPlan = turn.header?.status === "running" && Boolean(turnPlan);
   const error = errorFromTurn(turn);
   const hasHistory = Boolean(turn.previousAttempts?.length);
   const detailsLabel = t("transcript.retryCount").replace("{count}", String(turn.previousAttempts?.length || 0));
@@ -157,9 +161,10 @@ function TranscriptTurnView({
           {t(`transcript.localAgentContext.${turn.localAgentContext.reason}`, { agent: turn.localAgentContext.agent })}
         </p>
       )}
-      {turn.assistant || turn.sequence?.length || turn.fileChanges?.length || metaAssistant || turn.compact || turn.header ? (
+      {turn.assistant || turn.sequence?.length || turn.fileChanges?.length || metaAssistant || turn.compact || turn.header || showTurnPlan ? (
         <div className="group/assistant-turn grid min-w-0 gap-1.5">
           {turn.header ? <TurnHeader header={turn.header} /> : null}
+          {turnPlan ? <TurnPlanCard plan={turnPlan} visible={showTurnPlan} /> : null}
           {actions}
           {turn.assistant ? (
             <div className="min-w-0" data-transcript-ai-anchor={anchorTurnID}>

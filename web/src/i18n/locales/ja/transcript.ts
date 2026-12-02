@@ -9,6 +9,7 @@ export default {
   "transcript.approvalAgentLabel.rejectOnce": "今回のみ拒否",
   "transcript.approvalAgentLabel.rejectAlways": "拒否して記憶",
   "transcript.toolAgentStepsProgress": "{done}/{total} ステップ完了",
+  "transcript.turnPlanTitle": "実行ステップ",
   "transcript.toolAgentWorkflow": "ワークフローを実行",
   "transcript.toolAgentSwarm": "エージェントを調整",
   "transcript.toolAgentCodeItem": "コード項目を表示",

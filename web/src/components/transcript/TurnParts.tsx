@@ -62,6 +62,7 @@ import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
 import { useLocalDisclosure } from "./useLocalDisclosure";
+import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnPartVM } from "./types";
 import { puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
 import { acpToolSummary } from "@/lib/acpToolPresentation";
@@ -127,11 +128,15 @@ export function TurnParts({
   );
 }
 
+function isComposerOnlyToolName(name: string | undefined) {
+  return isTurnPlanToolName(name) || name === NEXT_PROMPT_TOOL || name === TURN_TOPIC_TOOL;
+}
+
 export function isComposerOnlyPart(part: TurnPartVM) {
-  // Keep retired plan records hidden when rendering older canonical history.
+  // Keep plan updates (rendered in TurnPlanCard) and composer-only internal tools out of the process log.
   return (part.type === "tool_use" || part.type === "tool_result") &&
-    (part.name === "builtin_plan_update" || part.name === NEXT_PROMPT_TOOL || part.name === TURN_TOPIC_TOOL ||
-      (part.type === "tool_use" && (part.resultName === "builtin_plan_update" || part.resultName === NEXT_PROMPT_TOOL || part.resultName === TURN_TOPIC_TOOL)));
+    (isComposerOnlyToolName(part.name) ||
+      (part.type === "tool_use" && isComposerOnlyToolName(part.resultName)));
 }
 
 function renderTranscriptPart({
@@ -540,7 +545,10 @@ export function partsFromOverlay(
   )));
   const overlayParts = orderedOverlayParts(overlay);
   const lastThoughtIndex = findLastOverlayPartIndex(overlayParts, "thought");
-  const lastToolIndex = findLastOverlayPartIndex(overlayParts, "tool");
+  const lastToolIndex = findLastVisibleToolIndex(overlayParts);
+  const hiddenToolActive = overlayParts.some((part) =>
+    part.type === "tool" && isComposerOnlyToolName(part.name) && (part.phase === "running" || part.phase === "streaming_args"),
+  );
   const blockedToolIDs = new Set(overlayParts.flatMap((part) =>
     part.type === "approval" && part.callID && part.status !== "approved" ? [part.callID] : [],
   ));
@@ -572,7 +580,7 @@ export function partsFromOverlay(
         const unblocked = !blockedToolIDs.has(part.callID);
         const carriesTurnActivity = index === lastToolIndex && isToolActivityPhase(activePhaseName) && unblocked && canCarryToolFollowup(part);
         const active = activePhaseName !== undefined && unblocked &&
-          (part.phase === "running" || part.phase === "streaming_args" || (activePhaseName === "awaiting_followup" && carriesTurnActivity));
+          (part.phase === "running" || part.phase === "streaming_args" || ((activePhaseName === "awaiting_followup" || hiddenToolActive) && carriesTurnActivity));
         return [
           {
             type: "tool_use",
@@ -760,6 +768,16 @@ function orderedOverlayParts(overlay: AssistantOverlay): AssistantOverlayPart[] 
 function findLastOverlayPartIndex(parts: AssistantOverlayPart[], type: AssistantOverlayPart["type"]) {
   for (let i = parts.length - 1; i >= 0; i--) {
     if (parts[i].type === type) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function findLastVisibleToolIndex(parts: AssistantOverlayPart[]) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i];
+    if (part.type === "tool" && !isComposerOnlyToolName(part.name)) {
       return i;
     }
   }

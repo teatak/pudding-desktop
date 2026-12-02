@@ -9,6 +9,7 @@ export default {
   "transcript.approvalAgentLabel.rejectOnce": "Einmal ablehnen",
   "transcript.approvalAgentLabel.rejectAlways": "Ablehnen und merken",
   "transcript.toolAgentStepsProgress": "{done}/{total} Schritte erledigt",
+  "transcript.turnPlanTitle": "Ausführungsschritte",
   "transcript.toolAgentWorkflow": "Workflow ausführen",
   "transcript.toolAgentSwarm": "Agenten koordinieren",
   "transcript.toolAgentCodeItem": "Codeelement anzeigen",

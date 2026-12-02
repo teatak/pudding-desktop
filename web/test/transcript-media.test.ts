@@ -15,6 +15,8 @@ const { createRoot } = await import("react-dom/client");
 after(() => dom.window.close());
 const server = await createTestViteServer();
 const { TurnParts, partsFromMessages, partsFromOverlay, mergeHostToolParts } = await server.ssrLoadModule("/src/components/transcript/TurnParts.tsx");
+const { extractTurnPlan } = await server.ssrLoadModule("/src/components/transcript/turnPlan.ts");
+const { TurnPlanCard } = await server.ssrLoadModule("/src/components/transcript/TurnPlanCard.tsx");
 const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 const { toolIcon } = await server.ssrLoadModule("/src/lib/toolPresentation.ts");
 
@@ -683,8 +685,6 @@ for (const live of [false, true]) {
       { name: "antigravity.search_web", args: { Query: "ACP specification" }, output: null, ok: true, label: "transcript.toolWebSearch", summary: "ACP specification" },
       { name: "antigravity.browser_subagent", args: { TaskName: "Check documentation" }, output: null, ok: true, label: "transcript.toolAgentBrowser", summary: "Check documentation" },
       { name: "antigravity.invoke_subagent", args: {}, output: null, ok: true, label: "transcript.toolAgentInvoke", summary: t("transcript.toolAgentReturned") },
-      { name: "antigravity.update_steps", args: {}, output: null, ok: true, label: "transcript.toolAgentSteps", summary: t("transcript.toolAgentReturned") },
-      { name: "antigravity.update_steps", args: { steps: [{ status: "done", title: "Search protocol documentation" }, { status: "done", title: "Complete display QA verification" }] }, output: null, ok: true, label: "transcript.toolAgentSteps", summary: t("transcript.toolAgentStepsProgress").replace("{done}", "2").replace("{total}", "2") },
       { name: "antigravity.list_resources", args: { server_name: "docs" }, output: null, ok: true, label: "transcript.toolAgentResources", summary: "docs" },
       { name: "antigravity.ask_question", args: {}, output: null, ok: true, label: "transcript.toolRequestUserInput", summary: t("transcript.toolAgentReturned") },
       { name: "antigravity.run_command", args: {}, output: { exit_code: -1 }, ok: false, label: "transcript.toolCommandRun", summary: t("transcript.toolFailed") },
@@ -708,6 +708,116 @@ for (const live of [false, true]) {
     }
   });
 }
+
+test("plan updates (builtin_plan_update and antigravity.update_steps) hide from TurnParts and render in TurnPlanCard", async () => {
+  // Both plan tools are hidden from TurnParts process log.
+  const hiddenParts = partsFromMessages([{
+    id: "m1",
+    turnID: "t1",
+    role: "assistant",
+    parts: [
+      { type: "tool_use", id: "c1", name: "builtin_plan_update", args: { plan: [{ step: "Inspect", status: "in_progress" }] } },
+      { type: "tool_result", id: "c1", name: "builtin_plan_update", ok: true, content: JSON.stringify({ ok: true, plan: [{ step: "Inspect", status: "in_progress" }] }) },
+      { type: "tool_use", id: "c2", name: "antigravity.update_steps", args: { steps: [{ status: "done", title: "Inspect" }, { status: "in_progress", title: "Implement" }] } },
+      { type: "tool_result", id: "c2", name: "antigravity.update_steps", ok: true, content: "{}" },
+    ],
+  }]);
+  const partsOut = render(hiddenParts, true, true);
+  assert.equal(partsOut.textContent?.trim(), "");
+
+  // extractTurnPlan supports canonical antigravity.update_steps and keeps the latest update.
+  const canonicalPlan = extractTurnPlan({
+    assistant: {
+      kind: "canonical",
+      messages: [{
+        id: "m1",
+        turnID: "t1",
+        role: "assistant",
+        parts: [
+          { type: "tool_use", id: "c1", name: "antigravity.update_steps", args: { steps: [{ status: "in_progress", title: "Step 1" }, { status: "pending", title: "Step 2" }] } },
+          { type: "tool_use", id: "c2", name: "antigravity.update_steps", args: { steps: [{ status: "done", title: "Step 1" }, { status: "in_progress", title: "Step 2" }] } },
+        ],
+      }],
+    },
+  });
+  assert.equal(canonicalPlan?.completedCount, 1);
+  assert.equal(canonicalPlan?.totalCount, 2);
+  assert.equal(canonicalPlan?.currentStep?.step, "Step 2");
+
+  // extractTurnPlan supports live builtin_plan_update overlay parts.
+  const livePlan = extractTurnPlan({
+    assistant: {
+      kind: "live",
+      canonicalReady: false,
+      overlay: {
+        sessionID: "s1",
+        turnID: "t2",
+        status: "streaming",
+        text: "",
+        parts: [
+          {
+            type: "tool",
+            callID: "c3",
+            name: "builtin_plan_update",
+            argsText: JSON.stringify({ plan: [{ step: "Read code", status: "completed" }, { step: "Run tests", status: "in_progress" }] }),
+            phase: "ok",
+            resultOk: true,
+            resultContent: JSON.stringify({ ok: true, plan: [{ step: "Read code", status: "completed" }, { step: "Run tests", status: "in_progress" }] }),
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(livePlan?.completedCount, 1);
+  assert.equal(livePlan?.totalCount, 2);
+  assert.equal(livePlan?.steps[0]?.status, "completed");
+  assert.equal(livePlan?.steps[1]?.status, "in_progress");
+
+  // TurnPlanCard animates in when visible and animates out before unmounting when hidden.
+  const host = dom.window.document.createElement("div");
+  dom.window.document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(createElement(TurnPlanCard, { plan: livePlan!, visible: true }));
+    });
+    assert.ok(host.querySelector("[data-turn-plan-card]"));
+    assert.equal(host.querySelectorAll("[data-turn-plan-step]").length, 2);
+    assert.equal(host.querySelector("button"), null);
+
+    await act(async () => {
+      root.render(createElement(TurnPlanCard, { plan: livePlan!, visible: false }));
+    });
+    assert.equal(host.querySelector("[data-turn-plan-card]")?.getAttribute("data-turn-plan-stage"), "exiting");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    assert.equal(host.querySelector("[data-turn-plan-card]"), null);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+
+  // Hidden plan tools after a visible tool keep activity on the previous visible tool
+  // instead of dropping to a footer "Processing" row.
+  for (const [hiddenPhase, activePhase] of [
+    ["running", "executing_tool"],
+    ["ok", "awaiting_followup"],
+  ] as const) {
+    const overlayParts = partsFromOverlay({
+      sessionID: "s1",
+      turnID: "t3",
+      status: "streaming",
+      text: "",
+      parts: [
+        { type: "tool", callID: "vis-1", name: "builtin_file_read", argsText: "{\"path\":\"a.ts\"}", phase: "ok", resultOk: true, resultContent: "{}" },
+        { type: "tool", callID: "plan-1", name: "builtin_plan_update", argsText: "{\"plan\":[{\"step\":\"Step 1\",\"status\":\"in_progress\"}]}", phase: hiddenPhase, resultOk: hiddenPhase === "ok" ? true : undefined },
+      ],
+    }, "", activePhase);
+    const visibleTool = overlayParts.find((part) => part.type === "tool_use" && part.id === "vis-1");
+    assert.equal(visibleTool?.type === "tool_use" && visibleTool.active, true, `${activePhase}: previous visible tool carries activity`);
+  }
+});
 
 for (const live of [false, true]) test(`${live ? "live" : "canonical"} cancelled ACP calls keep their raw result without hiding earlier errors`, () => {
   const t = (key: string) => translate(key, "en");

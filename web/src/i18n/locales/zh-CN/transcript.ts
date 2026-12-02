@@ -9,6 +9,7 @@ export default {
   "transcript.approvalAgentLabel.rejectOnce": "拒绝此次",
   "transcript.approvalAgentLabel.rejectAlways": "拒绝并记住",
   "transcript.toolAgentStepsProgress": "已完成 {done}/{total} 步",
+  "transcript.turnPlanTitle": "执行步骤",
   "transcript.toolAgentWorkflow": "运行工作流",
   "transcript.toolAgentSwarm": "协调 Agent",
   "transcript.toolAgentCodeItem": "查看代码项",

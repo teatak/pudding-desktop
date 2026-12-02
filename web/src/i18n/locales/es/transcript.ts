@@ -9,6 +9,7 @@ export default {
   "transcript.approvalAgentLabel.rejectOnce": "Rechazar una vez",
   "transcript.approvalAgentLabel.rejectAlways": "Rechazar y recordar",
   "transcript.toolAgentStepsProgress": "{done}/{total} pasos completados",
+  "transcript.turnPlanTitle": "Pasos de ejecución",
   "transcript.toolAgentWorkflow": "Ejecutar flujo de trabajo",
   "transcript.toolAgentSwarm": "Coordinar agentes",
   "transcript.toolAgentCodeItem": "Ver elemento de código",
