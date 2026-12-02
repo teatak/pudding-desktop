@@ -1,8 +1,13 @@
 # Pudding 0.19.0
 
-Based on 0.18.0. Core is pinned to `334e5b2e`. The database schema advances from v70 to v72. An upgrade rehearsal preserved the existing conversation and its Antigravity link and verified the pre-upgrade backup.
+Based on 0.18.0. Core is pinned to `4e5d307b`. The database schema advances from v70 to v72. An upgrade rehearsal preserved the existing conversation and its Antigravity link and verified the pre-upgrade backup.
 
 ## Release Notes
+
+### Conversation progress and model controls
+
+- Follow multi-step work in a live plan card that shows the current step and how many steps are complete.
+- Choose a reasoning level by clicking its label or dragging the slider. The picker previews the level as you drag.
 
 ### Puddy and Antigravity
 
