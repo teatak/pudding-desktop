@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
@@ -40,6 +40,18 @@ const COLOR_PALETTE: EffortColorConfig[] = [
   },
 ];
 
+const THUMB_SIZE = 20;
+const TRACK_PADDING = 2;
+const DRAG_THRESHOLD_PX = 3;
+
+function fillTransform(ratio: number) {
+  return `translate3d(calc(${ratio - 1} * (100% - ${THUMB_SIZE}px)), 0, 0)`;
+}
+
+function thumbTransform(ratio: number) {
+  return `translate3d(calc(${ratio} * (100% - ${THUMB_SIZE}px)), 0, 0)`;
+}
+
 export function getEffortColor(index: number, totalOptions: number): EffortColorConfig {
   if (totalOptions <= 1) {
     return COLOR_PALETTE[COLOR_PALETTE.length - 1]!;
@@ -59,14 +71,19 @@ export function SteppedSlider({
   showLabels = true,
 }: SteppedSliderProps) {
   const { t } = useI18n();
-  const label = optionLabel || ((value: string) => t(`provider.reasoningEffort.${value}`));
+  const label = optionLabel || ((opt: string) => t(`provider.reasoningEffort.${opt}`));
   const trackRef = useRef<HTMLDivElement>(null);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const thumbRef = useRef<HTMLDivElement>(null);
+
   const pointerDownRef = useRef(false);
   const hasDraggedRef = useRef(false);
   const dragStartXRef = useRef(0);
+  const grabOffsetRef = useRef(0);
+  const metricsRef = useRef<{ innerLeft: number; innerWidth: number } | null>(null);
+  const liveDragRatioRef = useRef<number | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
-  const [dragRatio, setDragRatio] = useState<number | null>(null);
   const [activeOption, setActiveOption] = useState(value);
   const activeOptionRef = useRef(value);
 
@@ -78,50 +95,74 @@ export function SteppedSlider({
     }
   }, [value]);
 
-
   const totalSteps = Math.max(options.length - 1, 1);
   const currentIndex = options.indexOf(activeOption);
   const activeIndex = currentIndex >= 0 ? currentIndex : Math.max(options.indexOf(value), 0);
 
-  const calculatePointerPosition = useCallback(
-    (clientX: number): { ratio: number; option: string } => {
-      const track = trackRef.current;
-      if (!track) return { ratio: activeIndex / totalSteps, option: activeOptionRef.current };
-      const rect = track.getBoundingClientRect();
-      const innerLeft = rect.left + 4 + 12;
-      const innerWidth = Math.max(rect.width - 8 - 24, 1);
-      const relativeX = Math.max(0, Math.min(clientX - innerLeft, innerWidth));
-      const ratio = relativeX / innerWidth;
-      const nearestIndex = Math.round(ratio * totalSteps);
-      const clampedIndex = Math.max(0, Math.min(nearestIndex, options.length - 1));
-      return { ratio, option: options[clampedIndex] ?? activeOptionRef.current };
-    },
-    [activeIndex, options, totalSteps],
-  );
+  const ratioAndOptionForX = (clientX: number): { ratio: number; option: string } => {
+    const metrics = metricsRef.current;
+    if (!metrics) {
+      return { ratio: activeIndex / totalSteps, option: activeOptionRef.current };
+    }
+    const relativeX = Math.max(0, Math.min(clientX - grabOffsetRef.current - metrics.innerLeft, metrics.innerWidth));
+    const ratio = relativeX / metrics.innerWidth;
+    const nearestIndex = Math.round(ratio * totalSteps);
+    const clampedIndex = Math.max(0, Math.min(nearestIndex, options.length - 1));
+    return { ratio, option: options[clampedIndex] ?? activeOptionRef.current };
+  };
+
+  const applyTransformDirect = (ratio: number, disableTransition: boolean) => {
+    const fill = fillRef.current;
+    const thumb = thumbRef.current;
+    if (fill) {
+      fill.style.transition = disableTransition ? "none" : "";
+      fill.style.transform = fillTransform(ratio);
+    }
+    if (thumb) {
+      thumb.style.transition = disableTransition ? "none" : "";
+      thumb.style.transform = thumbTransform(ratio);
+    }
+  };
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
     e.preventDefault();
+    const track = trackRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const innerLeft = rect.left + TRACK_PADDING + THUMB_SIZE / 2;
+    const innerWidth = Math.max(rect.width - TRACK_PADDING * 2 - THUMB_SIZE, 1);
+    metricsRef.current = { innerLeft, innerWidth };
+
+    const currentThumbCenterX = innerLeft + (activeIndex / totalSteps) * innerWidth;
+    const grabbedThumb = Math.abs(e.clientX - currentThumbCenterX) <= THUMB_SIZE * 0.7;
+    grabOffsetRef.current = grabbedThumb ? e.clientX - currentThumbCenterX : 0;
+
     pointerDownRef.current = true;
     hasDraggedRef.current = false;
     dragStartXRef.current = e.clientX;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    const { option: nextOption } = calculatePointerPosition(e.clientX);
-    if (nextOption !== activeOptionRef.current) {
-      setActiveOption(nextOption);
-      activeOptionRef.current = nextOption;
-      onPreviewChange?.(nextOption);
+
+    if (!grabbedThumb) {
+      const { option: nextOption } = ratioAndOptionForX(e.clientX);
+      if (nextOption !== activeOptionRef.current) {
+        setActiveOption(nextOption);
+        activeOptionRef.current = nextOption;
+        onPreviewChange?.(nextOption);
+      }
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!pointerDownRef.current) return;
     if (!hasDraggedRef.current) {
-      if (Math.abs(e.clientX - dragStartXRef.current) < 4) return;
+      if (Math.abs(e.clientX - dragStartXRef.current) < DRAG_THRESHOLD_PX) return;
       hasDraggedRef.current = true;
       setIsDragging(true);
     }
-    const { ratio, option: nextOption } = calculatePointerPosition(e.clientX);
-    setDragRatio(ratio);
+    const { ratio, option: nextOption } = ratioAndOptionForX(e.clientX);
+    liveDragRatioRef.current = ratio;
+    applyTransformDirect(ratio, true);
     if (nextOption !== activeOptionRef.current) {
       setActiveOption(nextOption);
       activeOptionRef.current = nextOption;
@@ -132,37 +173,48 @@ export function SteppedSlider({
   const handlePointerUp = (e: React.PointerEvent) => {
     if (!pointerDownRef.current) return;
     pointerDownRef.current = false;
+    const wasDragging = hasDraggedRef.current;
     hasDraggedRef.current = false;
-    setIsDragging(false);
-    setDragRatio(null);
+    liveDragRatioRef.current = null;
+    metricsRef.current = null;
+    if (wasDragging) {
+      setIsDragging(false);
+    }
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+
     const finalOption = activeOptionRef.current;
-    if (options.includes(finalOption)) {
+    const finalIndex = Math.max(options.indexOf(finalOption), 0);
+    applyTransformDirect(finalIndex / totalSteps, false);
+
+    if (options.includes(finalOption) && finalOption !== value) {
       onChange(finalOption);
     }
   };
 
   const handleSelect = (opt: string) => {
-    setDragRatio(null);
+    liveDragRatioRef.current = null;
     setActiveOption(opt);
     activeOptionRef.current = opt;
     onPreviewChange?.(opt);
-    onChange(opt);
+    if (opt !== value) {
+      onChange(opt);
+    }
   };
 
   const [enableTransition, setEnableTransition] = useState(false);
 
   useEffect(() => {
-    // 挂载初次渲染完成后再开启过渡动画，避免从目录切回滑块时因容器尺寸更新产生从宽变窄的动画
+    // 挂载初次渲染完成后再开启过渡动画，避免从目录切回滑块时因容器尺寸更新产生动画
     const frame = requestAnimationFrame(() => {
       setEnableTransition(true);
     });
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const displayRatio = dragRatio ?? (activeIndex / totalSteps);
+  const snappedRatio = activeIndex / totalSteps;
+  const renderRatio = liveDragRatioRef.current ?? snappedRatio;
   const animClass = enableTransition && !isDragging
-    ? "transition-[left,width] duration-150 ease-out"
+    ? "transition-transform duration-150 ease-out"
     : "";
   const currentEffortColor = getEffortColor(activeIndex, options.length);
 
@@ -172,7 +224,7 @@ export function SteppedSlider({
       <div
         ref={trackRef}
         className={cn(
-          "pudding-effort-track relative flex h-8 w-full items-center rounded-full bg-muted/60 p-1 touch-none shadow-[inset_0_1px_2.5px_rgba(0,0,0,0.08),inset_0_0_0_1px_rgba(0,0,0,0.04)] dark:bg-muted/40 dark:shadow-[inset_0_1px_2.5px_rgba(0,0,0,0.35),inset_0_0_0_1px_rgba(255,255,255,0.05)]",
+          "pudding-effort-track relative flex h-6 w-full items-center rounded-full bg-muted/80 p-0.5 touch-none dark:bg-muted/50",
           isDragging ? "cursor-grabbing" : "cursor-default",
         )}
         onPointerDown={handlePointerDown}
@@ -180,28 +232,28 @@ export function SteppedSlider({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       >
-        {/* 激活区域的高亮填充条：内层独立胶囊容器，根据档位显示对应颜色并在最大档顶满 */}
-        <div className="absolute inset-1 overflow-hidden rounded-full pointer-events-none">
+        {/* 激活区域的填充条：纯 transform 合成，避免每帧 width 布局重排 */}
+        <div className="absolute inset-0.5 overflow-hidden rounded-full pointer-events-none">
           <div
+            ref={fillRef}
             className={cn(
-              "pudding-effort-fill relative h-full overflow-hidden rounded-full pointer-events-none ring-1 ring-inset ring-white/25 dark:ring-white/15",
+              "pudding-effort-fill relative h-full w-full overflow-hidden rounded-full pointer-events-none will-change-transform",
               currentEffortColor.bg,
               currentEffortColor.legendary && "pudding-effort-legendary-fill",
               animClass,
             )}
             style={{
-              width: `calc(${displayRatio} * (100% - 24px) + 24px)`,
+              transform: fillTransform(renderRatio),
             }}
           />
         </div>
 
         {/* 内部相对定位容器 */}
-        <div className="relative h-6 w-full pointer-events-none">
-
-          {/* 各刻度圆点：hover 放大动画 + 平滑过渡，保持 cursor-default */}
+        <div className="relative h-5 w-full pointer-events-none">
+          {/* 各刻度圆点：鼠标点击统一由 track pointer 事件处理，这里仅保留 hover 与键盘触发 */}
           {options.map((opt, idx) => {
             const r = idx / totalSteps;
-            const isFilled = r <= displayRatio + 0.001;
+            const isFilled = r <= snappedRatio + 0.001;
             return (
               <button
                 key={opt}
@@ -210,34 +262,38 @@ export function SteppedSlider({
                 aria-pressed={showLabels ? undefined : idx === activeIndex}
                 className="group/dot pointer-events-auto absolute top-0 bottom-0 flex w-5 -translate-x-1/2 cursor-default items-center justify-center rounded-full outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring"
                 style={{
-                  left: `calc(${r} * (100% - 24px) + 12px)`,
+                  left: `calc(${r} * (100% - ${THUMB_SIZE}px) + ${THUMB_SIZE / 2}px)`,
                 }}
-                onClick={() => handleSelect(opt)}
+                onClick={(e) => {
+                  if (e.detail === 0) {
+                    handleSelect(opt);
+                  }
+                }}
               >
                 <span
                   className={cn(
-                    "size-1.5 rounded-full transition-transform duration-200 ease-out group-hover/dot:scale-[1.8]",
-                    isFilled ? "bg-white/90 shadow-[0_0.5px_1px_rgba(0,0,0,0.25)]" : "bg-muted-foreground/35",
+                    "size-1 rounded-full transition-transform duration-150 ease-out group-hover/dot:scale-150",
+                    isFilled ? "bg-white/85" : "bg-muted-foreground/30",
                   )}
                 />
               </button>
             );
           })}
 
-          {/* 实体滑动圆钮 (Thumb)：悬停 grab，拖动 grabbing */}
+          {/* 实体滑动圆钮 (Thumb)：全宽容器内通过 translate3d 位移，0 重排 */}
           <div
+            ref={thumbRef}
             className={cn(
-              "pointer-events-auto absolute top-0 bottom-0",
-              isDragging ? "cursor-grabbing" : "cursor-grab",
+              "pointer-events-none absolute inset-0 will-change-transform",
               animClass,
             )}
             style={{
-              left: `calc(${displayRatio} * (100% - 24px))`,
+              transform: thumbTransform(renderRatio),
             }}
           >
             <div
               className={cn(
-                "pudding-effort-thumb size-6 rounded-full bg-gradient-to-b from-white to-zinc-50 dark:from-zinc-200 dark:to-zinc-300 shadow-[0_2px_5px_rgba(0,0,0,0.18),0_1px_2px_rgba(0,0,0,0.12)] ring-1 ring-black/10 transition-transform",
+                "pudding-effort-thumb pointer-events-auto size-5 rounded-full bg-gradient-to-b from-white to-zinc-50 dark:from-zinc-200 dark:to-zinc-300 shadow-[0_1px_3px_rgba(0,0,0,0.16),0_0.5px_1px_rgba(0,0,0,0.08)] ring-1 ring-black/10 transition-transform",
                 isDragging ? "cursor-grabbing scale-95" : "cursor-grab hover:scale-105 active:scale-95",
               )}
             />
@@ -259,18 +315,18 @@ export function SteppedSlider({
                 type="button"
                 aria-pressed={isActive}
                 className={cn(
-                  "absolute cursor-default text-[11px] whitespace-nowrap transition-colors",
+                  "absolute cursor-default text-[11px] leading-4 whitespace-nowrap transition-colors",
                   !isFirst && !isLast && "-translate-x-1/2",
                   isActive
                     ? currentEffortColor.text
-                    : "text-muted-foreground/80 dark:text-muted-foreground hover:text-foreground",
+                    : "text-muted-foreground/65 hover:text-foreground",
                 )}
                 style={
                   isFirst
                     ? { left: "2px" }
                     : isLast
                       ? { right: "2px" }
-                      : { left: `calc(${r} * (100% - 32px) + 16px)` }
+                      : { left: `calc(${r} * (100% - ${THUMB_SIZE}px) + ${THUMB_SIZE / 2}px)` }
                 }
                 onClick={() => handleSelect(opt)}
               >

@@ -567,13 +567,8 @@ export function ModelReasoningPicker({
             <span className={cn("flex h-5 min-w-0 flex-1 items-center gap-1 overflow-hidden", !visibleModel && "text-warning")}>
               <span className="pudding-composer-model-label min-w-0 flex-1 truncate">{label}</span>
               {reasoningLabel ? (
-                <span className="pudding-composer-reasoning-detail shrink-0 text-muted-foreground/70">
-                  ·
-                </span>
-              ) : null}
-              {reasoningLabel ? (
                 <span
-                  className="pudding-composer-reasoning-detail shrink-0 text-muted-foreground"
+                  className="pudding-composer-reasoning-detail shrink-0 text-muted-foreground/65"
                   data-effort-level={activeReasoning}
                 >
                   {reasoningLabel}
@@ -676,11 +671,11 @@ export function ModelReasoningPicker({
             </div>
 
             {/* 分段滑块 */}
-            <div className="pt-2.5 px-0.5" inert={modelSettingsPending}>
+            <div className="pt-2.5 px-0.5">
               <SteppedSlider
                 options={sliderOptions}
                 optionLabel={effortLabel}
-                showLabels={false}
+                showLabels
                 value={activeReasoning}
                 onChange={handleReasoningSelect}
                 onPreviewChange={(next) => {
