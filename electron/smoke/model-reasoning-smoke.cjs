@@ -353,6 +353,26 @@ async function run() {
   }
   console.log("PASS aggregator rows show the model brands, with sync available for a single profile");
 
+  const effortButtons = 'Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]"))';
+  const effortLabels = `${effortButtons}.map(button => button.textContent.trim())`;
+  const selectedEffort = 'document.querySelector("[data-app-floating-content] button[aria-pressed=true]")?.textContent.trim()';
+  const clickEffort = (label) => clickElement(`${effortButtons}.find(button => button.textContent.trim() === ${JSON.stringify(label)})`);
+
+  currentCheck = "dragging previews effort and saves it on release";
+  await loadFixture("mimo");
+  await clickSelector(".pudding-composer-model-picker");
+  const thumb = await actionablePoint('document.querySelector("[data-app-floating-content] .pudding-effort-thumb")', false);
+  const target = await actionablePoint('document.querySelector("[data-app-floating-content] button[aria-label=High]")', false);
+  window.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...thumb });
+  window.webContents.sendInputEvent({ type: "mouseMove", button: "left", modifiers: ["leftButtonDown"], ...target });
+  await waitFor('Boolean(document.querySelector("[data-effort-heading=high]"))');
+  const savedEffort = 'window.modelReasoningSmoke.snapshot().preferences["buzzhive-smoke:mimo-v2.6-pro"]';
+  assert.equal(await evaluate(savedEffort), "xhigh", "dragging previews without saving");
+  window.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...target });
+  await waitFor(`${savedEffort} === "high"`);
+  assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).reasoningChanges,
+    [{ modelKey: "buzzhive-smoke:mimo-v2.6-pro", effort: "high" }]);
+
   for (const [mode, model, saved] of [
     ["mimo", "mimo-v2.6-pro", "Extra high"],
     ["mimo-chat", "mimo-v2.6-flash", "Extra high"],
@@ -364,11 +384,11 @@ async function run() {
     await loadFixture(mode);
     await clickSelector(".pudding-composer-model-picker");
     await waitFor(`Boolean(document.querySelector("[data-app-floating-content] button[aria-pressed=true]"))`);
-    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High", "Extra high", "Max"]);
-    assert.equal(await evaluate('document.querySelector("[data-app-floating-content] button[aria-pressed=true]").getAttribute("aria-label")'), saved);
+    assert.deepEqual(await evaluate(effortLabels), ["Low", "Medium", "High", "Extra high", "Max"]);
+    assert.equal(await evaluate(selectedEffort), saved);
     const modelKey = `buzzhive-smoke:${model}`;
     for (const [label, effort] of [["High", "high"], ["Max", "max"], ["Medium", "medium"], ["Extra high", "xhigh"], ["Low", "low"]]) {
-      await clickButton(label);
+      await clickEffort(label);
       await waitFor(`window.modelReasoningSmoke.snapshot().preferences[${JSON.stringify(modelKey)}] === ${JSON.stringify(effort)}`);
     }
     snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
@@ -384,7 +404,7 @@ async function run() {
   await clickSelector(".pudding-composer-model-picker");
   await pickGoogleModel();
   await waitFor('window.modelReasoningSmoke.snapshot().session.model === "gemini-3.1-pro-preview" && !window.modelReasoningSmoke.snapshot().pending');
-  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High"]);
+  assert.deepEqual(await evaluate(effortLabels), ["Low", "Medium", "High"]);
   await clickButton("High");
   await waitFor('window.modelReasoningSmoke.snapshot().session.reasoningEffort === "high" && !window.modelReasoningSmoke.snapshot().pending');
   assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["google-smoke:gemini-3.1-pro-preview"], "high");
@@ -395,8 +415,8 @@ async function run() {
     await loadFixture(mode);
     await clickSelector(".pudding-composer-model-picker");
     await waitFor(`Boolean(document.querySelector("[data-app-floating-content] button[aria-pressed=true]"))`);
-    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High", "Extra high", "Max"]);
-    assert.equal(await evaluate('document.querySelector("[data-app-floating-content] button[aria-pressed=true]").getAttribute("aria-label")'), "Extra high");
+    assert.deepEqual(await evaluate(effortLabels), ["Low", "Medium", "High", "Extra high", "Max"]);
+    assert.equal(await evaluate(selectedEffort), "Extra high");
     await clickButton("Medium");
     await waitFor('window.modelReasoningSmoke.snapshot().preferences["buzzhive-smoke:deepseek-flash"] === "medium"');
     assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).reasoningChanges, [{ modelKey: "buzzhive-smoke:deepseek-flash", effort: "medium" }]);
@@ -411,19 +431,19 @@ async function run() {
     await clickButton("DeepSeek V4 Pro smoke");
     await clickButton("DeepSeek V4 Flash smoke");
     await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "deepseek-v4-flash" && !window.modelReasoningSmoke.snapshot().pending');
-    await waitFor('document.querySelector("[data-app-floating-content] button[aria-pressed=true]")?.getAttribute("aria-label") === "High"');
+    await waitFor(`${selectedEffort} === "High"`);
     // Completing an unsuccessful background sync must not undo the slider view.
     await evaluate("window.modelReasoningSmoke.releaseSync()");
     await frames();
-    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "Medium", "High", "Extra high", "Max"]);
+    assert.deepEqual(await evaluate(effortLabels), ["Low", "Medium", "High", "Extra high", "Max"]);
     await clickButton("Extra high");
     await waitFor('window.modelReasoningSmoke.snapshot().preferences["buzzhive-smoke:deepseek-v4-flash"] === "xhigh" && !window.modelReasoningSmoke.snapshot().pending');
     await clickButton("DeepSeek V4 Flash smoke");
     await clickButton("DeepSeek V4 Pro smoke");
-    await waitFor('document.querySelector("[data-app-floating-content] button[aria-pressed=true]")?.getAttribute("aria-label") === "High" && !window.modelReasoningSmoke.snapshot().pending');
+    await waitFor(`${selectedEffort} === "High" && !window.modelReasoningSmoke.snapshot().pending`);
     await clickButton("DeepSeek V4 Pro smoke");
     await clickButton("DeepSeek V4 Flash smoke");
-    await waitFor('document.querySelector("[data-app-floating-content] button[aria-pressed=true]")?.getAttribute("aria-label") === "Extra high" && !window.modelReasoningSmoke.snapshot().pending');
+    await waitFor(`${selectedEffort} === "Extra high" && !window.modelReasoningSmoke.snapshot().pending`);
     snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
     assert.equal(snapshot.selection.model, "deepseek-v4-flash");
     assert.equal(snapshot.syncRequests, 1);
@@ -501,7 +521,7 @@ async function run() {
     assert.equal(catalogWidth, 320, "compact profile rail preserves the model column width");
     await clickSelector('[data-model-option="local_agent:antigravity:flash"]');
     await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "flash"');
-    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-app-floating-content] button[aria-pressed]")).map(button => button.getAttribute("aria-label"))'), ["Low", "High"]);
+    assert.deepEqual(await evaluate(effortLabels), ["Low", "High"]);
     await clickButton("Low");
     assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:flash"], "low");
     window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
@@ -560,11 +580,10 @@ async function run() {
       await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "pro"');
       const [auto, high] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
         ["provider.reasoningEffort.auto", "provider.reasoningEffort.high"].map(key => translate(key)))`);
-      const autoOption = `button[aria-pressed][aria-label=${JSON.stringify(auto)}]`;
-      await waitFor(`document.querySelector(${JSON.stringify(autoOption)})?.getAttribute("aria-pressed") === "true"`);
+      await waitFor(`${selectedEffort} === ${JSON.stringify(auto)}`);
       await clickButton(high);
       assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:pro"], "high");
-      await clickSelector(autoOption);
+      await clickEffort(auto);
       assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:pro"], undefined);
     } else {
       await waitFor('Boolean(document.querySelector("[role=status]"))');
@@ -677,8 +696,8 @@ async function run() {
         expectedLight: {
           fill: referenceStyle("bg-gradient-to-b " + expected[0], "backgroundImage"),
           label: referenceStyle(expected[1], "color"),
-          inactiveLabel: referenceStyle("text-muted-foreground/80", "color"),
-          track: referenceStyle("bg-muted/60", "backgroundColor"),
+          inactiveLabel: referenceStyle("text-muted-foreground/65", "color"),
+          track: referenceStyle("bg-muted/80", "backgroundColor"),
           thumb: referenceStyle("bg-gradient-to-b from-white to-zinc-50", "backgroundImage"),
         },
       };
@@ -710,7 +729,7 @@ async function run() {
       const selected = document.querySelector('[data-effort-example="5-max"] [aria-pressed="true"]');
       const style = getComputedStyle(label);
       const reference = document.createElement("span");
-      reference.style.color = "var(--muted-foreground)";
+      reference.className = "text-muted-foreground/65";
       label.after(reference);
       const expectedColor = getComputedStyle(reference).color;
       reference.remove();

@@ -77,6 +77,7 @@ export function SteppedSlider({
   const thumbRef = useRef<HTMLDivElement>(null);
 
   const pointerDownRef = useRef(false);
+  const pointerDownValueRef = useRef(value);
   const hasDraggedRef = useRef(false);
   const dragStartXRef = useRef(0);
   const grabOffsetRef = useRef(0);
@@ -139,6 +140,7 @@ export function SteppedSlider({
     grabOffsetRef.current = grabbedThumb ? e.clientX - currentThumbCenterX : 0;
 
     pointerDownRef.current = true;
+    pointerDownValueRef.current = value;
     hasDraggedRef.current = false;
     dragStartXRef.current = e.clientX;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -186,7 +188,7 @@ export function SteppedSlider({
     const finalIndex = Math.max(options.indexOf(finalOption), 0);
     applyTransformDirect(finalIndex / totalSteps, false);
 
-    if (options.includes(finalOption) && finalOption !== value) {
+    if (options.includes(finalOption) && finalOption !== pointerDownValueRef.current) {
       onChange(finalOption);
     }
   };

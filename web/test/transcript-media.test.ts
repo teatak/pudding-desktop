@@ -817,6 +817,21 @@ test("plan updates (builtin_plan_update and antigravity.update_steps) hide from 
     const visibleTool = overlayParts.find((part) => part.type === "tool_use" && part.id === "vis-1");
     assert.equal(visibleTool?.type === "tool_use" && visibleTool.active, true, `${activePhase}: previous visible tool carries activity`);
   }
+
+  // Hidden plan tools after visible assistant text should not re-activate an earlier tool above the text.
+  const afterTextParts = partsFromOverlay({
+    sessionID: "s1",
+    turnID: "t4",
+    status: "streaming",
+    text: "Working on it",
+    parts: [
+      { type: "tool", callID: "vis-1", name: "builtin_file_read", argsText: "{\"path\":\"a.ts\"}", phase: "ok", resultOk: true, resultContent: "{}" },
+      { type: "text", text: "Working on it" },
+      { type: "tool", callID: "plan-1", name: "builtin_plan_update", argsText: "{\"plan\":[{\"step\":\"Step 1\",\"status\":\"in_progress\"}]}", phase: "ok", resultOk: true },
+    ],
+  }, "Working on it", "awaiting_followup");
+  const earlierTool = afterTextParts.find((part) => part.type === "tool_use" && part.id === "vis-1");
+  assert.equal(earlierTool?.type === "tool_use" && earlierTool.active, false);
 });
 
 for (const live of [false, true]) test(`${live ? "live" : "canonical"} cancelled ACP calls keep their raw result without hiding earlier errors`, () => {

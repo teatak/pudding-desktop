@@ -164,7 +164,7 @@ function TranscriptTurnView({
       {turn.assistant || turn.sequence?.length || turn.fileChanges?.length || metaAssistant || turn.compact || turn.header || showTurnPlan ? (
         <div className="group/assistant-turn grid min-w-0 gap-1.5">
           {turn.header ? <TurnHeader header={turn.header} /> : null}
-          {turnPlan ? <TurnPlanCard plan={turnPlan} visible={showTurnPlan} /> : null}
+          <TurnPlanCard plan={turnPlan} visible={showTurnPlan} />
           {actions}
           {turn.assistant ? (
             <div className="min-w-0" data-transcript-ai-anchor={anchorTurnID}>

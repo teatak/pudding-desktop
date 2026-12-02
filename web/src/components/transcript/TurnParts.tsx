@@ -777,6 +777,9 @@ function findLastOverlayPartIndex(parts: AssistantOverlayPart[], type: Assistant
 function findLastVisibleToolIndex(parts: AssistantOverlayPart[]) {
   for (let i = parts.length - 1; i >= 0; i--) {
     const part = parts[i];
+    if (part.type === "text" && part.text.trim().length > 0) {
+      return -1;
+    }
     if (part.type === "tool" && !isComposerOnlyToolName(part.name)) {
       return i;
     }
