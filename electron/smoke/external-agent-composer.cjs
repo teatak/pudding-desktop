@@ -18,7 +18,7 @@ module.exports = async ({ api, js, click, clickElement, input, waitFor, check, s
     await waitFor(() => js(`!!document.querySelector(${q(editor)})`), 'composer ready');
     const labels = await js(`import('/src/i18n/index.ts').then(({translate:t})=>({stop:t('composer.stop'),connect:t('agent.connect'),manage:t('agent.manage'),enter:t('agent.inputInPudding')}))`);
     const stop = pane + ' button[aria-label=' + q(labels.stop) + ']';
-    const mask = pane + ' button[aria-label=' + q(labels.enter) + ']';
+    const enterButton = pane + ' button[aria-label=' + q(labels.enter) + ']';
     const agentRow = pane + ' [data-composer-agent-status]';
     const iconGeometry = () => js(`(() => {
       const icon = document.querySelector(${q(agentRow)}).querySelector('img, [data-slot="identity-icon"]');
@@ -29,11 +29,11 @@ module.exports = async ({ api, js, click, clickElement, input, waitFor, check, s
       const {y,height} = document.querySelector(${q(editor)}).form.getBoundingClientRect();
       return {y,height};
     })()`);
-    const idle = () => waitFor(() => js(`!!document.querySelector(${q(mask)}) &&
+    const idle = () => waitFor(() => js(`!!document.querySelector(${q(enterButton)}) &&
       document.querySelector(${q(editor)})?.disabled && !document.querySelector(${q(status)})`), 'idle composer offers local input');
     async function enterLocalInput() {
-      await click(mask);
-      await waitFor(() => js(`!document.querySelector(${q(mask)}) && document.activeElement === document.querySelector(${q(editor)})
+      await click(enterButton);
+      await waitFor(() => js(`!document.querySelector(${q(enterButton)}) && document.activeElement === document.querySelector(${q(editor)})
         && document.activeElement.disabled === false`), 'entering local input focuses the editable draft');
     }
     async function verifyAgentMenu(label) {
@@ -59,12 +59,7 @@ module.exports = async ({ api, js, click, clickElement, input, waitFor, check, s
     await idle();
     assert.deepEqual(await formBounds(), draftBounds, 'binding preserves the multiline composer bounds');
     assert.ok(await js(`document.querySelector(${q(agentRow)}).textContent.includes(${q(name)})
-      && document.querySelector(${q(mask)}).getAttribute('aria-description').includes(${q(name)})`));
-    assert.ok(await js(`(() => {
-      const button = document.querySelector(${q(mask)});
-      const {width,height} = button.getBoundingClientRect();
-      return Math.abs(width - button.offsetParent.clientWidth) < 1 && Math.abs(height - button.offsetParent.clientHeight) < 1;
-    })()`), 'the entire composer can be clicked to enter local input');
+      && document.querySelector(${q(enterButton)}).getAttribute('aria-description').includes(${q(name)})`));
     const idleIcon = await iconGeometry();
     assert.deepEqual([idleIcon.width, idleIcon.height], [28, 28]);
     await screenshot('external-agent-composer-idle');
@@ -90,6 +85,9 @@ module.exports = async ({ api, js, click, clickElement, input, waitFor, check, s
     check('all three client tabs display icons and keep the expanded dialog visible');
     await screenshot('external-agent-setup');
     await click('[role="dialog"] [data-slot="dialog-close"]');
+    await clickElement(`document.querySelector(${q(editor)}).form`);
+    assert.equal(await js(`document.querySelector(${q(editor)}).disabled`), true,
+      'clicking the composer body leaves the draft locked');
     await enterLocalInput();
     assert.equal(await js(`document.querySelector(${q(editor)}).value`), draft);
     assert.deepEqual(await formBounds(), draftBounds, 'entering local input keeps the composer in place');
@@ -99,7 +97,7 @@ module.exports = async ({ api, js, click, clickElement, input, waitFor, check, s
     async function masked() {
       await waitFor(() => js(`document.querySelector(${q(status)})?.textContent===${q(expected)}
         && !!document.querySelector(${q(status)})?.querySelector('img,svg')
-        && !document.querySelector(${q(mask)}) && document.querySelector(${q(editor)})?.disabled
+        && !document.querySelector(${q(enterButton)}) && document.querySelector(${q(editor)})?.disabled
         && document.querySelector(${q(stop)})?.disabled === false`), 'correct active agent, locked draft and original stop control');
     }
     await masked();
@@ -154,7 +152,7 @@ module.exports = async ({ api, js, click, clickElement, input, waitFor, check, s
     const disconnect = await js(`import('/src/i18n/index.ts').then(m=>m.translate('agent.disconnectAgent',{name:${q(name)}}))`);
     await click('[role="dialog"] button[aria-label=' + q(disconnect) + ']');
     await click('[role="dialog"] [data-slot="dialog-close"]');
-    await waitFor(() => js(`!document.querySelector(${q(mask)}) && document.querySelector(${q(editor)})?.disabled === false`), 'disconnect restores ordinary local input');
+    await waitFor(() => js(`!document.querySelector(${q(enterButton)}) && document.querySelector(${q(editor)})?.disabled === false`), 'disconnect restores ordinary local input');
   } finally {
     close();
   }
