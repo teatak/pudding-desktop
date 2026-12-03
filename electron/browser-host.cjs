@@ -335,7 +335,7 @@ class BrowserHost {
     const automation = this.createAutomation(slot, "observe");
     await this.noteAutomationStart(slot, automation);
     try {
-      const result = await this.runCommand(slot, async () => evaluateJSON(await frameContext(slot, request.frameID), observeScript(maxText, maxElements, offset)));
+      const result = await this.runCommand(slot, async () => evaluateJSON(await frameContext(slot, request.frameID), observeScript(maxText, maxElements, offset, {structure: true})));
       succeeded = true;
       return {
         tab: snapshot(slot),
@@ -353,6 +353,7 @@ class BrowserHost {
         textChars: Math.max(0, Math.round(Number(result.textChars) || 0)),
         truncated: Boolean(result.truncated),
         elements: Array.isArray(result.elements) ? result.elements : [],
+        controlTree: result.controlTree,
         totalElements: result.totalElements,
         nextOffset: result.nextOffset,
         scrollContainers: result.scrollContainers,

@@ -14,9 +14,9 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot }) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       if (!body.tools?.length || !marker) { send(res, { content: 'Fixture title' }, 'stop'); res.end('data: [DONE]\n\n'); return; }
       if (marker.startsWith('B06_PARENT') && !body.messages.some(message => message.role === 'tool' && message.tool_call_id?.startsWith('child-'))) {
-        const loaded = body.tools.some(tool => tool.function.name === 'builtin_subsession_dispatch');
-        const tools = loaded ? [1, 2].map(index => ({ index: index - 1, id: `child-${index}`, type: 'function', function: { name: 'builtin_subsession_dispatch', arguments: JSON.stringify({ title: `B06 child ${index}`, prompt: `B06_CHILD_${marker.split('_')[2]}_${index}` }) } }))
-          : [{ index: 0, id: 'load-collaboration', type: 'function', function: { name: 'builtin_plugin_load', arguments: JSON.stringify({ plugin_id: 'subsession' }) } }];
+        const loaded = body.tools.some(tool => tool.function.name === 'builtin_subagent_dispatch');
+        const tools = loaded ? [1, 2].map(index => ({ index: index - 1, id: `child-${index}`, type: 'function', function: { name: 'builtin_subagent_dispatch', arguments: JSON.stringify({ title: `B06 child ${index}`, prompt: `B06_CHILD_${marker.split('_')[2]}_${index}` }) } }))
+          : [{ index: 0, id: 'load-collaboration', type: 'function', function: { name: 'builtin_plugin_load', arguments: JSON.stringify({ plugin_id: 'subagent' }) } }];
         send(res, { tool_calls: tools }, 'tool_calls'); res.end('data: [DONE]\n\n'); return;
       }
       send(res, { content: `Partial output for ${marker}` }, null);

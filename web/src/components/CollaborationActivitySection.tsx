@@ -321,6 +321,7 @@ export function CollaborationActivitySection({
               const statusLabel = t(`collaboration.${status}`);
               const statusClass = needsAttention ? "text-warning" : child.status === "failed" ? "text-destructive" : "text-muted-foreground";
               const title = child.taskTitle || t("collaboration.task");
+              const openLabel = `${t("collaboration.openConversation")} · ${title} · ${statusLabel}`;
               const isCompleted = child.status === "completed" && !needsAttention;
               const subtitle = isCompleted
                 ? (child.summary && child.summary !== title ? child.summary : statusLabel)
@@ -331,7 +332,7 @@ export function CollaborationActivitySection({
                   <li key={child.session.id} className="group/subtask flex min-w-0 items-center rounded-lg border border-border/50 bg-muted/20 transition-colors hover:border-border/80 hover:bg-accent/40">
                     <button
                       type="button"
-                      aria-label={`${title} · ${statusLabel}`}
+                      aria-label={openLabel}
                       data-child-session-id={child.session.id}
                       onClick={onOpen}
                       className="flex h-auto min-h-14 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 py-2.5 text-left cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -358,7 +359,7 @@ export function CollaborationActivitySection({
 
               const row = (
               <ShellActionButton
-                aria-label={`${title} · ${statusLabel}`}
+                aria-label={openLabel}
                 data-child-session-id={child.session.id}
                 className="mx-1.5 h-auto min-h-11 min-w-0 flex-1 cursor-default self-stretch justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left"
                 size="sm"

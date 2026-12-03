@@ -15,8 +15,8 @@ const pairs = [
   ["markdown", "page-authoring", "pageAuthoring"],
   ["note-authoring", "page-authoring", "pageAuthoring"],
   ["tables", "sheet-authoring", "sheetAuthoring"],
-  ["collaboration", "subsession", "collaboration"],
-  ["subagent", "subsession", "collaboration"],
+  ["collaboration", "subagent", "collaboration"],
+  ["subsession", "subagent", "collaboration"],
   ["web", "web-search-fetch", "web"],
 ] as const;
 

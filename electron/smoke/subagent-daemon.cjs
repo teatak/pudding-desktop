@@ -72,14 +72,14 @@ async function startProvider() {
         const id = 'native-' + phase.toLowerCase();
         const hasResult = body.messages.slice(lastUser + 1).some(message => message.role === 'tool' && message.tool_call_id === id);
         if (hasResult) send({ content: 'Parent phase finished: ' + phase }, 'stop');
-        else if (!body.tools.some(tool => tool.function.name === 'builtin_subsession_dispatch')) {
-          call('load-' + id, 'builtin_plugin_load', { plugin_id: 'subsession' });
+        else if (!body.tools.some(tool => tool.function.name === 'builtin_subagent_dispatch')) {
+          call('load-' + id, 'builtin_plugin_load', { plugin_id: 'subagent' });
         } else if (phase === 'CREATE') {
-          call(id, 'builtin_subsession_dispatch', { title: 'Fixture child', prompt: 'SUBAGENT_OLD_TASK' });
+          call(id, 'builtin_subagent_dispatch', { title: 'Fixture child', prompt: 'SUBAGENT_OLD_TASK' });
         } else if (phase === 'FRESH') {
-          call(id, 'builtin_subsession_send', { session_id: target.session.id, expected_turn_id: target.latestTurnID, reset_context: true, prompt: 'SUBAGENT_FRESH_TASK' });
+          call(id, 'builtin_subagent_send', { session_id: target.session.id, expected_turn_id: target.latestTurnID, reset_context: true, prompt: 'SUBAGENT_FRESH_TASK' });
         } else {
-          call(id, 'builtin_subsession_reset', { session_id: target.session.id, expected_turn_id: target.latestTurnID });
+          call(id, 'builtin_subagent_reset', { session_id: target.session.id, expected_turn_id: target.latestTurnID });
         }
       } else send({ content: 'Parent integrated available results' }, 'stop');
       response.end('data: [DONE]\n\n');

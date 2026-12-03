@@ -51,11 +51,22 @@ import Testing
   #expect(reads == 49)
 }
 
+@Test func browserToolbarWaitsForThePageOfItsDocumentWindow() {
+  let browserTypes = [["CFBundleURLSchemes": ["http"]], ["CFBundleURLSchemes": ["https", "file"]]]
+  let hasDocument = AccessibilityService.isBrowserDocument("https://example.org/", urlTypes: browserTypes)
+  #expect(hasDocument)
+  let toolbar = [("AXWindow", "AXStandardWindow"), ("AXTabGroup", nil), ("AXTextField", nil)]
+  #expect(!ElementTraversal.isElectronTreeReady(truncated: false, nodes: toolbar, hasWebHost: hasDocument))
+  #expect(ElementTraversal.isElectronTreeReady(truncated: false, nodes: toolbar + [("AXWebArea", nil)], hasWebHost: hasDocument))
+  #expect(!AccessibilityService.isBrowserDocument("", urlTypes: browserTypes))
+  #expect(!AccessibilityService.isBrowserDocument("https://example.org/", urlTypes: [["CFBundleURLSchemes": ["notes"]]]))
+}
+
 @Test(arguments: [false, true])
 func electronReadinessAlsoWaitsWhenAXWasAlreadyEnabled(_ alreadyEnabled: Bool) async throws {
   var writes = 0
-  let needsReadiness = AccessibilityService.requestRendererAccessibility(
-    supported: true, isEnabled: { alreadyEnabled }, enable: { writes += 1 })
+  let needsReadiness = try AccessibilityService.requestRendererAccessibility(
+    "AXManualAccessibility", supported: true, isEnabled: { alreadyEnabled }, enable: { writes += 1; return .success })
   #expect(writes == (alreadyEnabled ? 0 : 1))
   let start = ContinuousClock.now
   var time = start
@@ -69,19 +80,30 @@ func electronReadinessAlsoWaitsWhenAXWasAlreadyEnabled(_ alreadyEnabled: Bool) a
   #expect(start.duration(to: time) == .milliseconds(2400))
 }
 
-@Test func unsupportedAppsDoNotReadOrWriteRendererActivationValues() {
-  let needsReadiness = AccessibilityService.requestRendererAccessibility(
-    supported: false,
+@Test func unsupportedAppsDoNotReadOrWriteRendererActivationValues() throws {
+  let needsReadiness = try AccessibilityService.requestRendererAccessibility(
+    "AXManualAccessibility", supported: false,
     isEnabled: { Issue.record("native app must not read Electron flags"); return false },
-    enable: { Issue.record("native app must not write Electron flags") })
+    enable: { Issue.record("native app must not write Electron flags"); return .failure })
   #expect(!needsReadiness)
 }
 
 @Test func electronActivationFailureIsNotReportedAsReady() {
-  enum Unavailable: Error { case activation }
-  #expect(throws: Unavailable.self) {
+  #expect(throws: HelperError.self) {
     try AccessibilityService.requestRendererAccessibility(
-      supported: true, isEnabled: { false }, enable: { throw Unavailable.activation })
+      "AXManualAccessibility", supported: true, isEnabled: { false }, enable: { .cannotComplete })
+  }
+}
+
+@Test func enhancedRendererActivationChecksWhetherAnUnimplementedWriteTookEffect() throws {
+  var enabled = false
+  let needsReadiness = try AccessibilityService.requestRendererAccessibility(
+    "AXEnhancedUserInterface", supported: true, isEnabled: { enabled },
+    enable: { enabled = true; return .notImplemented })
+  #expect(needsReadiness)
+  #expect(throws: HelperError.self) {
+    try AccessibilityService.requestRendererAccessibility(
+      "AXEnhancedUserInterface", supported: true, isEnabled: { false }, enable: { .notImplemented })
   }
 }
 

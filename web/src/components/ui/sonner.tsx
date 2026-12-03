@@ -34,11 +34,16 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          "--width": "400px",
         } as React.CSSProperties
       }
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          content: "min-w-0 flex-1",
+          title: "truncate",
+          actionButton: "shrink-0",
+          cancelButton: "shrink-0",
           loader: "flex size-4 items-center justify-center",
         },
       }}

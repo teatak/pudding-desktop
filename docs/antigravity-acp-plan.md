@@ -10,7 +10,7 @@
 
 Pudding 通过本机官方 `agy acp` 运行 Antigravity，由 CLI 管理用户登录。Google 允许第三方界面通过 ACP 使用原版运行时，也允许其他 Agent 把它作为工具或子 Agent 调用。[Google Antigravity 条款第 6 节](https://antigravity.google/terms) · [官方 FAQ](https://antigravity.google/docs/faq)
 
-普通会话、小布和子会话都可直接选择 agy。定时任务到点后使用关联会话当时选择的模型，新建定时任务时也可以为新会话选择 agy。小布使用 agy 时，新建的工作会话继承该模型，也可以派给已有的 agy 会话或向它追单。向用户已有的会话派工仍要经过原有的派工审批。自动创建的 subsession 默认继承父轮次的 agy 模型，也可以显式选择其他可用模型。工作结果会自动通知父会话。
+普通会话、小布和子会话都可直接选择 agy。定时任务到点后使用关联会话当时选择的模型，新建定时任务时也可以为新会话选择 agy。小布使用 agy 时，新建的工作会话继承该模型，也可以派给已有的 agy 会话或向它追单。向用户已有的会话派工仍要经过原有的派工审批。派给子 Agent 时，新建的子会话 默认继承父轮次的 agy 模型，也可以显式选择其他可用模型。工作结果会自动通知父会话。
 
 **2026-12-01 · macOS dev 实测。** 新建定时任务的模型菜单可选「Antigravity · Gemini 4 Neon」。定时器到点触发 Gemini 4 Neon，父会话派发时只给了标题和任务内容。子会话自动继承 Gemini 4 Neon，算出 `17 × 23 = 391` 并回传。
 

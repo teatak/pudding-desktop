@@ -66,7 +66,7 @@ export default {
   "plugins.sources.loadFailed": "プラグインのソースを読み込むことができません. 再試するには更新してください.",
   "plugins.sources.conflict": "他のソースからインストール",
   "plugins.builtin.collaboration.name": "サブエージェント",
-  "plugins.builtin.collaboration.desc": "サブエージェントへの委任：メインの会話から範囲を限定したサブタスクを子会話に委任し、進捗を追跡して結果をまとめます。",
+  "plugins.builtin.collaboration.desc": "サブエージェントにタスクを任せ、進捗と結果をメインの会話で確認できます。",
   "plugins.addConnection": "接続を追加する",
   "plugins.authorizeConnection": "接続を許可する",
   "plugins.builtinTitle": "組み込みプラグイン",

@@ -13,7 +13,7 @@ type Translate = (key: string) => string;
 const builtinSidebarOrder = [
   "browser", "web-search-fetch", "computer-use", "capture", "artifact",
   "page-authoring", "sheet-authoring", "widget-authoring", "skill-authoring", "plugin-authoring",
-  "subsession", "widget-interaction",
+  "subagent", "widget-interaction",
 ];
 
 export function comparePluginSidebarEntries(
@@ -42,7 +42,7 @@ export function pluginDisplayName(plugin: PluginDefinition, t: Translate, locale
   if (id === "artifact") return t("plugins.builtin.artifacts.name");
   if (id === "page-authoring" || id === "note-authoring") return t("plugins.builtin.pageAuthoring.name");
   if (id === "sheet-authoring") return t("plugins.builtin.sheetAuthoring.name");
-  if (id === "subsession") return t("plugins.builtin.collaboration.name");
+  if (id === "subagent") return t("plugins.builtin.collaboration.name");
   if (id === "browser") {
     return t("plugins.builtin.browser.name");
   }
@@ -79,7 +79,7 @@ export function pluginDisplayDescription(plugin: PluginDefinition, t: Translate,
   if (id === "artifact") return t("plugins.builtin.artifacts.desc");
   if (id === "page-authoring" || id === "note-authoring") return t("plugins.builtin.pageAuthoring.desc");
   if (id === "sheet-authoring") return t("plugins.builtin.sheetAuthoring.desc");
-  if (id === "subsession") return t("plugins.builtin.collaboration.desc");
+  if (id === "subagent") return t("plugins.builtin.collaboration.desc");
   if (id === "browser") {
     return t("plugins.builtin.browser.desc");
   }
@@ -142,7 +142,7 @@ export function pluginSkillDisplayName(
   if (pluginID === "browser" || skill.id === "browser") {
     return t("plugins.builtin.browser.skillName");
   }
-  if (ownerID === "subsession") {
+  if (ownerID === "subagent") {
     return t("plugins.builtin.collaboration.name");
   }
   return skill.name || skill.id || skill.path || "";
@@ -181,7 +181,7 @@ export function pluginSkillDisplayDescription(
   if (pluginID === "browser" || skill.id === "browser") {
     return t("plugins.builtin.browser.skillDesc");
   }
-  if (ownerID === "subsession") {
+  if (ownerID === "subagent") {
     return t("plugins.builtin.collaboration.desc");
   }
   return skill.description || skill.path || "";
@@ -210,7 +210,7 @@ function builtinPluginIcon(pluginID: string) {
   if (pluginID === "sheet-authoring") return Sheet;
   if (pluginID === "widget-authoring") return BlocksPlus;
   if (pluginID === "widget-interaction") return SquareMousePointer;
-  if (pluginID === "subsession") return BotMessageSquare;
+  if (pluginID === "subagent") return BotMessageSquare;
   if (pluginID === "skill-authoring") return BookOpen;
   if (pluginID === "plugin-authoring") return PluginIcon;
   if (pluginID === "capture") return ScanLine;
@@ -220,7 +220,7 @@ function builtinPluginIcon(pluginID: string) {
 
 export function builtinPluginIconClass(pluginID: string) {
   pluginID = currentPluginID(pluginID);
-  if (pluginID === "subsession" || pluginID === "sheet-authoring") {
+  if (pluginID === "subagent" || pluginID === "sheet-authoring") {
     return "bg-[#E8F3EE] text-[#42745B] shadow-none ring-1 ring-inset ring-[#42745B]/12 dark:bg-[#42745B]/20 dark:text-[#9FCAB3] dark:ring-[#80B299]/18";
   }
   if (pluginID === "artifact") {

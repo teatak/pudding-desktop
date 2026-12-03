@@ -66,7 +66,7 @@ export default {
   "plugins.sources.loadFailed": "Pluginquellen können nicht geladen werden. Bitte aktualisieren Sie es, um erneut zu versuchen.",
   "plugins.sources.conflict": "Installiert aus einer anderen Quelle",
   "plugins.builtin.collaboration.name": "Unteragenten",
-  "plugins.builtin.collaboration.desc": "Delegation an Unteragenten: Die Hauptunterhaltung kann abgegrenzte Unteraufgaben delegieren, ihren Fortschritt verfolgen und Ergebnisse zusammenführen.",
+  "plugins.builtin.collaboration.desc": "Aufgaben an Unteragenten delegieren, ihren Fortschritt verfolgen und die Ergebnisse im Hauptchat erhalten.",
   "plugins.addConnection": "Verbindung hinzufügen",
   "plugins.authorizeConnection": "Berechtigung der Verbindung",
   "plugins.builtinTitle": "Eingebaute Plugins",

@@ -16,7 +16,7 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
       const system = body.messages.filter(m => ['system', 'developer'].includes(m.role)).map(m => m.content).join('\n');
       let delta = { content: 'Task receipt processed.' }, finish = 'stop';
       if (system.includes('## Personal Assistant Profile')) {
-        assert.ok(system.includes('prefer available subsessions'));
+        assert.ok(system.includes('prefer available subagents'));
         if (nextCall) {
           const call = nextCall; nextCall = undefined;
           assert.ok(body.tools.some(t => t.function.name === call.name));

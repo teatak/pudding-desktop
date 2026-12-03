@@ -101,26 +101,26 @@ final class AccessibilityService {
   }
 
   private static func enableRendererAttribute(_ attribute: String, on application: AXUIElement, supported: Bool) throws -> Bool {
-    try requestRendererAccessibility(supported: supported, isEnabled: {
+    try requestRendererAccessibility(attribute, supported: supported, isEnabled: {
       var current: CFTypeRef?
       return AXUIElementCopyAttributeValue(application, attribute as CFString, &current)
         == .success && current as? Bool == true
     }, enable: {
-      let result = AXUIElementSetAttributeValue(
-        application, attribute as CFString, kCFBooleanTrue)
-      guard result == .success else {
-        throw HelperError.elementNotActionable(
-          "renderer accessibility activation (\(attribute)) failed: \(result.rawValue)")
-      }
+      AXUIElementSetAttributeValue(application, attribute as CFString, kCFBooleanTrue)
     })
   }
 
   static func requestRendererAccessibility(
-    supported: Bool, isEnabled: () -> Bool, enable: () throws -> Void
-  ) rethrows -> Bool {
+    _ attribute: String, supported: Bool, isEnabled: () -> Bool, enable: () -> AXError
+  ) throws -> Bool {
     guard supported else { return false }
-    if !isEnabled() {
-      try enable()
+    if isEnabled() { return true }
+    let result = enable()
+    // Some renderers apply the switch but return the superclass's notImplemented error.
+    if result == .notImplemented, attribute == "AXEnhancedUserInterface", isEnabled() { return true }
+    guard result == .success else {
+      throw HelperError.elementNotActionable(
+        "renderer accessibility activation (\(attribute)) failed: \(result.rawValue)")
     }
     return true
   }
@@ -193,7 +193,7 @@ final class AccessibilityService {
     try requireAccessibility()
     let app = try runningApplication(bundleID: bundleID, pid: targetWindow.pid)
     let collection = try await collectElements(
-      pid: app.processIdentifier,
+      app: app,
       windowID: windowID,
       targetWindow: targetWindow,
       maxElements: maxElements
@@ -275,7 +275,7 @@ final class AccessibilityService {
     } else {
       editor = nil
       let collection = try await collectElements(
-        pid: app.processIdentifier, windowID: windowID, targetWindow: targetWindow, maxElements: 1_000)
+        app: app, windowID: windowID, targetWindow: targetWindow, maxElements: 1_000)
       record = try ElementIdentity.resolveUnique(
         elementID: elementID, records: collection.records, truncated: collection.truncated,
         identifier: { $0.elementID })
@@ -544,13 +544,14 @@ final class AccessibilityService {
   }
 
   private func collectElements(
-    pid: pid_t,
+    app: NSRunningApplication,
     windowID requestedWindowID: UInt32,
     targetWindow: CapturableWindowSnapshot,
     maxElements: Int
   ) async throws -> (
     windows: [ApplicationWindowSnapshot], records: [ElementRecord], truncated: Bool
   ) {
+    let pid = app.processIdentifier
     let appElement = AXUIElementCreateApplication(pid)
     let isElectron = try Self.enableElectronAccessibility(pid: pid, application: appElement)
     let collect = {
@@ -559,10 +560,10 @@ final class AccessibilityService {
     }
     let first = try collect()
     if first.records.contains(where: { $0.role == "AXWebArea" }) { return first }
-    let hasWebHost = first.records.contains(where: \.webHost)
+    let hasWebHost = first.records.contains(where: \.webHost) || hasBrowserDocument(first.records.first, app: app)
     if !isElectron {
       // Branded Chromium shells can expose only AXEnhancedUserInterface.
-      // Native AppKit panels can also advertise it, so require an observed web host.
+      // Native AppKit panels can also advertise it. Require evidence of web content in this window.
       let attribute = "AXEnhancedUserInterface"
       let supported = hasWebHost && Self.attributeIsSettable(appElement, attribute as CFString)
       guard try Self.enableRendererAttribute(attribute, on: appElement, supported: supported) else { return first }
@@ -572,6 +573,21 @@ final class AccessibilityService {
       ElementTraversal.isElectronTreeReady(truncated: $0.truncated,
         nodes: $0.records.map { (role: $0.role, subrole: $0.subrole) }, hasWebHost: hasWebHost)
     }
+  }
+
+  private func hasBrowserDocument(_ window: ElementRecord?, app: NSRunningApplication) -> Bool {
+    // A browser can expose its toolbar and document URL before it publishes any web descendants.
+    guard let window, window.subrole == kAXStandardWindowSubrole as String,
+      let document = attributeString(window.element, kAXDocumentAttribute as CFString),
+      let bundleURL = app.bundleURL else { return false }
+    let urlTypes = Bundle(url: bundleURL)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+    return Self.isBrowserDocument(document, urlTypes: urlTypes)
+  }
+
+  static func isBrowserDocument(_ document: String, urlTypes: [[String: Any]]?) -> Bool {
+    guard URL(string: document)?.scheme != nil, let urlTypes else { return false }
+    let schemes = Set(urlTypes.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }.map { $0.lowercased() })
+    return schemes.contains("http") && schemes.contains("https")
   }
 
   private func collectElementsOnce(

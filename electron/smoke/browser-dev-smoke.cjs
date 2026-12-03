@@ -802,6 +802,34 @@ async function checkBrowserActionSafety(tab, baseURL) {
   const seed = (html, setup = "") => guest.executeJavaScript(`document.body.innerHTML=${JSON.stringify(html)};window.actionHits=[];document.body.onclick=event=>window.actionHits.push(event.target.textContent);${setup};void 0`);
   const observe = () => host.observe({...request,maxElements:100});
   const click = selector => host.click({...request,selector});
+  await seed('<table><caption>Employees</caption><tbody>' +
+    ['E-2047','E-2173'].map(id => '<tr><td>'+id+'</td><td>Lin</td><td>Pending<span hidden>hidden note</span></td><td><button>Edit</button></td></tr>').join('') +
+    '</tbody></table>', `document.querySelector('table').onclick = event => {
+      if (event.target.tagName === 'BUTTON') event.target.closest('tr').cells[2].textContent = 'Reviewed';
+    }`);
+  const rowActions = observation => {
+    const actions = new Map();
+    let row;
+    for (const node of observation.controlTree) {
+      if (node.role === 'row') row = node;
+      else if (row && node.depth <= row.depth) row = undefined;
+      const control = observation.elements.find(element => element.index === node.elementIndex);
+      if (row && control?.accessibleName === 'Edit') actions.set(row.name, control);
+    }
+    return actions;
+  };
+  const employees = await observe();
+  assert.ok(employees.controlTree.some(node => node.role === 'table' && node.name === 'Employees'));
+  const edits = rowActions(employees);
+  assert.deepEqual([...edits.keys()], ['E-2047 Lin Pending Edit', 'E-2173 Lin Pending Edit']);
+  const selected = edits.get('E-2173 Lin Pending Edit');
+  const laterPage = await host.observe({...request, offset:selected.index, maxElements:1});
+  assert.equal(laterPage.elements.length, 1);
+  const pagedEdit = rowActions(laterPage).get('E-2173 Lin Pending Edit');
+  assert.equal(pagedEdit.ref, selected.ref);
+  await click(pagedEdit.ref);
+  assert.deepEqual(await guest.executeJavaScript('Array.from(document.querySelectorAll("tr"), row => row.cells[2].innerText)'), ['Pending','Reviewed']);
+
   await seed('<div id="actions"><button>Details</button><button>Create certificate</button></div>');
   const target = (await observe()).elements.find(el=>el.text==='Create certificate');
   assert.ok(target.ref);

@@ -21,6 +21,56 @@ function errorLine(error: unknown) {
   return isRecord(error) ? line(error.code, error.message) : line(error);
 }
 
+export function formatBrowserControlTree(output: unknown) {
+  if (!isRecord(output) || !isRecord(output.observation)) return "";
+  const observation = output.observation;
+  const nodes = records(observation.controlTree);
+  if (!nodes.length) return typeof observation.text === "string" ? observation.text : "";
+  const elements = new Map(records(observation.elements).map(element => [element.index, element]));
+  return nodes.map(({ depth, role, name, elementIndex }) => {
+    const element = elements.get(elementIndex);
+    const text = line(indexLabel(elementIndex), role || element?.role || element?.tag,
+      name || element?.accessibleName || element?.ariaLabel || element?.text, element?.value, element?.ref);
+    return "  ".repeat(typeof depth === "number" ? Math.min(nodes.length, Math.max(0, depth)) : 0) + text.replace(/\s+/g, " ");
+  }).join("\n");
+}
+
+function elementTree(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  // Keep the original slots: a prioritized editor can precede its parent.
+  const elements = value.map((element: unknown) => isRecord(element) ? element : undefined);
+  const children: number[][] = elements.map(() => []);
+  const roots: number[] = [];
+  elements.forEach((element, index) => {
+    if (!element) return;
+    const parent = element.parentIndex;
+    if (typeof parent === "number" && elements[parent] && parent !== index) {
+      children[parent].push(index);
+    } else {
+      roots.push(index);
+    }
+  });
+
+  const lines: string[] = [];
+  const visited = new Set<number>();
+  function append(index: number, branch: string, indent: string) {
+    const element = elements[index];
+    if (!element || visited.has(index)) return;
+    visited.add(index);
+    const actions = Array.isArray(element.actions) ? element.actions.filter(action => typeof action === "string").join(", ") : "";
+    const text = line(indexLabel(element.index) ?? element.elementID, element.role,
+      element.label, element.description, element.secure ? undefined : element.value, actions);
+    if (text) lines.push(branch + text.replaceAll("\n", "\n" + indent));
+    children[index].forEach((child, position, siblings) => {
+      const last = position === siblings.length - 1;
+      append(child, indent + (last ? "└─ " : "├─ "), indent + (last ? "   " : "│  "));
+    });
+  }
+  for (const root of roots) append(root, "", "");
+  elements.forEach((_, index) => { if (!visited.has(index)) append(index, "", ""); });
+  return lines;
+}
+
 export function formatComputerToolResult(output: unknown, locale: Locale) {
   if (!isRecord(output)) return "";
   const data = output.observation ?? output.result;
@@ -34,11 +84,7 @@ export function formatComputerToolResult(output: unknown, locale: Locale) {
     for (const window of records(data.windows)) {
       lines.push(line(indexLabel(window.windowID), window.title));
     }
-    for (const element of records(data.elements)) {
-      const actions = Array.isArray(element.actions) ? element.actions.filter(action => typeof action === "string").join(", ") : "";
-      lines.push(line(indexLabel(element.index) ?? element.elementID, element.role,
-        element.label, element.description, element.secure ? undefined : element.value, actions));
-    }
+    lines.push(...elementTree(data.elements));
     if (data.truncated === true) lines.push(translate("transcript.codeTruncated", locale));
     for (const action of records(data.actions)) {
       const point = typeof action.x === "number" && typeof action.y === "number" ? `(${action.x}, ${action.y})` : "";

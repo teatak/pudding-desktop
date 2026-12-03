@@ -171,32 +171,30 @@ export function TranscriptView({
               aria-label={jumpLatestLabel}
               data-transcript-jump-latest
               data-running={isRunning || undefined}
-              className="relative pointer-events-auto shrink-0 rounded-full border-0 bg-popover text-foreground shadow-[0_4px_14px_rgba(0,0,0,0.12),0_1px_3px_rgba(0,0,0,0.08)] hover:bg-popover hover:shadow-[0_6px_18px_rgba(0,0,0,0.16),0_2px_4px_rgba(0,0,0,0.1)] dark:bg-popover dark:shadow-[0_4px_16px_rgba(0,0,0,0.5)] dark:ring-1 dark:ring-inset dark:ring-white/12 dark:hover:bg-popover dark:hover:ring-white/20"
+              className="group/jump relative pointer-events-auto shrink-0 rounded-full border-0 bg-popover text-foreground shadow-[0_4px_14px_rgba(0,0,0,0.12),0_1px_3px_rgba(0,0,0,0.08)] hover:bg-popover hover:shadow-[0_6px_18px_rgba(0,0,0,0.16),0_2px_4px_rgba(0,0,0,0.1)] dark:bg-popover dark:shadow-[0_4px_16px_rgba(0,0,0,0.5)] dark:ring-1 dark:ring-inset dark:ring-white/12 dark:hover:bg-popover dark:hover:ring-white/20"
               size="icon-lg"
               type="button"
               variant="ghost"
               onClick={onJumpLatest}
             >
               {isRunning ? (
-                <svg
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 size-full motion-safe:animate-spin [animation-duration:1.3s]"
-                  fill="none"
-                  viewBox="0 0 36 36"
-                >
-                  <circle
-                    cx="18"
-                    cy="18"
-                    r="17"
-                    stroke="currentColor"
-                    strokeDasharray="32 76"
-                    strokeLinecap="round"
-                    strokeOpacity="0.28"
-                    strokeWidth="1.5"
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none flex items-center justify-center gap-[3px] transition-opacity duration-150 group-hover/jump:opacity-0"
+                  >
+                    <span className="pudding-jump-wave-dot size-1 rounded-full bg-current" style={{ animationDelay: "-320ms" }} />
+                    <span className="pudding-jump-wave-dot size-1 rounded-full bg-current" style={{ animationDelay: "-160ms" }} />
+                    <span className="pudding-jump-wave-dot size-1 rounded-full bg-current" style={{ animationDelay: "0ms" }} />
+                  </span>
+                  <ArrowDown
+                    className="pointer-events-none absolute size-[17px] opacity-0 transition-opacity duration-150 group-hover/jump:opacity-100"
+                    strokeWidth={2.2}
                   />
-                </svg>
-              ) : null}
-              <ArrowDown className="size-[17px]" strokeWidth={2.2} />
+                </>
+              ) : (
+                <ArrowDown className="size-[17px]" strokeWidth={2.2} />
+              )}
             </Button>
           </ChatColumn>
         </div>

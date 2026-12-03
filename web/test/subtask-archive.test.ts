@@ -74,6 +74,8 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) test(`${locale}: archive, discove
     for (const presentation of ["rail", "dock"] as const) {
       await render(presentation);
       assert.deepEqual(visible(), ["done", "question"]);
+      assert.equal(container.querySelector("h2")?.textContent, label("title"));
+      assert.ok(button(`${label("openConversation")} · done · ${label("failed")}`));
       assert.equal(button(label("archiveCompleted")), undefined);
       assert.equal(button(label("showArchived").replace("{count}", "1")), undefined);
       assert.equal(button(`${label("archive")} · done`), undefined);
@@ -84,6 +86,7 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) test(`${locale}: archive, discove
     await click(`${label("archive")} · done`);
     assert.deepEqual(visible(), ["question"]);
     await click(label("showArchived").replace("{count}", "2"));
+    assert.equal(container.querySelector("h2")?.textContent, label("archivedTitle"));
     await click(label("expandArchived"));
     assert.deepEqual(visible(), ["done", "old"]);
     await click(`${label("restore")} · done`);

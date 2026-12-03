@@ -876,11 +876,23 @@ test("a failed catalog read remains visible beside a successful built-in tool", 
 });
 
 for (const live of [false, true]) {
-  test(`${live ? "live" : "canonical"} computer tools disclose the returned records without a screenshot`, () => {
-    const controls = Array.from({ length: 200 }, (_, index) => ({
-      index, role: "AXButton", label: `Button ${index}`, actions: ["press"],
-    }));
+  test(`${live ? "live" : "canonical"} browser and computer tools disclose the returned records without a screenshot`, () => {
+    const controls = [
+      { index: 0, role: "AXWindow" },
+      { index: 1, parentIndex: 3, role: "AXTextArea", label: "Search" },
+      { index: 2, parentIndex: 0, role: "AXToolbar" },
+      { index: 3, parentIndex: 0, role: "AXWebArea" },
+      { index: 4, parentIndex: 2, role: "AXTextField", label: "Address" },
+      { elementID: "legacy", role: "AXGroup" },
+      ...Array.from({ length: 194 }, (_, offset) => ({
+        index: offset + 6, role: "AXButton", label: `Button ${offset + 6}`, actions: ["press"],
+      })),
+    ];
     const tools = [
+      { name: "builtin_browser_observe", output: { observation: {
+        controlTree: [{ depth: 0, role: "row", name: "E-2173 Lin" }, { depth: 1, elementIndex: 23 }],
+        elements: [{ index: 23, tag: "button", accessibleName: "Edit", ref: "pudding-ref:second" }],
+      } }, detail: "row · E-2173 Lin\n  #23 · button · Edit · pudding-ref:second" },
       { name: "builtin_computer_observe", output: { observation: { elements: controls, truncated: true } }, detail: "Button 199" },
       { name: "builtin_computer_list_apps", output: { result: { apps: [{ name: "Notes", appID: "test.notes" }] } }, detail: "test.notes" },
       { name: "builtin_computer_use_app", output: { result: { windows: [{ windowID: 27, title: "Notebook" }] } }, detail: "Notebook" },
@@ -900,6 +912,15 @@ for (const live of [false, true]) {
       assert.ok(!closed.textContent?.includes(detail));
       assert.ok([...opened.querySelectorAll("details[open] pre")].some(pre => pre.textContent?.includes(detail)), detail);
     }
+    const expectedTree = [
+      "#0 · AXWindow",
+      "├─ #2 · AXToolbar",
+      "│  └─ #4 · AXTextField · Address",
+      "└─ #3 · AXWebArea",
+      "   └─ #1 · AXTextArea · Search",
+      "legacy · AXGroup",
+    ].join("\n");
+    assert.ok(opened.textContent?.includes(expectedTree));
     assert.ok(opened.textContent?.includes(translate("transcript.codeTruncated", "en")));
     assert.equal(opened.querySelectorAll("img").length, 0);
   });

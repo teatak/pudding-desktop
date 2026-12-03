@@ -60,7 +60,7 @@ import type { AssistantOverlay, AssistantOverlayPart, TurnPhaseState } from "@/s
 import { NEXT_PROMPT_TOOL, TURN_TOPIC_TOOL } from "@/state/nextPrompt";
 
 import { CodeToolDetails, codeToolSummary, isCodeToolName } from "./CodeToolDetails";
-import { formatComputerToolResult } from "./computerToolResult";
+import { formatBrowserControlTree, formatComputerToolResult } from "./computerToolResult";
 import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
@@ -1250,11 +1250,13 @@ function ToolUsePart({
   const missingPath = codeTool && isMissingPathResult(result?.value);
   let inputAction: ReactNode;
   const hasExecution = !mcpCall || part.id !== mcpCall.id;
-  const computerDetails = useMemo(() => {
-    if (!hasExecution || !computerUseProcessToolNames.has(toolName) || !result) return "";
+  const observationDetails = useMemo(() => {
+    if (!hasExecution || !result) return "";
+    if (toolName === "builtin_browser_observe") return formatBrowserControlTree(result.value);
+    if (!computerUseProcessToolNames.has(toolName)) return "";
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);
-  const showDetails = codeTool || hasMediaPreview || Boolean(computerDetails);
+  const showDetails = codeTool || hasMediaPreview || Boolean(observationDetails);
   if (toolName === "builtin_request_user_input" && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
     const requestID = typeof value.requestID === "string" ? value.requestID : part.turnID && part.id ? `${part.turnID}:${part.id}` : undefined;
@@ -1302,8 +1304,9 @@ function ToolUsePart({
     >
       <div className="grid min-w-0 max-w-full gap-2">
         {hasMediaPreview ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
-        {computerDetails ? (
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/50 bg-muted/20 p-2 font-mono text-xs">{computerDetails}</pre>
+        {observationDetails ? (
+          <pre className={cn("min-w-0 max-h-64 overflow-auto rounded-md border border-border/50 bg-muted/20 p-2 font-mono text-xs",
+            toolName === "builtin_computer_observe" || toolName === "builtin_browser_observe" ? "whitespace-pre" : "whitespace-pre-wrap break-words")}>{observationDetails}</pre>
         ) : null}
         {codeTool ? (
           <div className={cn("min-w-0 max-w-full overflow-hidden", !terminalTool && "rounded-md border border-border/50 bg-muted/20 p-2")}>

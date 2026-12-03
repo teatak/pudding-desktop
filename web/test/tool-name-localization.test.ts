@@ -10,6 +10,7 @@ const { acpToolDisplayMetadata, acpToolSummary } = await server.ssrLoadModule("/
 const { toolDescriptions } = await server.ssrLoadModule("/src/i18n/toolDescriptions.ts");
 const { createWidgetInteractionTools } = await server.ssrLoadModule("/src/mcp/widgetInteractionTools.ts");
 const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
+const { supportedLocales } = await server.ssrLoadModule("/src/i18n/locales.ts");
 const widgetTools = createWidgetSourceTools("", new QueryClient());
 
 test("native ACP tools use localized actions without inheriting built-in descriptions", () => {
@@ -195,19 +196,23 @@ test("third-party MCP titles, raw descriptions, schemas and unknown-tool fallbac
 });
 
 
-test("subsession tools use one canonical display registry and time-bounded historical aliases", () => {
-  const suffixes = ["list", "dispatch", "send", "wait", "stop", "archive", "restore", "reset"];
-  for (const locale of ["zh-CN", "zh-TW", "en"]) {
+test("subagent tools and their historical names share localized labels, icons and descriptions", () => {
+  const originalActions = ["list", "dispatch", "send", "wait", "stop"];
+  const archiveActions = [...originalActions, "archive", "restore"];
+  const actions = [...archiveActions, "reset"];
+  const historicalActions = { subsession: actions, subtask: archiveActions, collaboration: originalActions };
+  for (const locale of supportedLocales) {
     const t = (key: string) => translate(key, locale);
-    for (const suffix of suffixes) {
-      const current = `builtin_subsession_${suffix}`;
+    for (const suffix of actions) {
+      const current = `builtin_subagent_${suffix}`;
       assert.ok(toolDisplayMetadata[current]);
       assert.ok(toolDisplayMetadata[current].descriptionKey, `${current} needs a description key`);
       const label = toolDisplayName(current, "missing", t);
       assert.doesNotMatch(label, /_|^(transcript|collaboration)\./);
       const desc = toolDisplayDescription(current, t);
       assert.ok(desc && !desc.startsWith("tools.description."), `${current} has invalid description: ${desc}`);
-      for (const prefix of suffix === "reset" ? ["subagent"] : suffix === "archive" || suffix === "restore" ? ["subagent", "subtask"] : ["subagent", "subtask", "collaboration"]) {
+      for (const [prefix, shipped] of Object.entries(historicalActions)) {
+        if (!shipped.includes(suffix)) continue;
         const old = `builtin_${prefix}_${suffix}`;
         assert.equal(toolDisplayMetadata[old], undefined, "do not duplicate registry entries");
         assert.equal(toolDisplayName(old, "missing", t), label);

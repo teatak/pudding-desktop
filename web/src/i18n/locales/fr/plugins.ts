@@ -66,7 +66,7 @@ export default {
   "plugins.sources.loadFailed": "Impossible de charger les sources du plugin. S'il vous plaît rafraîchir pour réessayer.",
   "plugins.sources.conflict": "Installé à partir d'une autre source",
   "plugins.builtin.collaboration.name": "Sous-agents",
-  "plugins.builtin.collaboration.desc": "Délégation à des sous-agents : la conversation principale délègue des sous-tâches délimitées à des sous-conversations, suit leur progression et rassemble les résultats.",
+  "plugins.builtin.collaboration.desc": "Déléguez des tâches aux sous-agents, suivez leur progression et recevez les résultats dans la conversation principale.",
   "plugins.addConnection": "Ajouter une connexion",
   "plugins.authorizeConnection": "Autorisation de la connexion",
   "plugins.builtinTitle": "Plugins intégrés",

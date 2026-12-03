@@ -66,7 +66,7 @@ export default {
   "plugins.sources.loadFailed": "플러그인 소스를 로드 할 수 없습니다. 다시 시도하기 위해 업데이트하십시오.",
   "plugins.sources.conflict": "다른 소스에서 설치된",
   "plugins.builtin.collaboration.name": "하위 에이전트",
-  "plugins.builtin.collaboration.desc": "하위 에이전트 위임: 주 대화에서 범위를 정한 하위 작업을 하위 대화에 맡기고 진행 상황을 추적하여 결과를 모읍니다.",
+  "plugins.builtin.collaboration.desc": "하위 에이전트에 작업을 맡기고 주 대화에서 진행 상황과 결과를 확인합니다.",
   "plugins.addConnection": "연결을 추가",
   "plugins.authorizeConnection": "연결을 승인",
   "plugins.builtinTitle": "내장 플러그인",

@@ -1,4 +1,5 @@
 const { pageTargets } = require('./page-targets.cjs');
+const { browserControlTree } = require('./browser-control-tree.cjs');
 const { checkCancellation, markInputDispatched, releaseInput, operationDelay } = require('./browser-operation.cjs');
 // Fixed page operations shared by browser and Widget guests. Callers own scope and lifecycle.
 async function evaluateJSON(slot, script, options = {}) {
@@ -48,7 +49,7 @@ async function dispatchMouseClick(slot, x, y, move = true, {button='left',clickC
   checkCancellation();
 }
 
-function observeScript(maxText, maxElements, offset = 0, {text = true, controls = true} = {}) {
+function observeScript(maxText, maxElements, offset = 0, {text = true, controls = true, structure = false} = {}) {
   return `(() => {
   const page = (${pageTargets.toString()})();
   const maxText = ${JSON.stringify(maxText)};
@@ -102,9 +103,11 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
   // clicks, but do not let collapsed, translated menus consume the first page.
   const orderedNodes = viewportNodes.concat(offscreenNodes);
   const totalElements = orderedNodes.length;
+  const observedNodes = orderedNodes.slice(offset, offset + maxElements);
+  const activeControl = ${structure ? 'page.active()' : 'null'};
   const elements = [];
-  for (let index = offset; index < Math.min(offset + maxElements, totalElements); index++) {
-    const el = orderedNodes[index];
+  for (const el of observedNodes) {
+    const index = offset + elements.length;
     const text = pickText(el).slice(0, 160);
     const href = typeof el.href === "string" ? el.href : typeof el.href?.baseVal === "string" ? el.href.baseVal : "";
     const ariaLabel = (el.getAttribute("aria-label") || "").trim().replace(/\\s+/g, " ").slice(0, 160);
@@ -131,6 +134,7 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
       ...(value !== undefined ? {value: value.slice(0,160), ...(value.length > 160 ? {valueTruncated:true} : {})} : {}),
       selector: selectorFor(el),
       ref: page.ref(el),
+      ...(el === activeControl ? {focused: true} : {}),
       ...(inputType ? {inputType} : {}),
       ...(el.hasAttribute('aria-selected') ? {selected: el.getAttribute('aria-selected') === 'true'} : {}),
       ...(el.tagName === 'SELECT' ? {optionCount: el.options.length,
@@ -162,6 +166,7 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
     ...(includeText ? {text, textChars: fullText.length, truncated: fullText.length > text.length} : {}),
     ...(includeControls ? {
       elements, totalElements, scrollContainers, unavailableFrames: page.unavailableFrames,
+      ${structure ? `controlTree: (${browserControlTree.toString()})(page, observedNodes, offset),` : ''}
       nextOffset: offset + elements.length < totalElements ? offset + elements.length : null
     } : {})
   });

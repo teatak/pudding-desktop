@@ -7,9 +7,8 @@ const renamedPluginIDs = new Map<string, string>([
   ["markdown", "page-authoring"],
   ["note-authoring", "page-authoring"],
   ["tables", "sheet-authoring"],
-  // Subsession first stable: 0.8.4 (2026-10-31); remove after 2027-04-30.
-  ["collaboration", "subsession"],
-  ["subagent", "subsession"],
+  ["collaboration", "subagent"],
+  ["subsession", "subagent"],
   ["web", "web-search-fetch"],
 ]);
 

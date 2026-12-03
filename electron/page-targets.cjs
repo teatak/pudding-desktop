@@ -26,12 +26,15 @@ function pageTargets() {
     return false;
   };
   const normalizeText = value => String(value || '').replace(/\s+/g, ' ').trim();
-  const accessibleName = el => {
+  const ariaName = el => {
     const root = el.getRootNode();
     const labelledBy = (el.getAttribute('aria-labelledby') || '').trim().split(/\s+/)
       .map(id => root.getElementById?.(id)?.textContent || '').join(' ');
-    if (normalizeText(labelledBy)) return normalizeText(labelledBy);
-    if (normalizeText(el.getAttribute('aria-label'))) return normalizeText(el.getAttribute('aria-label'));
+    return normalizeText(labelledBy) || normalizeText(el.getAttribute('aria-label'));
+  };
+  const accessibleName = el => {
+    const name = ariaName(el);
+    if (name) return name;
     const labels = Array.from(el.labels || [], label => label.innerText || label.textContent).join(' ');
     if (normalizeText(labels)) return normalizeText(labels);
     if (el.matches('img,input[type="image"]')) return normalizeText(el.getAttribute('alt') || el.title);
@@ -245,7 +248,7 @@ function pageTargets() {
       el = el.shadowRoot?.activeElement || el.contentDocument.activeElement;
     return el;
   };
-  return { state, parent, query, ref, resolve, resolveForWait, bounds, visible, disabled, hit, contains, point, scroll, active, text, accessibleName, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation };
+  return { state, parent, query, ref, resolve, resolveForWait, bounds, visible, disabled, hit, contains, point, scroll, active, text, ariaName, accessibleName, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation };
 }
 
 module.exports = { pageTargets };

@@ -43,10 +43,10 @@ async function run({ api, js, waitFor, click, clickText, check, screenshot, relo
           send({ content: '应用请求已处理。' }, 'stop');
         } else {
           assert.ok(++sequence < 40, 'bounded fixture tool calls');
-          const toolName = delegate ? 'builtin_subsession_dispatch' : 'builtin_computer_use_app';
+          const toolName = delegate ? 'builtin_subagent_dispatch' : 'builtin_computer_use_app';
           const loaded = body.tools.some(tool => tool.function.name === toolName);
           const name = loaded ? toolName : 'builtin_plugin_load';
-          const args = loaded ? delegate ? { title: '子会话授权', prompt: 'CHILD_EDITOR_FIXTURE' } : { appID: JSON.stringify(body.messages[lastUser]).includes('NOTES') ? otherAppID : appID } : { plugin_id: delegate ? 'subsession' : 'computer-use' };
+          const args = loaded ? delegate ? { title: '子会话授权', prompt: 'CHILD_EDITOR_FIXTURE' } : { appID: JSON.stringify(body.messages[lastUser]).includes('NOTES') ? otherAppID : appID } : { plugin_id: delegate ? 'subagent' : 'computer-use' };
           send({ tool_calls: [{ index: 0, id: `${loaded ? delegate ? 'dispatch' : 'use' : 'load'}-${sequence}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, 'tool_calls');
         }
       }
