@@ -40,7 +40,7 @@ function fixture(prepare: ((snapshot: any) => Promise<{ text: string }>) | null 
   const pending = { current: false };
   const serialize = (text: string) => `reference:${text}`;
   const scope = {
-    externalAgent: null,
+    inputDisabled: false,
     studioReferenceMessage: serialize,
     studioReferences: snapshot.studioReferences,
     attachments: snapshot.attachments,

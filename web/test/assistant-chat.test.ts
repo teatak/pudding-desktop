@@ -280,7 +280,7 @@ async function projectMenuFixture(surface = "sidebar", capabilities = desktopCap
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   await act(async () => { await router.load(); root.render(createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router }))); await tick(); });
-  const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.trim().startsWith(label))!;
+  const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent?.trim().startsWith(label))!;
   return {
     client, requests, router, container, get opens() { return opens; },
     async menuItem(key: string) {
@@ -291,6 +291,9 @@ async function projectMenuFixture(surface = "sidebar", capabilities = desktopCap
       const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === translate(key));
       assert.ok(item, `menu entry ${key}`);
       await act(async () => { item.click(); await tick(); });
+      if (key === "project.manageDirectories") {
+        await waitFor(() => Boolean(button(translate("project.addFolder"))), "directory editor is ready");
+      }
     },
     async removeFolder() { await act(async () => {
       const label = translate("project.removeDirectory").replace("{name}", "puddy-work");
@@ -314,13 +317,14 @@ async function projectMenuFixture(surface = "sidebar", capabilities = desktopCap
 
 for (const surface of ["sidebar", "toolbar"]) test(`assistant ${surface} menu manages persistent directories without a project and refreshes its files`, async () => {
   const ui = await projectMenuFixture(surface);
+  const folderLabel = () => document.querySelector('[role="dialog"] [data-project-directory="/puddy-work"]')?.textContent?.trim();
   try {
     await ui.menuItem("project.manageDirectories");
     assert.equal(document.querySelector('[role="dialog"] input'), null, "folder management has no project name field");
     assert.equal(ui.opens, 0, "opening actions must not navigate into the conversation");
     assert.equal(ui.container.querySelector("button button"), null, "menu actions are siblings of the navigation button");
     await ui.addFolder();
-    assert.ok(document.querySelector('[role="dialog"]')?.textContent?.includes("/puddy-work"), "configured directories remain visible");
+    assert.equal(folderLabel(), "puddy-work", "the selected directory is visible by name");
     await ui.save();
     const request = ui.requests.find(item => item.method === "PUT")!;
     assert.ok(request.url.endsWith("/sessions/assistant-session/directories"));
@@ -333,7 +337,7 @@ for (const surface of ["sidebar", "toolbar"]) test(`assistant ${surface} menu ma
     assert.deepEqual(ui.client.getQueryData<any>(queryKeys.projects()).projects.map((item: any) => item.id), ["ordinary-project"], "directory editing keeps the assistant hidden and does not merge ordinary projects");
     assert.equal(ui.requests.some(item => item.method === "POST" || item.method === "PATCH" || item.url.endsWith("/projects")), false, "directory editing cannot create or rebind conversations");
     await ui.menuItem("project.manageDirectories");
-    assert.ok(document.querySelector('[role="dialog"]')?.textContent?.includes("/puddy-work"), "reopening shows saved directories");
+    assert.equal(folderLabel(), "puddy-work", "reopening shows the saved directory");
     await ui.removeFolder();
     await ui.save();
     const removal = ui.requests.filter(item => item.method === "PUT")[1];
