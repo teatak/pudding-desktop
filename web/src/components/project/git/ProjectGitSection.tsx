@@ -277,51 +277,58 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
                 <div
                   key={repo.root.id}
                   className={cn(
-                    "group/repo flex h-7 cursor-default select-none items-center gap-1.5 rounded-md px-2 text-xs transition-colors",
+                    "group/repo relative flex h-7 cursor-default select-none items-center gap-1.5 rounded-md pl-2 pr-1 text-xs transition-colors",
                     isSelected
                       ? "bg-accent font-medium text-accent-foreground shadow-xs"
                       : "text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
                   )}
                 >
-                  <button type="button" aria-pressed={isSelected} className="flex min-w-0 flex-1 items-center gap-1.5 text-left focus-visible:outline-ring" onClick={() => setSelectedRootID(repo.root.id)}>
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    onClick={() => setSelectedRootID(repo.root.id)}
+                  >
                     <GitBranch className={cn("size-3.5 shrink-0", isSelected ? "text-foreground" : "text-muted-foreground")} />
                     <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-semibold text-foreground")}>
                       {repo.root.name}
                     </span>
                   </button>
                   {status?.available ? (
-                    <div className="flex shrink-0 items-center gap-0.5">
+                    <div className="pointer-events-none relative z-10 flex shrink-0 items-center gap-1">
                       {status.detached || !status.branch ? (
-                        <span className="max-w-24 truncate font-mono text-[10px] text-muted-foreground">
+                        <span className="max-w-24 truncate pr-1 font-mono text-[10px] text-muted-foreground">
                           {status.head || t("project.gitDetached")}{branchSuffix}
                         </span>
                       ) : (
-                        <ProjectGitBranchPicker
-                          branch={status.branch}
-                          dirty={isDirty}
-                          statusSuffix={branchSuffix}
-                          disabled={repoPending || !gitWrite}
-                          hasUnsavedChanges={dirtyRootIDs.has(repo.root.id)}
-                          open={openBranchPickerRootID === repo.root.id}
-                          onOpenChange={(next) => {
-                            if (next) {
-                              setOpenBranchPickerRootID(repo.root.id);
-                              setSelectedRootID(repo.root.id);
-                            } else {
-                              setOpenBranchPickerRootID((current) => (current === repo.root.id ? undefined : current));
-                            }
-                          }}
-                          rootID={repo.root.id}
-                          sessionID={sessionID}
-                          token={token}
-                          onStatus={applyStatus}
-                        />
+                        <div className="pointer-events-auto flex items-center">
+                          <ProjectGitBranchPicker
+                            branch={status.branch}
+                            dirty={isDirty}
+                            statusSuffix={branchSuffix}
+                            disabled={repoPending || !gitWrite}
+                            hasUnsavedChanges={dirtyRootIDs.has(repo.root.id)}
+                            open={openBranchPickerRootID === repo.root.id}
+                            onOpenChange={(next) => {
+                              if (next) {
+                                setOpenBranchPickerRootID(repo.root.id);
+                                setSelectedRootID(repo.root.id);
+                              } else {
+                                setOpenBranchPickerRootID((current) => (current === repo.root.id ? undefined : current));
+                              }
+                            }}
+                            rootID={repo.root.id}
+                            sessionID={sessionID}
+                            token={token}
+                            onStatus={applyStatus}
+                          />
+                        </div>
                       )}
-                      {status.ahead ? <span className="text-[10px] text-muted-foreground font-mono">↑{status.ahead}</span> : null}
-                      {status.behind ? <span className="text-[10px] text-muted-foreground font-mono">↓{status.behind}</span> : null}
+                      {status.ahead ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↑{status.ahead}</span> : null}
+                      {status.behind ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↓{status.behind}</span> : null}
                     </div>
                   ) : repo.loading ? (
-                    <Spinner className="size-3 text-muted-foreground" />
+                    <Spinner className="pointer-events-none mr-1 size-3 text-muted-foreground" />
                   ) : null}
                 </div>
               );

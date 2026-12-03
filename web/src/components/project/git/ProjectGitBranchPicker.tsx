@@ -143,9 +143,13 @@ export function ProjectGitBranchPicker({
         if (!next) setSearch("");
       }}>
         <PopoverTrigger asChild>
-          <ShellActionButton className="h-6 max-w-36 cursor-default gap-1 px-1.5 text-[11px] font-normal" disabled={disabled || mutation.isPending} size="sm">
-            <span className="truncate">{branch}{statusSuffix !== undefined ? statusSuffix : (dirty ? "*" : "")}</span>
-            <ChevronDown className="size-3" />
+          <ShellActionButton
+            className="h-5 max-w-36 cursor-default gap-1 rounded-[4px] border-0 px-1.5 text-[11px] leading-none font-normal text-muted-foreground hover:bg-foreground/8 hover:text-foreground aria-expanded:bg-foreground/10 aria-expanded:text-foreground dark:hover:bg-foreground/12 dark:aria-expanded:bg-foreground/15"
+            disabled={disabled || mutation.isPending}
+            size="xs"
+          >
+            <span className="truncate leading-none">{branch}{statusSuffix !== undefined ? statusSuffix : (dirty ? "*" : "")}</span>
+            <ChevronDown className="size-3 shrink-0 opacity-60" />
           </ShellActionButton>
         </PopoverTrigger>
         <AppPopoverContent align="end" className="w-64 gap-1 p-1.5" onCloseAutoFocus={(event) => event.preventDefault()}>

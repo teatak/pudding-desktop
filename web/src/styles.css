@@ -271,9 +271,9 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --chat-title-max-w: min(42rem, 100%);
     --success: oklch(0.62 0.12 175);
     --warning: oklch(0.72 0.14 75);
-    --git-added: #1a7f37;
+    --git-added: #16a34a;
     --git-modified: #ca8a04;
-    --git-deleted: #cf222e;
+    --git-deleted: #dc2626;
     --git-renamed: #0969da;
     --git-conflicted: #bc4c00;
     --overlay: oklch(0 0 0 / 10%);
@@ -1168,7 +1168,7 @@ html[data-sidebar-resizing="true"] :is(webview, iframe) {
     --agent-console-shadow: 0 1px 3px oklch(0 0 0 / 28%), 0 20px 52px -14px oklch(0 0 0 / 62%);
     --success: oklch(0.7 0.11 175);
     --warning: oklch(0.76 0.12 75);
-    --git-added: #3fb950;
+    --git-added: #22c55e;
     --git-modified: #d29922;
     --git-deleted: #f85149;
     --git-renamed: #58a6ff;
@@ -3126,6 +3126,14 @@ html[data-shell] [data-studio-toolbar] :is(button, a, input, textarea, select, [
 
 .monaco-diff-editor .modified-in-monaco-diff-editor .margin-view-overlays .line-numbers {
   padding-right: 6px !important;
+}
+
+.monaco-diff-editor .margin-view-overlays .line-insert {
+  box-shadow: inset 3px 0 0 var(--git-added);
+}
+
+.monaco-diff-editor .margin-view-overlays .line-delete {
+  box-shadow: inset 3px 0 0 var(--git-deleted);
 }
 
 .monaco-diff-editor .cldr.insert-sign,
