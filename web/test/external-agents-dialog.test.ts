@@ -20,6 +20,54 @@ const { setLocale, translate: t } = await server.ssrLoadModule("/src/i18n/index.
 setLocale("zh-CN");
 after(() => dom.window.close());
 
+test("the composer shows its mask five minutes after the last local input", async context => {
+  const { ExternalAgentComposerShell, useExternalAgentComposerMask } = await server.ssrLoadModule("/src/components/ExternalAgentComposerShell.tsx");
+  const sessionID = "idle-composer";
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity } } });
+  client.setQueryData(queryKeys.externalAgents(sessionID), { bindings: [{ id: "bound-chat", name: "Gemini" }] });
+  Object.assign(window, { puddingElectronDesktop: { widgetMCP: { config: async () => ({}) } } });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  function Fixture({ running }: { running: boolean }) {
+    const mask = useExternalAgentComposerMask("fixture", sessionID, running, false);
+    return createElement(ExternalAgentComposerShell, {
+      maskedStatus: mask.maskedAgent?.name, onUnlock: mask.unlock, onActivity: mask.onActivity, micActive: false,
+    }, createElement("textarea"));
+  }
+  const render = (running: boolean) => act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Fixture, { running }))));
+  const enter = () => host.querySelector<HTMLButtonElement>(`button[aria-label="${t("agent.inputInPudding")}"]`);
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const advance = (ms: number) => act(() => context.mock.timers.tick(ms));
+  try {
+    await render(false);
+    assert.ok(enter());
+    await act(() => enter()!.click());
+    const editor = host.querySelector("textarea")!;
+    await advance(4 * 60_000);
+    await act(() => {
+      editor.value = "unfinished draft";
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await advance(5 * 60_000 - 1);
+    assert.equal(enter(), null);
+    await advance(1);
+    assert.ok(enter());
+    await act(() => enter()!.click());
+    assert.equal(host.querySelector("textarea")!.value, "unfinished draft");
+    await render(true);
+    await advance(5 * 60_000);
+    assert.equal(enter(), null, "local turn controls stay available while running");
+    await render(false);
+    assert.ok(enter());
+  } finally {
+    await act(() => root.unmount());
+    client.clear();
+    host.remove();
+    Reflect.deleteProperty(window, "puddingElectronDesktop");
+  }
+});
+
 test("the dialog issues invitations on demand, copies the displayed text and explains each supported client", async () => {
   const sessionID = "session-a";
   const endpoint = "/sessions/session-a/mcp-agents";

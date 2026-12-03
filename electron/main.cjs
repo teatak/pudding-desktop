@@ -1235,7 +1235,7 @@ function handleOAuthReturnURL(rawURL) {
   if (!payload) {
     return false;
   }
-  if (!app.isReady()) {
+  if (startup.state !== "ready") {
     pendingOAuthReturnURLs.push(rawURL);
     return true;
   }
@@ -1259,11 +1259,10 @@ function flushPendingOAuthReturnURLs() {
 function processOAuthReturn(payload) {
   const window = getMainWindow();
   if (window) {
+    if (payload.kind === "codex" && process.platform === "darwin") app.focus({ steal: true });
     showMainWindow(window);
   }
-  if (!payload.focusOnly) {
-    broadcastToTrustedRenderers("pudding:oauth:connected", payload);
-  }
+  broadcastToTrustedRenderers("pudding:oauth:connected", payload);
 }
 
 function oauthReturnPayload(rawURL) {
@@ -1273,12 +1272,13 @@ function oauthReturnPayload(rawURL) {
       return null;
     }
     if (url.pathname === "/return/codex") {
-      return { focusOnly: true };
+      return { kind: "codex" };
     }
     if (!url.pathname.startsWith("/connected/")) {
       return null;
     }
     return {
+      kind: "plugin",
       provider: decodeURIComponent(url.pathname.slice("/connected/".length)),
       ticket: url.searchParams.get("ticket") || "",
       state: url.searchParams.get("state") || "",

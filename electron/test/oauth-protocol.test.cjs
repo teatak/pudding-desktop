@@ -49,22 +49,31 @@ test("explicitly isolated source and packaged QA cannot replace an existing prot
   assert.deepEqual(register({ packaged: true, platform: "win32" }), [["pudding"]]);
 });
 
-test("returning from Codex focuses the initiating desktop without announcing a plugin connection", () => {
+test("Codex and plugin returns activate the initiating desktop and deliver distinct events once it is ready", () => {
   const handlers = main.slice(main.indexOf("function handleOAuthReturnURL("), main.indexOf("function bindWindowState("));
-  for (const oauthReturnScheme of ["pudding", "pudding-dev"]) {
+  for (const [platform, oauthReturnScheme] of [["darwin", "pudding-dev"], ["win32", "pudding"]]) {
     const calls = [];
     const window = {};
+    const startup = { state: "starting" };
     const context = {
-      URL, oauthReturnScheme, app: { isReady: () => true }, getMainWindow: () => window,
+      URL, oauthReturnScheme, startup, pendingOAuthReturnURLs: [], process: { platform },
+      app: { focus: options => { assert.equal(options.steal, true); calls.push("activate"); } },
+      getMainWindow: () => window,
       showMainWindow: target => { assert.equal(target, window); calls.push("focus"); },
-      broadcastToTrustedRenderers: (event, payload) => calls.push([event, payload.provider]),
+      broadcastToTrustedRenderers: (event, payload) => calls.push([event, { ...payload }]),
     };
     vm.runInNewContext(handlers, context);
     const other = oauthReturnScheme === "pudding" ? "pudding-dev" : "pudding";
     assert.equal(context.handleOAuthReturnURL(`${other}://oauth/return/codex`), false);
     assert.equal(context.handleOAuthReturnURL(`${oauthReturnScheme}://oauth/return/codex`), true);
-    assert.deepEqual(calls, ["focus"]);
+    assert.deepEqual(calls, []);
+    startup.state = "ready";
+    context.flushPendingOAuthReturnURLs();
+    const focus = platform === "darwin" ? ["activate", "focus"] : ["focus"];
+    assert.deepEqual(calls.splice(0), [...focus, ["pudding:oauth:connected", { kind: "codex" }]]);
     assert.equal(context.handleOAuthReturnURL(`${oauthReturnScheme}://oauth/connected/gmail`), true);
-    assert.deepEqual(calls, ["focus", "focus", ["pudding:oauth:connected", "gmail"]]);
+    assert.deepEqual(calls, ["focus", ["pudding:oauth:connected", {
+      kind: "plugin", provider: "gmail", ticket: "", state: "", error: "",
+    }]]);
   }
 });

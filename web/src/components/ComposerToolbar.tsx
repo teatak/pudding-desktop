@@ -28,7 +28,7 @@ type ComposerToolbarProps = {
   cancelPending: boolean;
   compacting: boolean;
   context?: UIContextPart;
-  externalAgentRunning?: boolean;
+  inputDisabled?: boolean;
   mentionMenuOpen: boolean;
   audioInputDisabled: boolean;
   inheritsApprovalMode: boolean;
@@ -57,7 +57,7 @@ export function ComposerToolbar({
   cancelPending,
   compacting,
   context,
-  externalAgentRunning = false,
+  inputDisabled = false,
   mentionMenuOpen,
   audioInputDisabled,
   inheritsApprovalMode,
@@ -79,13 +79,13 @@ export function ComposerToolbar({
 }: ComposerToolbarProps) {
   const capabilities = useClientCapabilities();
   const { t } = useI18n();
-  const inactiveToolbarClassName = externalAgentRunning ? "pointer-events-none select-none opacity-40" : undefined;
+  const inactiveToolbarClassName = inputDisabled ? "pointer-events-none select-none opacity-40" : undefined;
 
   return (
     <div data-composer-toolbar className="flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
       <div
         data-composer-toolbar-leading
-        inert={externalAgentRunning || undefined}
+        inert={inputDisabled || undefined}
         className={cn("flex min-w-0 flex-1 items-center gap-1", inactiveToolbarClassName)}
       >
         <ComposerAddButton
@@ -115,7 +115,7 @@ export function ComposerToolbar({
       </div>
       <div data-composer-toolbar-actions className="contents">
       <div
-        inert={externalAgentRunning || undefined}
+        inert={inputDisabled || undefined}
         className={cn("ml-auto flex min-w-0 items-center gap-1", inactiveToolbarClassName)}
       >
         <ContextUsageRing token={token} sessionID={session.id} />

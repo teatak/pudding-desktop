@@ -215,6 +215,7 @@ export default {
   "project.addFolderEmptyDescription": "Choose or drop folders here",
   "project.primaryDirectory": "Primary",
   "project.makePrimaryDirectory": "Make primary",
+  "project.reorderDirectory": "Reorder folder “{name}”",
   "project.edit": "Edit project",
   "project.manageDirectories": "Manage folders",
   "project.manageDirectoriesDescription": "Choose folders this conversation can access. You can add or remove them at any time.",

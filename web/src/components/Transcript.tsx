@@ -4,10 +4,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "@/lib/notifications";
 
-import { cloneSessionAtMessage, getSettings, type ContentPart, type Session } from "@/api/client";
+import { cloneSessionAtMessage, getSettings, type Session } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { TranscriptView } from "@/components/transcript/TranscriptView";
-import type { TranscriptSearchState, TranscriptTurnVM } from "@/components/transcript/types";
+import type { TranscriptSearchState } from "@/components/transcript/types";
 import { useTranscriptData } from "@/components/transcript/useTranscriptData";
 import { useI18n } from "@/i18n";
 import { transcriptDisplaySettings } from "@/lib/appSettings";
@@ -49,17 +49,13 @@ export function Transcript({
     () => useTranscriptViewportStore.getState().viewports[viewportKey]?.atLatest ?? true,
   );
   const [jumpLatestSignal, setJumpLatestSignal] = useState(0);
-  const [newMessageCount, setNewMessageCount] = useState(0);
   const sessionIDRef = useRef(sessionID);
-  const turnVMsRef = useRef<TranscriptTurnVM[]>([]);
   sessionIDRef.current = sessionID;
 
   if (renderedSessionKey !== viewportKey) {
     setRenderedSessionKey(viewportKey);
     setIsAtLatest(useTranscriptViewportStore.getState().viewports[viewportKey]?.atLatest ?? true);
-    setNewMessageCount(0);
     setJumpLatestSignal(0);
-    turnVMsRef.current = [];
   }
   const externalTurnReveal = useTranscriptTurnReveal(sessionID);
   const [navigationReveal, setNavigationReveal] = useState<TranscriptTurnReveal>();
@@ -109,7 +105,6 @@ export function Transcript({
   );
 
   const moveToLatest = useCallback(() => {
-    setNewMessageCount(0);
     setIsAtLatest(true);
     setJumpLatestSignal((signal) => signal + 1);
   }, []);
@@ -167,20 +162,6 @@ export function Transcript({
   }, [revealTurn, searchState.target, turnsQuery.isSuccess]);
 
   useLayoutEffect(() => {
-    const previous = turnVMsRef.current;
-    const next = transcript.turnVMs;
-    turnVMsRef.current = next;
-    if (isAtLatest) {
-      setNewMessageCount((count) => (count === 0 ? count : 0));
-      return;
-    }
-    const appended = appendedMessageCount(previous, next);
-    if (appended > 0) {
-      setNewMessageCount((count) => count + appended);
-    }
-  }, [isAtLatest, transcript.turnVMs]);
-
-  useLayoutEffect(() => {
     if (submitSignal > 0) {
       moveToLatest();
     }
@@ -188,9 +169,6 @@ export function Transcript({
 
   const handleLatestChange = useCallback((next: boolean) => {
     setIsAtLatest(next);
-    if (next) {
-      setNewMessageCount(0);
-    }
   }, []);
 
   return (
@@ -205,8 +183,8 @@ export function Transcript({
       isLoading={turnsQuery.isLoading}
       isLoadingHistory={isLoadingHistory}
       isPending={turnsQuery.isPending}
+      isRunning={Boolean(sessionRunning)}
       jumpLatestSignal={jumpLatestSignal}
-      newMessageCount={newMessageCount}
       searchSlot={searchSlot}
       searchState={searchState}
       sessionID={sessionID}
@@ -225,74 +203,4 @@ export function Transcript({
       cloningMessageID={cloneMutation.isPending ? cloneMutation.variables : undefined}
     />
   );
-}
-
-function appendedMessageCount(previous: TranscriptTurnVM[], next: TranscriptTurnVM[]) {
-  if (previous.length === 0 || next.length < previous.length) {
-    return 0;
-  }
-  let count = 0;
-  for (let index = 0; index < previous.length; index += 1) {
-    if (previous[index].key !== next[index]?.key) {
-      // pending 通常先进入 live turn;若未来出现 pending 直接替换为 canonical turn 的漏计,再按 clientMessageID 对账补。
-      if (
-        previous.length === next.length &&
-        index === previous.length - 1 &&
-        previous[index].clientMessageID &&
-        previous[index].clientMessageID === next[index]?.clientMessageID
-      ) {
-        return Math.max(0, messageUnitCount(next[index]) - messageUnitCount(previous[index]));
-      }
-      return 0;
-    }
-    count += Math.max(0, messageUnitCount(next[index]) - messageUnitCount(previous[index]));
-  }
-  for (let index = previous.length; index < next.length; index += 1) {
-    count += messageUnitCount(next[index]);
-  }
-  return count;
-}
-
-function messageUnitCount(turn: TranscriptTurnVM) {
-  const sequenceUnits =
-    turn.sequence?.reduce(
-      (count, item) =>
-        count + (item.kind === "guide" || hasAssistantMessageContent(item.assistant) ? 1 : 0),
-      0,
-    ) || 0;
-  return (
-    (turn.user ? 1 : 0) +
-    (turn.compact ? 1 : 0) +
-    (turn.assistant && hasAssistantMessageContent(turn.assistant) ? 1 : 0) +
-    sequenceUnits
-  );
-}
-
-function hasAssistantMessageContent(assistant: NonNullable<TranscriptTurnVM["assistant"]>) {
-  if (assistant.kind === "phase") {
-    return false;
-  }
-  if (assistant.kind === "live") {
-    return Boolean(
-      assistant.overlay.text.trim() || assistant.overlay.parts.length > 0 || assistant.overlay.error,
-    );
-  }
-  return assistant.messages.some((message) => message.parts.some(contentPartHasVisibleOutput));
-}
-
-function contentPartHasVisibleOutput(part: ContentPart) {
-  switch (part.type) {
-    case "text":
-    case "thought":
-      return Boolean(part.text.trim());
-    case "tool_use":
-    case "tool_result":
-      return true;
-    case "attachment":
-    case "local_folder":
-    case "project_reference":
-    case "ui_context":
-    case "form_result":
-      return false;
-  }
 }

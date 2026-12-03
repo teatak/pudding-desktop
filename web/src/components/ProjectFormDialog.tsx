@@ -1,9 +1,8 @@
 import { SectionDialogContent as DialogContent } from "@/components/SectionDialog";
-import { FolderClosed, FolderPlus, X } from "@/components/icons";
+import { FolderPlus } from "@/components/icons";
+import { ProjectDirectoryRows } from "@/components/project/ProjectDirectoryRows";
 import {
   useEffect,
-  useLayoutEffect,
-  useRef,
   useState,
   type DragEvent,
   type FormEvent,
@@ -22,14 +21,13 @@ import {
 } from "@/components/AppDialog";
 import { SectionInput as Input } from "@/components/SectionForm";
 import { useI18n } from "@/i18n";
-import { displayUserPath, pathBasename } from "@/lib/displayPath";
+import { pathBasename } from "@/lib/displayPath";
 import { dataTransferHasFiles, droppedLocalItemsFromDataTransfer } from "@/lib/localFolders";
 import { cn } from "@/lib/utils";
 
 export function ProjectFormDialog({
   description,
   directoryPaths,
-  homeDirectory,
   isPending,
   name,
   open,
@@ -44,7 +42,6 @@ export function ProjectFormDialog({
 }: {
   description: string;
   directoryPaths: string[];
-  homeDirectory: string;
   isPending: boolean;
   name: string;
   open: boolean;
@@ -59,8 +56,6 @@ export function ProjectFormDialog({
 }) {
   const { t } = useI18n();
   const [dropActive, setDropActive] = useState(false);
-  const directoryRowsRef = useRef(new Map<string, HTMLDivElement>());
-  const pendingDirectoryRectsRef = useRef<Map<string, DOMRect> | null>(null);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -78,38 +73,6 @@ export function ProjectFormDialog({
       window.removeEventListener("blur", resetDropState);
     };
   }, []);
-
-  useLayoutEffect(() => {
-    const previousRects = pendingDirectoryRectsRef.current;
-    pendingDirectoryRectsRef.current = null;
-    if (
-      previousRects &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      for (const path of directoryPaths) {
-        const row = directoryRowsRef.current.get(path);
-        if (!row) continue;
-        for (const animation of row.getAnimations()) animation.cancel();
-        const previousRect = previousRects.get(path);
-        const nextRect = row.getBoundingClientRect();
-        const offsetY = previousRect ? previousRect.top - nextRect.top : 0;
-        if (Math.abs(offsetY) < 1) continue;
-        row.animate(
-          [{ transform: `translateY(${offsetY}px)` }, { transform: "translateY(0)" }],
-          { duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-        );
-      }
-    }
-  }, [directoryPaths]);
-
-  const captureDirectoryRects = () => {
-    const rects = new Map<string, DOMRect>();
-    for (const path of directoryPaths) {
-      const row = directoryRowsRef.current.get(path);
-      if (row) rects.set(path, row.getBoundingClientRect());
-    }
-    pendingDirectoryRectsRef.current = rects;
-  };
 
   const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
     if (isPending || !dataTransferHasFiles(event.dataTransfer)) return;
@@ -216,59 +179,7 @@ export function ProjectFormDialog({
                   </button>
                 ) : (
                   <>
-                    {directoryPaths.map((path, index) => (
-                      <div
-                        key={path}
-                        ref={(element) => {
-                          if (element) {
-                            directoryRowsRef.current.set(path, element);
-                          } else {
-                            directoryRowsRef.current.delete(path);
-                          }
-                        }}
-                        className="flex min-w-0 items-center gap-2 border-b px-3 py-2.5"
-                      >
-                        <FolderClosed className="size-4 shrink-0 text-foreground" />
-                        <span className="min-w-0 flex-1 truncate text-sm font-normal">
-                          {displayUserPath(path, homeDirectory)}
-                        </span>
-                        {directoryPaths.length > 1 && index === 0 ? (
-                          <span className="shrink-0 rounded-md border px-2 py-0.5 text-xs text-muted-foreground">
-                            {t("project.primaryDirectory")}
-                          </span>
-                        ) : null}
-                        {directoryPaths.length > 1 && index > 0 ? (
-                          <Button
-                            className="h-7 shrink-0 px-2 text-xs hover:bg-interactive-hover dark:hover:bg-interactive-hover"
-                            disabled={isPending}
-                            type="button"
-                            variant="ghost"
-                            onClick={() => {
-                              captureDirectoryRects();
-                              onDirectoryPathsChange([
-                                path,
-                                ...directoryPaths.filter((entry) => entry !== path),
-                              ]);
-                            }}
-                          >
-                            {t("project.makePrimaryDirectory")}
-                          </Button>
-                        ) : null}
-                        <Button
-                          aria-label={t("project.removeDirectory").replace("{name}", pathBasename(path))}
-                          className="hover:bg-interactive-hover dark:hover:bg-interactive-hover"
-                          disabled={isPending}
-                          size="icon-xs"
-                          type="button"
-                          variant="ghost"
-                          onClick={() =>
-                            onDirectoryPathsChange(directoryPaths.filter((entry) => entry !== path))
-                          }
-                        >
-                          <X />
-                        </Button>
-                      </div>
-                    ))}
+                    <ProjectDirectoryRows paths={directoryPaths} disabled={isPending} onChange={onDirectoryPathsChange} />
                     <button
                       className="flex h-11 w-full items-center justify-start gap-1.5 bg-transparent px-3 text-sm font-normal transition-colors outline-none hover:bg-interactive-hover active:bg-interactive-pressed focus-visible:bg-interactive-hover focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
                       disabled={isPending}

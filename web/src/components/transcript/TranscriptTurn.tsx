@@ -2,7 +2,8 @@ import { memo, useLayoutEffect, useState } from "react";
 
 import { useI18n } from "@/i18n";
 import { ExternalAgentIcon } from "@/components/ExternalAgentIcon";
-import { RotateCcw } from "@/components/icons";
+import { Info, RotateCcw } from "@/components/icons";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatExternalAgentDisplayName, isExternalAgentTurn, readExternalAgentTask } from "@/mcp/externalAgent";
 import { RetryTurnButton } from "./RetryTurnButton";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
@@ -37,6 +38,31 @@ function ExternalAgentTaskCard({ text, metadata, messageID }: { text: string; me
   );
 }
 
+function ModelSwitchNotice({ change, contextDetail }: {
+  change: NonNullable<TranscriptTurnVM["modelSwitch"]>;
+  contextDetail?: string;
+}) {
+  const { t } = useI18n();
+  const detail = contextDetail ?? t("transcript.modelSwitchHint");
+  return (
+    <div role="note" className="my-1 flex min-w-0 items-center gap-2 text-xs leading-5 text-muted-foreground sm:gap-3">
+      <span aria-hidden="true" className="h-px flex-1 bg-border/70" />
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 text-center [overflow-wrap:anywhere]">{t("transcript.modelSwitched", change)}</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={detail} className="shrink-0 text-muted-foreground">
+              <Info aria-hidden="true" className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="text-center">{detail}</TooltipContent>
+        </Tooltip>
+      </span>
+      <span aria-hidden="true" className="h-px flex-1 bg-border/70" />
+    </div>
+  );
+}
+
 function TranscriptTurnView({
   cloningMessageID,
   disclosure,
@@ -63,6 +89,8 @@ function TranscriptTurnView({
   resetHistory?: SubagentResetHistory;
 }) {
   const { t } = useI18n();
+  const context = turn.localAgentContext;
+  const contextNotice = context && t(`transcript.localAgentContext.${context.reason}`, { agent: context.agent });
   const hasPreviousOutput = Boolean(turn.previousAttempts?.some((attempt) =>
     (attempt.assistant?.kind === "canonical" && attempt.assistant.messages.length > 0) ||
     attempt.sequence?.some((item) => item.kind === "assistant") ||
@@ -156,11 +184,13 @@ function TranscriptTurnView({
           />
         </div>
       ))}
-      {turn.localAgentContext && (
-        <p role="note" data-local-agent-context={turn.localAgentContext.reason} className="text-xs leading-5 text-muted-foreground">
-          {t(`transcript.localAgentContext.${turn.localAgentContext.reason}`, { agent: turn.localAgentContext.agent })}
+      {turn.modelSwitch ? (
+        <ModelSwitchNotice change={turn.modelSwitch} contextDetail={contextNotice} />
+      ) : contextNotice ? (
+        <p role="note" data-local-agent-context={context.reason} className="text-xs leading-5 text-muted-foreground">
+          {contextNotice}
         </p>
-      )}
+      ) : null}
       {turn.assistant || turn.sequence?.length || turn.fileChanges?.length || metaAssistant || turn.compact || turn.header || showTurnPlan ? (
         <div className="group/assistant-turn grid min-w-0 gap-1.5">
           {turn.header ? <TurnHeader header={turn.header} /> : null}
@@ -263,6 +293,8 @@ function transcriptTurnEqual(previous: TranscriptTurnVM, next: TranscriptTurnVM)
     previous.clientMessageID === next.clientMessageID &&
     previous.canRetry === next.canRetry &&
     previous.contextReset?.messageID === next.contextReset?.messageID &&
+    previous.modelSwitch?.from === next.modelSwitch?.from &&
+    previous.modelSwitch?.to === next.modelSwitch?.to &&
     previous.localAgentContext?.reason === next.localAgentContext?.reason &&
     previous.localAgentContext?.agent === next.localAgentContext?.agent &&
     previous.widgetNotification === next.widgetNotification &&

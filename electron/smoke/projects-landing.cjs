@@ -7,6 +7,7 @@ module.exports = async ({api, js, waitFor, click, clickText, input, check, scree
   const landing = '[data-project-landing]';
   const modal = '[role="dialog"]';
   const nameInput = `${modal} input`;
+  const directoryRow = (folder) => `${modal} [data-project-directory=${q(folder)}]`;
   const capture = async (name) => {
     // DOM state can precede the compositor during theme/dialog transitions.
     await js('new Promise(resolve => setTimeout(resolve, 300))');
@@ -73,12 +74,12 @@ module.exports = async ({api, js, waitFor, click, clickText, input, check, scree
     pickerResult = {canceled:false,filePaths:[folder]};
     await click('[data-project-from-folder]');
     await waitFor(() => js(`document.querySelector(${q(nameInput)})?.value === '本地资料'`), 'folder name prefilled');
-    assert.ok(await js(`document.querySelector(${q(modal)}).innerText.includes(${q(folder)})`));
+    assert.equal(await js(`document.querySelector(${q(directoryRow(folder))}).innerText.trim()`), path.basename(folder));
     await capture('projects-from-folder');
     await cancel();
     await click('[data-project-create]');
     assert.equal(await js(`document.querySelector(${q(nameInput)}).value`), '', 'fresh entry discards canceled folder/name');
-    assert.equal(await js(`document.querySelector(${q(modal)}).innerText.includes(${q(folder)})`), false);
+    assert.equal(await js(`Boolean(document.querySelector(${q(directoryRow(folder))}))`), false);
     await input(nameInput, '仅对话项目');
     await click(`${modal} button[type="submit"]`);
     await waitFor(async () => (await projects()).length === 1, 'project without folders created');
@@ -104,8 +105,93 @@ module.exports = async ({api, js, waitFor, click, clickText, input, check, scree
     assert.deepEqual(linked.rootDirs, [folder]);
     await assertDraft(linked.id);
     check('folder entry confirms an editable name and retains the selected directory');
-    await api(`/projects/${linked.id}`, 'DELETE');
-    await invalidate();
+    const ui = await require('./ui-text.cjs')(js, {
+      add: 'project.addFolder', reorder: 'project.reorderDirectory',
+      cancel: 'common.cancel', create: 'project.newConversation', edit: 'project.edit', remove: 'project.delete',
+    });
+    const extra = ['workspace-a', 'workspace-b'].map(parent => path.join(home, parent, 'service'));
+    for (const dir of extra) fs.mkdirSync(dir, {recursive:true});
+    const openDetail = async () => {
+      await openHome();
+      await click(`[data-projects-item=${q(linked.id)}]`);
+    };
+    await openDetail();
+    const actions = await js("Array.from(document.querySelectorAll('[data-project-detail] header button'), button => [button.getAttribute('aria-label'), button.innerText.trim()])");
+    assert.deepEqual(actions, [ui.text.create, ui.text.edit, ui.text.remove].map(name => [name, '']));
+    await click(`[data-project-detail] button[aria-label=${q(ui.text.create)}]`);
+    await assertDraft(linked.id);
+    await openDetail();
+    await click('[data-project-edit]');
+    pickerResult = {canceled:false,filePaths:extra};
+    await clickText(ui.text.add, `${modal} button`);
+    await waitFor(() => js(`Boolean(document.querySelector(${q(directoryRow(extra[1]))}))`), 'both folders picked');
+    const folderOrder = () => js(`Array.from(document.querySelectorAll('${modal} [data-project-directory]'), row => row.dataset.projectDirectory)`);
+    const center = selector => js(`(() => {
+      const rect = document.querySelector(${q(selector)}).getBoundingClientRect();
+      return {x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2)};
+    })()`);
+    const handle = dir => `${directoryRow(dir)} button[aria-label=${q(ui.text.reorder.replace('{name}', dir))}]`;
+    const folderLabel = dir => `${directoryRow(dir)} [tabindex="0"]:not(button)`;
+    const send = event => window.webContents.sendInputEvent(event);
+    const frame = () => js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    for (const dir of extra) {
+      const label = folderLabel(dir);
+      assert.equal(await js(`document.querySelector(${q(label)}).textContent`), 'service');
+      send({type:'mouseMove', ...await center(label)});
+      await waitFor(() => js(`document.querySelector('[role="tooltip"]')?.textContent === ${q(dir)}`), 'hover identifies the full path');
+    }
+    const primary = `${directoryRow(extra[0])} [data-project-make-primary]`;
+    const buttonColors = () => js(`(() => {
+      const style = getComputedStyle(document.querySelector(${q(primary)}));
+      return [style.color, style.backgroundColor];
+    })()`);
+    for (const theme of ['light', 'dark']) {
+      await js(`window.puddingElectronTheme.setTheme(${q(theme)})`);
+      await waitFor(() => js(`document.documentElement.classList.contains('dark') === ${theme === 'dark'}`), theme);
+      send({type:'mouseMove', ...await center(nameInput)});
+      await frame();
+      const idle = await buttonColors();
+      send({type:'mouseMove', ...await center(primary)});
+      await waitFor(async () => (await buttonColors()).every((color, index) => color !== idle[index]), 'primary action has visible hover feedback');
+    }
+    const from = await center(handle(extra[1]));
+    const to = await center(handle(extra[0]));
+    send({type:'mouseMove', ...from});
+    send({type:'mouseDown', ...from, button:'left', clickCount:1});
+    send({type:'mouseMove', x:from.x, y:from.y-8, button:'left'});
+    await frame();
+    send({type:'mouseMove', ...to, button:'left'});
+    await frame();
+    send({type:'mouseUp', ...to, button:'left', clickCount:1});
+    const ordered = [folder, extra[1], extra[0]];
+    await waitFor(async () => (await folderOrder())[1] === extra[1], 'drag reorders secondary folders');
+    await click(`${modal} button[type="submit"]`);
+    await waitFor(() => js(`!document.querySelector(${q(modal)})`), 'folder order saved');
+    assert.deepEqual((await api(`/projects/${linked.id}`)).rootDirs, ordered);
+    const contents = await js("document.querySelector('[data-project-detail]').innerText");
+    assert.deepEqual(contents.split('\n').filter(line => ordered.includes(line)), ordered);
+    await click('[data-project-edit]');
+    assert.deepEqual(await folderOrder(), ordered);
+    await js(`document.querySelector(${q(folderLabel(extra[0]))}).focus()`);
+    send({type:'keyDown', keyCode:'Tab'});
+    send({type:'keyUp', keyCode:'Tab'});
+    await waitFor(() => js(`document.querySelector(${q(primary)}).matches(':focus-visible')`), 'keyboard focus on the primary action');
+    send({type:'keyDown', keyCode:'Return'});
+    send({type:'char', keyCode:'\r'});
+    send({type:'keyUp', keyCode:'Return'});
+    await waitFor(async () => (await folderOrder())[0] === extra[0], 'keyboard promotion');
+    assert.deepEqual(await folderOrder(), [extra[0], folder, extra[1]]);
+    await cancel();
+    assert.deepEqual((await api(`/projects/${linked.id}`)).rootDirs, ordered);
+    check('same-named folders show their paths on hover; drag order persists and cancel discards a primary change');
+    await click('[data-project-remove]');
+    await clickText(ui.text.cancel, '[role="alertdialog"] button');
+    await waitFor(() => js("!document.querySelector('[role=alertdialog]')"), 'removal confirmation dismissed');
+    assert.equal((await api(`/projects/${linked.id}`)).id, linked.id);
+    await click('[data-project-remove]');
+    await clickText(ui.text.remove, '[role="alertdialog"] button');
+    await waitFor(async () => !(await projects()).some(project => project.id === linked.id), 'confirmed removal');
+    check('detail removal supports cancellation and removes the project after confirmation');
   } finally {
     dialog.showOpenDialog = originalPicker;
   }

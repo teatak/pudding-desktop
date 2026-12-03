@@ -215,6 +215,7 @@ export default {
   "project.addFolderEmptyDescription": "点击选择，或拖入文件夹",
   "project.primaryDirectory": "主要",
   "project.makePrimaryDirectory": "设为主要",
+  "project.reorderDirectory": "调整目录“{name}”的顺序",
   "project.edit": "编辑项目",
   "project.manageDirectories": "管理目录",
   "project.manageDirectoriesDescription": "选择允许本会话访问的文件夹，可随时添加或移除。",

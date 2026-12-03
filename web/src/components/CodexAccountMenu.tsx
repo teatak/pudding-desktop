@@ -5,16 +5,12 @@ import { AppDropdownMenuContent, AppDropdownMenuItem, AppDropdownMenuRadioItem, 
 import { ChevronDown, ExternalLink, LogOut, Plus, Users } from "@/components/icons";
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { APIError } from "@/api/client";
-import { codexErrorKey, type useCodexAction, type useCodexCatalog } from "@/hooks/useCodexAccount";
+import { codexErrorKey, codexNoticeKeys, type useCodexAction, type useCodexCatalog } from "@/hooks/useCodexAccount";
 import { useI18n } from "@/i18n";
 import { openExternalURL } from "@/lib/desktopBridge";
 
 const usageURL = "https://chatgpt.com/settings/usage";
 const installURL = "https://developers.openai.com/codex/cli/";
-const noticeKeys: Record<string, string> = {
-  expired: "codex.expired", cancelled: "codex.cancelled", login_failed: "codex.loginFailed",
-  revocation_unconfirmed: "codex.revokeUnconfirmed",
-};
 
 type AccountControls = { catalog: ReturnType<typeof useCodexCatalog>; action: ReturnType<typeof useCodexAction>; manageAccounts: boolean };
 type AccountIdentity = { id: string; email?: string };
@@ -94,7 +90,7 @@ export function CodexAccountStatus({ catalog: { account, active, models }, actio
 
   const canLoadModels = state.installed && active?.signedIn && active.planEnabled;
   const modelError = canLoadModels ? models.error : null;
-  const message = noticeKeys[state.notice ?? ""] || (modelError && codexErrorKey(modelError));
+  const message = codexNoticeKeys[state.notice ?? ""] || (modelError && codexErrorKey(modelError));
   const modelsEmpty = canLoadModels && models.isSuccess && !models.data.models.length;
   if (!manageAccounts) {
     const hint = message || (!active ? "codex.chooseAccount" : models.isLoading ? "common.loading" : modelsEmpty ? "picker.noModels" : "");

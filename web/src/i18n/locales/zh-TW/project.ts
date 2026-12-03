@@ -215,6 +215,7 @@ export default {
   "project.addFolderEmptyDescription": "點擊選擇，或拖入資料夾",
   "project.primaryDirectory": "主要",
   "project.makePrimaryDirectory": "設為主要",
+  "project.reorderDirectory": "調整目錄「{name}」的順序",
   "project.edit": "編輯專案",
   "project.manageDirectories": "管理目錄",
   "project.manageDirectoriesDescription": "選擇允許本對話存取的資料夾，可隨時新增或移除。",

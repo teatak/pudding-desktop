@@ -1,4 +1,6 @@
 export default {
+  "transcript.modelSwitched": "模型已从 {from} 切换到 {to}。",
+  "transcript.modelSwitchHint": "本轮使用新模型，之前的消息仍保留在这段对话中。",
   "transcript.mcpCallRecord": "MCP 调用记录",
   "transcript.internalToolJSON": "内部工具 JSON",
   "transcript.localAgentContext.first_use": "已新建 {agent} 上下文，本轮将带入近期对话。",
@@ -203,7 +205,6 @@ export default {
   "transcript.compactRunning": "正在压缩上下文",
   "transcript.compactStats": "已总结 {source} 条历史消息 · 保留 {tail} 条最近消息",
   "transcript.compactStatsTurns": "已总结 {source} 轮历史对话 · 保留 {tail} 轮最近对话",
-  "transcript.phaseAwaitingApproval": "等待审批",
   "transcript.phaseSteering": "正在引导",
   "transcript.phaseSubmitting": "提交中",
   "transcript.queuedUpdateFailed": "待发送消息更新失败",

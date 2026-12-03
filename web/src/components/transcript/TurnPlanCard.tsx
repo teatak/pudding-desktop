@@ -152,7 +152,7 @@ function TurnPlanStepRow({ item }: { item: TurnPlanStep }) {
       <span
         className={cn(
           "min-w-0 [overflow-wrap:anywhere]",
-          item.status === "completed" && "text-muted-foreground line-through decoration-muted-foreground/40",
+          item.status === "completed" && "text-muted-foreground",
           item.status === "in_progress" && "font-medium text-foreground",
           item.status === "pending" && "text-foreground/75",
         )}

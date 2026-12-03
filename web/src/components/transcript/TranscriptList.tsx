@@ -30,6 +30,10 @@ const TAIL_ITEM_KEY = "pudding-transcript-tail";
 const TURN_REVEAL_CLEAR_MS = 2400;
 const TURN_REVEAL_TOP_RATIO = 0.38;
 const TOUCH_SCROLL_SETTLE_MS = 160;
+const JUMP_LATEST_MIN_DURATION_MS = 220;
+const JUMP_LATEST_MAX_DURATION_MS = 340;
+const JUMP_LATEST_MAX_DISTANCE_SCREENS = 2.5;
+const JUMP_LATEST_MIN_MAX_DISTANCE_PX = 1600;
 
 type HistoryLoadState = "idle" | "loading" | "settling";
 type ResizeAnchor = { index: number; key: VirtualItem["key"]; offset: number };
@@ -88,6 +92,7 @@ export const TranscriptList = memo(function TranscriptList({
   const activeSearchElementsRef = useRef<HTMLElement[]>([]);
   const activeSearchTargetRef = useRef("");
   const followLatestRef = useRef(savedViewport?.atLatest ?? true);
+  const jumpAnimationRef = useRef<{ cancel: () => void } | null>(null);
   const initialScrollCompleteRef = useRef(false);
   const isAtLatestRef = useRef(savedViewport?.atLatest ?? true);
   const previousJumpLatestSignalRef = useRef(jumpLatestSignal);
@@ -155,8 +160,15 @@ export const TranscriptList = memo(function TranscriptList({
       prependedHeight += listVirtualizerRef.current?.itemSizeCache.get(itemKeys[index]) ?? estimateSize(index);
     }
   }
+  const cancelJumpAnimation = useCallback(() => {
+    const active = jumpAnimationRef.current;
+    if (!active) return;
+    jumpAnimationRef.current = null;
+    active.cancel();
+  }, []);
+
   const reportViewportState = useCallback(() => {
-    if (!scrollElement || !scrollElement.clientHeight) {
+    if (!scrollElement || !scrollElement.clientHeight || jumpAnimationRef.current) {
       return;
     }
     const atLatest = isViewportAtLatest(scrollElement);
@@ -213,7 +225,7 @@ export const TranscriptList = memo(function TranscriptList({
   // Explicit navigation owns the scroll target. Pending row measurements must
   // not compensate against the old offset before its scroll event arrives.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, delta, instance) => {
-    if (navigating) {
+    if (navigating || jumpAnimationRef.current) {
       return false;
     }
     // A width reflow keeps its anchor row's top fixed, even after the row's end
@@ -376,17 +388,91 @@ export const TranscriptList = memo(function TranscriptList({
       return;
     }
     previousJumpLatestSignalRef.current = jumpLatestSignal;
-    if (scrollElement) {
-      // Discard the native scroll box that owns the fling. Restore it in the
-      // same layout effect so the next paint is at the end and accepts input.
-      const display = scrollElement.style.display;
-      scrollElement.style.display = "none";
-      void scrollElement.offsetHeight;
-      scrollElement.style.display = display;
+    cancelJumpAnimation();
+    if (!scrollElement) {
+      followLatestRef.current = true;
+      virtualizer.scrollToEnd({ behavior: "instant" });
+      return;
     }
-    followLatestRef.current = true;
-    virtualizer.scrollToEnd({ behavior: "instant" });
-  }, [jumpLatestSignal, scrollElement, virtualizer]);
+    const savedScrollTop = scrollElement.scrollTop;
+    // Discard the native scroll box that owns the fling. Restore it in the
+    // same layout effect so the smooth jump starts from the current offset
+    // without fighting residual momentum.
+    const display = scrollElement.style.display;
+    scrollElement.style.display = "none";
+    void scrollElement.offsetHeight;
+    scrollElement.style.display = display;
+    scrollElement.scrollTop = savedScrollTop;
+
+    const finishInstant = () => {
+      followLatestRef.current = true;
+      virtualizer.scrollToEnd({ behavior: "instant" });
+      setLatestState(true);
+    };
+
+    const reducedMotion = scrollElement.ownerDocument.defaultView
+      ?.matchMedia?.("(prefers-reduced-motion: reduce)")
+      .matches;
+    const initialMaxScrollTop = Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight);
+    const initialDistance = initialMaxScrollTop - savedScrollTop;
+    if (
+      reducedMotion ||
+      initialDistance <= SCROLL_END_THRESHOLD_PX ||
+      typeof window.requestAnimationFrame !== "function"
+    ) {
+      finishInstant();
+      return;
+    }
+
+    const maxAnimatedDistance = Math.max(
+      scrollElement.clientHeight * JUMP_LATEST_MAX_DISTANCE_SCREENS,
+      JUMP_LATEST_MIN_MAX_DISTANCE_PX,
+    );
+    const startScrollTop = initialDistance > maxAnimatedDistance
+      ? initialMaxScrollTop - maxAnimatedDistance
+      : savedScrollTop;
+    if (startScrollTop !== savedScrollTop) {
+      scrollElement.scrollTop = startScrollTop;
+    }
+
+    const animatedDistance = initialMaxScrollTop - startScrollTop;
+    const durationMs = Math.min(
+      JUMP_LATEST_MAX_DURATION_MS,
+      Math.max(JUMP_LATEST_MIN_DURATION_MS, Math.round(animatedDistance * 0.22)),
+    );
+    followLatestRef.current = false;
+    setLatestState(true);
+
+    let rafID = 0;
+    let cancelled = false;
+    const startTime = performance.now();
+
+    const step = (now: number) => {
+      if (cancelled || !scrollElement.isConnected) {
+        return;
+      }
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const targetTop = Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight);
+      if (progress >= 1 || targetTop - scrollElement.scrollTop <= 1) {
+        jumpAnimationRef.current = null;
+        followLatestRef.current = true;
+        virtualizer.scrollToEnd({ behavior: "instant" });
+        setLatestState(true);
+        return;
+      }
+      scrollElement.scrollTop = startScrollTop + (targetTop - startScrollTop) * eased;
+      rafID = window.requestAnimationFrame(step);
+    };
+
+    jumpAnimationRef.current = {
+      cancel: () => {
+        cancelled = true;
+        window.cancelAnimationFrame(rafID);
+      },
+    };
+    rafID = window.requestAnimationFrame(step);
+  }, [cancelJumpAnimation, jumpLatestSignal, scrollElement, setLatestState, virtualizer]);
 
   // A virtualizer notification can precede the updated DOM. Read geometry
   // after every commit instead, including resizes that produce no scroll event.
@@ -524,6 +610,9 @@ export const TranscriptList = memo(function TranscriptList({
       return;
     }
     const onScroll = () => {
+      if (jumpAnimationRef.current) {
+        return;
+      }
       // A scroll during a pending width reflow comes from that layout (clamps,
       // rows measured on mount), not from reading: it must neither move the
       // reading anchor nor resume following. The resize observer re-anchors and
@@ -549,6 +638,7 @@ export const TranscriptList = memo(function TranscriptList({
     };
     const readEarlier = (event: Event) => {
       if (!event.defaultPrevented && upwardInputReachesViewport(event.target, node)) {
+        cancelJumpAnimation();
         if (node.scrollTop > 0 || hasMoreHistory) {
           followLatestRef.current = false;
         }
@@ -583,10 +673,12 @@ export const TranscriptList = memo(function TranscriptList({
     };
     const onPointerDown = (event: PointerEvent) => {
       if (event.button === 0 && pointerHitsVerticalScrollbar(event, node)) {
+        cancelJumpAnimation();
         followLatestRef.current = false;
       }
     };
     const onDetachFollow = () => {
+      cancelJumpAnimation();
       followLatestRef.current = false;
     };
     node.addEventListener("scroll", onScroll, { passive: true });
@@ -606,12 +698,13 @@ export const TranscriptList = memo(function TranscriptList({
       node.removeEventListener("transcript:detach-follow", onDetachFollow);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [hasMoreHistory, historyLoader.check, historyLoader.request, isNearTop, reportViewportState, scrollElement, setLatestState, virtualizer]);
+  }, [cancelJumpAnimation, hasMoreHistory, historyLoader.check, historyLoader.request, isNearTop, reportViewportState, scrollElement, setLatestState, virtualizer]);
 
   useLayoutEffect(() => {
     if (!scrollElement || !turnReveal || !turnRevealReady || revealedTurnSerialRef.current === turnReveal.serial) {
       return;
     }
+    cancelJumpAnimation();
     followLatestRef.current = false;
     const turnIndex = turnIndexByID.get(turnReveal.turnID);
     if (turnIndex === undefined) {
@@ -673,6 +766,7 @@ export const TranscriptList = memo(function TranscriptList({
     if (activeSearchTargetRef.current === targetKey) {
       return;
     }
+    cancelJumpAnimation();
     followLatestRef.current = false;
     const turnIndex = turnIndexByID.get(target.turnID);
     if (turnIndex === undefined) {
@@ -763,6 +857,7 @@ export const TranscriptList = memo(function TranscriptList({
 
   useEffect(() => {
     return () => {
+      cancelJumpAnimation();
       if (revealClearTimerRef.current !== null) {
         window.clearTimeout(revealClearTimerRef.current);
       }

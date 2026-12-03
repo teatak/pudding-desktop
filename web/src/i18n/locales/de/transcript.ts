@@ -1,4 +1,6 @@
 export default {
+  "transcript.modelSwitched": "Modell von {from} zu {to} gewechselt.",
+  "transcript.modelSwitchHint": "Für diese Antwort wird das neue Modell verwendet. Frühere Nachrichten bleiben im Chat.",
   "transcript.mcpCallRecord": "MCP-Aufrufprotokoll",
   "transcript.internalToolJSON": "Internes Werkzeug-JSON",
   "transcript.localAgentContext.first_use": "Ein neuer {agent}-Kontext wurde erstellt. Der jüngste Gesprächsverlauf wird in dieser Runde mitgesendet.",
@@ -206,7 +208,6 @@ export default {
   "transcript.compactRunning": "Kontext wird komprimiert",
   "transcript.compactStats": "{source} Nachrichten zusammengefasst · {tail} aktuelle beibehalten",
   "transcript.compactStatsTurns": "{source} Runden zusammengefasst · {tail} aktuelle beibehalten",
-  "transcript.phaseAwaitingApproval": "Warten auf Freigabe",
   "transcript.phaseSteering": "Führung",
   "transcript.phaseSubmitting": "Wird gesendet",
   "transcript.queuedUpdateFailed": "Update der Schlange-Nachricht fehlgeschlagen",

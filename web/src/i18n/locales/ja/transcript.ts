@@ -1,4 +1,6 @@
 export default {
+  "transcript.modelSwitched": "モデルを {from} から {to} に切り替えました。",
+  "transcript.modelSwitchHint": "このターンでは新しいモデルを使用します。これまでのメッセージはこの会話に残ります。",
   "transcript.mcpCallRecord": "MCP 呼び出し記録",
   "transcript.internalToolJSON": "内部ツール JSON",
   "transcript.localAgentContext.first_use": "{agent} の新しいコンテキストを作成しました。今回の送信に最近の会話を含めます。",
@@ -206,7 +208,6 @@ export default {
   "transcript.compactRunning": "コンテキストを圧縮中",
   "transcript.compactStats": "{source} 件のメッセージを要約 · 直近の {tail} 件を保持",
   "transcript.compactStatsTurns": "{source} ターンを要約 · 直近の {tail} ターンを保持",
-  "transcript.phaseAwaitingApproval": "承認待ち",
   "transcript.phaseSteering": "指導",
   "transcript.phaseSubmitting": "送信中",
   "transcript.queuedUpdateFailed": "列のメッセージ更新が失敗",

@@ -1,4 +1,6 @@
 export default {
+  "transcript.modelSwitched": "Model switched from {from} to {to}.",
+  "transcript.modelSwitchHint": "This turn uses the new model. Earlier messages remain in this conversation.",
   "transcript.mcpCallRecord": "MCP call record",
   "transcript.internalToolJSON": "Internal tool JSON",
   "transcript.localAgentContext.first_use": "Created a new {agent} context. Recent conversation will be included in this turn.",
@@ -203,7 +205,6 @@ export default {
   "transcript.compactRunning": "Compacting context",
   "transcript.compactStats": "Summarized {source} messages · kept {tail} recent messages",
   "transcript.compactStatsTurns": "Summarized {source} turns · kept {tail} recent turns",
-  "transcript.phaseAwaitingApproval": "Awaiting approval",
   "transcript.phaseSteering": "Steering",
   "transcript.phaseSubmitting": "Submitting",
   "transcript.queuedUpdateFailed": "Queued message update failed",

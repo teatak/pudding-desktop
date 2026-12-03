@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
+import type { OAuthReturnPayload } from "../src/lib/desktopBridge.ts";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
@@ -397,6 +398,55 @@ test("manual synchronization failure is visible after a silent automatic failure
     assert.equal(ui.messages().length, 1);
     assert.ok(ui.calls.includes("GET /providers"));
   } finally { await ui.cleanup(); }
+});
+
+test("returning to a closed Codex picker reports the latest login result and refreshes the connected account's models", async (t) => {
+  const { OAuthReturnHandler } = await server.ssrLoadModule("/src/components/OAuthReturnHandler.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity } } });
+  const account = { id: "work", email: "work@example.test", signedIn: true, planEnabled: true };
+  const state = { installed: true, active: account.id, accounts: [account], pending: false, notice: "connected" };
+  const modelsKey = queryKeys.codexModels(account.id);
+  client.setQueryData(queryKeys.codexAccount(), { ...state, active: "", accounts: [], pending: true });
+  client.setQueryData(modelsKey, { models: [] });
+  let accountStatus = 200;
+  const read = t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(new URL(url, "http://localhost").pathname, "/desktop/codex/account");
+    return accountStatus === 200 ? Response.json(state) : Response.json({ error: "codex_unavailable" }, { status: accountStatus });
+  });
+  let returned!: (payload: OAuthReturnPayload) => void;
+  const previous = window.puddingElectronDesktop;
+  Object.assign(window, { puddingElectronDesktop: {
+    onOAuthConnected(listener: typeof returned) { returned = listener; return () => {}; },
+  } });
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => {
+    await act(() => root.unmount());
+    window.puddingElectronDesktop = previous;
+    client.clear();
+    toast.dismiss();
+  });
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(OAuthReturnHandler, { token: "test" }))));
+  async function expectFeedback(type: string, key: string, email?: string) {
+    const start = toast.getHistory().length;
+    await act(async () => { returned({ kind: "codex" }); await tick(); });
+    const messages = toast.getHistory().slice(start).map(({ type, title, description }) => [type, title, description]);
+    assert.deepEqual(messages, [[type, translate(key), email]]);
+  }
+
+  await expectFeedback("success", "codex.connected", account.email);
+  assert.deepEqual(client.getQueryData(queryKeys.codexAccount()), state);
+  assert.equal(client.getQueryState(modelsKey)?.isInvalidated, true);
+  account.planEnabled = false;
+  await expectFeedback("info", "codex.planDisabled", account.email);
+  account.planEnabled = true;
+  state.notice = "cancelled";
+  await expectFeedback("info", "codex.cancelled");
+  state.notice = "login_failed";
+  await expectFeedback("error", "codex.loginFailed");
+  accountStatus = 503;
+  await expectFeedback("error", "codex.unavailable");
+  assert.equal(read.mock.callCount(), 5);
 });
 
 test("the paired Codex picker follows desktop login and reports a failed switch only once", async () => {

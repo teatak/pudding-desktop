@@ -347,12 +347,14 @@ function LiveAssistantOutput({
 
 function AssistantPhaseItem({ phase }: { phase: TurnPhaseState }) {
   const { t } = useI18n();
+  // Pending approvals are presented in the composer.
+  if (phase.phase === "awaiting_approval") return null;
   return (
     <div data-turn-phase={phase.phase} className="grid h-6 w-full grid-cols-[0.75rem_auto] items-center gap-1 text-xs text-muted-foreground">
       <span className="relative z-[1] inline-flex h-6 w-3 shrink-0 items-center justify-center opacity-90">
         <PhaseDot phase={phase.phase} />
       </span>
-      <TranscriptActivityLabel active={isTurnPhaseActive(phase) && phase.phase !== "awaiting_approval"} className="flex w-fit min-w-0 items-center gap-1.5">
+      <TranscriptActivityLabel active={isTurnPhaseActive(phase)} className="flex w-fit min-w-0 items-center gap-1.5">
         <span className="shrink-0 text-muted-foreground/70">{phaseLabel(phase, t)}</span>
       </TranscriptActivityLabel>
     </div>
@@ -373,8 +375,6 @@ function phaseLabel(phase: TurnPhaseState, t: (key: string) => string) {
       return t("transcript.toolReadingArgs");
     case "executing_tool":
       return t("transcript.toolRunning");
-    case "awaiting_approval":
-      return t("transcript.phaseAwaitingApproval");
     case "awaiting_followup":
       return t("session.processing");
     case "error":

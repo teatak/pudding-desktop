@@ -68,7 +68,7 @@ export default {
   "common.unsavedChanges.description": "Vos modifications n’ont pas été enregistrées et seront perdues si vous quittez cette page.",
   "common.unsavedChanges.keepEditing": "Continuer à modifier",
   "common.unsavedChanges.discard": "Abandonner les modifications",
-  "mode.chat": "Discussion",
+  "mode.chat": "Chat",
   "mode.work": "Travail",
   "mode.code": "Code",
   "picker.noModels": "Aucun modèle disponible. Ajoutez-en un d’abord.",

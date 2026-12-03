@@ -1,4 +1,6 @@
 export default {
+  "transcript.modelSwitched": "Le modèle est passé de {from} à {to}.",
+  "transcript.modelSwitchHint": "Ce tour utilise le nouveau modèle. Les messages précédents restent dans cette conversation.",
   "transcript.mcpCallRecord": "Appel MCP enregistré",
   "transcript.internalToolJSON": "JSON de l’outil interne",
   "transcript.localAgentContext.first_use": "Un nouveau contexte {agent} a été créé. La conversation récente sera incluse dans cet échange.",
@@ -206,7 +208,6 @@ export default {
   "transcript.compactRunning": "Compression du contexte",
   "transcript.compactStats": "{source} messages résumés · {tail} messages récents conservés",
   "transcript.compactStatsTurns": "{source} tours résumés · {tail} tours récents conservés",
-  "transcript.phaseAwaitingApproval": "En attente d’approbation",
   "transcript.phaseSteering": "Les conseils",
   "transcript.phaseSubmitting": "Envoi en cours",
   "transcript.queuedUpdateFailed": "Mise à jour du message en file d'attente échouée",

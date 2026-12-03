@@ -215,6 +215,7 @@ export default {
   "project.addFolderEmptyDescription": "여기 폴더를 선택하거나 drop하세요",
   "project.primaryDirectory": "기본",
   "project.makePrimaryDirectory": "기본으로 설정",
+  "project.reorderDirectory": "“{name}” 폴더 순서 변경",
   "project.edit": "프로젝트 편집",
   "project.manageDirectories": "폴더 관리",
   "project.manageDirectoriesDescription": "이 대화에서 접근할 수 있는 폴더를 선택하세요. 언제든 추가하거나 제거할 수 있습니다.",

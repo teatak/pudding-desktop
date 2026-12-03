@@ -215,6 +215,7 @@ export default {
   "project.addFolderEmptyDescription": "Choisissez ou laissez tomber les dossiers ici",
   "project.primaryDirectory": "Principal",
   "project.makePrimaryDirectory": "Définir comme principal",
+  "project.reorderDirectory": "Changer l’ordre du dossier « {name} »",
   "project.edit": "Éditer le projet",
   "project.manageDirectories": "Gérer les dossiers",
   "project.manageDirectoriesDescription": "Choisissez les dossiers accessibles à cette conversation. Vous pouvez en ajouter ou en retirer à tout moment.",

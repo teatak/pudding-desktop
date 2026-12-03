@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 
 import type { ConversationTurn, Message } from "@/api/client";
+import { formatModelLabel } from "@/lib/model";
 import { codexProfileID } from "@/lib/modelCatalog";
 import { isExternalAgentTurn } from "@/mcp/externalAgent";
 import {
@@ -31,6 +32,7 @@ import { projectWidgetNotifications } from "./widgetNotifications";
 type CanonicalTurnCacheEntry = {
   item: TranscriptTurnVM;
   phase?: TurnPhaseState;
+  previousModel?: string;
   turn: ConversationTurn;
 };
 
@@ -109,10 +111,12 @@ export function useTranscriptViewModel({
     const seenCanonicalTurnIDs = new Set<string>();
     const items: TranscriptTurnVM[] = [];
     const turnClientMessageIDs = new Set<string>();
+    let lastModel: string | undefined;
 
     for (const turn of turns) {
       const reset = turn.messages.find(isSubagentContextReset);
       if (reset) {
+        lastModel = undefined;
         usedLiveTurnIDs.add(turn.id);
         if (turn.clientMessageID) usedPendingClientIDs.add(turn.clientMessageID);
         items.push({key: transcriptTurnKey({sessionID, turnID: turn.id, clientMessageID: turn.clientMessageID}),
@@ -126,6 +130,10 @@ export function useTranscriptViewModel({
         ...turn.localAgentContext,
         agent: turn.provider === codexProfileID ? "Codex" : "Antigravity",
       };
+      const model = modelFromTurn(turn);
+      const previousModel = lastModel;
+      const modelSwitch = model && modelSwitchNotice(previousModel, model.model);
+      if (model) lastModel = model.model;
       const visibleMessages = turn.messages.filter((message) => {
         if (message.role !== "user" || !message.clientMessageID) {
           return true;
@@ -163,7 +171,7 @@ export function useTranscriptViewModel({
               assistant: {
                 kind: "canonical",
                 messages: outputs,
-                model: modelFromTurn(turn),
+                model,
               },
               key: `assistant:turn:${turn.id}`,
               kind: "assistant",
@@ -188,7 +196,7 @@ export function useTranscriptViewModel({
               assistant: {
                 kind: "canonical",
                 messages: segment.outputs,
-                model: modelFromTurn(turn),
+                model,
               },
               key: assistantSegmentKey(segment.user, turn.id),
               kind: "assistant",
@@ -234,6 +242,7 @@ export function useTranscriptViewModel({
         }
         items.push({
           localAgentContext,
+          modelSwitch,
           anchorID: turn.id,
           header: headerFromTurn(turn, overlay),
           clientMessageID: turn.clientMessageID,
@@ -261,6 +270,7 @@ export function useTranscriptViewModel({
         usedLiveTurnIDs.add(overlay.turnID);
         items.push({
           localAgentContext,
+          modelSwitch,
           header: headerFromTurn(turn, overlay),
           assistant: {
             canonicalReady: completedCanonicalTurnIDs.has(overlay.turnID),
@@ -284,7 +294,7 @@ export function useTranscriptViewModel({
 
       const phaseForTurn = displayPhase?.turnID === turn.id ? displayPhase : undefined;
       const cached = canonicalTurnCache.get(turn.id);
-      if (cached?.turn === turn && cached.phase === phaseForTurn) {
+      if (cached?.turn === turn && cached.phase === phaseForTurn && cached.previousModel === previousModel) {
         seenCanonicalTurnIDs.add(turn.id);
         items.push(cached.item);
         continue;
@@ -294,6 +304,7 @@ export function useTranscriptViewModel({
       const failed = turn.status === "failed" && Boolean(turn.error);
       const item: TranscriptTurnVM = {
         localAgentContext,
+        modelSwitch,
         header: headerFromTurn(turn),
         assistant:
           outputMessages.length > 0 || failed
@@ -301,7 +312,7 @@ export function useTranscriptViewModel({
                 error: failed ? turn.error : undefined,
                 kind: "canonical",
                 messages: outputMessages,
-                model: modelFromTurn(turn),
+                model,
               }
             : phaseForTurn
               ? {
@@ -323,7 +334,7 @@ export function useTranscriptViewModel({
         fileChangeRevision: turn.fileChangeRevision,
       };
       seenCanonicalTurnIDs.add(turn.id);
-      canonicalTurnCache.set(turn.id, { item, phase: phaseForTurn, turn });
+      canonicalTurnCache.set(turn.id, { item, phase: phaseForTurn, previousModel, turn });
       items.push(item);
     }
 
@@ -491,9 +502,12 @@ function isTurnOutputMessage(message: Message) {
   return message.role !== "user" && message.role !== "system";
 }
 
+function isStandaloneCompaction(turn: ConversationTurn) {
+  return turn.messages.length > 0 && turn.messages.every(isCompactMessage);
+}
+
 function headerFromTurn(turn: ConversationTurn, overlay?: AssistantOverlay): TurnHeaderVM | undefined {
-  // Standalone manual compaction is a marker, not an assistant response.
-  if (turn.messages.length > 0 && turn.messages.every(isCompactMessage)) return undefined;
+  if (isStandaloneCompaction(turn)) return undefined;
   return {
     startedAt: turn.createdAt,
     endedAt: turn.status === "running" ? undefined : turn.updatedAt,
@@ -505,8 +519,15 @@ function headerFromTurn(turn: ConversationTurn, overlay?: AssistantOverlay): Tur
 
 function modelFromTurn(turn: ConversationTurn): TurnModelVM | undefined {
   // External turns record the conversation's configured model, not the model the client used.
-  if (isExternalAgentTurn(turn.clientMessageID)) return undefined;
+  if (isExternalAgentTurn(turn.clientMessageID) || isStandaloneCompaction(turn)) return undefined;
   return turn.model ? { model: turn.model, provider: turn.provider } : undefined;
+}
+
+function modelSwitchNotice(previous: string | undefined, current: string): TranscriptTurnVM["modelSwitch"] {
+  if (!previous || previous === current) return undefined;
+  const from = formatModelLabel(previous);
+  const to = formatModelLabel(current);
+  return from === to ? undefined : { from, to };
 }
 
 function userFromMessages(messages: Message[]): UserInputVM | undefined {

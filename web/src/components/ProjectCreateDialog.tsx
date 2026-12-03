@@ -1,9 +1,6 @@
-import { useEffect, useState } from "react";
-
 import { ProjectFormDialog } from "@/components/ProjectFormDialog";
 import { useProjectCreateForm } from "@/hooks/useCreateProject";
 import { useI18n } from "@/i18n";
-import { getDesktopHomeDirectory } from "@/lib/desktopBridge";
 
 export function ProjectCreateDialog({
   initialRootDirs,
@@ -19,29 +16,15 @@ export function ProjectCreateDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useI18n();
-  const [homeDirectory, setHomeDirectory] = useState("");
   const form = useProjectCreateForm(token, (created, canNavigate) => {
     onOpenChange(false);
     if (canNavigate) onCreated(created.id);
   }, initialRootDirs);
 
-  useEffect(() => {
-    let current = true;
-    void getDesktopHomeDirectory().then((next) => {
-      if (current) {
-        setHomeDirectory(next);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
-
   return (
     <ProjectFormDialog
       description={t("project.emptyDescription")}
       directoryPaths={form.rootDirs}
-      homeDirectory={homeDirectory}
       isPending={form.isPending}
       name={form.name}
       open={open}

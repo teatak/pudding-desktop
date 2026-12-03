@@ -68,7 +68,9 @@ Core 管理授权状态，Desktop 打开系统浏览器。首次生成稳定的�
 
 ### 3. 将 Codex 接入 Pudding 的会话生命周期
 
-先迁移本地会话映射，再接入 Codex 适配器。`thread/start` 创建、`thread/resume` 恢复；`turn/start` 应用当轮的模型和强度，`turn/steer` 指向当前 `expectedTurnId`，`turn/interrupt` 用于停止。按 `turn/completed` 携带的最终状态区分完成、失败和取消。恢复时只补 Pudding 中该线程尚未收到的近期历史，交接文本只进提示词，保留用户原文。续期后在轮次边界重启子进程并恢复原线程；已发出的操作不自动重跑。[Codex 会话协议](https://learn.chatgpt.com/docs/app-server) · [App Server 续期](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+先迁移本地会话映射，再接入 Codex 适配器。`thread/start` 创建、`thread/resume` 恢复；`turn/start` 应用当轮的模型和强度，`turn/steer` 指向当前 `expectedTurnId`，`turn/interrupt` 用于停止。按 `turn/completed` 携带的最终状态区分完成、失败和取消。恢复时只补 Pudding 中该线程尚未收到的近期历史，交接文本只进提示词，保留用户原文。[Codex 会话协议](https://learn.chatgpt.com/docs/app-server)
+
+每个 Codex 进程通过 `auth.command` 向 Core 获取本轮账号的访问凭证，缓存 30 秒。Core 在凭证剩余一分钟以内时续期。长工具调用结束后，下一次模型请求可在同一轮使用新凭证并带上已有工具结果。切换账号只影响后续轮次，退出账号会停止该账号的运行轮次。[Codex 凭证命令配置](https://learn.chatgpt.com/docs/config-file/config-advanced#model-providers)
 
 **验收**　同一对话依次切 agy → Codex → 普通 API → Codex → agy，分别验证原线程、增量历史和工具副作用次数。中途引导进入指定轮；排队即清空输入框，失败留在原消息上重试。刷新、重启和 token 轮换后历史只出现一次。
 
@@ -87,6 +89,10 @@ Core 管理授权状态，Desktop 打开系统浏览器。首次生成稳定的�
 此步让两个 Agent 分别保存原生线程和已读到的 Pudding 轮次。Codex 每轮启动本地 App Server 并恢复自己的线程，补入离开期间的近期历史。中途引导和停止都使用 Codex 返回的本轮 ID。账号生命周期测试另外验证了退出只取消该注册正在运行的请求，旧账号排队的消息也不会用新账号执行。数据库迁移测试覆盖原 agy 会话和两个独立 Codex 注册在重启后分别恢复。
 
 本次真机验收范围为这两个本地 Agent。普通 API Profile 的跨模型往返、真实在途凭证轮换及工具副作用次数尚未实测，工具与审批安排在第 4 步。
+
+#### 2026-12-03 · 工具执行中续期
+
+在现有 macOS dev 的「Codex 工具执行中续期验收」对话里，用本机 Codex CLI 连接模拟的授权和模型服务。原生命令运行 8 秒，旧凭证在第 5 秒到期。命令结束后，Core 自动续期一次，Codex 在同一个原生轮次用新凭证提交工具结果并完成回复。原生事件和桌面记录都只有一次命令执行，重启后仍能看到最终回复。
 
 ### 4. 接好宿主工具、原生工具和审批
 

@@ -61,7 +61,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useProjectFolderDrop } from "@/hooks/useProjectFolderDrop";
 import { useI18n } from "@/i18n";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
-import { getDesktopHomeDirectory } from "@/lib/desktopBridge";
 import { primaryShortcut } from "@/lib/keyboardShortcuts";
 import { cn } from "@/lib/utils";
 import { useOverlayStore } from "@/state/overlayStore";
@@ -215,7 +214,6 @@ export function RailPanel({
   const [projectDropTarget, setProjectDropTarget] = useState<ProjectDropTarget | null>(null);
   const [optimisticPinnedOrder, setOptimisticPinnedOrder] = useState<string[] | null>(null);
   const [contentFade, setContentFade] = useState({ top: false, bottom: false });
-  const [homeDirectory, setHomeDirectory] = useState("");
   const draggingSessionIDRef = useRef<string | null>(null);
   const dragPreviewRef = useRef<HTMLDivElement | null>(null);
   const dragPreviewPointRef = useRef({ x: 0, y: 0 });
@@ -260,17 +258,6 @@ export function RailPanel({
   const pinnedCollapsed = collapsedGroups.has("pinned");
   const chatCollapsed = collapsedGroups.has("chat");
   const projectsCollapsed = collapsedGroups.has("projects");
-
-  useEffect(() => {
-    if (!capabilities.nativeActions) return;
-    let current = true;
-    void getDesktopHomeDirectory().then((directory) => {
-      if (current) setHomeDirectory(directory);
-    });
-    return () => {
-      current = false;
-    };
-  }, [capabilities.nativeActions]);
 
   function toggleGroupCollapsed(groupID: string) {
     setCollapsedGroups((previous) => {
@@ -933,7 +920,6 @@ export function RailPanel({
                                           : undefined}
                                         actions={group.project && capabilities.configuration && capabilities.nativeActions ? (
                                           <RailProjectActionsMenu
-                                            homeDirectory={homeDirectory}
                                             project={group.project}
                                             token={token}
                                           />

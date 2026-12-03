@@ -54,6 +54,7 @@ export type TranscriptTurnSequenceItem =
     };
 
 export type TranscriptTurnVM = {
+  modelSwitch?: { from: string; to: string };
   localAgentContext?: import("@/contracts/api").LocalAgentContext & { agent: string };
   contextReset?: { messageID: string };
   widgetNotification?: import("./widgetNotifications").WidgetNotificationVM;

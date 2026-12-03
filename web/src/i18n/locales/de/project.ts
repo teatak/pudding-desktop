@@ -215,6 +215,7 @@ export default {
   "project.addFolderEmptyDescription": "Wählen Sie hier Ordner aus oder lassen",
   "project.primaryDirectory": "Primär",
   "project.makePrimaryDirectory": "Als primär festlegen",
+  "project.reorderDirectory": "Ordner „{name}“ verschieben",
   "project.edit": "Projekt bearbeiten",
   "project.manageDirectories": "Ordner verwalten",
   "project.manageDirectoriesDescription": "Wähle Ordner aus, auf die diese Unterhaltung zugreifen darf. Du kannst sie jederzeit hinzufügen oder entfernen.",

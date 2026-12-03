@@ -228,8 +228,9 @@ type ElectronDesktopBridge = {
   onSessionOpen?: (listener: (target: { sessionID: string }) => void) => () => void;
 };
 
-export type OAuthReturnPayload = {
-  provider?: string;
+export type OAuthReturnPayload = { kind: "codex" } | {
+  kind: "plugin";
+  provider: string;
   ticket?: string;
   state?: string;
   error?: string;

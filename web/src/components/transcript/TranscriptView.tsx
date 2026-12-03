@@ -31,8 +31,8 @@ export function TranscriptView({
   isLoading,
   isLoadingHistory,
   isPending,
+  isRunning = false,
   jumpLatestSignal,
-  newMessageCount,
   onAssistantRevealComplete,
   onCloneMessage,
   onJumpLatest,
@@ -60,8 +60,8 @@ export function TranscriptView({
   isLoading: boolean;
   isLoadingHistory: boolean;
   isPending: boolean;
+  isRunning?: boolean;
   jumpLatestSignal: number;
-  newMessageCount: number;
   onAssistantRevealComplete?: (turnID: string) => void;
   onCloneMessage?: (messageID: string) => void;
   onJumpLatest: () => void;
@@ -88,8 +88,7 @@ export function TranscriptView({
   const [focusedTurnID, setFocusedTurnID] = useState<string>();
   useScopedSelectAll(viewportNode);
   const { visibleTurns, resetHistory, canLoadHistory } = useSubagentResetHistory(turns, sessionID, searchState.target?.turnID || turnReveal?.turnID);
-  const jumpLatestLabel =
-    newMessageCount > 0 ? t("transcript.newMessages").replace("{count}", String(newMessageCount)) : t("transcript.jumpLatest");
+  const jumpLatestLabel = t("transcript.jumpLatest");
 
   if (isPending) {
     return (
@@ -171,18 +170,33 @@ export function TranscriptView({
             <Button
               aria-label={jumpLatestLabel}
               data-transcript-jump-latest
-              className={
-                newMessageCount > 0
-                  ? "pointer-events-auto h-9 w-fit shrink-0 gap-1.5 rounded-full px-3 text-sm font-semibold shadow-md [&_svg]:size-4"
-                  : "pointer-events-auto shrink-0 rounded-full border border-border shadow-md"
-              }
-              size={newMessageCount > 0 ? "default" : "icon"}
+              data-running={isRunning || undefined}
+              className="relative pointer-events-auto shrink-0 rounded-full border-0 bg-popover text-foreground shadow-[0_4px_14px_rgba(0,0,0,0.12),0_1px_3px_rgba(0,0,0,0.08)] hover:bg-popover hover:shadow-[0_6px_18px_rgba(0,0,0,0.16),0_2px_4px_rgba(0,0,0,0.1)] dark:bg-popover dark:shadow-[0_4px_16px_rgba(0,0,0,0.5)] dark:ring-1 dark:ring-inset dark:ring-white/12 dark:hover:bg-popover dark:hover:ring-white/20"
+              size="icon-lg"
               type="button"
-              variant={newMessageCount > 0 ? "default" : "secondary"}
+              variant="ghost"
               onClick={onJumpLatest}
             >
-              <ArrowDown />
-              {newMessageCount > 0 ? <span>{jumpLatestLabel}</span> : null}
+              {isRunning ? (
+                <svg
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 size-full motion-safe:animate-spin [animation-duration:1.3s]"
+                  fill="none"
+                  viewBox="0 0 36 36"
+                >
+                  <circle
+                    cx="18"
+                    cy="18"
+                    r="17"
+                    stroke="currentColor"
+                    strokeDasharray="32 76"
+                    strokeLinecap="round"
+                    strokeOpacity="0.28"
+                    strokeWidth="1.5"
+                  />
+                </svg>
+              ) : null}
+              <ArrowDown className="size-[17px]" strokeWidth={2.2} />
             </Button>
           </ChatColumn>
         </div>

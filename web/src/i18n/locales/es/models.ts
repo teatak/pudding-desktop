@@ -8,6 +8,7 @@ export default {
   "codex.manageUsage": "Ver uso",
   "codex.install": "Instalar Codex CLI",
   "codex.waiting": "Esperando autorización en el navegador…",
+  "codex.connected": "Cuenta de ChatGPT conectada",
   "codex.planDisabled": "Permite que Codex use tu plan de ChatGPT para cargar los modelos.",
   "codex.reconnect": "Vuelve a iniciar sesión en esta cuenta.",
   "codex.restricted": "El acceso está restringido para esta cuenta.",

@@ -8,6 +8,7 @@ export default {
   "codex.manageUsage": "查看用量",
   "codex.install": "安装 Codex CLI",
   "codex.waiting": "等待在浏览器中授权…",
+  "codex.connected": "已连接 ChatGPT 账号",
   "codex.planDisabled": "允许 Codex 使用你的 ChatGPT 套餐后即可加载模型。",
   "codex.reconnect": "请重新登录此账号。",
   "codex.restricted": "此账号的访问受到限制。",

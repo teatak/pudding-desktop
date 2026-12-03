@@ -8,6 +8,7 @@ export default {
   "codex.manageUsage": "사용량 보기",
   "codex.install": "Codex CLI 설치",
   "codex.waiting": "브라우저에서 승인하기를 기다리는 중…",
+  "codex.connected": "ChatGPT 계정이 연결되었습니다",
   "codex.planDisabled": "모델을 불러오려면 Codex가 ChatGPT 요금제를 사용하도록 허용하세요.",
   "codex.reconnect": "이 계정에 다시 로그인하세요.",
   "codex.restricted": "이 계정의 접근이 제한되어 있습니다.",

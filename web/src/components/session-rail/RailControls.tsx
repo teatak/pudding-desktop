@@ -304,11 +304,9 @@ export function ProjectSortHeader({
 }
 
 export function RailProjectActionsMenu({
-  homeDirectory,
   project,
   token,
 }: {
-  homeDirectory: string;
   project: Project;
   token: string;
 }) {
@@ -317,7 +315,6 @@ export function RailProjectActionsMenu({
       project={project}
       surface="sidebar"
       token={token}
-      homeDirectory={homeDirectory}
     />
   );
 }

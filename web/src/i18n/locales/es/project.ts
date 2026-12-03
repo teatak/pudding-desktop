@@ -215,6 +215,7 @@ export default {
   "project.addFolderEmptyDescription": "Elige o deja caídas carpetas aquí",
   "project.primaryDirectory": "Principal",
   "project.makePrimaryDirectory": "Establecer como principal",
+  "project.reorderDirectory": "Cambiar el orden de la carpeta «{name}»",
   "project.edit": "Proyecto de edición",
   "project.manageDirectories": "Gestionar carpetas",
   "project.manageDirectoriesDescription": "Elige las carpetas a las que puede acceder esta conversación. Puedes añadirlas o quitarlas en cualquier momento.",

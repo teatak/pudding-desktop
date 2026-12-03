@@ -215,6 +215,7 @@ export default {
   "project.addFolderEmptyDescription": "ここからフォルダを選択するか落とす",
   "project.primaryDirectory": "メイン",
   "project.makePrimaryDirectory": "メインに設定",
+  "project.reorderDirectory": "フォルダー「{name}」を並べ替え",
   "project.edit": "編集プロジェクト",
   "project.manageDirectories": "フォルダーを管理",
   "project.manageDirectoriesDescription": "この会話でアクセスできるフォルダーを選択します。いつでも追加・削除できます。",

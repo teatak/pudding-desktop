@@ -18,6 +18,7 @@ import {
   type Session,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
+import { AppTooltip } from "@/components/AppTooltip";
 import { ProjectFormDialog } from "@/components/ProjectFormDialog";
 import { RailIconAction } from "@/components/session-rail/RailIconAction";
 import { ShellActionButton } from "@/components/ShellActionButton";
@@ -102,20 +103,18 @@ function projectMergeCommand(
   };
 }
 
-// surface：default 为页面上的按钮；sidebar 为会话侧栏项目分组标题上的按钮（支持右键）。
+// 详情页直接展示编辑、移除操作；卡片和侧栏共用菜单，侧栏另支持右键。
 export function ProjectActionsMenu(props: Parameters<typeof ProjectActionsMenuContents>[0]) {
   return useClientCapabilities().configuration ? <ProjectActionsMenuContents {...props} /> : null;
 }
 
 function ProjectActionsMenuContents({
-  homeDirectory = "",
   project,
   surface = "default",
   token,
 }: {
-  homeDirectory?: string;
   project: Project;
-  surface?: "default" | "sidebar";
+  surface?: "default" | "sidebar" | "detail";
   token: string;
 }) {
   const { t } = useI18n();
@@ -384,7 +383,7 @@ function ProjectActionsMenuContents({
       label: t("project.copyPath"),
     },
   ];
-  const menuEntries: ProjectMenuEntry[] = [
+  const menuEntries: ProjectMenuEntry[] = surface === "detail" ? [] : [
     ...(surface === "sidebar"
       ? [{
           type: "item" as const,
@@ -542,7 +541,20 @@ function ProjectActionsMenuContents({
       {menuEntries.map((entry, index) => renderDropdownEntry(entry, String(index)))}
     </DropdownMenuContent>
   );
-  const menu = surface === "sidebar" ? (
+  const actions = surface === "detail" ? (
+    <>
+      <AppTooltip content={t("project.edit")}>
+        <ShellActionButton data-project-edit size="icon" aria-label={t("project.edit")} onClick={openEdit}>
+          <FolderCog />
+        </ShellActionButton>
+      </AppTooltip>
+      <AppTooltip content={t("project.delete")}>
+        <ShellActionButton data-project-remove size="icon" aria-label={t("project.delete")} disabled={deleteMutation.isPending} onClick={() => setDeleteOpen(true)}>
+          <FolderMinus />
+        </ShellActionButton>
+      </AppTooltip>
+    </>
+  ) : surface === "sidebar" ? (
     <ContextMenu
       open={openMenu === "context"}
       onOpenChange={(open) => setMenuSurfaceOpen("context", open)}
@@ -572,11 +584,10 @@ function ProjectActionsMenuContents({
 
   return (
     <>
-      {menu}
+      {actions}
       <ProjectFormDialog
         description={t("project.editDescription")}
         directoryPaths={directoryPaths}
-        homeDirectory={homeDirectory}
         isPending={editMutation.isPending || mergeMutation.isPending}
         name={name}
         open={editOpen}

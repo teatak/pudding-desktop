@@ -57,6 +57,15 @@ function viewTurns(turns, sessionRunning = true) {
 function bubbleHTML(user) {
   return renderToString(React.createElement(TooltipProvider, null, React.createElement(UserInput, { disclosureKey: "k", token: "", user })));
 }
+function renderTurn(turn) {
+  const client = new QueryClient();
+  try {
+    return JSDOM.fragment(renderToString(React.createElement(QueryClientProvider, { client },
+      React.createElement(TooltipProvider, null, React.createElement(TranscriptTurn, { sessionID, token: "", turn })))));
+  } finally {
+    client.clear();
+  }
+}
 
 test("direct steering keeps one bubble on the target turn through failure, retry and confirmation", () => {
   const store = useOverlayStore.getState();
@@ -455,16 +464,81 @@ test("Local agent context notices survive live output and refresh without changi
       for (const turn of [live, guided, refreshed]) {
         assert.equal(turn.user.text, "测试提问");
         assert.equal(turn.localAgentContext?.reason, reason);
-        const client = new QueryClient();
-        const dom = JSDOM.fragment(renderToString(React.createElement(QueryClientProvider, { client },
-          React.createElement(TooltipProvider, null, React.createElement(TranscriptTurn, { sessionID, token: "", turn })))));
+        const dom = renderTurn(turn);
         const notes = dom.querySelectorAll('[role="note"][data-local-agent-context]');
         assert.equal(notes.length, 1);
         assert.equal(notes[0].textContent, translate(`transcript.localAgentContext.${reason}`, { agent }));
         assert.equal(dom.querySelector('[role="dialog"]'), null);
-        client.clear();
       }
     }
     useOverlayStore.getState().clearSession(sessionID);
   }
+});
+
+function modelTurn(id, model, provider) {
+  const clientID = id === turnID ? initial.clientMessageID : id;
+  return {
+    id, sessionID, clientMessageID: clientID, model, provider, status: "completed",
+    createdAt: initial.createdAt, updatedAt: initial.createdAt,
+    messages: [{ ...initial, id: clientID, turnID: id, clientMessageID: clientID }],
+  };
+}
+
+test("model switches show one divider live and after reload, with context details only for a recorded event", () => {
+  const agy = modelTurn("first", "gemini-4-neon", "local_agent:antigravity");
+  const codex = modelTurn(turnID, "gpt-6.2-sol", "local_agent:codex");
+  const change = { from: "Gemini 4 Neon", to: "GPT 6.2 Sol" };
+  function check(turn, names, detail) {
+    const dom = renderTurn(turn);
+    const notes = dom.querySelectorAll('[role="note"]');
+    assert.equal(notes.length, 1);
+    const note = notes[0];
+    const user = dom.querySelector('[data-transcript-message-role="user"]');
+    const header = dom.querySelector("[data-turn-header]");
+    assert.ok(user && header);
+    assert.ok(user.compareDocumentPosition(note) & note.DOCUMENT_POSITION_FOLLOWING, "the switch follows the user message");
+    assert.ok(note.compareDocumentPosition(header) & note.DOCUMENT_POSITION_FOLLOWING, "the switch precedes the turn duration");
+    assert.equal(note.textContent, translate("transcript.modelSwitched", names));
+    assert.equal(note.querySelector("button")?.getAttribute("aria-label"), detail);
+  }
+
+  useOverlayStore.getState().clearSession(sessionID);
+  try {
+    apply({ kind: "turn.started", seq: 1, clientMessageID: "initial", userMessageID: initial.id });
+    apply({ kind: "turn.delta", part: "text", delta: "Reply" });
+    const running = { ...codex, status: "running" };
+    const [first, live] = viewTurns([agy, running]);
+    assert.equal(renderTurn(first).querySelector('[role="note"]'), null);
+    check(live, change, translate("transcript.modelSwitchHint"));
+    const localAgentContext = { reason: "first_use" };
+    const created = translate("transcript.localAgentContext.first_use", { agent: "Codex" });
+    check(viewTurns([agy, { ...running, localAgentContext }])[1], change, created);
+    useOverlayStore.getState().clearSession(sessionID);
+    const [, refreshed, back] = viewTurns([agy, { ...codex, localAgentContext },
+      modelTurn("back", agy.model, agy.provider)], false);
+    check(refreshed, change, created);
+    check(back, { from: change.to, to: change.from }, translate("transcript.modelSwitchHint"));
+  } finally {
+    useOverlayStore.getState().clearSession(sessionID);
+  }
+});
+
+test("loading older turns reveals model changes within a provider and ignores non-model turns and provider-only changes", () => {
+  const before = modelTurn("before", "gpt-6.2-astra", "api");
+  const current = modelTurn("current", "gpt-6.2-sol", "api");
+  const compact = { ...modelTurn("compact", "summary-model", "api"),
+    messages: [{ ...message("summary", "summary", []), turnID: "compact", metadata: { compact: {} } }] };
+  const external = modelTurn("external-mcp:binding:turn", "configured-model", "api");
+  const alias = modelTurn("alias", "openai/gpt-6.2-sol", "other-api");
+  const snapshots = [];
+  function Probe() {
+    const [loadedOlder, setLoadedOlder] = React.useState(false);
+    const turns = loadedOlder ? [before, compact, external, current, alias] : [current, alias];
+    const { turnVMs } = useTranscriptViewModel({ sessionID, sessionRunning: false, turns, assistantOverlays: [], pendingUsers: [] });
+    snapshots.push(turnVMs.filter(turn => turn.modelSwitch).map(turn => [turn.turnID, turn.modelSwitch]));
+    if (!loadedOlder) setLoadedOlder(true);
+    return null;
+  }
+  renderToString(React.createElement(Probe));
+  assert.deepEqual(snapshots, [[], [["current", { from: "GPT 6.2 Astra", to: "GPT 6.2 Sol" }]]]);
 });

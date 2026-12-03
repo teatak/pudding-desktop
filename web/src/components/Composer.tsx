@@ -1,6 +1,7 @@
 import { deliverUserMessage } from "@/lib/messageDelivery";
 import { useRunningExternalAgent } from "@/hooks/useRunningExternalAgent";
 import { ExternalAgentIcon } from "@/components/ExternalAgentIcon";
+import { ExternalAgentComposerShell, useExternalAgentComposerMask } from "@/components/ExternalAgentComposerShell";
 import { formatExternalAgentDisplayName } from "@/mcp/externalAgent";
 import { useComposerDrop, type DroppedFilesBatch } from "@/hooks/useComposerDrop";
 import { useClientCapabilities, hasComposerModel } from "@/lib/clientCapabilities";
@@ -63,7 +64,6 @@ import {
 } from "@/components/ComposerAttachments";
 import { buildComposerMentionReferences } from "@/components/composerMentionData";
 import { usePluginCatalog } from "@/hooks/usePluginCatalog";
-import { composerShellClassName } from "@/components/composerControlStyles";
 import { ComposerTextArea, parseSlashSubmitCommand, type ComposerTextAreaHandle, type SlashCommand, type SlashSubmitCommand } from "@/components/ComposerTextArea";
 import { ComposerQueue } from "@/components/ComposerQueue";
 import { Button } from "@/components/ui/button";
@@ -223,6 +223,18 @@ export function Composer({
   const pendingApproval = testPresentation ? testPresentation.approval : livePendingApproval;
   const pendingInputFlow = testPresentation ? testPresentation.inputFlow : livePendingInputFlow;
   const running = !testPresentation && (overlayRunning || session.running);
+  const composerMask = useExternalAgentComposerMask(token, sessionID, Boolean(running), Boolean(externalAgent));
+  const composerAgent = externalAgent ?? composerMask.maskedAgent;
+  const inputDisabled = Boolean(composerAgent);
+  const composerAgentName = composerAgent
+    ? formatExternalAgentDisplayName(composerAgent.name, composerAgent.title) || "MCP"
+    : "";
+  const agentStatus = composerAgent && t(externalAgent ? "agent.executing" : "agent.composerConnected", {
+    name: composerAgentName,
+  });
+  const agentHint = composerMask.maskedAgent
+    ? t("agent.composerConnectedHint", { name: composerAgentName })
+    : undefined;
   const suggestedPrompt = useOverlayStore((state) => state.nextPrompts[sessionID]?.text);
   const projectID = session.projectID || "";
   const audioBindingsQuery = useQuery({
@@ -727,7 +739,7 @@ export function Composer({
     },
   });
   const sendEnabled =
-    canSend &&
+    !inputDisabled && canSend &&
     !mentionMenuOpen &&
     !slashMenuOpen &&
     !submitMutation.isPending &&
@@ -756,7 +768,7 @@ export function Composer({
     value: z.infer<typeof composerSchema>,
     deliveryMode?: RunningDeliveryMode,
   ) => {
-    if (externalAgent) return;
+    if (inputDisabled) return;
     const text = studioReferenceMessage(value.text.trim(), studioReferences);
     const attachmentItemsToSubmit = attachments.filter((item) => item.status === "uploaded" && item.attachment);
     const attachmentsToSubmit = attachmentItemsToSubmit.flatMap((item) => (item.attachment ? [item.attachment] : []));
@@ -903,7 +915,7 @@ export function Composer({
   }, [attachmentPreviewIndex, attachmentPreviewItems.length]);
   const composerTextArea = (
     <ComposerTextArea
-      disabled={Boolean(externalAgent)}
+      disabled={inputDisabled}
       portalMenus={portalMenus}
       ref={textAreaHandleRef}
       control={form.control}
@@ -1042,11 +1054,14 @@ export function Composer({
             />
           ) : null}
           <CommandShellInstallNotice required={session.activeMode === "code"} token={token} />
-          <div
-            className={cn(
-              composerShellClassName,
-              micActive && "is-mic-active",
-            )}
+          <ExternalAgentComposerShell
+            micActive={micActive}
+            maskedStatus={composerMask.maskedAgent && agentStatus}
+            onActivity={composerMask.onActivity}
+            onUnlock={() => {
+              composerMask.unlock();
+              focusTextarea();
+            }}
           >
             <input
               ref={fileInputRef}
@@ -1078,13 +1093,18 @@ export function Composer({
             />
             <div data-composer-editor className="px-3 pt-3.5 pb-1.5">
               <div className="relative">
-                <div className={externalAgent ? "invisible" : undefined}>{composerTextArea}</div>
-                {externalAgent && (
-                  <div role="status" className="absolute inset-x-0 top-0 flex min-h-6 items-center gap-2 text-sm leading-6 text-foreground">
-                    <ExternalAgentIcon pngBase64={externalAgent.iconPNGBase64} className="size-7 rounded-md" />
-                    <span className="truncate font-medium">
-                      {t("agent.executing", { name: formatExternalAgentDisplayName(externalAgent.name, externalAgent.title) || "MCP" })}
-                    </span>
+                <div className={inputDisabled ? "invisible" : undefined}>{composerTextArea}</div>
+                {composerAgent && (
+                  <div data-composer-agent-status role={externalAgent ? "status" : undefined}
+                    className={cn(
+                      "absolute inset-x-0 top-0 flex min-h-6 items-center gap-2 text-sm leading-6 text-foreground",
+                      composerMask.maskedAgent && "pr-20",
+                    )}>
+                    <ExternalAgentIcon pngBase64={composerAgent.iconPNGBase64} className="size-7 shrink-0 rounded-md" />
+                    <span className="shrink-0 font-medium">{agentStatus}</span>
+                    {agentHint && (
+                      <span className="min-w-0 truncate text-xs text-muted-foreground/75">{agentHint}</span>
+                    )}
                   </div>
                 )}
               </div>
@@ -1114,7 +1134,7 @@ export function Composer({
               cancelPending={cancelMutation.isPending}
               compacting={compactPending}
               context={visibleUIContext}
-              externalAgentRunning={Boolean(externalAgent)}
+              inputDisabled={inputDisabled}
               mentionMenuOpen={mentionMenuOpen}
               inheritsApprovalMode={Boolean(parentSessionID)}
               reasoningEffort={reasoningEffort}
@@ -1143,7 +1163,7 @@ export function Composer({
               onReasoningChange={setSessionReasoningEffort}
               onUIContextEnabledChange={setUIContextEnabled}
             />}
-          </div>
+          </ExternalAgentComposerShell>
           {assistantAppearance ? <span className="pudding-composer-mascot-anchor">
             <AssistantAvatar appearance={assistantAppearance} className="size-full" animated
               gaze={submitError ? { type: "center" } : { type: "pointer" }}

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { APIError, request } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { codexAccountState, codexModels, codexAccountActionResult } from "@/contracts/api";
@@ -19,12 +19,24 @@ export function codexErrorKey(error: unknown) {
   return (error instanceof APIError && errorKeys[error.code]) || "codex.unavailable";
 }
 
-export function useCodexAccount(token: string, enabled: boolean, pickerOpen = false) {
+export const codexNoticeKeys: Record<string, string> = {
+  expired: "codex.expired", cancelled: "codex.cancelled", login_failed: "codex.loginFailed",
+  revocation_unconfirmed: "codex.revokeUnconfirmed",
+};
+
+export function codexAccountQuery(token: string) {
   const remote = usesCookieAuthentication();
-  return useQuery({
+  return queryOptions({
     queryKey: remote ? queryKeys.remoteCodexAccount(remoteMetadataURL("/models")) : queryKeys.codexAccount(),
     queryFn: ({ signal }) => request(token, remote ? "/remote/codex/account" : "/desktop/codex/account", codexAccountState, { signal }),
-    enabled: enabled && hasAPIAuthentication(token), retry: false,
+    retry: false,
+  });
+}
+
+export function useCodexAccount(token: string, enabled: boolean, pickerOpen = false) {
+  return useQuery({
+    ...codexAccountQuery(token),
+    enabled: enabled && hasAPIAuthentication(token),
     staleTime: 60_000, refetchOnMount: pickerOpen ? "always" : true,
     refetchInterval: query => query.state.data?.pending ? 1000 : pickerOpen ? 5000 : false,
   });

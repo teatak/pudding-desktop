@@ -1,4 +1,6 @@
 export default {
+  "transcript.modelSwitched": "모델을 {from}에서 {to} 모델로 전환했습니다.",
+  "transcript.modelSwitchHint": "이번 응답에는 새 모델이 사용됩니다. 이전 메시지는 대화에 그대로 남습니다.",
   "transcript.mcpCallRecord": "MCP 호출 기록",
   "transcript.internalToolJSON": "내부 도구 JSON",
   "transcript.localAgentContext.first_use": "새 {agent} 컨텍스트를 만들었습니다. 이번 요청에 최근 대화가 포함됩니다.",
@@ -206,7 +208,6 @@ export default {
   "transcript.compactRunning": "컨텍스트 압축 중",
   "transcript.compactStats": "메시지 {source}개 요약 · 최근 메시지 {tail}개 유지",
   "transcript.compactStatsTurns": "{source}턴 요약 · 최근 {tail}턴 유지",
-  "transcript.phaseAwaitingApproval": "승인 대기 중",
   "transcript.phaseSteering": "인도",
   "transcript.phaseSubmitting": "제출 중",
   "transcript.queuedUpdateFailed": "큐 메시지 업데이트 실패",

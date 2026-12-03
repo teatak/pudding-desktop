@@ -1,4 +1,6 @@
 export default {
+  "transcript.modelSwitched": "El modelo cambió de {from} a {to}.",
+  "transcript.modelSwitchHint": "Este turno usa el nuevo modelo. Los mensajes anteriores se conservan en esta conversación.",
   "transcript.mcpCallRecord": "Registro de llamada MCP",
   "transcript.internalToolJSON": "JSON de herramienta interna",
   "transcript.localAgentContext.first_use": "Se ha creado un nuevo contexto de {agent}. Se incluirá la conversación reciente en este turno.",
@@ -206,7 +208,6 @@ export default {
   "transcript.compactRunning": "Comprimiendo el contexto",
   "transcript.compactStats": "{source} mensajes resumidos · {tail} recientes conservados",
   "transcript.compactStatsTurns": "{source} turnos resumidos · {tail} recientes conservados",
-  "transcript.phaseAwaitingApproval": "Pendiente de aprobación",
   "transcript.phaseSteering": "La guía",
   "transcript.phaseSubmitting": "Enviando",
   "transcript.queuedUpdateFailed": "Actualización de mensajes en cola falló",

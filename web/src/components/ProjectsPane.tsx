@@ -12,7 +12,7 @@ import {
   MessageSquareText,
 } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
-import { TruncatedTooltip } from "@/components/AppTooltip";
+import { AppTooltip, TruncatedTooltip } from "@/components/AppTooltip";
 
 import { listProjects, listSessions, type Project } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
@@ -115,7 +115,6 @@ export function ProjectsPane({
           <SectionPage>
             <ProjectDetail
               key={selectedProject.id}
-              homeDirectory={homeDirectory}
               project={selectedProject}
               token={token}
               onBack={() => void navigate({ to: "/", search: { view: "projects" } })}
@@ -265,7 +264,7 @@ function ProjectManageCard({
           </TooltipTrigger>
           <TooltipContent>{t("project.newConversation")}</TooltipContent>
         </Tooltip>
-        <ProjectActionsMenu homeDirectory={homeDirectory} project={project} token={token} />
+        <ProjectActionsMenu project={project} token={token} />
       </div>
     </section>
   );
@@ -273,13 +272,11 @@ function ProjectManageCard({
 
 // 项目详情：名称与操作、项目目录、项目里的对话（按最近活动排序，点击打开）。
 function ProjectDetail({
-  homeDirectory,
   project,
   token,
   onBack,
   onOpenProjectDraft,
 }: {
-  homeDirectory: string;
   project: Project;
   token: string;
   onBack?: () => void;
@@ -303,11 +300,12 @@ function ProjectDetail({
         icon={<div className="grid size-10 place-items-center rounded-lg bg-muted text-muted-foreground"><FolderClosed className="size-5" /></div>}
         badges={<span className="text-xs text-muted-foreground" data-project-activity>{formatProjectActivityAt(project.lastActivityAt, locale, t)}</span>}
         actions={<>
-          <PageActionButton onClick={() => onOpenProjectDraft(project.id)}>
-            <MessageCirclePlus className="size-4" />
-            {t("project.newConversation")}
-          </PageActionButton>
-          <ProjectActionsMenu homeDirectory={homeDirectory} project={project} token={token} />
+          <AppTooltip content={t("project.newConversation")}>
+            <ShellActionButton size="icon" aria-label={t("project.newConversation")} onClick={() => onOpenProjectDraft(project.id)}>
+              <MessageCirclePlus />
+            </ShellActionButton>
+          </AppTooltip>
+          <ProjectActionsMenu project={project} surface="detail" token={token} />
         </>}
       />
       <div className="grid gap-4">
@@ -317,7 +315,7 @@ function ProjectDetail({
             {project.rootDirs.map((path) => (
               <div key={path} className="flex min-w-0 items-center gap-2.5 px-3 py-2.5 text-sm">
                 <FolderClosed className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate">{displayUserPath(path, homeDirectory)}</span>
+                <span dir="ltr" className="selectable-text min-w-0 wrap-anywhere">{path}</span>
               </div>
             ))}
           </div>

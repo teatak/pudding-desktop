@@ -182,6 +182,7 @@ test("activity titles and the collapsed group follow each tool call through over
         disclosure: { hasState: () => true, isOpen: () => open, setOpen: () => {} },
       });
       const root = JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, view)));
+      assert.equal(root.querySelector("[data-turn-phase]"), null, "tool activity and its approval do not add a separate status row");
       const titles = Array.from(root.querySelectorAll("[data-transcript-activity-label]"), node => node.textContent || "");
       const labels = open ? expected : expected.slice(-1);
       assert.equal(titles.length, labels.length, JSON.stringify({ open, titles, labels }));

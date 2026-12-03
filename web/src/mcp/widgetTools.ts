@@ -12,10 +12,16 @@ import { createInputFlowTools } from "./inputFlowTools";
 import { createWidgetSourceTools, widgetAuthoringSkills } from "./widgetSourceTools";
 
 export function useWidgetMCP(token: string) {
+  const client = useQueryClient();
   useEffect(() => {
     const bridge = desktopBridge()?.widgetMCP;
     if (!token || !bridge) return;
     const pending = new Map<string, AbortController>();
+    const unsubscribeBindings = bridge.onBindingsChanged?.(() => {
+      void client.invalidateQueries({
+        predicate: query => query.queryKey[0] === "session" && query.queryKey[2] === "external-agents",
+      });
+    });
     const cancel = bridge.onCancel(id => pending.get(id)?.abort(new Error("MCP request cancelled")));
     const unsubscribe = bridge.onRequest(request => {
       const controller = new AbortController();
@@ -26,11 +32,11 @@ export function useWidgetMCP(token: string) {
         .finally(() => pending.delete(request.id));
     });
     return () => {
+      unsubscribeBindings?.();
       unsubscribe(); cancel();
       for (const controller of pending.values()) controller.abort(new Error("Widget bridge closed"));
     };
-  }, [token]);
-  const client = useQueryClient();
+  }, [client, token]);
   const desktop = isElectronShell();
   const endpoint = useMemo(() => {
     if (!token) return "";
