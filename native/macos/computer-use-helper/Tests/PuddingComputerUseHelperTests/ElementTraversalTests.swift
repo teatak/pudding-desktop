@@ -28,6 +28,9 @@ import Testing
   ]
   #expect(!ElementTraversal.isElectronTreeReady(truncated: false, nodes: shell))
   #expect(ElementTraversal.isElectronTreeReady(truncated: true, nodes: shell))
+  let messengerShell = shell + [("AXRadioButton", nil), ("AXTextField", "AXSearchField")]
+  #expect(!ElementTraversal.isElectronTreeReady(truncated: false, nodes: messengerShell, hasWebHost: true))
+  #expect(ElementTraversal.isElectronTreeReady(truncated: false, nodes: messengerShell + [("AXWebArea", nil)], hasWebHost: true))
 }
 
 @Test func firstElectronTreeCanArriveAfterItsTwoSecondActivationDebounce() async throws {
@@ -51,8 +54,8 @@ import Testing
 @Test(arguments: [false, true])
 func electronReadinessAlsoWaitsWhenAXWasAlreadyEnabled(_ alreadyEnabled: Bool) async throws {
   var writes = 0
-  let needsReadiness = AccessibilityService.enableElectronAccessibility(
-    isElectron: true, isEnabled: { alreadyEnabled }, enable: { writes += 1 })
+  let needsReadiness = AccessibilityService.requestRendererAccessibility(
+    supported: true, isEnabled: { alreadyEnabled }, enable: { writes += 1 })
   #expect(writes == (alreadyEnabled ? 0 : 1))
   let start = ContinuousClock.now
   var time = start
@@ -66,9 +69,9 @@ func electronReadinessAlsoWaitsWhenAXWasAlreadyEnabled(_ alreadyEnabled: Bool) a
   #expect(start.duration(to: time) == .milliseconds(2400))
 }
 
-@Test func nativeAppsDoNotReadOrWriteElectronAttributes() {
-  let needsReadiness = AccessibilityService.enableElectronAccessibility(
-    isElectron: false,
+@Test func unsupportedAppsDoNotReadOrWriteRendererActivationValues() {
+  let needsReadiness = AccessibilityService.requestRendererAccessibility(
+    supported: false,
     isEnabled: { Issue.record("native app must not read Electron flags"); return false },
     enable: { Issue.record("native app must not write Electron flags") })
   #expect(!needsReadiness)
@@ -77,8 +80,8 @@ func electronReadinessAlsoWaitsWhenAXWasAlreadyEnabled(_ alreadyEnabled: Bool) a
 @Test func electronActivationFailureIsNotReportedAsReady() {
   enum Unavailable: Error { case activation }
   #expect(throws: Unavailable.self) {
-    try AccessibilityService.enableElectronAccessibility(
-      isElectron: true, isEnabled: { false }, enable: { throw Unavailable.activation })
+    try AccessibilityService.requestRendererAccessibility(
+      supported: true, isEnabled: { false }, enable: { throw Unavailable.activation })
   }
 }
 

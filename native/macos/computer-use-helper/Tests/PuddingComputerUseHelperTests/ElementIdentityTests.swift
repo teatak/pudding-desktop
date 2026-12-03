@@ -1,6 +1,64 @@
+import ApplicationServices
 import Testing
 
 @testable import PuddingComputerUseHelper
+
+@Test func firstPasteVerifiesTheCompleteDraftWhenADisplayOnlyHintDisappears() throws {
+  let hint = "Write a note 🙂"
+  let prefix = hint + "\n"
+  let suffix = "\u{200b}\n\u{200b}\n\u{200b}"
+  let value = "草稿🙂"
+  let after = CFRange(location: value.utf16.count, length: 0)
+  let selection = CFRange(location: prefix.utf16.count, length: 0)
+  let displayHint = DisplayOnlyEditorHint(text: prefix, bodyStart: selection.location)
+  let expected = try ExpectedEditorPaste(before: prefix + suffix, selection: selection, value: value, displayOnlyHint: displayHint)
+  #expect(expected.matches(value + suffix, selection: after))
+  #expect(expected.matches(prefix + value + suffix, selection: CFRange(location: selection.location + after.location, length: 0)))
+  #expect(!expected.matches(value + value + suffix, selection: after))
+  #expect(!expected.matches(value, selection: after))
+  #expect(!expected.matches(value + suffix, selection: CFRange(location: 0, length: 0)))
+  let inline = try ExpectedEditorPaste(before: hint, selection: CFRange(location: 0, length: 0),
+    value: value, displayOnlyHint: DisplayOnlyEditorHint(text: hint, bodyStart: hint.utf16.count))
+  #expect(inline.matches(value, selection: after))
+  let newlineInDraft = try ExpectedEditorPaste(before: prefix + suffix,
+    selection: CFRange(location: hint.utf16.count, length: 0), value: value,
+    displayOnlyHint: DisplayOnlyEditorHint(text: hint, bodyStart: hint.utf16.count))
+  #expect(newlineInDraft.matches(value + "\n" + suffix, selection: after))
+  #expect(!newlineInDraft.matches(value + suffix, selection: after))
+  let existing = try ExpectedEditorPaste(before: prefix + "已有草稿" + suffix,
+    selection: selection, value: value, displayOnlyHint: displayHint)
+  #expect(!existing.matches(value + "已有草稿" + suffix, selection: after))
+  let editablePrefix = try ExpectedEditorPaste(before: prefix + suffix, selection: selection, value: value, displayOnlyHint: nil)
+  #expect(!editablePrefix.matches(value + suffix, selection: after))
+}
+
+@Test func unnamedEditorsAreScopedToTheObservedWindowViewDraftAndLifetime() {
+  let service = WebEditorService()
+  let element = AXUIElementCreateApplication(1234)
+  let area = AXUIElementCreateApplication(5678)
+  let now = ContinuousClock.now
+  let frame = FrameSnapshot(x: 0, y: 0, width: 100, height: 100)
+  func target(_ window: UInt32, _ pid: Int32) -> CapturableWindowSnapshot {
+    CapturableWindowSnapshot(windowID: window, pid: pid, bundleID: "example", applicationName: nil, title: nil, frame: frame)
+  }
+  func binding(_ section: String, draft: String = "") -> WebEditorReference {
+    service.bind(element, area: area, target: target(1, 10), context: WebEditorContext(
+      title: nil, description: nil, placeholder: nil, containers: [.init(element: area, name: section)],
+      heading: nil, documentURL: nil), observedDraft: draft, now: now)
+  }
+  let a = binding("A")
+  #expect(binding("A").id == a.id)
+  #expect(service.lookup(a.id, target: target(2, 10), now: now) == nil)
+  #expect(service.lookup(a.id, target: target(1, 11), now: now) == nil)
+  #expect(service.lookup(a.id, target: target(1, 10), now: now)?.id == a.id)
+  #expect(service.lookup(a.id, target: target(1, 10), now: a.expires) == nil)
+  service.didWrite("new draft", to: a)
+  #expect(binding("A", draft: "new draft").id == a.id)
+  let changedDraft = binding("A", draft: "another draft")
+  #expect(changedDraft.id != a.id)
+  #expect(binding("B", draft: "another draft").id != changedDraft.id)
+  #expect(service.lookup(a.id, target: target(1, 10), now: now) == nil)
+}
 
 @Test func elementIdentityIsStableForTheSameElement() {
   let first = ElementIdentity.make(

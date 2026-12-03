@@ -1,7 +1,7 @@
 // One node budget for both observation and action resolution; no hidden depth cutoff.
 enum ElementTraversal {
   static func isElectronTreeReady(
-    truncated: Bool, nodes: [(role: String?, subrole: String?)]
+    truncated: Bool, nodes: [(role: String?, subrole: String?)], hasWebHost: Bool = false
   ) -> Bool {
     // Native panels/sheets have no renderer tree, even when owned by Electron.
     // Open/save panels can also be AXStandardWindow; their native content is
@@ -9,8 +9,8 @@ enum ElementTraversal {
     truncated || nodes.contains {
       $0.role == "AXWebArea" || $0.role == "AXSheet"
         || $0.subrole == "AXDialog" || $0.subrole == "AXSystemDialog"
-        || ["AXTextField", "AXTextArea", "AXOutline", "AXTable", "AXCheckBox",
-            "AXRadioButton", "AXSlider", "AXComboBox", "AXPopUpButton"].contains($0.role ?? "")
+        || (!hasWebHost && ["AXTextField", "AXTextArea", "AXOutline", "AXTable", "AXCheckBox",
+            "AXRadioButton", "AXSlider", "AXComboBox", "AXPopUpButton"].contains($0.role ?? ""))
     }
   }
 
@@ -18,13 +18,14 @@ enum ElementTraversal {
   // renderer starts publishing its tree. Leave a bounded readiness budget
   // beyond that debounce; stop immediately when the actual tree is available.
   static func collectUntilReady<Snapshot>(
+    initial: Snapshot? = nil,
     collect: () throws -> Snapshot,
     isReady: (Snapshot) -> Bool,
     now: () -> ContinuousClock.Instant = { ContinuousClock.now },
     wait: () async throws -> Void = { try await Task.sleep(for: .milliseconds(50)) }
   ) async throws -> Snapshot {
     let deadline = now().advanced(by: .seconds(5))
-    var snapshot = try collect()
+    var snapshot = try initial ?? collect()
     while !isReady(snapshot), now() < deadline {
       try await wait()
       snapshot = try collect()

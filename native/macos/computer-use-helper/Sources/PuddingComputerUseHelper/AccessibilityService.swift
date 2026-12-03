@@ -23,6 +23,9 @@ enum SubmitPolicy {
 }
 
 enum AXStringValuePolicy {
+  private static let editorMarkers = CharacterSet(charactersIn: "\u{200B}\u{FEFF}")
+  private static let editorPadding = editorMarkers.union(CharacterSet(charactersIn: "\r\n"))
+
   static func string(_ value: Any?) -> String? {
     guard let value, CFGetTypeID(value as CFTypeRef) == CFStringGetTypeID() else {
       return nil
@@ -32,6 +35,36 @@ enum AXStringValuePolicy {
 
   static func supportsWrite(value: Any?, settable: Bool) -> Bool {
     settable && string(value) != nil
+  }
+
+  static func verifiedReadback(_ raw: Any?, expected: String, webTextControl: Bool, previousValue: Any? = nil) -> String? {
+    guard let actual = string(raw) else { return nil }
+    if actual == expected { return actual }
+    guard webTextControl else { return nil }
+
+    // Rich web editors can surround the requested text with caret markers and
+    // block separators. The entire requested text must still be present verbatim.
+    let body: Range<String.Index>
+    if expected.isEmpty {
+      body = actual.startIndex..<actual.startIndex
+    } else {
+      guard expected.rangeOfCharacter(from: editorPadding.inverted) != nil,
+        let range = actual.range(of: expected, options: .literal) else { return nil }
+      body = range
+    }
+    let prefix = actual[..<body.lowerBound]
+    let suffix = actual[body.upperBound...]
+    let padding = prefix + suffix
+    guard padding.unicodeScalars.allSatisfy(editorPadding.contains),
+      padding.unicodeScalars.contains(where: editorMarkers.contains) else { return nil }
+    if let first = expected.unicodeScalars.first, let last = expected.unicodeScalars.last,
+      editorPadding.contains(first) || editorPadding.contains(last) {
+      // A requested edge newline or marker can overlap the editor's own padding.
+      // Only count it as user text when the previous value confirms the same wrapper.
+      guard let previous = string(previousValue),
+        previous == prefix + previous.trimmingCharacters(in: editorPadding) + suffix else { return nil }
+    }
+    return actual
   }
 
   static func write(
@@ -46,34 +79,46 @@ enum AXStringValuePolicy {
 }
 
 final class AccessibilityService {
+  private let webEditors: WebEditorService?
+  private var observedFocusTargets: (target: CapturableWindowSnapshot, window: AXUIElement, ids: [AXUIElement: String])?
+
+  init(keepEditorReferences: Bool = false) {
+    webEditors = keepEditorReferences ? WebEditorService() : nil
+  }
+
   // Returns whether renderer readiness must be checked, not whether this
   // invocation changed AXManualAccessibility. An already-enabled tree can
   // still be pending after a previous keyboard request or a truncated read.
   @discardableResult
   static func enableElectronAccessibility(pid: pid_t, application: AXUIElement) throws -> Bool {
-    let url = NSRunningApplication(processIdentifier: pid)?.bundleURL
-    let isElectron = url.map {
-      FileManager.default.fileExists(
-        atPath: $0.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path)
-    } ?? false
-    return try enableElectronAccessibility(isElectron: isElectron, isEnabled: {
+    let attribute = "AXManualAccessibility"
+    // Some Electron versions implement the setter without advertising it.
+    let supported = Self.attributeIsSettable(application, attribute as CFString)
+      || NSRunningApplication(processIdentifier: pid)?.bundleURL.map {
+        FileManager.default.fileExists(atPath: $0.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path)
+      } == true
+    return try enableRendererAttribute(attribute, on: application, supported: supported)
+  }
+
+  private static func enableRendererAttribute(_ attribute: String, on application: AXUIElement, supported: Bool) throws -> Bool {
+    try requestRendererAccessibility(supported: supported, isEnabled: {
       var current: CFTypeRef?
-      return AXUIElementCopyAttributeValue(application, "AXManualAccessibility" as CFString, &current)
+      return AXUIElementCopyAttributeValue(application, attribute as CFString, &current)
         == .success && current as? Bool == true
     }, enable: {
       let result = AXUIElementSetAttributeValue(
-        application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        application, attribute as CFString, kCFBooleanTrue)
       guard result == .success else {
         throw HelperError.elementNotActionable(
-          "Electron accessibility activation failed: \(result.rawValue)")
+          "renderer accessibility activation (\(attribute)) failed: \(result.rawValue)")
       }
     })
   }
 
-  static func enableElectronAccessibility(
-    isElectron: Bool, isEnabled: () -> Bool, enable: () throws -> Void
+  static func requestRendererAccessibility(
+    supported: Bool, isEnabled: () -> Bool, enable: () throws -> Void
   ) rethrows -> Bool {
-    guard isElectron else { return false }
+    guard supported else { return false }
     if !isEnabled() {
       try enable()
     }
@@ -118,6 +163,8 @@ final class AccessibilityService {
     let subrole: String?
     let label: String?
     let identityStable: Bool
+    var webHost = false
+    var webTextControl = false
 
     var secure: Bool { subrole == (kAXSecureTextFieldSubrole as String) }
   }
@@ -128,6 +175,7 @@ final class AccessibilityService {
     let path: [Int]
     let parentID: String?
     let identityStable: Bool
+    var insideWebArea = false
   }
 
   private struct ObservationChild {
@@ -150,15 +198,61 @@ final class AccessibilityService {
       targetWindow: targetWindow,
       maxElements: maxElements
     )
+    var records = collection.records
+    var bindings: [AXUIElement: WebEditorReference] = [:]
+    if let webEditors, maxElements > 1 {
+      var editors: [ElementRecord] = []
+      let observed = Dictionary(records.map { ($0.element, $0) }, uniquingKeysWith: { first, _ in first })
+      for area in records where area.role == "AXWebArea" && area.identityStable {
+        for element in visibleWebTextAreas(in: area.element) where bindings[element] == nil {
+          guard editors.count < min(maxElements - 1, WebEditorService.capacity), observed[element]?.identityStable != false,
+            let context = webEditorContext(element, area: area.element)
+          else { continue }
+          // A reused unnamed control can show a different draft in the same window.
+          let draft = context.label == nil ? attributeString(element, kAXValueAttribute as CFString) : nil
+          guard context.label != nil || draft != nil else { continue }
+          let binding = webEditors.bind(element, area: area.element, target: targetWindow, context: context, observedDraft: draft)
+          bindings[element] = binding
+          let record = observed[element] ?? recordForEditor(binding)
+          if attributeBool(element, kAXFocusedAttribute as CFString) == true {
+            editors.insert(record, at: 0)
+          } else {
+            editors.append(record)
+          }
+        }
+      }
+      if !editors.isEmpty {
+        // Keep the window first. Querying the renderer for visible editors avoids
+        // spending the model's whole observation budget on a long message list.
+        let rest = records.dropFirst().filter { bindings[$0.element] == nil }
+        records = [records[0]] + editors + rest
+      }
+    }
+    let truncated = collection.truncated || records.count > maxElements
+    let visible = records.prefix(maxElements)
+    let indices = Dictionary(visible.enumerated().map { ($0.element.element, $0.offset) },
+      uniquingKeysWith: { first, _ in first })
+    let elements = visible.enumerated().map { index, record in
+      snapshot(for: record, index: index, parentIndex: record.parent.flatMap { indices[$0] },
+        windowID: windowID, editor: bindings[record.element])
+    }
+    if let root = visible.first {
+      let counts = elements.reduce(into: [String: Int]()) { $0[$1.elementID, default: 0] += 1 }
+      var ids: [AXUIElement: String] = [:]
+      for (record, element) in zip(visible, elements) where counts[element.elementID] == 1 {
+        ids[record.element] = element.elementID
+      }
+      observedFocusTargets = (targetWindow, root.element, ids)
+    }
     return ObservationSnapshot(
       bundleID: bundleID,
       windowID: windowID,
       name: app.localizedName ?? bundleID,
       pid: app.processIdentifier,
       observedAt: Date(),
-      truncated: collection.truncated,
+      truncated: truncated,
       windows: collection.windows,
-      elements: collection.records.map { snapshot(for: $0, windowID: windowID) }
+      elements: elements
     )
   }
 
@@ -172,15 +266,20 @@ final class AccessibilityService {
   ) async throws -> ActionSnapshot {
     try requireAccessibility()
     let app = try runningApplication(bundleID: bundleID, pid: targetWindow.pid)
-    let collection = try await collectElements(
-      pid: app.processIdentifier,
-      windowID: windowID,
-      targetWindow: targetWindow,
-      maxElements: 1_000
-    )
-    let record = try ElementIdentity.resolveUnique(
-      elementID: elementID, records: collection.records, truncated: collection.truncated,
-      identifier: { $0.elementID })
+    let editor: WebEditorReference?
+    let record: ElementRecord
+    if elementID.hasPrefix(WebEditorService.idPrefix) {
+      let reference = try currentEditor(elementID, target: targetWindow)
+      editor = reference
+      record = recordForEditor(reference)
+    } else {
+      editor = nil
+      let collection = try await collectElements(
+        pid: app.processIdentifier, windowID: windowID, targetWindow: targetWindow, maxElements: 1_000)
+      record = try ElementIdentity.resolveUnique(
+        elementID: elementID, records: collection.records, truncated: collection.truncated,
+        identifier: { $0.elementID })
+    }
     guard !record.secure else {
       throw HelperError.elementNotActionable("secure fields cannot be operated")
     }
@@ -188,7 +287,14 @@ final class AccessibilityService {
       throw HelperError.elementNotActionable("the element has no stable identity")
     }
 
+    let focusBefore = action == .press || action == .focus ? currentFocus(pid: app.processIdentifier) : nil
     switch action {
+    case .paste:
+      guard let editor, let value, !value.isEmpty else {
+        throw HelperError.elementNotActionable("targeted paste requires an observed editor and nonempty text")
+      }
+      let draft = try await pasteIntoEditor(editor, value: value, bundleID: bundleID, target: targetWindow)
+      webEditors?.didWrite(draft, to: editor)
     case .insertText:
       // Atomic text fields expose an entire plain value. Do not rewrite a rich
       // text area, and do not rely on AXSelectedText setters that may be no-ops.
@@ -226,7 +332,7 @@ final class AccessibilityService {
         throw HelperError.actionFailed("insert_text caret verification failed after writing text; do not replay")
       }
     case .focus:
-      guard attributeIsSettable(record.element, kAXFocusedAttribute as CFString) else {
+      guard Self.attributeIsSettable(record.element, kAXFocusedAttribute as CFString) else {
         throw HelperError.elementNotActionable("control cannot receive focus")
       }
       guard
@@ -245,7 +351,7 @@ final class AccessibilityService {
     case .selectText:
       guard let value, !value.isEmpty,
         let text = copyAttribute(record.element, kAXValueAttribute as CFString) as? String,
-        attributeIsSettable(record.element, kAXSelectedTextRangeAttribute as CFString)
+        Self.attributeIsSettable(record.element, kAXSelectedTextRangeAttribute as CFString)
       else {
         throw HelperError.elementNotActionable(
           "select_text requires text and a selectable text control")
@@ -285,10 +391,11 @@ final class AccessibilityService {
       guard let value else {
         throw HelperError.elementNotActionable("value is required")
       }
+      let previousValue = copyAttribute(record.element, kAXValueAttribute as CFString)
       try AXStringValuePolicy.write(
         value,
-        currentValue: copyAttribute(record.element, kAXValueAttribute as CFString),
-        settable: attributeIsSettable(record.element, kAXValueAttribute as CFString)
+        currentValue: previousValue,
+        settable: Self.attributeIsSettable(record.element, kAXValueAttribute as CFString)
       ) { replacement in
         let error = AXUIElementSetAttributeValue(
           record.element, kAXValueAttribute as CFString, replacement as CFString)
@@ -298,12 +405,16 @@ final class AccessibilityService {
       }
       // AX writes may be applied asynchronously (notably Electron). Wait only
       // for readback; never resend a write whose effect may already have occurred.
+      var verifiedValue: String?
       guard try await verifyChange({
-        AXStringValuePolicy.string(
-          self.copyAttribute(record.element, kAXValueAttribute as CFString)) == value
-      }) else {
+        verifiedValue = AXStringValuePolicy.verifiedReadback(
+          self.copyAttribute(record.element, kAXValueAttribute as CFString),
+          expected: value, webTextControl: record.webTextControl, previousValue: previousValue)
+        return verifiedValue != nil
+      }), let verifiedValue else {
         throw HelperError.actionFailed("AXValue verification failed")
       }
+      if let editor { webEditors?.didWrite(verifiedValue, to: editor) }
     case .select:
       guard
         supportedActions(
@@ -336,12 +447,76 @@ final class AccessibilityService {
       }
     }
 
-    return ActionSnapshot(
+    var result = ActionSnapshot(
       bundleID: bundleID,
       elementID: elementID,
       action: action,
       completed: true
     )
+    if let focusBefore {
+      result.focusAfter = await focusAfterAction(pid: app.processIdentifier, before: focusBefore)
+    }
+    return result
+  }
+
+  struct ApplicationFocus: Equatable {
+    let appActive: Bool
+    let window: AXUIElement?
+    let control: AXUIElement?
+  }
+
+  func currentFocus(pid: pid_t) -> ApplicationFocus {
+    let focus = KeyboardService().reportedFocus(in: AXUIElementCreateApplication(pid))
+    return ApplicationFocus(appActive: NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+      window: focus.window, control: focus.control)
+  }
+
+  // AXPress and mouse-up can return before Electron publishes its focus change.
+  // Sample only focus links; never replay the click or wait for a particular control.
+  func focusAfterAction(pid: pid_t, before: ApplicationFocus) async -> FocusSnapshot {
+    let deadline = ContinuousClock.now.advanced(by: .milliseconds(250))
+    var last = currentFocus(pid: pid)
+    while ContinuousClock.now < deadline {
+      do { try await Task.sleep(for: .milliseconds(25)) } catch { break }
+      let current = currentFocus(pid: pid)
+      if current != before && current == last { break }
+      last = current
+    }
+    return describeFocus(last, pid: pid)
+  }
+
+  // Read the target app's own focus links. A click can move focus to another
+  // control or open a different window; the action target cannot stand in for either.
+  private func describeFocus(_ focus: ApplicationFocus, pid: pid_t) -> FocusSnapshot {
+    var result = FocusSnapshot(appActive: focus.appActive)
+    guard let window = focus.window else { return result }
+    let known = observedFocusTargets.flatMap { $0.target.pid == pid && CFEqual($0.window, window) ? $0 : nil }
+    result.windowID = known?.target.windowID ?? windowID(of: window)
+    result.windowTitle = boundedAttributeString(window, kAXTitleAttribute as CFString)
+
+    if let control = focus.control, let role = attributeString(control, kAXRoleAttribute as CFString) {
+      result.role = role
+      if let known, let id = known.ids[control] {
+        // A single-page app can reuse the focused editor in a different chat.
+        result.elementID = id.hasPrefix(WebEditorService.idPrefix) ? (try? currentEditor(id, target: known.target))?.id : id
+      }
+      if attributeString(control, kAXSubroleAttribute as CFString) != kAXSecureTextFieldSubrole as String {
+        result.label = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].lazy
+          .compactMap { self.boundedAttributeString(control, $0 as CFString) }.first { !$0.isEmpty }
+      }
+    }
+    return result
+  }
+
+  private func currentEditor(_ id: String, target: CapturableWindowSnapshot) throws -> WebEditorReference {
+    guard let reference = webEditors?.lookup(id, target: target) else {
+      throw HelperError.elementNotActionable("editor reference expired or belongs to another window; observe again")
+    }
+    try requireCurrentEditor(reference, target: target)
+    if let draft = reference.observedDraft, draft != attributeString(reference.element, kAXValueAttribute as CFString) {
+      throw HelperError.elementNotActionable("editor contents changed since observation; observe the window again")
+    }
+    return reference
   }
 
   private func requireAccessibility() throws {
@@ -362,7 +537,7 @@ final class AccessibilityService {
     return app
   }
 
-  private func verifyChange(_ matches: () -> Bool) async throws -> Bool {
+  func verifyChange(_ matches: () -> Bool) async throws -> Bool {
     let deadline = Date().addingTimeInterval(1)
     while !matches(), Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
     return matches()
@@ -382,17 +557,21 @@ final class AccessibilityService {
       try self.collectElementsOnce(
         pid: pid, windowID: requestedWindowID, targetWindow: targetWindow, maxElements: maxElements)
     }
-    // Electron builds its renderer AX tree asynchronously after enablement.
-    // Re-read state only; never resend an action or keep a separate activation flag.
-    if isElectron {
-      return try await ElementTraversal.collectUntilReady(collect: collect) {
-        // A small caller-specified node budget may stop before the web area.
-        // That is a reported truncation, not a reason to wait for more nodes.
-        ElementTraversal.isElectronTreeReady(
-          truncated: $0.truncated, nodes: $0.records.map { (role: $0.role, subrole: $0.subrole) })
-      }
+    let first = try collect()
+    if first.records.contains(where: { $0.role == "AXWebArea" }) { return first }
+    let hasWebHost = first.records.contains(where: \.webHost)
+    if !isElectron {
+      // Branded Chromium shells can expose only AXEnhancedUserInterface.
+      // Native AppKit panels can also advertise it, so require an observed web host.
+      let attribute = "AXEnhancedUserInterface"
+      let supported = hasWebHost && Self.attributeIsSettable(appElement, attribute as CFString)
+      guard try Self.enableRendererAttribute(attribute, on: appElement, supported: supported) else { return first }
     }
-    return try collect()
+    if first.truncated { return first }
+    return try await ElementTraversal.collectUntilReady(initial: first, collect: collect) {
+      ElementTraversal.isElectronTreeReady(truncated: $0.truncated,
+        nodes: $0.records.map { (role: $0.role, subrole: $0.subrole) }, hasWebHost: hasWebHost)
+    }
   }
 
   private func collectElementsOnce(
@@ -424,14 +603,15 @@ final class AccessibilityService {
     let root = ElementPosition(
       element: window, parent: nil, path: [], parentID: nil, identityStable: true
     )
-    let identityAttributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXIdentifierAttribute, kAXTitleAttribute] as CFArray
+    let identityAttributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXIdentifierAttribute,
+      kAXTitleAttribute, kAXDescriptionAttribute] as CFArray
     let truncated = try ElementTraversal.walk(root: root, limit: maxElements) { position in
       let element = position.element
       // Resolve live identity with one AX round trip per node. Unsupported optional
       // attributes are AXError/CFNull entries; transport failures must stop resolution.
       var rawIdentity: CFArray?
       let error = AXUIElementCopyMultipleAttributeValues(element, identityAttributes, [], &rawIdentity)
-      guard error == .success, let identity = rawIdentity as? [Any], identity.count == 4 else {
+      guard error == .success, let identity = rawIdentity as? [Any], identity.count == 5 else {
         throw HelperError.elementNotActionable("cannot resolve live AX identity (error \(error.rawValue)); no action was sent")
       }
       let role = identity[0] as? String
@@ -445,13 +625,17 @@ final class AccessibilityService {
       records.append(
         ElementRecord(
           element: element, parent: position.parent, elementID: elementID,
-          role: role, subrole: subrole, label: label, identityStable: position.identityStable
+          role: role, subrole: subrole, label: label, identityStable: position.identityStable,
+          webHost: role == "AXGroup" && [2, 3, 4].contains {
+            KeyboardService.isWebHostName(identity[$0] as? String, description: $0 == 4)
+          }, webTextControl: position.insideWebArea && (role == "AXTextArea" || role == "AXTextField")
         ))
       return observationChildren(of: element, role: role).map { child in
         ElementPosition(
           element: child.element, parent: element,
           path: position.path + [child.pathIndex], parentID: elementID,
-          identityStable: position.identityStable && child.identityStable
+          identityStable: position.identityStable && child.identityStable,
+          insideWebArea: position.insideWebArea || role == "AXWebArea"
         )
       }
     }
@@ -460,12 +644,26 @@ final class AccessibilityService {
 
   // Full AX values and presentation attributes are read only for an explicit observe.
   // Actions share the identity traversal, then query capabilities on their target only.
-  private func snapshot(for record: ElementRecord, windowID: UInt32) -> ObservedElementSnapshot {
+  private func recordForEditor(_ editor: WebEditorReference) -> ElementRecord {
+    ElementRecord(element: editor.element, parent: elementAttribute(editor.element, kAXParentAttribute),
+      elementID: editor.id, role: "AXTextArea", subrole: attributeString(editor.element, kAXSubroleAttribute as CFString),
+      label: ValueSanitizer.bounded(editor.context.label, limit: 96), identityStable: true, webTextControl: true)
+  }
+
+  private func snapshot(for record: ElementRecord, index: Int, parentIndex: Int?,
+    windowID: UInt32, editor: WebEditorReference?) -> ObservedElementSnapshot {
     let element = record.element
     let rawValue = record.secure ? nil : copyAttribute(element, kAXValueAttribute as CFString)
+    var actions: [String] = []
+    if record.identityStable {
+      actions = supportedActions(element, parent: record.parent, secure: record.secure, currentValue: rawValue)
+    }
+    if editor != nil { actions.append(ElementAction.paste.rawValue) }
     return ObservedElementSnapshot(
-      elementID: record.elementID, windowIndex: 0, windowID: windowID,
-      role: record.role, subrole: record.subrole, label: record.label,
+      elementID: editor?.id ?? record.elementID, index: index, parentIndex: parentIndex,
+      windowIndex: 0, windowID: windowID,
+      role: record.role, subrole: record.subrole,
+      label: editor.flatMap { ValueSanitizer.bounded($0.context.label, limit: 96) } ?? record.label,
       description: boundedAttributeString(element, kAXDescriptionAttribute as CFString),
       value: ValueSanitizer.string(rawValue, secure: record.secure),
       valueTruncated: ValueSanitizer.isTruncated(rawValue, secure: record.secure),
@@ -473,9 +671,7 @@ final class AccessibilityService {
       enabled: attributeBool(element, kAXEnabledAttribute as CFString),
       focused: attributeBool(element, kAXFocusedAttribute as CFString),
       selected: selectedState(element, parent: record.parent), frame: frame(of: element),
-      actions: record.identityStable
-        ? supportedActions(
-          element, parent: record.parent, secure: record.secure, currentValue: rawValue) : []
+      actions: actions
     )
   }
 
@@ -538,21 +734,21 @@ final class AccessibilityService {
 
     if AXStringValuePolicy.supportsWrite(
       value: currentValue,
-      settable: attributeIsSettable(element, kAXValueAttribute as CFString)
+      settable: Self.attributeIsSettable(element, kAXValueAttribute as CFString)
     ) {
       actions.append(ElementAction.setValue.rawValue)
     }
-    if attributeIsSettable(element, kAXFocusedAttribute as CFString) {
+    if Self.attributeIsSettable(element, kAXFocusedAttribute as CFString) {
       actions.append(ElementAction.focus.rawValue)
     }
-    if attributeIsSettable(element, kAXSelectedTextRangeAttribute as CFString) {
+    if Self.attributeIsSettable(element, kAXSelectedTextRangeAttribute as CFString) {
       actions.append(ElementAction.selectText.rawValue)
     }
     if supportsTextInsertion(element) {
       actions.append(ElementAction.insertText.rawValue)
     }
-    if attributeIsSettable(element, kAXSelectedAttribute as CFString)
-      || parent.map({ attributeIsSettable($0, kAXSelectedRowsAttribute as CFString) }) == true
+    if Self.attributeIsSettable(element, kAXSelectedAttribute as CFString)
+      || parent.map({ Self.attributeIsSettable($0, kAXSelectedRowsAttribute as CFString) }) == true
     {
       actions.append(ElementAction.select.rawValue)
     }
@@ -565,8 +761,8 @@ final class AccessibilityService {
   private func supportsTextInsertion(_ element: AXUIElement) -> Bool {
     attributeString(element, kAXRoleAttribute as CFString) == "AXTextField"
       && attributeBool(element, kAXEnabledAttribute as CFString) == true
-      && attributeIsSettable(element, kAXValueAttribute as CFString)
-      && attributeIsSettable(element, kAXSelectedTextRangeAttribute as CFString)
+      && Self.attributeIsSettable(element, kAXValueAttribute as CFString)
+      && Self.attributeIsSettable(element, kAXSelectedTextRangeAttribute as CFString)
   }
 
   private func submitDispatch(
@@ -577,7 +773,7 @@ final class AccessibilityService {
     let editableText =
       (role == (kAXTextFieldRole as String)
         || role == (kAXComboBoxRole as String))
-      && attributeIsSettable(element, kAXValueAttribute as CFString)
+      && Self.attributeIsSettable(element, kAXValueAttribute as CFString)
     return SubmitPolicy.resolve(
       secure: secure,
       enabled: attributeBool(element, kAXEnabledAttribute as CFString),
@@ -610,14 +806,14 @@ final class AccessibilityService {
     keyUp.postToPid(pid)
   }
 
-  private func attributeIsSettable(_ element: AXUIElement, _ attribute: CFString) -> Bool {
+  static func attributeIsSettable(_ element: AXUIElement, _ attribute: CFString) -> Bool {
     var settable = DarwinBoolean(false)
     return AXUIElementIsAttributeSettable(element, attribute, &settable) == .success
       && settable.boolValue
   }
 
   private func select(_ record: ElementRecord) throws {
-    if attributeIsSettable(record.element, kAXSelectedAttribute as CFString) {
+    if Self.attributeIsSettable(record.element, kAXSelectedAttribute as CFString) {
       let error = AXUIElementSetAttributeValue(
         record.element,
         kAXSelectedAttribute as CFString,
@@ -633,7 +829,7 @@ final class AccessibilityService {
     }
 
     guard let parent = record.parent,
-      attributeIsSettable(parent, kAXSelectedRowsAttribute as CFString)
+      Self.attributeIsSettable(parent, kAXSelectedRowsAttribute as CFString)
     else {
       throw HelperError.elementNotActionable("AX selection is unavailable")
     }
@@ -667,7 +863,7 @@ final class AccessibilityService {
     elementArrayAttribute(element, kAXSelectedRowsAttribute as CFString) ?? []
   }
 
-  private func copyAttribute(_ element: AXUIElement, _ attribute: CFString) -> Any? {
+  func copyAttribute(_ element: AXUIElement, _ attribute: CFString) -> Any? {
     var raw: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute, &raw) == .success else {
       return nil
@@ -675,7 +871,7 @@ final class AccessibilityService {
     return raw
   }
 
-  private func attributeString(_ element: AXUIElement, _ attribute: CFString) -> String? {
+  func attributeString(_ element: AXUIElement, _ attribute: CFString) -> String? {
     copyAttribute(element, attribute) as? String
   }
 

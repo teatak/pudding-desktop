@@ -46,6 +46,44 @@ func actionReadbackMustNotAcceptAMatchingDisplayPrefix(_ expected: String) {
   }
 }
 
+@Test func setValueRecognizesWebEditorPaddingAndKeepsTheRawDraft() {
+  for text in ["后台测试草稿123", " 第一行\n第二行🙂 ", "甲\u{200B}乙", ""] {
+    for marker in ["\u{200B}", "\u{FEFF}"] {
+      let raw = marker + "\n\n" + text + marker + "\n"
+      #expect(AXStringValuePolicy.verifiedReadback(raw, expected: text, webTextControl: true) == raw)
+      #expect(AXStringValuePolicy.verifiedReadback(raw, expected: text, webTextControl: false) == nil)
+    }
+    #expect(AXStringValuePolicy.verifiedReadback(text, expected: text, webTextControl: false) == text)
+  }
+}
+
+@Test func setValueRejectsIncompleteOrChangedWebDrafts() {
+  let longText = String(repeating: "草稿🙂", count: 180)
+  let mismatches = [
+    (longText + "旧后缀", longText), ("输入输入", "输入"), ("甲乙", "甲\n乙"),
+    ("甲\u{200B}乙", "甲乙"), ("草稿", " 草稿 "), ("草稿", "草稿\n"),
+    ("🙂", "🙂\u{FEFF}"), ("草稿", ""), ("", "\n"),
+  ]
+  for (body, expected) in mismatches {
+    #expect(AXStringValuePolicy.verifiedReadback("\u{200B}\n" + body + "\u{200B}\n",
+      expected: expected, webTextControl: true) == nil)
+  }
+  #expect(AXStringValuePolicy.verifiedReadback("草稿\n", expected: "草稿", webTextControl: true) == nil)
+  #expect(AXStringValuePolicy.verifiedReadback(nil, expected: "", webTextControl: true) == nil)
+  #expect(AXStringValuePolicy.verifiedReadback(NSNumber(value: 1), expected: "1", webTextControl: true) == nil)
+}
+
+@Test func setValueDistinguishesARequestedEdgeNewlineFromAnEditorSeparator() {
+  func wrapped(_ body: String) -> String { "\u{200B}\n\n" + body + "\u{200B}\n" }
+  let requested = "\n草稿\n"
+  for previous in [wrapped(""), wrapped("原文")] {
+    #expect(AXStringValuePolicy.verifiedReadback(wrapped(requested), expected: requested,
+      webTextControl: true, previousValue: previous) == wrapped(requested))
+    #expect(AXStringValuePolicy.verifiedReadback(wrapped("草稿\n"), expected: requested,
+      webTextControl: true, previousValue: previous) == nil)
+  }
+}
+
 @Test func setValueRejectsNumericBooleanAndUnreadableValuesBeforeDispatch() {
   let cases: [(value: Any?, settable: Bool)] = [
     (NSNumber(value: 42), true), (NSNumber(value: true), true), (["text"], true),

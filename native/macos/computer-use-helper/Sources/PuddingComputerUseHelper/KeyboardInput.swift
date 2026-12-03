@@ -136,17 +136,22 @@ final class KeyboardService {
           }
         })
     case "paste":
-      // This explicit clipboard operation leaves the supplied value in the clipboard.
-      NSPasteboard.general.clearContents()
-      guard NSPasteboard.general.setString(input.value!, forType: .string) else {
-        throw HelperError.actionFailed("cannot write clipboard text")
-      }
-      try postKey(source: source, pid: target.pid, key: 9, flags: .maskCommand)
+      try paste(input.value!, source: source, pid: target.pid)
     default: throw ArgumentError.invalidOption("action", input.action)
     }
     return KeyboardSnapshot(
       bundleID: bundleID, elementID: "", action: input.action, completed: true, key: input.key,
       modifiers: input.modifiers)
+  }
+
+  // An explicit paste writes the system clipboard and sends a single Command-V.
+  func paste(_ value: String, source: CGEventSource, pid: pid_t, validate: () throws -> Void = {}) throws {
+    NSPasteboard.general.clearContents()
+    guard NSPasteboard.general.setString(value, forType: .string) else {
+      throw HelperError.actionFailed("cannot write clipboard text")
+    }
+    try validate()
+    try postKey(source: source, pid: pid, key: 9, flags: .maskCommand)
   }
 
   static func deliverText(
@@ -233,9 +238,7 @@ final class KeyboardService {
       }
       // The window can identify the editor inside its web host. Nested web
       // areas then resolve their own focus, including secure text fields.
-      let sources = webViews.count == 1 ? [focused, window] : [focused]
-      let linked = sources.lazy.compactMap { self.elementAttribute($0, kAXFocusedUIElementAttribute) }
-        .first { !CFEqual($0, focused) && !CFEqual($0, window) }
+      let linked = webFocusLink(focused, window: window, outermost: webViews.count == 1)
       guard let next = try linked ?? focusedDescendant(in: focused, reported: nil) else { break }
       try requireControl(next, in: window, windowID: windowID)
       focused = next
@@ -249,6 +252,32 @@ final class KeyboardService {
       else { throw HelperError.elementNotActionable("text input requires a focused enabled text control or web view") }
     }
     try focusBinding.validate(focused, matches: { CFEqual($0, $1) })
+  }
+
+  // A post-action read follows only published focus links. Some background
+  // windows do not publish focus; avoid guessing from the dispatched action.
+  func reportedFocus(in application: AXUIElement) -> (window: AXUIElement?, control: AXUIElement?) {
+    let appFocus = elementAttribute(application, kAXFocusedUIElementAttribute)
+    guard let window = elementAttribute(application, kAXFocusedWindowAttribute) ?? appFocus.flatMap(owningWindow)
+    else { return (nil, nil) }
+    let appControl = appFocus.flatMap { CFEqual($0, application) || CFEqual($0, window) ? nil : $0 }
+    let firstControl = appControl ?? elementAttribute(window, kAXFocusedUIElementAttribute)
+    var control = firstControl
+    var seen: Set<AXUIElement> = [application, window]
+    var last: AXUIElement?
+    while let current = control, seen.insert(current).inserted {
+      guard owningWindow(current).map({ CFEqual($0, window) }) != false else { break }
+      last = current
+      guard isWebView(current) else { break }
+      control = webFocusLink(current, window: window, outermost: current == firstControl)
+    }
+    return (window, last)
+  }
+
+  private func webFocusLink(_ focused: AXUIElement, window: AXUIElement, outermost: Bool) -> AXUIElement? {
+    let sources = outermost ? [focused, window] : [focused]
+    return sources.lazy.compactMap { self.elementAttribute($0, kAXFocusedUIElementAttribute) }
+      .first { !CFEqual($0, focused) && !CFEqual($0, window) }
   }
 
   private func requireControl(_ element: AXUIElement, in window: AXUIElement, windowID: UInt32) throws {
@@ -270,9 +299,14 @@ final class KeyboardService {
     guard role == kAXGroupRole as String else { return false }
     return [kAXIdentifierAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXRoleDescriptionAttribute,
       kAXSubroleAttribute].contains { key in
-      guard let name = attribute(element, key) as? String else { return false }
-      return ["webview", "web view", "wkwebview", "multiwebview", "axwebarea"].contains(name.lowercased())
+      Self.isWebHostName(attribute(element, key) as? String, description: key == kAXDescriptionAttribute)
     }
+  }
+
+  static func isWebHostName(_ value: String?, description: Bool) -> Bool {
+    guard let name = value?.lowercased() else { return false }
+    return ["webview", "web view", "wkwebview", "multiwebview", "axwebarea"].contains(name)
+      || (description && name.hasPrefix("multiwebview - "))
   }
 
   private func focusedDescendant(in window: AXUIElement, reported: AXUIElement?) throws -> AXUIElement? {

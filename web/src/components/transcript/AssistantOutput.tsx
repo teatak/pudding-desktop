@@ -295,14 +295,21 @@ function LiveAssistantOutput({
   const visibleParts = useMemo(() => parts.filter((part) => !isComposerOnlyPart(part)), [parts]);
   const lastVisiblePart = visibleParts.at(-1);
   const hasVisibleActiveText = lastVisiblePart?.type === "text" ? lastVisiblePart.text.trim().length > 0 : hasVisibleText;
+  const hasRenderedContent = projection.messages.length > 0 || visibleParts.length > 0;
   const phaseCarriedByPart =
     (visibleActivePhaseName === "thinking" && visibleParts.some((part) => part.type === "thought")) ||
     (isToolActivityPhase(visibleActivePhaseName) && visibleParts.some((part) => part.type === "tool_use" && part.active));
-  const footerPhaseName = phaseCarriedByPart
+  const rawFooterPhaseName = phaseCarriedByPart
     ? undefined
     : visibleActivePhaseName === "streaming_text"
       ? (hasVisibleActiveText ? undefined : "awaiting_model")
       : visibleActivePhaseName;
+  const suppressProcessingFooter =
+    hasRenderedContent &&
+    (rawFooterPhaseName === "awaiting_followup" ||
+      rawFooterPhaseName === "executing_tool" ||
+      (rawFooterPhaseName === "awaiting_model" && phase?.activity !== "steering"));
+  const footerPhaseName = suppressProcessingFooter ? undefined : rawFooterPhaseName;
   const footerPhase =
     footerPhaseName && phase
       ? { ...phase, phase: footerPhaseName }

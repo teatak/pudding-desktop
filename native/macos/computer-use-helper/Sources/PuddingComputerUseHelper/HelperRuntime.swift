@@ -1,11 +1,15 @@
 import Foundation
 
 final class HelperRuntime {
-  private let accessibility = AccessibilityService()
+  private let accessibility: AccessibilityService
   private let screenCapture = ScreenCaptureService()
   private let applicationLifecycle = ApplicationLifecycleService()
   private let pointer = PointerService()
   private let keyboard = KeyboardService()
+
+  init(keepEditorReferences: Bool = false) {
+    accessibility = AccessibilityService(keepEditorReferences: keepEditorReferences)
+  }
 
   func execute(
     _ command: HelperCommand,
@@ -116,34 +120,27 @@ final class HelperRuntime {
         bundleID: bundleID,
         windowID: windowID,
         operation: {
+          var result: PointerSnapshot
+          let focusBefore = input.action == .click ? accessibility.currentFocus(pid: targetWindow.pid) : nil
           if input.delivery == "background" {
-            return try await BackgroundPointerService.perform(bundleID: bundleID, target: targetWindow, input: input)
-          }
-          let ownership = try BackgroundInputJournal.acquire(pid: targetWindow.pid)
-          defer { withExtendedLifetime(ownership) {} }
-          let start = try PointerCoordinatePolicy.globalPoint(
-            frame: targetWindow.frame,
-            x: input.x,
-            y: input.y
-          )
-          let end: CGPoint?
-          if let toX = input.toX, let toY = input.toY {
-            end = try PointerCoordinatePolicy.globalPoint(
-              frame: targetWindow.frame,
-              x: toX,
-              y: toY
-            )
+            result = try await BackgroundPointerService.perform(bundleID: bundleID, target: targetWindow, input: input)
           } else {
-            end = nil
+            let ownership = try BackgroundInputJournal.acquire(pid: targetWindow.pid)
+            defer { withExtendedLifetime(ownership) {} }
+            let start = try PointerCoordinatePolicy.globalPoint(frame: targetWindow.frame, x: input.x, y: input.y)
+            let end: CGPoint?
+            if let toX = input.toX, let toY = input.toY {
+              end = try PointerCoordinatePolicy.globalPoint(frame: targetWindow.frame, x: toX, y: toY)
+            } else {
+              end = nil
+            }
+            result = try pointer.perform(bundleID: bundleID, pid: targetWindow.pid, windowID: windowID,
+              input: input, start: start, end: end)
           }
-          return try pointer.perform(
-            bundleID: bundleID,
-            pid: targetWindow.pid,
-            windowID: windowID,
-            input: input,
-            start: start,
-            end: end
-          )
+          if let focusBefore {
+            result.focusAfter = await accessibility.focusAfterAction(pid: targetWindow.pid, before: focusBefore)
+          }
+          return result
         })
     }
   }

@@ -22,13 +22,14 @@ const delayedAX=process.argv.includes('--ax-startup-delay');
 const nativeDialog=process.argv.includes('--native-dialog');
 const nativeAlert=process.argv.includes('--native-alert');
 const lowBudget=process.argv.includes('--low-budget');
+const chatDraft=process.argv.includes('--chat-draft');
 assert(!delayedAX||backgroundText,'--ax-startup-delay requires --background-text');
 assert(!lowBudget||backgroundText,'--low-budget requires --background-text');
 assert(!nativeDialog||!backgroundText,'--native-dialog is a separate smoke mode');
 assert(!nativeAlert||(!backgroundText&&!nativeDialog),'--native-alert is a separate smoke mode');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function fixture(label) {
-  const child=spawn(path.join(appPath,'Contents/MacOS/Electron'),[path.join(root,'electron/smoke/computer-use-fixture.cjs'),dir,label,...(delayedAX&&label==='first'?['--ax-startup-delay']:[]),...(nativeDialog&&label==='first'?['--native-dialog']:[]),...(nativeAlert?['--native-alert']:[])],{stdio:'ignore',env:{...process.env,ELECTRON_RUN_AS_NODE:''}});
+  const child=spawn(path.join(appPath,'Contents/MacOS/Electron'),[path.join(root,'electron/smoke/computer-use-fixture.cjs'),dir,label,...(backgroundText?['--background-text']:[]),...(delayedAX&&label==='first'?['--ax-startup-delay']:[]),...(nativeDialog&&label==='first'?['--native-dialog']:[]),...(nativeAlert?['--native-alert']:[]),...(chatDraft?['--chat-draft']:[])],{stdio:'ignore',env:{...process.env,ELECTRON_RUN_AS_NODE:''}});
   children.push(child);
   for(let i=0;i<100;i++) {
     if(fs.existsSync(path.join(dir,label+'.json')))return JSON.parse(fs.readFileSync(path.join(dir,label+'.json'),'utf8'));
@@ -48,6 +49,16 @@ async function main(){
     assert.equal(use.pid,first.pid);assert.equal(use.newlyLaunched,false);
     assert.equal(use.windows.length,1,'fixture must expose exactly one target window');
     const target=use.windows[0];
+    if (process.argv.includes('--click-focus')) {
+      await checkClickFocus(target);
+      return;
+    }
+    if (chatDraft) {
+      const observer = new ComputerUseHost({binaryPath: host.binaryPath});
+      try { await checkChatDraft(target, second, observer); }
+      finally { await observer.stop(); }
+      return;
+    }
     if(nativeAlert){
       await checkNativeAlert(first,second,target);
       return;
@@ -88,12 +99,131 @@ async function main(){
     const untouched=await host.useApp({bundleID:appID,appPath,pid:second.pid});
     const state=await host.observe({bundleID:appID,windowID:untouched.windows[0].windowID,maxElements:200});
     assert(state.elements.some(e=>e.role==='AXTextField'&&e.value==='initial'),'other instance was modified');
+    await checkClickFocus(target);
     console.log(`PASS: PID/path selection, ambiguity, image-only, Electron AX, real model-to-native input, foreground/secure-field guards, untouched second instance${ime ? ', native Pinyin composition' : ''}`);
   } finally {
     for(const child of children){await host.quitApp({bundleID:appID,pid:child.pid}).catch(()=>{});}
     await bridge.stop();await host.stop();
     fs.rmSync(dir,{recursive:true,force:true});
   }
+}
+
+async function checkClickFocus(target) {
+  const params = {bundleID: appID, windowID: target.windowID};
+  const {elements} = await host.observe({...params, maxElements: 200});
+  const named = (role, name) => elements.find(e => e.role === role && [e.label, e.description].includes(name));
+  const button = named('AXButton', 'Edit draft');
+  const detailButton = named('AXButton', 'Open details');
+  const group = named('AXGroup', 'Draft controls');
+  const next = named('AXTextField', 'CU next');
+  assert(button && detailButton && group && next, 'fixture controls missing');
+  assert.equal(button.parentIndex, group.index);
+  assert.equal(elements[button.parentIndex], group, 'button must point to its enclosing AX group');
+  assert.equal(elements[0].parentIndex, undefined, 'the window root has no parent');
+
+  const press = elementID => host.act({...params, elementID, action:'press'});
+  const pressed = await press(button.elementID);
+  const clicked = await host.pointer({...params, action:'click', delivery:'foreground',
+    x:(button.frame.x + button.frame.width / 2 - target.frame.x) / target.frame.width,
+    y:(button.frame.y + button.frame.height / 2 - target.frame.y) / target.frame.height});
+  for (const result of [pressed, clicked]) {
+    assert.equal(result.focusAfter?.windowID, target.windowID);
+    assert.equal(result.focusAfter.appActive, true);
+    assert.equal(result.focusAfter.role, 'AXTextField');
+    assert.equal(result.focusAfter.label, 'CU next');
+    assert.equal(result.focusAfter.elementID, next.elementID,
+      'the editor should receive focus from ' + result.action + ': ' + JSON.stringify(result.focusAfter));
+  }
+  const opened = await press(detailButton.elementID);
+  assert(opened.focusAfter?.windowID && opened.focusAfter.windowID !== target.windowID,
+    'opening details must report the newly focused window: ' + JSON.stringify(opened.focusAfter));
+  const detail = await host.observe({bundleID: appID, windowID: opened.focusAfter.windowID, maxElements: 100});
+  assert.equal(detail.windows[0].title, 'Draft details');
+  console.log('PASS: control ancestry, semantic and pointer click focus, newly opened window ID');
+}
+
+async function checkChatDraft(target, second, observer) {
+  const params = {bundleID: appID, windowID: target.windowID};
+  const read = label => JSON.parse(fs.readFileSync(path.join(dir, label + '.draft.json'), 'utf8'));
+  const observeEditor = async label => {
+    const snapshot = await host.observe({...params, maxElements: 200});
+    assert(snapshot.truncated && snapshot.elements.length === 200);
+    const editor = snapshot.elements.find(el => el.label === label && el.actions.includes('paste'));
+    assert(editor, 'visible editor missing from bounded observation');
+    return editor;
+  };
+  const original = await observeEditor('Chat A');
+  const a = original.elementID;
+  const paste = (elementID, value, window = params) => host.act({...window, elementID, action: 'paste', value});
+  const other = await host.useApp({bundleID: appID, appPath, pid: second.pid, foreground: false});
+  await assert.rejects(paste(a, 'wrong window', {...params, windowID: other.windows[0].windowID}),
+    error => error.outcome === 'not_started');
+  await host.act({...params, elementID:a, action:'select_text', value:'旧字'});
+  await assert.doesNotReject(() => paste(a, '草稿🙂'), 'rich-text selection replacement');
+  assert.deepEqual(read('first'), {text:'前缀草稿🙂后缀', bold:'草稿🙂', recipient:'Chat A', pastes:1, returns:0});
+  await host.keyboard({...params, action:'press_key', key:'f2'});
+  for (let i = 0; read('first').recipient !== 'Chat B'; i++) {
+    assert(i < 20, 'fixture did not switch chats');
+    await pause(50);
+  }
+  await assert.rejects(paste(a, 'stale'), error => error.code === 'computer_element_not_actionable' && error.outcome === 'not_started');
+  const reused = await host.pointer({...params, action:'click', delivery:'foreground',
+    x:(original.frame.x + original.frame.width / 2 - target.frame.x) / target.frame.width,
+    y:(original.frame.y + original.frame.height / 2 - target.frame.y) / target.frame.height});
+  assert.equal(reused.focusAfter?.role, 'AXTextArea');
+  assert.equal(reused.focusAfter.elementID, undefined, 'the same HTML editor now belongs to a different chat');
+  const b = (await observeEditor('Chat B')).elementID;
+  assert.notEqual(b, a);
+  const readNote = () => JSON.parse(fs.readFileSync(path.join(dir, 'first.note.json'), 'utf8'));
+  const key = key => host.keyboard({...params, action:'press_key', key});
+  const observeNote = async (reader = host) => {
+    const snapshot = await reader.observe({...params, maxElements:200});
+    assert(snapshot.truncated && snapshot.elements.length === 200);
+    const unnamed = snapshot.elements.filter(el => el.role === 'AXTextArea' && !el.label && el.actions.includes('paste'));
+    assert.equal(unnamed.length, 2, 'both unnamed editors must be discoverable');
+    assert.notEqual(unnamed[0].elementID, unnamed[1].elementID);
+    const focused = unnamed.filter(editor => editor.focused);
+    assert.equal(focused.length, 1, 'expected exactly one focused editor');
+    return focused[0];
+  };
+  // Key dispatch and AX publication are separate. Observe with an independent
+  // helper so waiting for the new view cannot retire the acting helper's ID.
+  const waitForNote = async (matches, message) => {
+    const deadline = Date.now() + 5000;
+    while (!matches(await observeNote(observer))) {
+      assert(Date.now() < deadline, message);
+      await pause(50);
+    }
+  };
+  await key('f3');
+  const note = await observeNote();
+  assert.equal(note.value, 'Write a note 🙂\n\u200b', 'fixture must expose generated text in the empty AX value');
+  const focused = await host.act({...params, elementID:b, action:'focus'});
+  assert.equal(focused.focusAfter?.elementID, b, 'focus must return the public ID of the promoted editor');
+  const noteText = '首段🙂';
+  await assert.doesNotReject(() => paste(note.elementID, noteText), 'first paste into an unnamed editor with a generated hint');
+  await assert.doesNotReject(() => paste(note.elementID, '续'), 'second paste using the same unnamed editor');
+  assert.deepEqual(readNote(), {heading:'Notebook A', text:noteText + '续\u200b', other:'untouched', pastes:2, returns:0});
+
+  const beforeSwitch = await observeNote(observer);
+  await key('f4');
+  await waitForNote(editor => editor.elementID !== beforeSwitch.elementID, 'new notebook heading was not observable');
+  await assert.rejects(paste(note.elementID, 'stale notebook'), error => error.code === 'computer_element_not_actionable' && error.outcome === 'not_started');
+  const nextNote = await observeNote();
+  assert.notEqual(nextNote.elementID, note.elementID, 'a heading change must invalidate a reused unnamed editor');
+  for (const [fixtureKey, pasteCount] of [['f5', 3], ['f6', 4]]) {
+    await key(fixtureKey);
+    await waitForNote(editor => editor.value === note.value, 'fixture did not expose the literal first line');
+    await assert.rejects(paste(nextNote.elementID, 'changed draft'), error => error.outcome === 'not_started');
+    const literal = await observeNote();
+    assert.equal(literal.value, note.value, 'editable text and a read-only token must look identical to the generated hint');
+    await assert.rejects(paste(literal.elementID, noteText), error => error.code === 'computer_action_failed' && error.outcome === 'unknown');
+    assert.deepEqual(readNote(), {heading:'Notebook B', text:noteText + '\u200b', other:'untouched', pastes:pasteCount, returns:0});
+  }
+  await assert.rejects(paste(b, '剪贴板🙂'), error => error.code === 'computer_action_failed' && error.outcome === 'unknown');
+  assert.deepEqual(read('first'), {text:'前缀草稿🙂后缀', bold:'草稿🙂', recipient:'Chat B', pastes:2, returns:0});
+  assert.equal(read('second').pastes, 0);
+  console.log('PASS: named and unnamed editors, first paste through a generated hint, preserved rich draft, lost editable text detected, stale view/draft and other window rejected, single dispatch, zero Return keys');
 }
 
 async function checkNativeAlert(first,second,target){
@@ -171,6 +301,22 @@ async function checkBackgroundText(first,second,target){
   await host.act({...params,elementID:editor.elementID,action:'set_value',value:'a🙂中文z'});
   const other=await host.useApp({bundleID:params.bundleID,appPath,pid:second.pid});
   const before=status();assert(before.foregroundPID>0&&before.foregroundPID!==first.pid,'target must be in the background');
+  const draft = observed.elements.find(e => e.role === 'AXTextArea' && e.actions.includes('paste'));
+  assert(draft?.actions.includes('set_value'), 'rich draft must support a background write');
+  const text = '后台测试草稿123';
+  await host.act({...params, elementID: draft.elementID, action: 'set_value', value: text});
+  const afterWrite = await host.observe({...params, maxElements: 200});
+  const written = afterWrite.elements.find(e => e.elementID === draft.elementID);
+  assert.equal(written?.value, '\u200b\n\n' + text + '\u200b\n', 'raw decorated draft and its reference must survive readback');
+  let node = afterWrite.elements.find(e => e.role === 'AXStaticText' && [e.value, e.label].includes(text));
+  assert(node, 'AX text inside the written editor must be present');
+  for (let depth = 0; node && node !== written && depth < afterWrite.elements.length; depth++) {
+    node = afterWrite.elements[node.parentIndex];
+  }
+  assert.equal(node, written, 'the written text must resolve to its promoted editor through parentIndex');
+  const after = status();
+  assert.equal(after.foregroundPID, before.foregroundPID, 'writing the rich draft changed foreground');
+  assert.equal(after.clipboardChangeCount, before.clipboardChangeCount, 'writing the rich draft changed the clipboard');
   const insert=async value=>{
     try { await host.act({...params,elementID:editor.elementID,action:'insert_text',value}); }
     catch(error){
@@ -205,6 +351,10 @@ async function checkBackgroundText(first,second,target){
   const events=fs.readFileSync(path.join(dir,'first.events.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
   assert(events.some(e=>e.type==='input'&&e.trusted),'no trusted input effects');
   assert(!events.some(e=>e.type==='keydown'),'background edit injected keyboard events');
+  const editButton = observed.elements.find(e => e.role === 'AXButton' && [e.label, e.description].includes('Edit draft'));
+  const pressed = await host.act({...params, elementID: editButton.elementID, action:'press'});
+  assert.equal(pressed.focusAfter?.appActive, status().foregroundPID === first.pid,
+    'focus must report whether the target actually became foreground');
   console.log('PASS: background Unicode selection replacement, caret insertion, deletion, stable element IDs, secure/read-only rejection, unchanged foreground/clipboard/other process; no keyboard fallback');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

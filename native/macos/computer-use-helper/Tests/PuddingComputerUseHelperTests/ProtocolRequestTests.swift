@@ -37,7 +37,7 @@ import Testing
     )
   )
 
-  #expect(throws: ArgumentError.invalidOption("value", "allowed only for set_value/select_text/insert_text")) {
+  #expect(throws: ArgumentError.invalidOption("value", "allowed only for set_value/select_text/insert_text/paste")) {
     try request.helperCommand()
   }
 }

@@ -50,6 +50,8 @@ struct ObservationSnapshot: Codable, Equatable {
 
 struct ObservedElementSnapshot: Codable, Equatable {
   let elementID: String
+  let index: Int
+  let parentIndex: Int?
   let windowIndex: Int
   let windowID: UInt32?
   let role: String?
@@ -120,11 +122,21 @@ struct QuitApplicationSnapshot: Codable, Equatable {
   let closed: Bool
 }
 
+struct FocusSnapshot: Codable, Equatable {
+  let appActive: Bool
+  var windowID: UInt32?
+  var windowTitle: String?
+  var elementID: String?
+  var role: String?
+  var label: String?
+}
+
 struct ActionSnapshot: Codable, Equatable {
   let bundleID: String
   let elementID: String
   let action: ElementAction
   let completed: Bool
+  var focusAfter: FocusSnapshot?
 }
 
 struct PointerSnapshot: Codable, Equatable {
@@ -141,6 +153,7 @@ struct PointerSnapshot: Codable, Equatable {
   let deltaX: Int?
   let deltaY: Int?
   var delivery: String? = nil
+  var focusAfter: FocusSnapshot?
 }
 
 enum ActionOutcome: String, Codable, Equatable {
@@ -260,7 +273,7 @@ enum HelperError: Error, LocalizedError {
       return "pointer target changed: \(reason)"
     case .appNotForeground(let bundleID, let foregroundApplication):
       return
-        "input was not sent because the target app is not foreground: \(bundleID); current foreground app: \(foregroundApplication). Do not repeat the input or reactivate automatically; ask the user to restore the target before continuing."
+        "input was not sent because the target app is not foreground: \(bundleID); current foreground app: \(foregroundApplication). Do not repeat the input or reactivate automatically. Use an advertised background action if it can perform the requested edit. If foreground input is required, ask the user to restore the target."
     case .responseTooLarge:
       return "Computer Use response is too large"
     case .applicationNotInstalled(let bundleID):

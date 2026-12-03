@@ -128,8 +128,9 @@ enum ElementAction: String, Codable, Equatable {
   case focus
   case selectText = "select_text"
   case insertText = "insert_text"
+  case paste
 
-  var requiresValue: Bool { self == .setValue || self == .selectText || self == .insertText }
+  var requiresValue: Bool { self == .setValue || self == .selectText || self == .insertText || self == .paste }
 }
 
 enum ArgumentError: Error, LocalizedError, Equatable {
@@ -376,7 +377,7 @@ struct ArgumentParser {
         throw ArgumentError.missingOption("--value")
       }
       if !resolvedAction.requiresValue, value != nil {
-        throw ArgumentError.invalidOption("--value", "allowed only for set_value/select_text/insert_text")
+        throw ArgumentError.invalidOption("--value", "allowed only for set_value/select_text/insert_text/paste")
       }
       return .act(
         bundleID: try require(bundleID, "--bundle-id"),

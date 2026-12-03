@@ -60,6 +60,7 @@ import type { AssistantOverlay, AssistantOverlayPart, TurnPhaseState } from "@/s
 import { NEXT_PROMPT_TOOL, TURN_TOPIC_TOOL } from "@/state/nextPrompt";
 
 import { CodeToolDetails, codeToolSummary, isCodeToolName } from "./CodeToolDetails";
+import { formatComputerToolResult } from "./computerToolResult";
 import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
@@ -1237,10 +1238,9 @@ function ToolUsePart({
   const mcpCall = part.mcpCall ?? (puddingHostToolKind(toolName) ? part : undefined);
   const baseTitle = toolDisplayName(toolName, t("transcript.tool"), t);
   const codeTool = isCodeToolName(toolName);
-  const mediaInspectionTool = toolAttachmentsRenderInside(toolName);
+  const hasMediaPreview = toolAttachmentsRenderInside(toolName) && Boolean(part.attachments?.length);
   const screenshotTool = isInspectionScreenshotTool(toolName);
   const terminalTool = toolName === "builtin_command_run" || toolName === "builtin_command_session";
-  const showDetails = codeTool || mediaInspectionTool;
   const elapsed = useElapsedDuration(part.startedAt, locale);
   const Icon = toolPartIcon(part);
   const appID = computerToolAppID(part);
@@ -1250,6 +1250,11 @@ function ToolUsePart({
   const missingPath = codeTool && isMissingPathResult(result?.value);
   let inputAction: ReactNode;
   const hasExecution = !mcpCall || part.id !== mcpCall.id;
+  const computerDetails = useMemo(() => {
+    if (!hasExecution || !computerUseProcessToolNames.has(toolName) || !result) return "";
+    return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
+  }, [failed, hasExecution, locale, result, toolName]);
+  const showDetails = codeTool || hasMediaPreview || Boolean(computerDetails);
   if (toolName === "builtin_request_user_input" && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
     const requestID = typeof value.requestID === "string" ? value.requestID : part.turnID && part.id ? `${part.turnID}:${part.id}` : undefined;
@@ -1296,7 +1301,10 @@ function ToolUsePart({
       onToggle={handleToggle}
     >
       <div className="grid min-w-0 max-w-full gap-2">
-        {mediaInspectionTool ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
+        {hasMediaPreview ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
+        {computerDetails ? (
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/50 bg-muted/20 p-2 font-mono text-xs">{computerDetails}</pre>
+        ) : null}
         {codeTool ? (
           <div className={cn("min-w-0 max-w-full overflow-hidden", !terminalTool && "rounded-md border border-border/50 bg-muted/20 p-2")}>
             <CodeToolDetails

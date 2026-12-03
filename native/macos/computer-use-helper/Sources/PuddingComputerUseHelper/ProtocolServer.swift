@@ -82,7 +82,7 @@ struct ProtocolRequest: Decodable, Equatable {
         throw ArgumentError.missingOption("value")
       }
       if !action.requiresValue, params.value != nil {
-        throw ArgumentError.invalidOption("value", "allowed only for set_value/select_text/insert_text")
+        throw ArgumentError.invalidOption("value", "allowed only for set_value/select_text/insert_text/paste")
       }
       if let value = params.value,
         value.unicodeScalars.count > maximumActionValueCharacters

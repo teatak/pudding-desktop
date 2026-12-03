@@ -199,9 +199,27 @@ private final class WebViewFocusFixture {
   }
 }
 
-@Test(arguments: ["type_text", "paste", "press_key"])
-func keyboardFindsFocusedWebViewWithoutApplicationFocusLinks(_ action: String) throws {
+@Test func postActionFocusFollowsTheReportedWindowAndEditor() {
   let tree = WebViewFocusFixture()
+  let service = KeyboardService { tree.values[$0]?[$1] }
+  #expect(service.reportedFocus(in: tree.app).window == nil)
+  tree.values[tree.app] = [kAXFocusedWindowAttribute: tree.window, kAXFocusedUIElementAttribute: tree.view]
+  tree.values[tree.view]?[kAXWindowAttribute] = tree.window
+  tree.values[tree.view]?[kAXFocusedUIElementAttribute] = tree.field
+  tree.values[tree.field]?[kAXWindowAttribute] = tree.window
+  #expect(service.reportedFocus(in: tree.app).control == tree.field)
+
+  tree.values[tree.app]?[kAXFocusedWindowAttribute] = tree.otherWindow
+  let changed = service.reportedFocus(in: tree.app)
+  #expect(changed.window == tree.otherWindow)
+  #expect(changed.control == nil)
+}
+
+@Test(arguments: ["type_text", "paste", "press_key"],
+  ["MultiWebView", "MultiWebView - messenger:messenger-chat:default"])
+func keyboardFindsFocusedWebViewWithoutApplicationFocusLinks(_ action: String, description: String) throws {
+  let tree = WebViewFocusFixture()
+  tree.values[tree.view]?[kAXDescriptionAttribute] = description
   try tree.validate(action)
   try tree.validate(action)
   #expect(tree.focus.control.map { CFEqual($0, tree.view) } == true)

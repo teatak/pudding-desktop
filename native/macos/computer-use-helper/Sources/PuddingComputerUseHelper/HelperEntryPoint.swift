@@ -15,7 +15,7 @@ public enum HelperEntryPoint {
         return
       }
       let command = try ArgumentParser.parse(Array(CommandLine.arguments.dropFirst()))
-      let runtime = HelperRuntime()
+      let runtime = HelperRuntime(keepEditorReferences: command == .serve)
       if command == .serve {
         await ProtocolServer(runtime: runtime).run()
         return

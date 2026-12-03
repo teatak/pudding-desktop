@@ -280,10 +280,10 @@ test("thinking, file summaries, fallback phases and compaction share activity st
     }
     const failedRead = { kind: "turn.tool", callID: "failed", name: "builtin_file_slice", argsText: '{"path":"missing.go"}' };
     send({ ...failedRead, phase: "error", ok: false, content: "permission denied" });
-    check(translate("session.processing", "en"));
+    check(null);
     send({ kind: "turn.tool", callID: "host-failed", name: "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call",
       argsText: JSON.stringify({ tool: failedRead.name, arguments: JSON.parse(failedRead.argsText) }), phase: "ok", ok: true });
-    check(translate("session.processing", "en"));
+    check(null);
     send({ kind: "turn.delta", part: "text", delta: "Done" });
     check(null);
     send({ kind: "turn.completed", seq: 2 });
@@ -876,6 +876,34 @@ test("a failed catalog read remains visible beside a successful built-in tool", 
 });
 
 for (const live of [false, true]) {
+  test(`${live ? "live" : "canonical"} computer tools disclose the returned records without a screenshot`, () => {
+    const controls = Array.from({ length: 200 }, (_, index) => ({
+      index, role: "AXButton", label: `Button ${index}`, actions: ["press"],
+    }));
+    const tools = [
+      { name: "builtin_computer_observe", output: { observation: { elements: controls, truncated: true } }, detail: "Button 199" },
+      { name: "builtin_computer_list_apps", output: { result: { apps: [{ name: "Notes", appID: "test.notes" }] } }, detail: "test.notes" },
+      { name: "builtin_computer_use_app", output: { result: { windows: [{ windowID: 27, title: "Notebook" }] } }, detail: "Notebook" },
+      { name: "builtin_computer_act", output: { result: { actions: [{ type: "set_value", elementID: "note-editor" }] } }, detail: "note-editor" },
+      { name: "builtin_computer_quit_app", output: { result: { name: "Notes", closed: true } }, detail: translate("computer.preview.completed", "en") },
+    ];
+    const parts = live ? partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "",
+      parts: tools.map(({ name, output }) => ({ type: "tool", callID: name, name, phase: "ok", resultOk: true, resultContent: JSON.stringify(output) })),
+    }, "") : partsFromMessages([{ id: "reply", sessionID: "media", turnID: "turn", role: "assistant",
+      parts: tools.flatMap(({ name, output }) => [
+        { type: "tool_use", id: name, name, args: {} },
+        { type: "tool_result", id: name, name, ok: true, content: JSON.stringify(output) },
+      ]),
+    }]);
+    const closed = render(parts), opened = render(parts, true);
+    for (const { detail } of tools) {
+      assert.ok(!closed.textContent?.includes(detail));
+      assert.ok([...opened.querySelectorAll("details[open] pre")].some(pre => pre.textContent?.includes(detail)), detail);
+    }
+    assert.ok(opened.textContent?.includes(translate("transcript.codeTruncated", "en")));
+    assert.equal(opened.querySelectorAll("img").length, 0);
+  });
+
   test(`${live ? "live" : "canonical"} inspection images stay in one compact run and open without duplication`, () => {
     const names = ["builtin_browser_screenshot", "builtin_desktop_screenshot", "builtin_computer_observe", "widget_inspect", "builtin_media_read", "builtin_attachment_read_image"];
     const parts = project(names, live);
@@ -915,6 +943,18 @@ for (const live of [false, true]) {
     }
   });
 }
+
+test("inspection tools only offer a disclosure for available content", () => {
+  for (const name of ["builtin_computer_observe", "builtin_browser_screenshot", "builtin_media_read", "widget_inspect"]) {
+    const parts = [{ type: "tool_use", id: "observe", name, resultOk: true, resultContent: '{"ok":true}' }];
+    assert.equal(render(parts, true).querySelectorAll("details").length, 0, name);
+  }
+  const parts = [{ type: "tool_use", id: "observe", name: "builtin_computer_observe", attachments: [image("window")],
+    resultOk: true, resultContent: JSON.stringify({ observationError: { code: "no_tree", message: "Window is unavailable" } }) }];
+  const opened = render(parts, true);
+  assert.equal(opened.querySelectorAll("img").length, 1);
+  assert.ok(opened.querySelector("details pre")?.textContent?.includes("Window is unavailable"));
+});
 
 test("an assistant explicitly showing an inspection image in Markdown keeps it visible", () => {
   const parts = [...project(["builtin_browser_screenshot"], false), { type: "text", text: "![查看结果](/sessions/media/attachments/image-0.png)" }];

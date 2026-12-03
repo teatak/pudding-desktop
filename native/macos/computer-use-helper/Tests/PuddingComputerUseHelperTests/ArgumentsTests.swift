@@ -54,7 +54,7 @@ import Testing
 }
 
 @Test func pressRejectsValue() {
-  #expect(throws: ArgumentError.invalidOption("--value", "allowed only for set_value/select_text/insert_text")) {
+  #expect(throws: ArgumentError.invalidOption("--value", "allowed only for set_value/select_text/insert_text/paste")) {
     try ArgumentParser.parse([
       "act",
       "--bundle-id", "com.apple.calculator",
