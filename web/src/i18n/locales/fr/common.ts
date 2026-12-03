@@ -225,5 +225,9 @@ export default {
   "imageLightbox.description": "Améliorer l'aperçu de l'image; changer avec les flèches.",
   "imageLightbox.close": "Fermer l’aperçu",
   "imageLightbox.previous": "Précédent",
-  "imageLightbox.next": "Le prochain ."
+  "imageLightbox.next": "Le prochain .",
+  "imageLightbox.download": "Télécharger l’image",
+  "imageLightbox.downloaded": "{name} enregistré dans Téléchargements",
+  "imageLightbox.downloadFailed": "Échec du téléchargement de l’image",
+  "imageLightbox.showInFolder": "Afficher dans le dossier"
 };

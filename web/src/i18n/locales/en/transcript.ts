@@ -458,6 +458,7 @@ export default {
   "transcript.toolFileRead": "Read file",
   "transcript.toolTempWorkspace": "Manage temporary files",
   "transcript.toolAttachmentExport": "Export attachment",
+  "transcript.toolAttachmentPresent": "Show image",
   "transcript.toolMediaRead": "Read media",
   "transcript.toolFileSearch": "Search files",
   "transcript.toolFileSlice": "Read file excerpt",

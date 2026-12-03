@@ -113,6 +113,7 @@ export const toolDisplayMetadata: Record<string, ToolDisplayMetadata> = {
   builtin_file_read: { icon: BookOpenCheck, nameKey: "transcript.toolFileRead", descriptionKey: "tools.description.builtin_file_read" },
   builtin_temp_workspace: { icon: FileOutput, nameKey: "transcript.toolTempWorkspace", descriptionKey: "tools.description.builtin_temp_workspace" },
   builtin_attachment_export: { icon: FileOutput, nameKey: "transcript.toolAttachmentExport", descriptionKey: "tools.description.builtin_attachment_export" },
+  builtin_attachment_present: { icon: Paperclip, nameKey: "transcript.toolAttachmentPresent", descriptionKey: "tools.description.builtin_attachment_present" },
   builtin_file_search: { icon: Search, nameKey: "transcript.toolFileSearch", descriptionKey: "tools.description.builtin_file_search" },
   builtin_file_slice: { icon: BookOpenCheck, nameKey: "transcript.toolFileSlice", descriptionKey: "tools.description.builtin_file_slice" },
   builtin_file_stat: { icon: Info, nameKey: "transcript.toolFileStat", descriptionKey: "tools.description.builtin_file_stat" },

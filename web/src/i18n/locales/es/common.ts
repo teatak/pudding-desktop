@@ -225,5 +225,9 @@ export default {
   "imageLightbox.description": "Ampliar la vista previa de imagen; cambiar con las teclas de flecha.",
   "imageLightbox.close": "Cerrar vista previa",
   "imageLightbox.previous": "Anteriormente",
-  "imageLightbox.next": "Lo siguiente"
+  "imageLightbox.next": "Lo siguiente",
+  "imageLightbox.download": "Descargar imagen",
+  "imageLightbox.downloaded": "Se guardó {name} en Descargas",
+  "imageLightbox.downloadFailed": "No se pudo descargar la imagen",
+  "imageLightbox.showInFolder": "Mostrar en carpeta"
 };

@@ -197,7 +197,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
           {hiddenFileCount > 0 ? (
             <button
               aria-expanded={showAllFiles}
-              className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 px-3 py-1.5 text-left text-xs font-medium text-foreground/80 transition-colors hover:bg-muted/80 hover:text-foreground dark:hover:bg-muted/60"
+              className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 border-t border-border/50 px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground dark:hover:bg-muted/60"
               type="button"
               onClick={() => setShowAllFiles((current) => !current)}
             >

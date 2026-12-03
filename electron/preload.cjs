@@ -153,6 +153,7 @@ contextBridge.exposeInMainWorld("puddingElectronDesktop", {
   installPowerShell: () => ipcRenderer.invoke("pudding:desktop:powershell:install"),
   exportPDF: (request) => ipcRenderer.invoke("pudding:desktop:export-pdf", request),
   saveExport: (request) => ipcRenderer.invoke("pudding:desktop:save-export", request),
+  saveToDownloads: (request) => ipcRenderer.invoke("pudding:desktop:save-to-downloads", request),
   widgetMCP: {
     config: () => ipcRenderer.invoke("pudding:mcp:config"),
     status: () => ipcRenderer.invoke("pudding:mcp:status"),

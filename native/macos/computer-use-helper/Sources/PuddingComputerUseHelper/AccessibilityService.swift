@@ -719,15 +719,21 @@ final class AccessibilityService {
   ) -> Bool {
     var pid: pid_t = 0
     guard AXUIElementGetPid(window, &pid) == .success, pid == target.pid else { return false }
-    // Resolving a single candidate makes an ambiguous frame look unique and
-    // can validate the wrong focused/raised window. Use the full application's list.
+    guard let resolved = resolvedWindow(for: target, among: candidates) else { return false }
+    return CFEqual(resolved, window)
+  }
+
+  // Resolve against all candidate windows so an overlapping frame cannot look unique.
+  func resolvedWindow(
+    for target: CapturableWindowSnapshot, among candidates: [AXUIElement]? = nil
+  ) -> AXUIElement? {
     let allWindows = candidates ?? windows(of: AXUIElementCreateApplication(target.pid))
     let snapshots = allWindows.enumerated().map { windowSnapshot($0.element, index: $0.offset) }
     guard let resolution = WindowResolver.resolve(
       requestedWindowID: target.windowID, targetWindow: target,
       candidates: snapshots, dialogMatch: { self.nativeDialogMatch(allWindows, target: target) }
-    ) else { return false }
-    return CFEqual(allWindows[resolution.index], window)
+    ) else { return nil }
+    return allWindows[resolution.index]
   }
 
   private func nativeDialogMatch(_ windows: [AXUIElement], target: CapturableWindowSnapshot) -> WindowResolver.DialogMatch {

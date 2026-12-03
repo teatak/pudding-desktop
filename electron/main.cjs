@@ -1690,6 +1690,29 @@ ipcMain.handle("pudding:desktop:save-export", async (event, request) => {
   return { saved: true, path: filePath };
 });
 
+ipcMain.handle("pudding:desktop:save-to-downloads", async (event, request) => {
+  assertTrustedSender(event);
+  if (!request || typeof request.filename !== "string" || request.filename.length > 200 || typeof request.data !== "string" || request.data.length > 64 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(request.data)) throw new Error("Invalid download");
+  const baseName = path.basename(request.filename).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/^\.+/, "").trim() || "image";
+  const downloadsDir = app.getPath("downloads");
+  await fsp.mkdir(downloadsDir, { recursive: true });
+  const ext = path.extname(baseName);
+  const stem = ext ? baseName.slice(0, -ext.length) : baseName;
+  const buffer = Buffer.from(request.data, "base64");
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    const candidateName = attempt === 0 ? baseName : `${stem} (${attempt})${ext}`;
+    const candidatePath = path.join(downloadsDir, candidateName);
+    try {
+      await fsp.writeFile(candidatePath, buffer, { flag: "wx" });
+      return { saved: true, path: candidatePath, filename: candidateName };
+    } catch (error) {
+      if (error && error.code === "EEXIST") continue;
+      throw error;
+    }
+  }
+  throw new Error("Could not allocate unique download filename");
+});
+
 ipcMain.handle("pudding:desktop:reveal-path", async (event, rawPath) => {
   assertTrustedSender(event);
   const target = String(rawPath || "").trim();

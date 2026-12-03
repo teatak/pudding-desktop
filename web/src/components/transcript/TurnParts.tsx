@@ -4,6 +4,7 @@ import {
   Check,
   Code2,
   Copy,
+  Download,
   Eye,
   Lightbulb,
   ListChecks,
@@ -50,6 +51,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDesktopApplicationIdentity } from "@/hooks/useDesktopApplicationIdentity";
 import { useI18n } from "@/i18n";
 import { attachmentResourceURL } from "@/lib/attachmentURL";
+import { downloadImageWithToast } from "@/lib/imageDownload";
 import { extractFilePathFromHref, markdownLinkHref } from "@/lib/markdownLinks";
 import { useMarkdownLink } from "@/components/project/useMarkdownLink";
 import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
@@ -1585,23 +1587,45 @@ function MarkdownImageCard({
   onOpen: () => void;
   variant?: MarkdownImageCardVariant;
 }) {
+  const { t } = useI18n();
+  const [downloading, setDownloading] = useState(false);
+
   return (
-    <button
+    <span
       className={cn(
-        "my-2 overflow-hidden rounded-md border border-border/70 bg-muted/40",
+        "group/image relative my-2 overflow-hidden rounded-md border border-border/70 bg-muted/40",
         variant === "screenshot" ? "block aspect-video w-36" : "inline-flex size-36 shrink-0",
       )}
-      type="button"
-      onClick={onOpen}
     >
-      <img
-        alt={image.name}
-        className="h-full w-full object-contain"
-        decoding="async"
-        loading="lazy"
-        src={image.url}
-      />
-    </button>
+      <button
+        className="block h-full w-full cursor-pointer"
+        type="button"
+        onClick={onOpen}
+      >
+        <img
+          alt={image.name}
+          className="h-full w-full object-contain"
+          decoding="async"
+          loading="lazy"
+          src={image.url}
+        />
+      </button>
+      <button
+        aria-label={t("imageLightbox.download")}
+        className="absolute top-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded-md bg-black/55 text-white opacity-0 shadow-sm backdrop-blur-xs transition-opacity hover:bg-black/75 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 group-hover/image:opacity-100"
+        disabled={downloading}
+        title={t("imageLightbox.download")}
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          if (downloading) return;
+          setDownloading(true);
+          void downloadImageWithToast(image, t).finally(() => setDownloading(false));
+        }}
+      >
+        <Download className="size-3.5" />
+      </button>
+    </span>
   );
 }
 

@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
 const { execFileSync, spawn } = require("node:child_process");
+const { ComputerUseHost } = require("../electron/computer-use-host.cjs");
 
 const root = path.resolve(__dirname, "..");
 const fixtureBundleID = "com.teatak.pudding.computer-use-fixture";
@@ -19,74 +20,6 @@ const helperInput = process.env.PUDDING_COMPUTER_USE_HELPER_BIN || path.join(
 );
 const launchServices =
   "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
-
-class HelperClient {
-  constructor(executable) {
-    this.nextID = 1;
-    this.pending = new Map();
-    this.stderr = "";
-    this.child = spawn(executable, ["serve"], { stdio: ["pipe", "pipe", "pipe"] });
-    this.lines = readline.createInterface({ input: this.child.stdout });
-    this.lines.on("line", (line) => this.resolveLine(line));
-    this.child.stderr.setEncoding("utf8");
-    this.child.stderr.on("data", (chunk) => {
-      this.stderr += chunk;
-    });
-    this.child.once("exit", (code, signal) => {
-      const detail = this.stderr.trim();
-      const error = new Error(
-        `Computer Use Helper exited early: code=${code} signal=${signal}${detail ? `: ${detail}` : ""}`,
-      );
-      for (const pending of this.pending.values()) {
-        clearTimeout(pending.timer);
-        pending.reject(error);
-      }
-      this.pending.clear();
-    });
-  }
-
-  request(command, params = {}, timeoutMs = 15_000) {
-    const id = `smoke_${this.nextID++}`;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`Computer Use Helper timed out: ${command}`));
-      }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
-      this.child.stdin.write(`${JSON.stringify({ id, command, params })}\n`);
-    });
-  }
-
-  resolveLine(line) {
-    let response;
-    try {
-      response = JSON.parse(line);
-    } catch {
-      return;
-    }
-    const pending = this.pending.get(response.id);
-    if (!pending) return;
-    this.pending.delete(response.id);
-    clearTimeout(pending.timer);
-    if (!response.ok) {
-      const error = new Error(`${response.error?.code ?? "computer_error"}: ${response.error?.message ?? "unknown error"}`);
-      error.code = response.error?.code;
-      pending.reject(error);
-      return;
-    }
-    pending.resolve(response.result);
-  }
-
-  async close() {
-    if (this.child.exitCode !== null) return;
-    this.child.stdin.end();
-    await Promise.race([
-      new Promise((resolve) => this.child.once("exit", resolve)),
-      new Promise((resolve) => setTimeout(resolve, 2_000)),
-    ]);
-    if (this.child.exitCode === null) this.child.kill("SIGTERM");
-  }
-}
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -164,7 +97,7 @@ async function checkCaptureIdle(client, helper, launched, primary, captureDir) {
       const field = elementWithAction(initial, 'set_value', element => element.role === 'AXTextField' && !element.secure);
       assert(field, 'capture idle fixture needs an editable field');
       if (mode === 'dual') {
-        second = new HelperClient(helper);
+        second = new ComputerUseHost({ binaryPath: helper });
         await second.request('observe', params);
       }
       if (mode === 'preview') {
@@ -212,7 +145,7 @@ async function checkCaptureIdle(client, helper, launched, primary, captureDir) {
       }
       console.log(`capture idle ${mode}: observe, edit, fresh PNG${preview ? ', preview frames' : ''} passed after 35s`);
     } finally {
-      if (second) await second.close();
+      if (second) await second.stop();
       if (preview) {
         preview.stdin.end();
         await Promise.race([new Promise(resolve => preview.once('exit', resolve)), sleep(2000)]);
@@ -274,7 +207,7 @@ async function main() {
 
   const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "pudding-computer-smoke-"));
   const helper = require('./computer-use-smoke-helper.cjs').prepareSmokeHelper(helperInput, captureDir);
-  const client = new HelperClient(helper);
+  const client = new ComputerUseHost({ binaryPath: helper });
   let launched;
   try {
     const permissions = await client.request("permissions");
@@ -504,7 +437,15 @@ async function main() {
     });
     assert(reused.newlyLaunched === false, "using a running fixture app incorrectly created launch ownership");
     assert(reused.pid === launched.pid, "using a running fixture app changed its process");
-    assert(reused.windowStatus === "ready" && reused.windows.length >= 2, "fixture windows were not reopened");
+    assert(!reused.foregroundError && reused.windowStatus === "none" && reused.windows.length === 0,
+      "foreground reuse must preserve a running fixture's closed windows");
+
+    // Opening the fixture from macOS sends the reopen event to the running app.
+    execFileSync("/usr/bin/open", ["-a", fixtureApp]);
+    const reopened = await client.request("use_app", { bundleID: fixtureBundleID, pid: launched.pid });
+    assert(reopened.pid === launched.pid && reopened.newlyLaunched === false,
+      "an explicit reopen must reuse the original fixture process");
+    assert(reopened.windowStatus === "ready" && reopened.windows.length >= 2, "fixture windows were not reopened");
 
     const quit = await client.request("quit_app", {
       bundleID: fixtureBundleID,
@@ -517,7 +458,7 @@ async function main() {
     if (launched?.pid) {
       await client.request("quit_app", { bundleID: fixtureBundleID, pid: launched.pid }).catch(() => {});
     }
-    await client.close();
+    await client.stop();
     fs.rmSync(captureDir, { recursive: true, force: true });
   }
 }

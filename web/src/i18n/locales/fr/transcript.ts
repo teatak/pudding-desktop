@@ -458,6 +458,7 @@ export default {
   "transcript.toolFileRead": "Lire le fichier",
   "transcript.toolTempWorkspace": "Gérer les fichiers temporaires",
   "transcript.toolAttachmentExport": "Exporter la pièce jointe",
+  "transcript.toolAttachmentPresent": "Afficher une image",
   "transcript.toolMediaRead": "Lire les médias",
   "transcript.toolFileSearch": "Rechercher des fichiers",
   "transcript.toolFileSlice": "Lire l'extrait du fichier",

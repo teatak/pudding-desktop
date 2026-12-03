@@ -34,7 +34,8 @@ import Testing
   let service = PointerService(
     isTrusted: { true },
     frontmostPID: { 99 },
-    topmostWindowAtPoint: { _ in PointerWindowTarget(pid: 42, windowID: 7) },
+    accessibilityPIDAtPoint: { _ in 42 },
+    mouseWindowAtPoint: { _ in 7 },
     postEvent: { _ in Issue.record("event must not be posted") },
     wait: { _ in Issue.record("wait must not run") }
   )
@@ -113,9 +114,8 @@ func pointerInputPostsScrollSequenceAtTheValidatedPoint(_ point: CGPoint) throws
   let service = PointerService(
     isTrusted: { true },
     frontmostPID: { released ? 99 : 42 },
-    topmostWindowAtPoint: { _ in
-      released ? PointerWindowTarget(pid: 99, windowID: 8) : PointerWindowTarget(pid: 42, windowID: 7)
-    },
+    accessibilityPIDAtPoint: { _ in released ? 99 : 42 },
+    mouseWindowAtPoint: { _ in released ? 8 : 7 },
     postEvent: { event in
       if event.type == .leftMouseUp { released = true }
     },
@@ -130,11 +130,44 @@ func pointerInputPostsScrollSequenceAtTheValidatedPoint(_ point: CGPoint) throws
   #expect(result.completed)
 }
 
+@Test func pointerUsesTheMouseRecipientUnderASameAppOverlay() throws {
+  let target = CGPoint(x: 10, y: 20)
+  var events: [CGEventType] = []
+  let service = PointerService(
+    isTrusted: { true }, frontmostPID: { 42 },
+    accessibilityPIDAtPoint: { _ in 42 },
+    mouseWindowAtPoint: { point in point == target ? 7 : nil },
+    postEvent: { events.append($0.type) }, wait: { _ in })
+  _ = try service.perform(bundleID: "com.example.App", pid: 42, windowID: 7,
+    input: pointerInput(action: .click), start: target, end: nil)
+  #expect(events == [.mouseMoved, .leftMouseDown, .leftMouseUp])
+
+  events.removeAll()
+  #expect(throws: HelperError.self) {
+    try service.perform(bundleID: "com.example.App", pid: 42, windowID: 8,
+      input: pointerInput(action: .click), start: target, end: nil)
+  }
+  #expect(events.isEmpty)
+}
+
+@Test func pointerRequiresASameAppAXHitBeforeLookingThroughAnOverlay() throws {
+  let service = PointerService(
+    isTrusted: { true }, frontmostPID: { 42 },
+    accessibilityPIDAtPoint: { _ in 99 },
+    mouseWindowAtPoint: { _ in Issue.record("foreign AX hits must reject"); return 7 },
+    postEvent: { _ in Issue.record("event must not be posted") }, wait: { _ in })
+  #expect(throws: HelperError.self) {
+    try service.perform(bundleID: "com.example.App", pid: 42, windowID: 7,
+      input: pointerInput(action: .click), start: CGPoint(x: 10, y: 20), end: nil)
+  }
+}
+
 @Test func pointerInputRejectsAnOccludedTargetBeforeMovingThePointer() throws {
   let service = PointerService(
     isTrusted: { true },
     frontmostPID: { 42 },
-    topmostWindowAtPoint: { _ in PointerWindowTarget(pid: 42, windowID: 8) },
+    accessibilityPIDAtPoint: { _ in 42 },
+    mouseWindowAtPoint: { _ in 8 },
     postEvent: { _ in Issue.record("event must not be posted") },
     wait: { _ in Issue.record("wait must not run") }
   )
@@ -157,7 +190,8 @@ func pointerInputPostsScrollSequenceAtTheValidatedPoint(_ point: CGPoint) throws
   let service = PointerService(
     isTrusted: { true },
     frontmostPID: { waits == 0 ? 42 : 99 },
-    topmostWindowAtPoint: { _ in PointerWindowTarget(pid: 42, windowID: 7) },
+    accessibilityPIDAtPoint: { _ in 42 },
+    mouseWindowAtPoint: { _ in 7 },
     postEvent: { eventTypes.append($0.type) },
     wait: { _ in waits += 1 }
   )
@@ -181,7 +215,8 @@ func pointerInputPostsScrollSequenceAtTheValidatedPoint(_ point: CGPoint) throws
   let service = PointerService(
     isTrusted: { true },
     frontmostPID: { waits < 2 ? 42 : 99 },
-    topmostWindowAtPoint: { _ in PointerWindowTarget(pid: 42, windowID: 7) },
+    accessibilityPIDAtPoint: { _ in 42 },
+    mouseWindowAtPoint: { _ in 7 },
     postEvent: { eventTypes.append($0.type) },
     wait: { _ in waits += 1 }
   )
@@ -216,7 +251,8 @@ private func pointerService(postEvent: @escaping (CGEvent) -> Void) -> PointerSe
   PointerService(
     isTrusted: { true },
     frontmostPID: { 42 },
-    topmostWindowAtPoint: { _ in PointerWindowTarget(pid: 42, windowID: 7) },
+    accessibilityPIDAtPoint: { _ in 42 },
+    mouseWindowAtPoint: { _ in 7 },
     postEvent: postEvent,
     wait: { _ in }
   )

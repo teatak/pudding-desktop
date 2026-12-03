@@ -662,8 +662,7 @@ function syncSessionListFromEvent(queryClient: QueryClient, event: SessionEvent)
     return;
   }
   if (isTurnTerminalEvent(event)) {
-    patchSessionInList(queryClient, event.sessionID, { lastActivityAt: new Date().toISOString(), running: false });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.projects() });
+    patchSessionInList(queryClient, event.sessionID, { running: false });
     return;
   }
   if (event.kind === "widget.notice" || event.kind === "input.queued" || event.kind === "input.steered" || event.kind === "turn.compacted") {

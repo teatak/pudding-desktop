@@ -225,5 +225,9 @@ export default {
   "imageLightbox.description": "이미지 미리보기 확대, 화살표 키로 전환",
   "imageLightbox.close": "미리보기 닫기",
   "imageLightbox.previous": "이전",
-  "imageLightbox.next": "다음으로"
+  "imageLightbox.next": "다음으로",
+  "imageLightbox.download": "이미지 다운로드",
+  "imageLightbox.downloaded": "{name}을(를) 다운로드 폴더에 저장했습니다",
+  "imageLightbox.downloadFailed": "이미지 다운로드에 실패했습니다",
+  "imageLightbox.showInFolder": "폴더에서 보기"
 };

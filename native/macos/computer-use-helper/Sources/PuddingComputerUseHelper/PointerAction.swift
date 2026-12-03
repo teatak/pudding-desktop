@@ -2,13 +2,13 @@ import AppKit
 import ApplicationServices
 import Foundation
 
-struct PointerWindowTarget: Equatable {
+private struct PointerWindowTarget: Equatable {
   let pid: pid_t
-  let windowID: UInt32
+  let windowID: UInt32?
 }
 
 enum PointerWindowResolver {
-  static func topmostWindow(at point: CGPoint) -> PointerWindowTarget? {
+  static func accessibilityPID(at point: CGPoint) -> pid_t? {
     var hit: AXUIElement?
     guard AXUIElementCopyElementAtPosition(
       AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit
@@ -19,54 +19,19 @@ enum PointerWindowResolver {
     guard AXUIElementGetPid(hit, &pid) == .success, pid > 0 else {
       return nil
     }
-    let windowID = windowID(of: hit) ?? normalWindowID(pid: pid, at: point)
-    guard let windowID else { return nil }
-    return PointerWindowTarget(pid: pid, windowID: windowID)
+    return pid
   }
 
-  private static func normalWindowID(pid: pid_t, at point: CGPoint) -> UInt32? {
-    guard
-      let windows = CGWindowListCopyWindowInfo(
-        [.optionOnScreenOnly, .excludeDesktopElements], CGWindowID(0)
-      ) as? [[String: Any]]
-    else {
-      return nil
+  // AX can hit a click-through overlay. AppKit asks WindowServer which window
+  // would actually receive the mouse-down at this location.
+  static func mouseWindow(at point: CGPoint) -> UInt32? {
+    @MainActor func query() -> UInt32? {
+      let appKitPoint = CGPoint(x: point.x, y: CGDisplayBounds(CGMainDisplayID()).maxY - point.y)
+      let number = NSWindow.windowNumber(at: appKitPoint, belowWindowWithWindowNumber: 0)
+      return number > 0 ? UInt32(exactly: number) : nil
     }
-    for window in windows {
-      guard
-        (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
-        (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-        let number = window[kCGWindowNumber as String] as? NSNumber,
-        let boundsDictionary = window[kCGWindowBounds as String] as? NSDictionary,
-        let bounds = CGRect(dictionaryRepresentation: boundsDictionary as CFDictionary),
-        bounds.contains(point)
-      else {
-        continue
-      }
-      return number.uint32Value
-    }
-    return nil
-  }
-
-  private static func windowID(of element: AXUIElement) -> UInt32? {
-    if let number = copyAttribute(element, "AXWindowNumber" as CFString) as? NSNumber {
-      return number.uint32Value
-    }
-    guard let rawWindow = copyAttribute(element, kAXWindowAttribute as CFString),
-      CFGetTypeID(rawWindow as CFTypeRef) == AXUIElementGetTypeID()
-    else {
-      return nil
-    }
-    let window = rawWindow as! AXUIElement
-    return (copyAttribute(window, "AXWindowNumber" as CFString) as? NSNumber)?.uint32Value
-  }
-
-  private static func copyAttribute(_ element: AXUIElement, _ attribute: CFString) -> Any? {
-    var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success else {
-      return nil
-    }
-    return value
+    if Thread.isMainThread { return MainActor.assumeIsolated { query() } }
+    return DispatchQueue.main.sync { query() }
   }
 }
 
@@ -94,7 +59,8 @@ final class PointerService {
 
   private let isTrusted: () -> Bool
   private let frontmostPID: () -> pid_t?
-  private let topmostWindowAtPoint: (CGPoint) -> PointerWindowTarget?
+  private let accessibilityPIDAtPoint: (CGPoint) -> pid_t?
+  private let mouseWindowAtPoint: (CGPoint) -> UInt32?
   private let postEvent: (CGEvent) -> Void
   private let wait: (UInt32) -> Void
 
@@ -103,8 +69,8 @@ final class PointerService {
     frontmostPID: @escaping () -> pid_t? = {
       NSWorkspace.shared.frontmostApplication?.processIdentifier
     },
-    topmostWindowAtPoint: @escaping (CGPoint) -> PointerWindowTarget? =
-      PointerWindowResolver.topmostWindow,
+    accessibilityPIDAtPoint: @escaping (CGPoint) -> pid_t? = PointerWindowResolver.accessibilityPID,
+    mouseWindowAtPoint: @escaping (CGPoint) -> UInt32? = PointerWindowResolver.mouseWindow,
     postEvent: @escaping (CGEvent) -> Void = { event in
       event.post(tap: .cghidEventTap)
     },
@@ -114,7 +80,8 @@ final class PointerService {
   ) {
     self.isTrusted = isTrusted
     self.frontmostPID = frontmostPID
-    self.topmostWindowAtPoint = topmostWindowAtPoint
+    self.accessibilityPIDAtPoint = accessibilityPIDAtPoint
+    self.mouseWindowAtPoint = mouseWindowAtPoint
     self.postEvent = postEvent
     self.wait = wait
   }
@@ -320,10 +287,17 @@ final class PointerService {
     end == nil ? [start] : [start, end!]
   }
 
+  private func targetAtPoint(_ point: CGPoint, expectedPID: pid_t) -> PointerWindowTarget? {
+    guard let pid = accessibilityPIDAtPoint(point) else { return nil }
+    // AX identifies the app. Only WindowServer knows where a mouse-down will land.
+    let windowID = pid == expectedPID ? mouseWindowAtPoint(point) : nil
+    return PointerWindowTarget(pid: pid, windowID: windowID)
+  }
+
   private func isCurrentTarget(pid: pid_t, windowID: UInt32, points: [CGPoint]) -> Bool {
     guard frontmostPID() == pid else { return false }
     let expected = PointerWindowTarget(pid: pid, windowID: windowID)
-    return points.allSatisfy { topmostWindowAtPoint($0) == expected }
+    return points.allSatisfy { targetAtPoint($0, expectedPID: pid) == expected }
   }
 
   private func requireCurrentTarget(
@@ -341,11 +315,12 @@ final class PointerService {
     }
     let expected = PointerWindowTarget(pid: pid, windowID: windowID)
     for point in points {
-      let actual = topmostWindowAtPoint(point)
+      let actual = targetAtPoint(point, expectedPID: pid)
       guard actual == expected else {
         let actualDescription = actual.map {
           let name = NSRunningApplication(processIdentifier: $0.pid)?.localizedName ?? "unknown"
-          return "app=\(name), pid=\($0.pid), windowID=\($0.windowID)"
+          let recipient = $0.windowID.map(String.init) ?? "unknown"
+          return "AX app=\(name), pid=\($0.pid), mouse windowID=\(recipient)"
         } ?? "none"
         throw HelperError.pointerTargetChanged(
           "target window pid=\(pid), windowID=\(windowID) is not topmost at "

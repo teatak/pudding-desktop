@@ -225,5 +225,9 @@ export default {
   "imageLightbox.description": "画像プレビューを拡大し,矢印キーで切り替える.",
   "imageLightbox.close": "プレビューを閉じる",
   "imageLightbox.previous": "前記",
-  "imageLightbox.next": "次は"
+  "imageLightbox.next": "次は",
+  "imageLightbox.download": "画像をダウンロード",
+  "imageLightbox.downloaded": "{name} をダウンロードフォルダに保存しました",
+  "imageLightbox.downloadFailed": "画像のダウンロードに失敗しました",
+  "imageLightbox.showInFolder": "フォルダで表示"
 };

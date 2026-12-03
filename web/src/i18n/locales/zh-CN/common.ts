@@ -225,5 +225,9 @@ export default {
   "imageLightbox.description": "放大查看图片，可用左右方向键切换。",
   "imageLightbox.close": "关闭预览",
   "imageLightbox.previous": "上一张",
-  "imageLightbox.next": "下一张"
+  "imageLightbox.next": "下一张",
+  "imageLightbox.download": "下载图片",
+  "imageLightbox.downloaded": "已将 {name} 保存到下载目录",
+  "imageLightbox.downloadFailed": "下载图片失败",
+  "imageLightbox.showInFolder": "在文件夹中显示"
 };

@@ -458,6 +458,7 @@ export default {
   "transcript.toolFileRead": "파일 읽기",
   "transcript.toolTempWorkspace": "임시 파일 관리",
   "transcript.toolAttachmentExport": "첨부 파일 내보내기",
+  "transcript.toolAttachmentPresent": "이미지 표시",
   "transcript.toolMediaRead": "미디어 읽기",
   "transcript.toolFileSearch": "파일 검색",
   "transcript.toolFileSlice": "파일 추출을 읽어보세요",

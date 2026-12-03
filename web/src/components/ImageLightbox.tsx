@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, X } from "@/components/icons";
-import { useCallback, useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight, Download, X } from "@/components/icons";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   Dialog,
@@ -10,6 +10,7 @@ import {
 } from "@/components/AppDialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
+import { downloadImageWithToast } from "@/lib/imageDownload";
 import { cn } from "@/lib/utils";
 
 export type ImageLightboxItem = {
@@ -104,6 +105,19 @@ export function ImageLightbox({
   };
 
   const { t } = useI18n();
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownload = useCallback(async () => {
+    if (!current || downloading) {
+      return;
+    }
+    setDownloading(true);
+    try {
+      await downloadImageWithToast(current, t);
+    } finally {
+      setDownloading(false);
+    }
+  }, [current, downloading, t]);
 
   if (!current) {
     return null;
@@ -123,17 +137,31 @@ export function ImageLightbox({
               <div className="truncate font-medium">{current.name}</div>
               {multiple ? <div className="text-xs text-white/65">{currentIndex + 1} / {images.length}</div> : null}
             </div>
-            <DialogClose asChild>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <Button
-                aria-label={t("imageLightbox.close")}
-                className={cn("ml-auto", lightboxActionClassName)}
+                aria-label={t("imageLightbox.download")}
+                className={lightboxActionClassName}
+                disabled={downloading}
                 size="icon-sm"
+                title={t("imageLightbox.download")}
                 type="button"
                 variant="ghost"
+                onClick={() => void handleDownload()}
               >
-                <X />
+                <Download />
               </Button>
-            </DialogClose>
+              <DialogClose asChild>
+                <Button
+                  aria-label={t("imageLightbox.close")}
+                  className={lightboxActionClassName}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <X />
+                </Button>
+              </DialogClose>
+            </div>
           </div>
 
           <div

@@ -225,5 +225,9 @@ export default {
   "imageLightbox.description": "Bildvorschau vergrößern; mit den Pfeiltasten wechseln.",
   "imageLightbox.close": "Vorschau schließen",
   "imageLightbox.previous": "Vorherige",
-  "imageLightbox.next": "Als Nächstes"
+  "imageLightbox.next": "Als Nächstes",
+  "imageLightbox.download": "Bild herunterladen",
+  "imageLightbox.downloaded": "{name} im Ordner „Downloads“ gespeichert",
+  "imageLightbox.downloadFailed": "Bild konnte nicht heruntergeladen werden",
+  "imageLightbox.showInFolder": "Im Ordner anzeigen"
 };

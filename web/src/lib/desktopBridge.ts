@@ -219,6 +219,7 @@ type ElectronDesktopBridge = {
   installPowerShell?: () => Promise<PowerShellInstallStart | false>;
   exportPDF?: (request: ContentPDFRequest) => Promise<Uint8Array>;
   saveExport?: (request: {filename:string;data:string}) => Promise<{saved:boolean;path?:string}>;
+  saveToDownloads?: (request: {filename:string;data:string}) => Promise<{saved:boolean;path?:string;filename?:string}>;
   revealPath?: (path: string) => Promise<boolean>;
   showEditorContextMenu?: (request: DesktopEditorContextMenuRequest) => Promise<DesktopEditorCommand | null>;
   pickDirectories: (options?: DirectoryPickerOptions) => Promise<string[]>;

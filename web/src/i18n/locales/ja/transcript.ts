@@ -458,6 +458,7 @@ export default {
   "transcript.toolFileRead": "ファイルを読む",
   "transcript.toolTempWorkspace": "暫定ファイルを管理する",
   "transcript.toolAttachmentExport": "添付ファイルをエクスポート",
+  "transcript.toolAttachmentPresent": "画像を表示",
   "transcript.toolMediaRead": "メディアを読む",
   "transcript.toolFileSearch": "ファイルを検索",
   "transcript.toolFileSlice": "ファイル抜粋を読む",

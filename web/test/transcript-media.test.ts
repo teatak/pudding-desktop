@@ -894,7 +894,7 @@ for (const live of [false, true]) {
   });
 
   test(`${live ? "live" : "canonical"} delivered camera and other tool images remain visible`, () => {
-    for (const name of ["builtin_camera_capture", "external_image_tool"]) {
+    for (const name of ["builtin_camera_capture", "builtin_attachment_present", "external_image_tool"]) {
       const fragment = render(project([name], live));
       const images = fragment.querySelectorAll("img");
       assert.equal(images.length, 1, `${name} remains visible without expanding tools`);

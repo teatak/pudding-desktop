@@ -458,6 +458,7 @@ export default {
   "transcript.toolFileRead": "讀取檔案",
   "transcript.toolTempWorkspace": "管理暫存檔案",
   "transcript.toolAttachmentExport": "匯出附件",
+  "transcript.toolAttachmentPresent": "顯示圖片",
   "transcript.toolMediaRead": "讀取媒體",
   "transcript.toolFileSearch": "搜尋檔案",
   "transcript.toolFileSlice": "讀取檔案片段",

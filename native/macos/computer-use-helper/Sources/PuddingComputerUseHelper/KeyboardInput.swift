@@ -56,20 +56,18 @@ struct KeyboardWindowBinding<Window> {
 
   init() {}
 
-  mutating func matches(
-    _ focusedWindow: Window,
-    resolve: (Window) -> Bool,
-    matchesBoundWindow: (Window, Window) -> Bool
-  ) -> Bool {
-    if let window { return matchesBoundWindow(focusedWindow, window) }
-    guard resolve(focusedWindow) else { return false }
-    window = focusedWindow
-    return true
+  mutating func validatedWindow(
+    reported: Window?, resolve: () -> Window?, matches: (Window, Window) -> Bool
+  ) -> Window? {
+    guard let target = window ?? resolve(), matches(reported ?? target, target) else { return nil }
+    window = target
+    return target
   }
 }
 
 struct KeyboardFocusBinding<Control> {
-  private var control: Control?
+  private(set) var control: Control?
+  var windowFocusSource: Control?
 
   init() {}
 
@@ -85,6 +83,12 @@ struct KeyboardFocusBinding<Control> {
 }
 
 final class KeyboardService {
+  private let attribute: (AXUIElement, String) -> Any?
+
+  init(attribute: @escaping (AXUIElement, String) -> Any? = KeyboardService.copyAttribute) {
+    self.attribute = attribute
+  }
+
   func perform(bundleID: String, target: CapturableWindowSnapshot, input: KeyboardInput) throws
     -> KeyboardSnapshot
   {
@@ -178,36 +182,125 @@ final class KeyboardService {
       throw HelperError.appNotForeground(
         bundleID, NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown")
     }
-    guard let focusedWindow = elementAttribute(application, kAXFocusedWindowAttribute),
-      let focused = elementAttribute(application, kAXFocusedUIElementAttribute)
-    else {
+    try validateFocus(application: application, windowID: target.windowID, editable: editable,
+      windowBinding: &windowBinding, focusBinding: &focusBinding,
+      resolveWindow: { AccessibilityService().resolvedWindow(for: target) })
+  }
+
+  func validateFocus(
+    application: AXUIElement, windowID: UInt32, editable: Bool,
+    windowBinding: inout KeyboardWindowBinding<AXUIElement>,
+    focusBinding: inout KeyboardFocusBinding<AXUIElement>, resolveWindow: () -> AXUIElement?
+  ) throws {
+    let appWindow = elementAttribute(application, kAXFocusedWindowAttribute)
+    let appFocus = elementAttribute(application, kAXFocusedUIElementAttribute)
+    let owner = appFocus.flatMap(owningWindow)
+    guard let window = windowBinding.validatedWindow(reported: appWindow ?? owner, resolve: resolveWindow,
+      matches: { current, bound in
+        CFEqual(current, bound) && self.attribute(current, kAXRoleAttribute) is String
+      }), owner.map({ CFEqual($0, window) }) != false
+    else { throw HelperError.windowNotFound(windowID) }
+
+    let appControl = appFocus.flatMap { CFEqual($0, window) || CFEqual($0, application) ? nil : $0 }
+    let windowControl = appControl == nil ? elementAttribute(window, kAXFocusedUIElementAttribute) : nil
+    let reported = appControl ?? windowControl.flatMap { CFEqual($0, window) ? nil : $0 }
+    var focused: AXUIElement
+    if let reported, appWindow != nil || owner != nil || windowControl != nil {
+      focused = reported
+    } else if let source = focusBinding.windowFocusSource,
+      reported.map({ CFEqual($0, source) }) != false,
+      attribute(source, kAXFocusedAttribute) as? Bool == true {
+      // The window's focused descendant can be a web host. Resolve its current
+      // editor below, then compare that editor with the one bound for this input.
+      focused = source
+    } else if let child = try focusedDescendant(in: window, reported: reported) {
+      focusBinding.windowFocusSource = child
+      focused = child
+    } else if reported == nil && (appWindow != nil || appFocus.map({ CFEqual($0, window) }) == true
+      || attribute(window, kAXFocusedAttribute) as? Bool == true) {
+      focused = window
+    } else {
       throw HelperError.elementNotActionable("keyboard input requires a focused control and window")
     }
-    guard windowBinding.matches(
-      focusedWindow,
-      resolve: { AccessibilityService().matchesWindow($0, target: target) },
-      matchesBoundWindow: { current, bound in
-        // CFEqual alone can compare stale AX references. Read one live window
-        // attribute as well; failure must not cause a fresh target resolution.
-        CFEqual(current, bound) && (attribute(current, kAXRoleAttribute) as? String) != nil
-      }) else {
-      throw HelperError.windowNotFound(target.windowID)
-    }
-    guard attribute(focused, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole as String
-    else {
-      throw HelperError.elementNotActionable("secure fields cannot be operated")
+    try requireControl(focused, in: window, windowID: windowID)
+    var webViews = Set<AXUIElement>()
+    while isWebView(focused) {
+      guard webViews.insert(focused).inserted else {
+        throw HelperError.elementNotActionable("web view focus links form a cycle")
+      }
+      guard attribute(focused, kAXEnabledAttribute) as? Bool != false else {
+        throw HelperError.elementNotActionable("focused web view is disabled")
+      }
+      // The window can identify the editor inside its web host. Nested web
+      // areas then resolve their own focus, including secure text fields.
+      let sources = webViews.count == 1 ? [focused, window] : [focused]
+      let linked = sources.lazy.compactMap { self.elementAttribute($0, kAXFocusedUIElementAttribute) }
+        .first { !CFEqual($0, focused) && !CFEqual($0, window) }
+      guard let next = try linked ?? focusedDescendant(in: focused, reported: nil) else { break }
+      try requireControl(next, in: window, windowID: windowID)
+      focused = next
     }
     if editable {
       let role = attribute(focused, kAXRoleAttribute) as? String ?? ""
-      guard
-        [kAXTextFieldRole as String, kAXTextAreaRole as String, kAXComboBoxRole as String].contains(
-          role),
-        (attribute(focused, kAXEnabledAttribute) as? Bool) == true
-      else {
-        throw HelperError.elementNotActionable("text input requires a focused enabled text control")
-      }
+      let enabled = attribute(focused, kAXEnabledAttribute) as? Bool
+      let textRoles = [kAXTextFieldRole as String, kAXTextAreaRole as String, kAXComboBoxRole as String]
+      guard (textRoles.contains(role) && enabled == true)
+        || (enabled != false && isWebView(focused, role: role))
+      else { throw HelperError.elementNotActionable("text input requires a focused enabled text control or web view") }
     }
     try focusBinding.validate(focused, matches: { CFEqual($0, $1) })
+  }
+
+  private func requireControl(_ element: AXUIElement, in window: AXUIElement, windowID: UInt32) throws {
+    if let owner = owningWindow(element), !CFEqual(owner, window) {
+      throw HelperError.windowNotFound(windowID)
+    }
+    guard attribute(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole as String
+    else { throw HelperError.elementNotActionable("secure fields cannot be operated") }
+  }
+
+  private func owningWindow(_ element: AXUIElement) -> AXUIElement? {
+    if attribute(element, kAXRoleAttribute) as? String == kAXWindowRole as String { return element }
+    return elementAttribute(element, kAXWindowAttribute)
+  }
+
+  private func isWebView(_ element: AXUIElement, role: String? = nil) -> Bool {
+    let role = role ?? attribute(element, kAXRoleAttribute) as? String
+    if role == "AXWebArea" { return true }
+    guard role == kAXGroupRole as String else { return false }
+    return [kAXIdentifierAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXRoleDescriptionAttribute,
+      kAXSubroleAttribute].contains { key in
+      guard let name = attribute(element, key) as? String else { return false }
+      return ["webview", "web view", "wkwebview", "multiwebview", "axwebarea"].contains(name.lowercased())
+    }
+  }
+
+  private func focusedDescendant(in window: AXUIElement, reported: AXUIElement?) throws -> AXUIElement? {
+    // When the app supplies neither focus link, only a focused descendant of
+    // this resolved window can establish the recipient. Prefer a focused leaf
+    // over its container; competing branches do not establish a unique focus.
+    var candidates: [AXUIElement] = []
+    let root = (element: window, ancestor: Optional<AXUIElement>.none)
+    let truncated = ElementTraversal.walk(root: root, limit: 1_000) { node in
+      if reported != nil && !candidates.isEmpty { return [] }
+      var ancestor = node.ancestor
+      if !CFEqual(node.element, window) {
+        if self.attribute(node.element, kAXRoleAttribute) as? String == kAXWindowRole as String { return [] }
+        let matches = reported.map { CFEqual($0, node.element) }
+          ?? (self.attribute(node.element, kAXFocusedAttribute) as? Bool == true)
+        if matches {
+          if let ancestor { candidates.removeAll { CFEqual($0, ancestor) } }
+          candidates.append(node.element)
+          ancestor = node.element
+        }
+      }
+      let children = self.attribute(node.element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+      return children.map { (element: $0, ancestor: ancestor) }
+    }
+    guard candidates.count <= 1 && (!truncated || (reported != nil && candidates.count == 1)) else {
+      throw HelperError.elementNotActionable("cannot determine a unique focused control in the target window")
+    }
+    return candidates.first
   }
 
   private func postKey(source: CGEventSource, pid: pid_t, key: CGKeyCode, flags: CGEventFlags)
@@ -231,7 +324,7 @@ final class KeyboardService {
     return unsafeBitCast(value as CFTypeRef, to: AXUIElement.self)
   }
 
-  private func attribute(_ element: AXUIElement, _ name: String) -> Any? {
+  private static func copyAttribute(_ element: AXUIElement, _ name: String) -> Any? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else {
       return nil

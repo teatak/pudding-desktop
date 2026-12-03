@@ -1,3 +1,4 @@
+import ApplicationServices
 import Foundation
 import Testing
 
@@ -35,13 +36,12 @@ func textInputResolvesItsWindowOnceAndChecksEveryCharacter(repetitions: Int) thr
   let value = String(repeating: "你好🙂", count: repetitions)
   func validate() throws {
     validations += 1
-    guard binding.matches(
-      42,
-      resolve: { window in resolutions += 1; return window == 42 },
-      matchesBoundWindow: { current, bound in
+    guard binding.validatedWindow(reported: 42,
+      resolve: { resolutions += 1; return 42 },
+      matches: { current, bound in
         boundChecks += 1
         return current == bound
-      }) else {
+      }) != nil else {
       throw HelperError.windowNotFound(42)
     }
   }
@@ -49,22 +49,20 @@ func textInputResolvesItsWindowOnceAndChecksEveryCharacter(repetitions: Int) thr
   try KeyboardService.deliverText(value, validate: validate, post: { posted.append($0) })
   #expect(posted == value)
   #expect(resolutions == 1)
-  #expect(boundChecks == value.count)
+  #expect(boundChecks == value.count + 1)
   #expect(validations == value.count + 1)
 }
 
 @Test func keyboardWindowBindingRequiresAnInitialExactMatch() {
   var binding = KeyboardWindowBinding<Int>()
   var resolutions = 0
-  let matched = binding.matches(
-    43,
-    resolve: { window in resolutions += 1; return window == 42 },
-    matchesBoundWindow: { _, _ in
-      Issue.record("an unmatched window must not be bound")
-      return true
-    })
-  #expect(!matched)
+  let matched = binding.validatedWindow(reported: 43,
+    resolve: { resolutions += 1; return 42 }, matches: { $0 == $1 })
+  #expect(matched == nil)
   #expect(resolutions == 1)
+  #expect(binding.validatedWindow(reported: 42,
+    resolve: { resolutions += 1; return 42 }, matches: { $0 == $1 }) == 42)
+  #expect(resolutions == 2)
 }
 
 @Test(arguments: [0, 1])
@@ -75,10 +73,9 @@ func textInputStopsWhenTheBoundWindowChangesOrExpires(deliveredCharacters: Int) 
     var binding = KeyboardWindowBinding<Int>()
     var resolutions = 0
     var posted = ""
-    let matched = binding.matches(
-      42, resolve: { _ in resolutions += 1; return true },
-      matchesBoundWindow: { $0 == $1 })
-    #expect(matched)
+    let matched = binding.validatedWindow(reported: 42, resolve: { resolutions += 1; return 42 },
+      matches: { $0 == $1 })
+    #expect(matched == 42)
     do {
       try KeyboardService.deliverText(
         "abc",
@@ -86,10 +83,9 @@ func textInputStopsWhenTheBoundWindowChangesOrExpires(deliveredCharacters: Int) 
           let interrupted = posted.count == deliveredCharacters
           let current = interrupted && changedWindow ? 43 : 42
           let readable = !interrupted || changedWindow
-          guard binding.matches(
-            current,
-            resolve: { _ in resolutions += 1; return true },
-            matchesBoundWindow: { $0 == $1 && readable }) else {
+          guard binding.validatedWindow(reported: current,
+            resolve: { resolutions += 1; return 42 },
+            matches: { $0 == $1 && readable }) != nil else {
             throw HelperError.windowNotFound(42)
           }
         },
@@ -139,15 +135,15 @@ func textInputPreservesFocusAndControlFailures(deliveredCharacters: Int) {
 func textInputStopsWhenFocusMovesToAnotherControlInTheSameWindow(deliveredCharacters: Int) throws {
   var window = KeyboardWindowBinding<Int>()
   var focus = KeyboardFocusBinding<Int>()
-  let windowMatched = window.matches(42, resolve: { _ in true }, matchesBoundWindow: { $0 == $1 })
-  #expect(windowMatched)
+  let windowMatched = window.validatedWindow(reported: 42, resolve: { 42 }, matches: { $0 == $1 })
+  #expect(windowMatched == 42)
   try focus.validate(101, matches: { $0 == $1 })
   var posted = ""
   do {
     try KeyboardService.deliverText(
       "abc",
       validate: {
-        guard window.matches(42, resolve: { _ in true }, matchesBoundWindow: { $0 == $1 }) else {
+        guard window.validatedWindow(reported: 42, resolve: { 42 }, matches: { $0 == $1 }) != nil else {
           throw HelperError.windowNotFound(42)
         }
         let focusedControl = posted.count == deliveredCharacters ? 102 : 101
@@ -172,6 +168,114 @@ func textInputStopsWhenFocusMovesToAnotherControlInTheSameWindow(deliveredCharac
     "def", validate: { try nextRequest.validate(102, matches: { $0 == $1 }) },
     post: { nextPosted.append($0) })
   #expect(nextPosted == "def")
+}
+
+// AX references stand in for a single application's tree. The validator reads
+// the same focus, role and ownership attributes as it does for a live window.
+private final class WebViewFocusFixture {
+  let app = AXUIElementCreateApplication(101)
+  let window = AXUIElementCreateApplication(102)
+  let view = AXUIElementCreateApplication(103)
+  let otherWindow = AXUIElementCreateApplication(104)
+  let field = AXUIElementCreateApplication(105)
+  var values: [AXUIElement: [String: Any]] = [:]
+  var binding = KeyboardWindowBinding<AXUIElement>()
+  var focus = KeyboardFocusBinding<AXUIElement>()
+
+  init() {
+    values[window] = [kAXRoleAttribute: kAXWindowRole, kAXFocusedAttribute: false,
+      kAXChildrenAttribute: [view]]
+    values[otherWindow] = [kAXRoleAttribute: kAXWindowRole]
+    values[view] = [kAXRoleAttribute: kAXGroupRole, kAXDescriptionAttribute: "MultiWebView",
+      kAXFocusedAttribute: true]
+    values[field] = [kAXRoleAttribute: kAXTextFieldRole, kAXEnabledAttribute: true,
+      kAXSubroleAttribute: kAXSecureTextFieldSubrole, kAXFocusedAttribute: true]
+  }
+
+  func validate(_ action: String) throws {
+    let service = KeyboardService { self.values[$0]?[$1] }
+    try service.validateFocus(application: app, windowID: 654, editable: action != "press_key",
+      windowBinding: &binding, focusBinding: &focus, resolveWindow: { self.window })
+  }
+}
+
+@Test(arguments: ["type_text", "paste", "press_key"])
+func keyboardFindsFocusedWebViewWithoutApplicationFocusLinks(_ action: String) throws {
+  let tree = WebViewFocusFixture()
+  try tree.validate(action)
+  try tree.validate(action)
+  #expect(tree.focus.control.map { CFEqual($0, tree.view) } == true)
+  tree.values[tree.view]?[kAXFocusedAttribute] = false
+  #expect(throws: HelperError.self) { try tree.validate(action) }
+}
+
+@Test(arguments: [true, false])
+func typingKeepsTheEditorReportedThroughAFocusedWebView(appReportsView: Bool) throws {
+  let tree = WebViewFocusFixture()
+  if appReportsView {
+    tree.values[tree.app] = [kAXFocusedUIElementAttribute: tree.view]
+    tree.values[tree.view]?[kAXFocusedAttribute] = nil
+  }
+  tree.values[tree.view]?[kAXChildrenAttribute] = [tree.field]
+  tree.values[tree.view]?[kAXFocusedUIElementAttribute] = tree.field
+  tree.values[tree.field]?[kAXSubroleAttribute] = nil
+  tree.values[tree.field]?[kAXFocusedAttribute] = nil
+
+  var posted = ""
+  try tree.validate("type_text")
+  try KeyboardService.deliverText("你好🙂", validate: { try tree.validate("type_text") },
+    post: { posted.append($0) })
+  #expect(posted == "你好🙂")
+  tree.values[tree.view]?[kAXFocusedUIElementAttribute] = nil
+  #expect(throws: HelperError.self) { try tree.validate("type_text") }
+}
+
+@Test func keyboardAcceptsTheWindowOfAReportedWebArea() throws {
+  let tree = WebViewFocusFixture()
+  tree.values[tree.app] = [kAXFocusedUIElementAttribute: tree.view]
+  tree.values[tree.view] = [kAXRoleAttribute: "AXWebArea", kAXWindowAttribute: tree.window]
+  try tree.validate("paste")
+}
+
+@Test(arguments: ["type_text", "paste", "press_key"], [false, true])
+func keyboardChecksTheEditorInsideAReportedWebView(_ action: String, nested: Bool) throws {
+  let tree = WebViewFocusFixture()
+  tree.values[tree.app] = [kAXFocusedWindowAttribute: tree.window, kAXFocusedUIElementAttribute: tree.view]
+  let container = nested ? AXUIElementCreateApplication(106) : tree.view
+  if nested {
+    tree.values[tree.view]?[kAXChildrenAttribute] = [container]
+    tree.values[tree.view]?[kAXFocusedUIElementAttribute] = container
+    tree.values[container] = [kAXRoleAttribute: "AXWebArea", kAXFocusedUIElementAttribute: tree.field]
+  }
+  tree.values[container]?[kAXChildrenAttribute] = [tree.field]
+  #expect(throws: HelperError.self) { try tree.validate(action) }
+  tree.values[tree.field]?[kAXSubroleAttribute] = nil
+  try tree.validate(action)
+  #expect(tree.focus.control.map { CFEqual($0, tree.field) } == true)
+}
+
+@Test(arguments: ["otherFocusedWindow", "otherControlWindow", "noFocus", "disabled",
+  "ordinaryGroup", "secureChild", "unrelatedReportedControl"])
+func keyboardRejectsUnprovenWebViewTargets(_ scenario: String) {
+  let tree = WebViewFocusFixture()
+  switch scenario {
+  case "otherFocusedWindow":
+    tree.values[tree.app] = [kAXFocusedWindowAttribute: tree.otherWindow]
+  case "otherControlWindow":
+    tree.values[tree.app] = [kAXFocusedWindowAttribute: tree.window, kAXFocusedUIElementAttribute: tree.view]
+    tree.values[tree.view]?[kAXWindowAttribute] = tree.otherWindow
+  case "noFocus":
+    tree.values[tree.view]?[kAXFocusedAttribute] = false
+  case "disabled":
+    tree.values[tree.view]?[kAXEnabledAttribute] = false
+  case "ordinaryGroup":
+    tree.values[tree.view]?[kAXDescriptionAttribute] = "Toolbar"
+  case "secureChild":
+    tree.values[tree.view]?[kAXChildrenAttribute] = [tree.field]
+  default:
+    tree.values[tree.app] = [kAXFocusedUIElementAttribute: tree.field]
+  }
+  #expect(throws: HelperError.self) { try tree.validate("type_text") }
 }
 
 @Test func textSelectionUsesUTF16AndRejectsAmbiguity() throws {

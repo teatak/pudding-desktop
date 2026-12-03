@@ -225,5 +225,9 @@ export default {
   "imageLightbox.description": "View an enlarged image. Use the left and right arrow keys to switch images.",
   "imageLightbox.close": "Close preview",
   "imageLightbox.previous": "Previous",
-  "imageLightbox.next": "Next"
+  "imageLightbox.next": "Next",
+  "imageLightbox.download": "Download image",
+  "imageLightbox.downloaded": "Saved {name} to Downloads",
+  "imageLightbox.downloadFailed": "Failed to download image",
+  "imageLightbox.showInFolder": "Show in folder"
 };

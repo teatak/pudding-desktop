@@ -225,5 +225,9 @@ export default {
   "imageLightbox.description": "放大檢視圖片，可用左右方向鍵切換。",
   "imageLightbox.close": "關閉預覽",
   "imageLightbox.previous": "上一張",
-  "imageLightbox.next": "下一張"
+  "imageLightbox.next": "下一張",
+  "imageLightbox.download": "下載圖片",
+  "imageLightbox.downloaded": "已將 {name} 儲存至下載資料夾",
+  "imageLightbox.downloadFailed": "下載圖片失敗",
+  "imageLightbox.showInFolder": "在資料夾中顯示"
 };
