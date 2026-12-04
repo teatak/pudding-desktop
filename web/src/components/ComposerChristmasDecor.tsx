@@ -96,9 +96,14 @@ export function ComposerChristmasDecor({ active }: { active: boolean }) {
               style={style}
             >
               {flake.type === "crystal" ? (
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round">
-                  <path d="M8 1.5v13M2.37 4.75l11.26 6.5M13.63 4.75l-11.26 6.5" />
-                  <path d="M6.4 3.1 8 4.6 9.6 3.1M6.4 12.9 8 11.4 9.6 12.9" />
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+                  {[0, 60, 120].map((deg) => (
+                    <path
+                      key={deg}
+                      d="M8 1.5v13M6.3 3.2 8 4.9l1.7-1.7M6.3 12.8 8 11.1l1.7 1.7"
+                      transform={deg ? `rotate(${deg} 8 8)` : undefined}
+                    />
+                  ))}
                 </svg>
               ) : null}
             </span>
@@ -112,9 +117,14 @@ export function ComposerChristmasDecor({ active }: { active: boolean }) {
         aria-hidden="true"
       >
         <svg className="xmas-bg-watermark-tr" viewBox="0 0 108 62" fill="none">
-          <g stroke="currentColor" strokeWidth="1" strokeLinecap="round">
-            <path d="M84 10v28M71.9 17l24.2 14M96.1 17L71.9 31" />
-            <path d="M80 14l4 4 4-4M80 34l4-4 4 4M75 21l4.5-1.5-1.5-4.5M93 27l-4.5 1.5 1.5 4.5" />
+          <g stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+            {[0, 60, 120].map((deg) => (
+              <path
+                key={deg}
+                d="M84 10v28M80.5 13.5 84 17l3.5-3.5M80.5 34.5 84 31l3.5 3.5"
+                transform={deg ? `rotate(${deg} 84 24)` : undefined}
+              />
+            ))}
           </g>
           <circle cx="52" cy="18" r="1.4" fill="currentColor" />
           <circle cx="62" cy="40" r="1" fill="currentColor" />
@@ -135,7 +145,15 @@ export function ComposerChristmasDecor({ active }: { active: boolean }) {
           />
         </svg>
         <svg className="xmas-bg-watermark-br" viewBox="0 0 56 56" fill="none">
-          <path d="M34 22v18M26.2 26.5l15.6 9M41.8 26.5l-15.6 9" stroke="currentColor" strokeWidth="1" strokeLinecap="round" />
+          <g stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+            {[0, 60, 120].map((deg) => (
+              <path
+                key={deg}
+                d="M34 22v18M31.8 24.4 34 26.6l2.2-2.2M31.8 37.6 34 35.4l2.2 2.2"
+                transform={deg ? `rotate(${deg} 34 31)` : undefined}
+              />
+            ))}
+          </g>
           <circle cx="18" cy="36" r="1.2" fill="currentColor" />
         </svg>
       </div>

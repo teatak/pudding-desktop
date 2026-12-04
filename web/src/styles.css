@@ -921,7 +921,7 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
 .xmas-bg-watermark-tr {
     position: absolute;
     top: -6px;
-    right: 14px;
+    right: 0;
     width: 108px;
     height: 62px;
     color: var(--xmas-bg-watermark-stroke);

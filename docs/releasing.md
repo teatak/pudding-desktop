@@ -295,6 +295,9 @@ The manifest separately identifies the exact core SHA. The matching
 tag in `teatak/pudding` identifies that version's release-manifest commit. Keep previous releases available for
 rollback.
 
+When a stable Desktop release first ships `builtin_request_capability`, enter the version, publication date
+and six-month expiry in [Core’s capability tool retirement record](https://github.com/teatak/pudding-core/blob/main/docs/agent-modes-design.md#权限申请工具旧名退役).
+
 The developer setting **Receive Pudding preview releases** opts the existing app into the beta channel. Preview
 and stable builds intentionally share `Pudding.app`, the bundle identifier, and `~/.pudding`. Turning the setting
 off disables future beta updates but never downgrades the installed app; the next higher stable release returns
