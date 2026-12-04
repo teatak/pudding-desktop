@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 
-import { ArrowLeft, ArrowRight } from "@/components/icons";
+import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { ShellActionButton } from "@/components/ShellActionButton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
@@ -25,8 +25,8 @@ export function AppHistoryControls() {
   return (
     <>
       {([
-        { direction: "back", label: t("navigation.back"), enabled: available & 1, Icon: ArrowLeft },
-        { direction: "forward", label: t("navigation.forward"), enabled: available & 2, Icon: ArrowRight },
+        { direction: "back", label: t("navigation.back"), enabled: available & 1, Icon: ChevronLeft },
+        { direction: "forward", label: t("navigation.forward"), enabled: available & 2, Icon: ChevronRight },
       ] as const).map(({ direction, label, enabled, Icon }) => (
         <Tooltip key={direction}>
           <TooltipTrigger asChild>
