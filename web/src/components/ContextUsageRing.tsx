@@ -16,6 +16,8 @@ type ContextUsageRingProps = {
   sessionID: string;
 };
 
+const lastUsageLabels = { request: "usage.lastRequest", turn: "usage.lastTurnTotal" } as const;
+
 export function ContextUsageRing({ token, sessionID }: ContextUsageRingProps) {
   const { t } = useI18n();
   const usageQuery = useQuery({
@@ -76,6 +78,10 @@ function UsagePanel({
   usage: SessionUsage;
 }) {
   const { locale, t } = useI18n();
+  // Older daemons only return the component estimates.
+  const hasEstimate = usage.contextSource
+    ? usage.contextSource === "estimate"
+    : usage.messageEstimatedTokens + usage.promptOverheadEstimatedTokens > 0;
   const compactPercent =
     usage.contextWindow > 0 && usage.autoCompactThresholdTokens > 0
       ? Math.min(100, (usage.autoCompactThresholdTokens / usage.contextWindow) * 100)
@@ -87,7 +93,7 @@ function UsagePanel({
         <SectionHeader>{t("usage.contextWindow")}</SectionHeader>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
           <div className="flex min-w-0 items-baseline gap-1.5">
-            <span className="shrink-0 text-xs font-medium text-muted-foreground">{t("usage.currentInput")}</span>
+            <span className="shrink-0 text-xs font-medium text-muted-foreground">{t(hasEstimate ? "usage.currentInput" : "usage.contextUsed")}</span>
             <span className="truncate text-base font-semibold text-foreground">
               {formatTokens(contextTokens, locale)} / {usage.contextWindow > 0 ? formatTokens(usage.contextWindow, locale) : "--"}
             </span>
@@ -107,24 +113,26 @@ function UsagePanel({
             />
           ) : null}
         </div>
-        <div className="space-y-0.5">
-          <CollapsibleUsageGroup label={t("usage.nextEstimate")} value={contextTokens}>
-            {usage.inputCalibrationSamples > 0 ? (
-              <>
-                <UsageRow label={t("usage.rawEstimate")} value={usage.contextRawEstimatedTokens} muted indent />
-                <UsageRow
-                  formattedValue={`${usage.inputCalibrationFactor.toFixed(2)}×`}
-                  label={t("usage.calibrationFactor")}
-                  value={usage.inputCalibrationFactor}
-                  muted
-                  indent
-                />
-              </>
-            ) : null}
-            <UsageRow label={t("usage.conversationHistory")} value={usage.messageEstimatedTokens} muted indent />
-            <UsageRow label={t("usage.systemPrompt")} value={usage.systemPromptEstimatedTokens} muted indent />
-            <UsageRow label={t("usage.toolsSchema")} value={usage.toolsSchemaEstimatedTokens} muted indent />
-          </CollapsibleUsageGroup>
+        <div className="space-y-0.5 empty:hidden">
+          {hasEstimate ? (
+            <CollapsibleUsageGroup label={t("usage.nextEstimate")} value={contextTokens}>
+              {usage.inputCalibrationSamples > 0 ? (
+                <>
+                  <UsageRow label={t("usage.rawEstimate")} value={usage.contextRawEstimatedTokens} muted indent />
+                  <UsageRow
+                    formattedValue={`${usage.inputCalibrationFactor.toFixed(2)}×`}
+                    label={t("usage.calibrationFactor")}
+                    value={usage.inputCalibrationFactor}
+                    muted
+                    indent
+                  />
+                </>
+              ) : null}
+              <UsageRow label={t("usage.conversationHistory")} value={usage.messageEstimatedTokens} muted indent />
+              <UsageRow label={t("usage.systemPrompt")} value={usage.systemPromptEstimatedTokens} muted indent />
+              <UsageRow label={t("usage.toolsSchema")} value={usage.toolsSchemaEstimatedTokens} muted indent />
+            </CollapsibleUsageGroup>
+          ) : null}
           {usage.autoCompactThresholdTokens > 0 ? (
             <UsageRow
               formattedValue={compactValue}
@@ -136,7 +144,7 @@ function UsagePanel({
       </div>
       <div className="border-t px-3 py-2.5">
         <SectionHeader className="mb-1.5" value={usage.lastPromptTokens + usage.lastOutputTokens}>
-          {t("usage.lastRequest")}
+          {t(usage.lastUsageScope ? lastUsageLabels[usage.lastUsageScope] : "usage.lastReported")}
         </SectionHeader>
         <div className="space-y-0.5">
           <CollapsibleUsageGroup label={t("usage.inputTotal")} value={usage.lastPromptTokens} subtle>
@@ -157,7 +165,7 @@ function UsagePanel({
           {t("usage.sessionCumulative")}
         </SectionHeader>
         <div className="space-y-0.5">
-          <UsageRow label={t("usage.requests")} value={usage.requestCount} raw subtle />
+          <UsageRow label={t("usage.reports")} value={usage.requestCount} raw subtle />
           <CollapsibleUsageGroup label={t("usage.inputTotal")} value={usage.cumulativeInputTokens} subtle>
             <UsageRow label={t("usage.cacheMiss")} value={usage.cumulativeInputUncachedTokens} muted indent />
             {usage.cumulativeCacheCreationTokens > 0 ? (
