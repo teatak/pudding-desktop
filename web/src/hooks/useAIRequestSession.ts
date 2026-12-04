@@ -10,6 +10,7 @@ import { newClientID } from "@/lib/id";
 import { useAIRequestTargetStore } from "@/state/aiRequestTargetStore";
 import { resolveNewSessionModel, type NewSessionModel } from "@/lib/newSessionModel";
 import { useDraftStore } from "@/state/draftStore";
+import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
 
 type SessionCreation = {
@@ -49,9 +50,11 @@ export function useAIRequestSession({ token, authorSessionID, resourceKey, resou
     : session.title || session.id;
   const modelCatalog = useModelCatalog(token);
   const { profiles } = modelCatalog;
+  const modelDisplayNames = useModelDisplayNameStore((state) => state.byKey);
   const modelLabel = ({ provider, model }: { provider: string; model: string }) => {
     const profile = profiles.find((profile) => profile.id === provider);
-    return formatModelLabel(model, profile?.models.find((entry) => entry.id === model)?.displayName);
+    const entry = profile?.models.find((item) => item.id === model);
+    return formatModelLabel(model, entry ? entry.displayName : resolveModelDisplayName(modelDisplayNames, provider, model));
   };
   const modelDescription = (selection: { provider: string; model: string }) => [
     profiles.find((profile) => profile.id === selection.provider)?.displayName,

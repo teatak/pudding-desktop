@@ -123,7 +123,7 @@ export function MessageMeta({
 }
 
 function ModelPill({ model }: { model: TurnModelVM }) {
-  const label = formatModelLabel(model.model);
+  const label = formatModelLabel(model.model, model.displayName);
 
   return (
     <span

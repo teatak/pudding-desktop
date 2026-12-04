@@ -82,7 +82,7 @@ export function ComposerToolbar({
   const inactiveToolbarClassName = inputDisabled ? "pointer-events-none select-none opacity-40" : undefined;
 
   return (
-    <div data-composer-toolbar className="flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
+    <div data-composer-toolbar className="relative flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
       <div
         data-composer-toolbar-leading
         inert={inputDisabled || undefined}

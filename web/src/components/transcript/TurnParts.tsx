@@ -69,7 +69,7 @@ import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnPartVM } from "./types";
 import { currentDisplayToolName, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
-import { acpToolSummary } from "@/lib/acpToolPresentation";
+import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
 
@@ -1235,6 +1235,9 @@ function ToolUsePart({
   const result = useMemo(() => formatToolResult(part.resultContent), [part.resultContent]);
   const liveResult = result;
   const toolName = part.name || part.resultName || "";
+  const plan = toolName === ANTIGRAVITY_EXIT_PLAN_MODE
+    ? antigravityPlanMarkdown(normalizeRawToolValue(part.argsText || part.args), result?.value)
+    : undefined;
   const mcpCall = part.mcpCall ?? (puddingHostToolKind(toolName) ? part : undefined);
   const baseTitle = toolDisplayName(toolName, t("transcript.tool"), t);
   const codeTool = isCodeToolName(toolName);
@@ -1244,7 +1247,7 @@ function ToolUsePart({
   const elapsed = useElapsedDuration(part.startedAt, locale);
   const Icon = toolPartIcon(part);
   const appID = computerToolAppID(part);
-  const title = toolTitle(part, liveResult, baseTitle, elapsed, t);
+  const title = toolTitle(part, liveResult, baseTitle, elapsed, t, plan);
   const activityActive = isExecutingTool(part) || (showActivitySpinner ?? part.active ?? false);
   const failed = toolFailed(part);
   const missingPath = codeTool && isMissingPathResult(result?.value);
@@ -1256,7 +1259,7 @@ function ToolUsePart({
     if (!computerUseProcessToolNames.has(toolName)) return "";
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);
-  const showDetails = codeTool || hasMediaPreview || Boolean(observationDetails);
+  const showDetails = codeTool || hasMediaPreview || Boolean(observationDetails) || Boolean(plan);
   if (toolName === "builtin_request_user_input" && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
     const requestID = typeof value.requestID === "string" ? value.requestID : part.turnID && part.id ? `${part.turnID}:${part.id}` : undefined;
@@ -1297,12 +1300,18 @@ function ToolUsePart({
       open={open}
       shimmerTitle={activityActive}
       summary={title.summary || undefined}
+      summaryTabIndex={plan ? 0 : undefined}
       title={title.label}
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
       onToggle={handleToggle}
     >
       <div className="grid min-w-0 max-w-full gap-2">
+        {plan ? (
+          <div className="pudding-markdown">
+            <MarkdownCodeBlock allowHtmlImages={false} sessionID={sessionID} text={plan} token={token} />
+          </div>
+        ) : null}
         {hasMediaPreview ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
         {observationDetails ? (
           <pre className={cn("min-w-0 max-h-64 overflow-auto rounded-md border border-border/50 bg-muted/20 p-2 font-mono text-xs",
@@ -1486,15 +1495,10 @@ const markdownComponents: Components = {
     if (!block) {
       return <pre tabIndex={-1}>{children}</pre>;
     }
-    return (
-      <CodeBlock
-        code={block.code}
-        lang={block.lang}
-        preview={codePreviewOptions && /^(?:md|markdown)$/i.test(block.lang ?? "")
-          ? <MarkdownBody {...codePreviewOptions} text={block.code} previewCodeFences={false} />
-          : undefined}
-      />
-    );
+    if (codePreviewOptions && /^(?:md|markdown)$/i.test(block.lang ?? "")) {
+      return <MarkdownCodeBlock {...codePreviewOptions} lang={block.lang} text={block.code} />;
+    }
+    return <CodeBlock code={block.code} lang={block.lang} />;
   },
   table({ children, node: _node, ...props }) {
     return (
@@ -1517,6 +1521,14 @@ type MarkdownBodyProps = {
   text: string;
   token?: string;
 };
+
+export function MarkdownCodeBlock({
+  lang = "markdown",
+  text,
+  ...options
+}: Omit<MarkdownBodyProps, "messageID" | "previewCodeFences"> & { lang?: string }) {
+  return <CodeBlock code={text} lang={lang} preview={<MarkdownBody {...options} text={text} previewCodeFences={false} />} />;
+}
 
 export const MarkdownBody = memo(function MarkdownBody({
   allowHtmlImages = true,
@@ -1923,7 +1935,7 @@ const CodeBlock = memo(function CodeBlock({
   const wrapActionLabel = t(wrapLines ? "transcript.codeNoWrap" : "transcript.codeWrap");
   const viewActionLabel = t(showingPreview ? "project.browserSource" : "editor.preview");
   return (
-    <div className="code-block-wrap" data-wrap={preview ? undefined : wrapLines}>
+    <div className={cn("code-block-wrap", preview && "max-h-[min(20rem,50dvh)]")} data-wrap={preview ? undefined : wrapLines}>
       <div className="code-block-header">
         <span className="code-block-lang">{langLabel}</span>
         <div className="code-block-actions">
@@ -1978,7 +1990,7 @@ const CodeBlock = memo(function CodeBlock({
         </div>
       </div>
       {showingPreview ? (
-        <div className="min-w-0 px-3.5 py-2">{preview}</div>
+        <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto px-3.5 py-2">{preview}</div>
       ) : (
         <div className="code-block-scroll">
           <HighlightedCode code={code} lang={lang} />
@@ -2031,6 +2043,7 @@ function toolTitle(
   baseTitle: string,
   elapsed: string,
   t: (key: string) => string,
+  plan?: string,
 ) {
   if (part.phase === "streaming_args") {
     return { label: t("transcript.toolPreparingName").replace("{name}", baseTitle), summary: "" };
@@ -2068,7 +2081,7 @@ function toolTitle(
     return { label: baseTitle, summary: acpToolSummary(name, normalizeRawToolValue(part.argsText || part.args), result?.value, t) };
   }
   if (name.startsWith("antigravity.")) {
-    const args = normalizeRawToolValue(part.argsText || part.args);
+    const args = plan ? { plan } : normalizeRawToolValue(part.argsText || part.args);
     const value = result?.value as { rawOutput?: unknown } | null;
     return { label: baseTitle, summary: acpToolSummary(name, args, normalizeRawToolValue(value?.rawOutput), t) };
   }

@@ -11,11 +11,13 @@ import { ComposerFloatingPanel } from "@/components/ComposerFloatingPanel";
 import { GitCommitDiffDialog, type GitCommitApproval } from "@/components/GitCommitDiffDialog";
 import { PatchDiffDialog, type PatchApproval } from "@/components/PatchDiffDialog";
 import { Spinner } from "@/components/Spinner";
+import { MarkdownCodeBlock } from "@/components/transcript/TurnParts";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDesktopApplicationIdentity } from "@/hooks/useDesktopApplicationIdentity";
 import { useApprovalDiagnostics } from "@/hooks/useApprovalDiagnostics";
 import { useI18n } from "@/i18n";
+import { ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown } from "@/lib/acpToolPresentation";
 import { pickDirectories } from "@/lib/desktopBridge";
 import { cn } from "@/lib/utils";
 import { commandApprovalReasonLabels, commandReuseMissReasonLabel } from "@/lib/commandApprovalReasons";
@@ -366,6 +368,11 @@ export function ComposerApprovalBar({
         {!isComputerAppApproval && approvalReason ? <div className="text-sm leading-5 text-foreground/85">{approvalReason}</div> : null}
         {agentPermission ? (
           <>
+            {agentPermission.plan ? (
+              <div className="pudding-markdown">
+                <MarkdownCodeBlock allowHtmlImages={false} sessionID={current.sessionID} text={agentPermission.plan} token={token} />
+              </div>
+            ) : null}
             {agentPermission.command || agentPermission.cwd || agentPermission.paths.length > 0 ? (
               <ApprovalCommandAndPathsBox
                 command={agentPermission.command || undefined}
@@ -1102,6 +1109,10 @@ export function agentPermissionFromPayload(payload: unknown) {
       ? (rawInput as Record<string, unknown>)
       : null;
   const handled = new Set<string>();
+  const plan = source === "Antigravity" && (toolName === "exit_plan_mode" || toolName === ANTIGRAVITY_EXIT_PLAN_MODE)
+    ? antigravityPlanMarkdown(rawObj)
+    : undefined;
+  if (plan) handled.add("plan");
   const summary = rawObj ? takeFirstNonEmptyString(rawObj, ["toolSummary"], handled) : "";
   const command = rawObj ? takeFirstNonEmptyString(rawObj, ["CommandLine", "command", "cmd"], handled) : "";
   const cwd = rawObj ? takeFirstNonEmptyString(rawObj, ["Cwd", "cwd", "workingDirectory", "workdir"], handled) : "";
@@ -1168,6 +1179,7 @@ export function agentPermissionFromPayload(payload: unknown) {
     toolKind,
     title,
     summary,
+    plan,
     command,
     cwd,
     paths,

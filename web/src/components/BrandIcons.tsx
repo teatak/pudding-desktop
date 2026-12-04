@@ -1,13 +1,16 @@
 // 品牌 logo SVG 集合。
-// BrandIcon 统一负责背景和裁切;品牌 SVG 占满容器,logo 留白由品牌 mark 自己定义。
+// BrandIcon 支持两种形态：
+//   - badge（默认）：外层容器统一负责内边距、背景与裁切，适合设置页、预设卡片等展示场景
+//   - mark：裸品牌图形（无圆形/圆角底托，MiMo 保留紧凑橙色圆角方块），适合紧凑列表与选择器
+// 各品牌 SVG 的 viewBox 紧贴图形本体并做光学居中。
 //
 // 数据来源:simple-icons.org (gemini / openai / claude) + Buzz favicon + Xiaomi logo (mimo)。
 // 各厂商品牌 / 商标 © 各自所有,这里只用于 UI 标识用途,不做商品化。
 //
-// app icon 设计原则:
-//   1. 外层 span 控制背景、形状和尺寸
-//   2. SVG 元素必须铺满外层;品牌自身的留白放在 SVG viewBox / path 定义里
-//   3. 大多数 mark 使用 currentColor;Gemini 保留原 SVG 配色
+// 设计原则:
+//   1. SVG 元素自身不再内置大留白，由外层 badge 内边距或 data URL 容器统一控制留白比例
+//   2. 绝大多数单色 mark 使用 currentColor，由外部（badge 白字 / mark 明暗主题色）赋予颜色
+//   3. Gemini 保留原 SVG 多色渐变
 
 import type { CSSProperties } from "react";
 import { useId } from "react";
@@ -26,7 +29,7 @@ export function GeminiIcon({ className }: { className?: string }) {
   const sparkleD = "M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z";
   return (
     <svg
-      viewBox="-8 -8 40 40"
+      viewBox="0 0 24 24"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -61,7 +64,7 @@ export function GeminiIcon({ className }: { className?: string }) {
 export function OpenAIIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-8 -8 40 40"
+      viewBox="-1 -1 26 26"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -77,7 +80,7 @@ export function OpenAIIcon({ className }: { className?: string }) {
 export function ClaudeIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-8 -8 40 40"
+      viewBox="0 0 24 24"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -95,7 +98,7 @@ export function MimoIcon({ className }: { className?: string }) {
   // Source: https://upload.wikimedia.org/wikipedia/commons/2/29/Xiaomi_logo.svg
   return (
     <svg
-      viewBox="-4.333 -4.333 61.667 61.667"
+      viewBox="8.5 8.5 36 36"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -119,7 +122,7 @@ export function MimoIcon({ className }: { className?: string }) {
 export function DeepSeekIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-8 -8 40 40"
+      viewBox="0 0 24 24"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -135,7 +138,7 @@ export function DeepSeekIcon({ className }: { className?: string }) {
 export function QwenIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-8 -8 40 40"
+      viewBox="-0.5 -0.5 25 25"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -153,7 +156,7 @@ export function MoonshotIcon({ className }: { className?: string }) {
   // the recognizable K form without the tiny corner accent that reads noisy here.
   return (
     <svg
-      viewBox="-1.333 -1.333 26.667 26.667"
+      viewBox="4.9 4.85 15 15"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -169,7 +172,7 @@ export function MoonshotIcon({ className }: { className?: string }) {
 export function GrokIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-8 -8 40 40"
+      viewBox="-1 -1 26 26"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -186,7 +189,7 @@ export function ZhipuIcon({ className }: { className?: string }) {
   // Z.ai / GLM 官方 Z 形字标。Source: https://z-cdn.chatglm.cn/z-ai/static/logo.svg
   return (
     <svg
-      viewBox="-2.5 -2.5 35 35"
+      viewBox="4.5 4.5 21 21"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -207,7 +210,7 @@ export function ZhipuIcon({ className }: { className?: string }) {
 export function OpenRouterIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-100 -75 601.4 443.7"
+      viewBox="8 -46 385 385"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -223,7 +226,7 @@ export function OpenRouterIcon({ className }: { className?: string }) {
 export function BuzzIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-11.333 -11.333 86.667 86.667"
+      viewBox="5 5 54 54"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -254,7 +257,7 @@ export function BuzzIcon({ className }: { className?: string }) {
 export function OllamaIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="-4.667 -4.667 33.333 33.333"
+      viewBox="-1 -1 26 26"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden
@@ -271,10 +274,79 @@ export function OllamaIcon({ className }: { className?: string }) {
 // Use the existing host background and currentColor so native/data-URL icons agree.
 export function MCPIcon({ className }: { className?: string }) {
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -20 220 220" fill="none" stroke="currentColor" strokeWidth="11.0667" strokeLinecap="round" className={className} aria-hidden>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 174 174" fill="none" stroke="currentColor" strokeWidth="11.0667" strokeLinecap="round" className={className} aria-hidden>
       <path d="M23.5996 85.2532L86.2021 22.6507C94.8457 14.0071 108.86 14.0071 117.503 22.6507C126.147 31.2942 126.147 45.3083 117.503 53.9519L70.2254 101.23" />
       <path d="M70.8789 100.578L117.504 53.952C126.148 45.3083 140.163 45.3083 148.806 53.952L149.132 54.278C157.776 62.9216 157.776 76.9357 149.132 85.5792L92.5139 142.198C89.6327 145.079 89.6327 149.75 92.5139 152.631L104.14 164.257" />
       <path d="M101.853 38.3013L55.553 84.6011C46.9094 93.2447 46.9094 107.258 55.553 115.902C64.1966 124.546 78.2106 124.546 86.8543 115.902L133.154 69.6025" />
+    </svg>
+  );
+}
+
+export function AntigravityIcon({ className }: { className?: string }) {
+  const uid = useId().replace(/:/g, "");
+  const idGreen = `antigravity-green-${uid}`;
+  const idRed = `antigravity-red-${uid}`;
+  const idYellow = `antigravity-yellow-${uid}`;
+  const archD =
+    "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z";
+  return (
+    <svg
+      viewBox="-0.5 -0.5 25 25"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden
+    >
+      <defs>
+        <radialGradient id={idGreen} gradientUnits="userSpaceOnUse" cx="7.2" cy="7.4" r="7.8">
+          <stop stopColor="#34C759" />
+          <stop offset="1" stopColor="#34C759" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={idRed} gradientUnits="userSpaceOnUse" cx="16.4" cy="6.2" r="7.4">
+          <stop stopColor="#F24E42" />
+          <stop offset="1" stopColor="#F24E42" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={idYellow} gradientUnits="userSpaceOnUse" cx="11.4" cy="2.0" r="6.4">
+          <stop stopColor="#FABC12" />
+          <stop offset="1" stopColor="#FABC12" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <path d={archD} fill="#388BFF" />
+      <path d={archD} fill={`url(#${idGreen})`} />
+      <path d={archD} fill={`url(#${idRed})`} />
+      <path d={archD} fill={`url(#${idYellow})`} />
+    </svg>
+  );
+}
+
+export function CodexIcon({ className }: { className?: string }) {
+  const uid = useId().replace(/:/g, "");
+  const idCloud = `codex-cloud-${uid}`;
+  const idHighlight = `codex-highlight-${uid}`;
+  const cloudD =
+    "M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457z";
+  const promptD =
+    "M7.282 8.307a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zM12.728 14.547a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z";
+  return (
+    <svg
+      viewBox="-0.5 -0.5 25 25"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden
+    >
+      <defs>
+        <linearGradient id={idCloud} gradientUnits="userSpaceOnUse" x1="8" y1="1" x2="17" y2="23">
+          <stop stopColor="#C4B5FD" />
+          <stop offset="0.45" stopColor="#7588FA" />
+          <stop offset="1" stopColor="#3531F5" />
+        </linearGradient>
+        <radialGradient id={idHighlight} gradientUnits="userSpaceOnUse" cx="9.5" cy="4.5" r="9.5">
+          <stop stopColor="#DDD6FE" stopOpacity="0.65" />
+          <stop offset="1" stopColor="#DDD6FE" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <path d={cloudD} fill={`url(#${idCloud})`} />
+      <path d={cloudD} fill={`url(#${idHighlight})`} />
+      <path d={promptD} fill="#FFFFFF" />
     </svg>
   );
 }
@@ -293,6 +365,36 @@ const brandBackgrounds: Record<string, string> = {
   ollama: "#111111",
   claude: "#D97757",
   grok: "#000000",
+  antigravity: "#FFFFFF",
+  codex: "#FFFFFF",
+};
+
+const brandMarkColorClass: Record<string, string> = {
+  gemini: "",
+  antigravity: "",
+  codex: "",
+  claude: "text-[#D97757]",
+  deepseek: "text-[#4D6BFE] dark:text-[#6682FF]",
+  qwen: "text-[#615CED] dark:text-[#7D79F7]",
+  buzzhive: "text-[#4F46E5] dark:text-[#818CF8]",
+  openrouter: "text-[#6834EE] dark:text-[#C8FF00]",
+  mimo: "text-white",
+  openai: "text-foreground",
+  ollama: "text-foreground",
+  grok: "text-foreground",
+  zhipu: "text-foreground",
+  moonshot: "text-foreground",
+  mcp: "text-foreground",
+};
+
+const markSizeClassByToken: Record<IdentityIconSize, string> = {
+  xs: "size-5",
+  sm: "size-6",
+  md: "size-8",
+  lg: "size-9",
+  xl: "size-12",
+  "2xl": "size-14",
+  hero: "size-16",
 };
 
 const buzzBackground = "radial-gradient(circle at 28% 20%, rgba(255,255,255,.34), transparent 58%), linear-gradient(132deg, #7c3aed 0%, #4f46e5 52%, #2563eb 100%)";
@@ -326,7 +428,7 @@ export function brandIconDataURL(name: string) {
   const brand = brandIconName(name);
   const svg = renderToStaticMarkup(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" style={{ color: "white" }}>
     <rect width="40" height="40" rx="20" fill={brandBackgrounds[brand] || "#606060"} />
-    {brand ? <BrandMark name={brand} /> : <text x="20" y="26" textAnchor="middle" fill="white" fontSize="18" fontFamily="system-ui">{brandInitial(name)}</text>}
+    {brand ? <svg x="7" y="7" width="26" height="26"><BrandMark name={brand} /></svg> : <text x="20" y="26" textAnchor="middle" fill="white" fontSize="18" fontFamily="system-ui">{brandInitial(name)}</text>}
   </svg>);
   return "data:image/svg+xml," + encodeURIComponent(svg);
 }
@@ -359,6 +461,10 @@ function BrandMark({ name, className }: { name: string; className?: string }) {
       return <ClaudeIcon className={className} />;
     case "grok":
       return <GrokIcon className={className} />;
+    case "antigravity":
+      return <AntigravityIcon className={className} />;
+    case "codex":
+      return <CodexIcon className={className} />;
     default:
       return null;
   }
@@ -372,6 +478,7 @@ export function BrandIcon({
   radius = "auto",
   size = "md",
   shape = "rounded",
+  variant = "badge",
 }: {
   name: string;
   className?: string;
@@ -379,6 +486,7 @@ export function BrandIcon({
   radius?: IdentityIconRadius;
   size?: IdentityIconSize;
   shape?: IdentityIconShape;
+  variant?: "badge" | "mark";
 }) {
   const knownBrandName = brandIconName(name);
 
@@ -386,8 +494,8 @@ export function BrandIcon({
     return (
       <IdentityIcon
         className={cn("border border-border/70 bg-transparent text-muted-foreground shadow-none", className)}
-        radius={radius}
-        shape={shape}
+        radius={variant === "mark" && radius === "auto" ? "sm" : radius}
+        shape={variant === "mark" ? "rounded" : shape}
         size={size}
       >
         <span className={cn("grid size-full place-items-center font-medium leading-none", brandInitialTextClass(size), iconClassName)}>
@@ -398,8 +506,44 @@ export function BrandIcon({
   }
 
   const normalizedName = knownBrandName;
+
+  if (variant === "mark") {
+    if (normalizedName === "mimo") {
+      return (
+        <span
+          data-brand-icon={normalizedName}
+          className={cn(
+            "inline-grid aspect-square shrink-0 place-items-center overflow-hidden rounded-[22%] bg-[#FF6900] p-[7%] text-white",
+            markSizeClassByToken[size],
+            className,
+          )}
+        >
+          <BrandMark className={cn("block size-full", iconClassName)} name={normalizedName} />
+        </span>
+      );
+    }
+
+    return (
+      <span
+        data-brand-icon={normalizedName}
+        className={cn(
+          "inline-grid aspect-square shrink-0 place-items-center",
+          markSizeClassByToken[size],
+          brandMarkColorClass[normalizedName],
+          className,
+        )}
+      >
+        <BrandMark className={cn("block size-full", iconClassName)} name={normalizedName} />
+      </span>
+    );
+  }
+
   const isOpenRouter = normalizedName === "openrouter";
-  const lightBackground = normalizedName === "gemini" || normalizedName === "ollama";
+  const lightBackground =
+    normalizedName === "gemini" ||
+    normalizedName === "ollama" ||
+    normalizedName === "antigravity" ||
+    normalizedName === "codex";
   const style: CSSProperties | undefined =
     normalizedName === "buzzhive"
       ? { backgroundImage: buzzBackground }
@@ -424,10 +568,12 @@ export function BrandIcon({
       size={size}
       style={style}
     >
-      <BrandMark
-        className={cn("block size-full", iconClassName)}
-        name={normalizedName}
-      />
+      <span className="grid size-full place-items-center p-[17%]">
+        <BrandMark
+          className={cn("block size-full", iconClassName)}
+          name={normalizedName}
+        />
+      </span>
     </IdentityIcon>
   );
 }

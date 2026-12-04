@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCodexCatalog } from "@/hooks/useCodexAccount";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { APIError, fetchLocalAgentCatalog, listProviders, request } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { localAgentCatalog, remoteModels } from "@/contracts/api";
@@ -8,6 +8,7 @@ import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { availableModelCatalog, localAgentModelCatalog, providerModelCatalog, codexModelCatalog } from "@/lib/modelCatalog";
 import { remoteMetadataURL } from "@/state/apiBase";
 import { hasAPIAuthentication, usesCookieAuthentication } from "@/state/apiTransport";
+import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 
 export async function loadAvailableModels(url: string) {
   const response = await fetch(url, { credentials: "same-origin" });
@@ -35,7 +36,7 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
       ? request(token, "/remote/models/antigravity", localAgentCatalog, { signal })
       : fetchLocalAgentCatalog(token, signal),
     enabled: (desktopAgents || remoteAgents) && hasAPIAuthentication(token), retry: false,
-    staleTime: 5 * 60_000, refetchOnWindowFocus: false,
+    staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
   });
   const includeCodex = includeLocalAgents === true && (desktopAgents || remoteAgents);
   const codex = useCodexCatalog(token, includeCodex, pickerOpen);
@@ -60,6 +61,9 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
     if (includeCodex) configured.push(codexModelCatalog(activeCodexModels));
     return configured;
   }, [cookieAuthentication, metadataQuery.data, providersQuery.data, remoteAgents, desktopAgents, includeCodex, localQuery.data, codex.account.data, codexModels, activeCodexModels]);
+  useEffect(() => {
+    useModelDisplayNameStore.getState().rememberProfiles(profiles);
+  }, [profiles]);
   const query = cookieAuthentication ? metadataQuery : providersQuery;
   return { profiles, localQuery, codex, remoteAgents, isPending: query.isPending, isFetching: query.isFetching, isLoading: query.isLoading, isSuccess: query.isSuccess, error: query.error, refetch: query.refetch };
 }

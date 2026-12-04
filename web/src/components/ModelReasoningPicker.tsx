@@ -12,12 +12,9 @@ import {
   type Session,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
-import antigravityIcon from "@/assets/mcp-clients/antigravity.png";
-import codexIcon from "@/assets/mcp-clients/codex.png";
 import { AntigravityQuota } from "@/components/AntigravityQuota";
 import { CodexAccountMenu, CodexAccountStatus } from "@/components/CodexAccountMenu";
 import { BrandIcon } from "@/components/BrandIcons";
-import { AppIcon } from "@/components/AppIcon";
 import { AppDropdownMenuContent, AppDropdownMenuRadioItem, AppDropdownMenuSeparator } from "@/components/AppMenu";
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -45,6 +42,7 @@ import { useSessionModelSettings } from "@/hooks/useSessionModelSettings";
 import { formatModelLabel } from "@/lib/model";
 import { cn } from "@/lib/utils";
 import { providerBrandForModel } from "@/provider/presets";
+import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
 
 type ModelReasoningPickerProps = {
@@ -227,11 +225,18 @@ export function ModelReasoningPicker({
 
   const activeReasoning = selectedReasoning ?? effectiveReasoning;
   const sliderOptions = reasoningOptions.length > 0 && !recommendedReasoning ? ["", ...reasoningOptions] : reasoningOptions;
-  const activeBrand = localAgentSelected ? providerBrandKey(activeProfile) : visibleModel
-    ? modelBrandKey(visibleModel, activeProfile?.models.find(model => model.id === visibleModel)?.displayName, activeProfile)
+  const activeModelEntry = visibleModel
+    ? activeProfile?.models.find((model) => model.id === visibleModel)
+    : undefined;
+  const rememberedDisplayName = useModelDisplayNameStore((state) =>
+    visibleModel ? resolveModelDisplayName(state.byKey, selectedProvider, visibleModel) : undefined,
+  );
+  const activeDisplayName = activeModelEntry ? activeModelEntry.displayName : rememberedDisplayName;
+  const activeBrand = visibleModel
+    ? modelBrandKey(visibleModel, activeDisplayName, activeProfile)
     : "";
   const label = visibleModel
-    ? formatModelLabel(visibleModel, activeProfile?.models.find(model => model.id === visibleModel)?.displayName)
+    ? formatModelLabel(visibleModel, activeDisplayName)
     : t("picker.selectModel");
   const effortLabel = (value: string) => reasoningOptionLabel(value, resolvedSelection, t);
   const reasoningLabel = reasoningOptions.length > 0 ? effortLabel(activeReasoning) : "";
@@ -375,7 +380,7 @@ export function ModelReasoningPicker({
                       appPopoverItemStateClassName,
                     )}
                   >
-                    {showCodexAccount ? <RoundBrandIcon name={providerBrandKey(catalogProfile)} sizeClassName="size-4" /> : <span className="truncate">{catalogProfile.displayName}</span>}
+                    {showCodexAccount ? <PickerBrandIcon name={providerBrandKey(catalogProfile)} sizeClassName="size-4" /> : <span className="truncate">{catalogProfile.displayName}</span>}
                     <ChevronDown aria-hidden className="size-3 shrink-0" />
                   </button>
                 </DropdownMenuTrigger>
@@ -390,7 +395,7 @@ export function ModelReasoningPicker({
                       {item.localAgent && index > 0 && !selectableProfiles[index - 1].localAgent ? <AppDropdownMenuSeparator /> : null}
                       <AppDropdownMenuRadioItem key={item.id} value={item.id} title={item.displayName}>
                         <span aria-hidden className="flex shrink-0">
-                          <RoundBrandIcon name={providerBrandKey(item)} sizeClassName="size-4" />
+                          <PickerBrandIcon name={providerBrandKey(item)} sizeClassName="size-4" />
                         </span>
                         <span className="truncate">{item.displayName}</span>
                       </AppDropdownMenuRadioItem>
@@ -540,7 +545,7 @@ export function ModelReasoningPicker({
             iconOnly
               ? "w-8 max-w-8 flex-none justify-center p-0"
               : cn(
-                  "min-w-0 gap-1 pr-1.5",
+                  "min-w-0 gap-1.5 pr-1.5",
                   isSliderMode || reasoningLabel
                     ? "max-w-[14rem] sm:max-w-[16rem]"
                     : "max-w-[11.5rem] sm:max-w-[13rem]",
@@ -552,9 +557,9 @@ export function ModelReasoningPicker({
           variant="ghost"
         >
           {visibleModel ? (
-            activeBrand && (localAgentSelected || BrandIcon({ name: activeBrand }))
-              ? <RoundBrandIcon name={activeBrand} sizeClassName="size-5" />
-              : <span className="grid size-5 shrink-0 place-items-center rounded-full bg-background/60 text-[10px] text-foreground">{(activeProfile?.displayName || selectedProvider).slice(0, 1).toUpperCase()}</span>
+            activeBrand
+              ? <PickerBrandIcon name={activeBrand} sizeClassName={iconOnly ? "size-[18px]" : "size-4"} />
+              : <span className={cn("grid shrink-0 place-items-center rounded-[5px] bg-background/60 text-[10px] text-foreground", iconOnly ? "size-[18px]" : "size-4")}>{(activeProfile?.displayName || selectedProvider).slice(0, 1).toUpperCase()}</span>
           ) : null}
           {iconOnly ? null : isSliderMode ? (
             <span className="flex h-5 min-w-0 flex-1 items-center gap-1 overflow-hidden">
@@ -623,7 +628,7 @@ export function ModelReasoningPicker({
                 data-model-catalog-open
                 onClick={() => changeView("catalog")}
               >
-                {activeBrand ? <RoundBrandIcon name={activeBrand} sizeClassName="size-4" /> : null}
+                {activeBrand ? <PickerBrandIcon name={activeBrand} sizeClassName="size-4" /> : null}
                 <span className="min-w-0 truncate text-xs font-medium text-foreground">
                   {label}
                 </span>
@@ -720,7 +725,7 @@ export function ModelReasoningPicker({
                           setViewedProfileID(profile.id);
                         }}
                       >
-                        <RoundBrandIcon name={providerBrandKey(profile)} sizeClassName="size-5" />
+                        <PickerBrandIcon name={providerBrandKey(profile)} sizeClassName="size-5" />
                       </button>
                     </AppTooltip>
                   </div>)}
@@ -825,7 +830,7 @@ function ScrollFadeArea({
   );
 }
 
-function RoundBrandIcon({
+function PickerBrandIcon({
   name,
   sizeClassName = "size-5",
   iconClassName,
@@ -834,13 +839,7 @@ function RoundBrandIcon({
   sizeClassName?: string;
   iconClassName?: string;
 }) {
-  if (name === "antigravity") {
-    return <AppIcon shape="circle" size="xs" src={antigravityIcon} className={cn("shrink-0 bg-white", sizeClassName)} />;
-  }
-  if (name === "codex") {
-    return <AppIcon shape="circle" size="xs" src={codexIcon} className={cn("shrink-0 bg-white", sizeClassName)} />;
-  }
-  return <BrandIcon className={cn("shrink-0", sizeClassName)} iconClassName={iconClassName} name={name} shape="circle" />;
+  return <BrandIcon className={cn("shrink-0", sizeClassName)} iconClassName={iconClassName} name={name} variant="mark" />;
 }
 
 function providerBrandKey(profile?: ModelCatalogProfile) {
@@ -929,7 +928,7 @@ function ProfileModels({
             onClick={() => !unavailable && onPick(model.id)}
           >
             <span aria-hidden className="flex shrink-0">
-              <RoundBrandIcon name={modelBrandKey(model.id, model.displayName, profile)} sizeClassName="size-4" />
+              <PickerBrandIcon name={modelBrandKey(model.id, model.displayName, profile)} sizeClassName="size-4" />
             </span>
             <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
               <span className={cn("block min-w-0 flex-1 truncate", unavailable && "line-through text-muted-foreground")}>

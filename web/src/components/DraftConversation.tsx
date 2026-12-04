@@ -42,6 +42,7 @@ import { studioKeys, listStudioItems } from "@/studio/client";
 import { deliverUserMessage } from "@/lib/messageDelivery";
 import { ChatColumn } from "@/components/ChatColumn";
 import { ComposerAddButton } from "@/components/ComposerAddMenu";
+import { ComposerChristmasDecor, useChristmasComposerActive } from "@/components/ComposerChristmasDecor";
 import {
   composerSendButtonClassName,
   composerShellClassName,
@@ -578,6 +579,7 @@ function DraftComposer({
   const queryClient = useQueryClient();
   const { locale, t } = useI18n();
   const capabilities = useClientCapabilities();
+  const christmasActive = useChristmasComposerActive();
   const draft = useDraftStore((state) => state.drafts[draftKey] || emptyDraftContent);
   const { text: draftText, attachments, localFolders, partOrder } = draft;
   const setAttachments = useDraftStore((state) => state.setAttachments);
@@ -1219,9 +1221,11 @@ function DraftComposer({
             <div
               className={cn(
                 composerShellClassName,
+                christmasActive && "is-christmas",
                 draftVoiceInputActive && "is-mic-active",
               )}
             >
+            <ComposerChristmasDecor active={christmasActive} />
             <input
               ref={fileInputRef}
               className="sr-only"
@@ -1232,7 +1236,7 @@ function DraftComposer({
               onChange={handleAttachmentInputChange}
             />
             {attachments.length > 0 || localFolders.length > 0 ? (
-              <div className="flex flex-wrap gap-2 px-3 pt-3">
+              <div className="relative flex flex-wrap gap-2 px-3 pt-3">
                 {orderedDraftItems(attachments, localFolders, partOrder).map((orderedItem) =>
                   orderedItem.type === "attachment" ? (
                     <ComposerAttachmentChip
@@ -1260,7 +1264,7 @@ function DraftComposer({
                 )}
               </div>
             ) : null}
-            <div className="px-3 pt-3.5 pb-1.5">
+            <div className="relative px-3 pt-3.5 pb-1.5">
               <Textarea
                 autoFocus={capabilities.autoFocusComposer}
                 data-composer-text-input="true"
@@ -1282,7 +1286,7 @@ function DraftComposer({
                 onSelect={handleTextCursorUpdate}
               />
             </div>
-            <div className="flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
+            <div className="relative flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
               <ComposerAddButton
                 active={mentionMenuOpen}
                 busy={capturingPhoto || capturingScreenshot || pickingAttachment || pickingLocalFolder}

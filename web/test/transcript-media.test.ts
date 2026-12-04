@@ -893,6 +893,73 @@ for (const live of [false, true]) {
   });
 }
 
+test("an Antigravity plan stays in its tool group and offers Markdown preview and source in live and saved turns", async (context) => {
+  const name = "antigravity.exit_plan_mode";
+  const id = "acp:plan";
+  const plan = "Review the project.\n\n## Changes\n\n1. Update [README.md](/work/README.md).\n\n```sh\nnpm test\n```";
+  const input = { plan };
+  const result = JSON.stringify({ sessionUpdate: "tool_call_update", toolCallId: "plan", name: "exit_plan_mode",
+    status: "completed", content: null, rawInput: input, rawOutput: null });
+  const live = partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: "", parts: [
+    { type: "tool", callID: "read", name: "antigravity.read_file", phase: "ok", resultOk: true },
+    { type: "tool", callID: id, name, argsText: JSON.stringify(input), phase: "running" },
+    { type: "thought", text: "Considering changes" },
+  ] }, "", "executing_tool");
+  const savedResult = { type: "tool_result", id, name, content: result, ok: true };
+  const saved = partsFromMessages([{ id: "message", turnID: "t", parts: [
+    { type: "tool_use", id: "read", name: "antigravity.read_file" },
+    { type: "tool_use", id, name, args: input }, savedResult, { type: "thought", text: "Considering changes" },
+  ] }]);
+
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const client = new QueryClient();
+  context.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  const show = (parts: unknown[]) => act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+    parts, sessionID: "s", disclosureRootKey: "t", displaySettings: { showRawToolInfo: false },
+  }))));
+  await show(live);
+  assert.equal(host.children.length, 1, "the plan does not split the surrounding tools and thought into separate rows");
+  const group = host.querySelector("details");
+  assert.ok(group && !group.open);
+  const groupTrigger = group.querySelector("summary")!;
+  await act(async () => groupTrigger.click());
+  const nameLabel = translate("transcript.toolAgentExitPlanMode", "en");
+  const trigger = [...group.querySelectorAll("summary")].find(node => node !== groupTrigger && node.textContent?.includes(nameLabel));
+  assert.ok(trigger);
+  assert.equal(trigger.tabIndex, 0);
+  assert.equal(host.querySelector("h2"), null);
+  await act(async () => trigger.click());
+  function checkPreview() {
+    assert.deepEqual([...host.querySelectorAll("h2")].map(node => node.textContent), ["Changes"]);
+    assert.equal(host.querySelector("ol li a")?.textContent, "README.md");
+    assert.equal(host.querySelector("pre code")?.textContent, "npm test");
+  }
+  function viewButton(key: string) {
+    const button = [...host.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === translate(key, "en"));
+    assert.ok(button);
+    return button;
+  }
+  checkPreview();
+  await act(async () => viewButton("project.browserSource").click());
+  await show(saved);
+  assert.equal(host.children.length, 1);
+  assert.equal(host.querySelector("h2"), null);
+  assert.equal(host.querySelector("pre code")?.textContent, plan);
+  await act(async () => viewButton("editor.preview").click());
+  checkPreview();
+  const resultOnly = partsFromMessages([{ id: "history", parts: [savedResult] }]);
+  assert.ok(render(resultOnly).querySelector("summary")?.textContent?.includes("Review the project."));
+  assert.equal(render(resultOnly, true).querySelector("h2")?.textContent, "Changes");
+});
+
+test("empty plans and other agents' tool inputs keep their normal presentation", () => {
+  for (const [name, plan] of [["antigravity.exit_plan_mode", "   "], ["antigravity.exit_plan_mode", []], ["codex.exit_plan_mode", "## Unrelated"]]) {
+    const output = render([{ type: "tool_use", id: "call", name, args: { plan } }], true);
+    assert.equal(output.querySelector("details"), null);
+  }
+});
+
 test("plan updates (builtin_plan_update and antigravity.update_steps) hide from TurnParts and render in TurnPlanCard", async () => {
   // Both plan tools are hidden from TurnParts process log.
   const hiddenParts = partsFromMessages([{

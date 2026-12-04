@@ -4,6 +4,7 @@ import type { ConversationTurn, Message } from "@/api/client";
 import { formatModelLabel } from "@/lib/model";
 import { codexProfileID } from "@/lib/modelCatalog";
 import { isExternalAgentTurn } from "@/mcp/externalAgent";
+import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 import {
   isTurnPhaseActive,
   type AssistantOverlay,
@@ -31,6 +32,9 @@ import { projectWidgetNotifications } from "./widgetNotifications";
 
 type CanonicalTurnCacheEntry = {
   item: TranscriptTurnVM;
+  modelDisplayName?: string;
+  modelSwitchFrom?: string;
+  modelSwitchTo?: string;
   phase?: TurnPhaseState;
   previousModel?: string;
   turn: ConversationTurn;
@@ -54,6 +58,7 @@ export function useTranscriptViewModel({
   turns: ConversationTurn[];
 }) {
   const canonicalTurnCacheRef = useRef(new Map<string, CanonicalTurnCacheEntry>());
+  const modelDisplayNames = useModelDisplayNameStore((state) => state.byKey);
   const messages = useMemo(() => turns.flatMap((turn) => turn.messages), [turns]);
   const canonicalMessageIDs = useMemo(() => new Set(messages.map((message) => message.id)), [messages]);
   // FinishTurn reports the first output ID, which can already be cached before
@@ -111,7 +116,7 @@ export function useTranscriptViewModel({
     const seenCanonicalTurnIDs = new Set<string>();
     const items: TranscriptTurnVM[] = [];
     const turnClientMessageIDs = new Set<string>();
-    let lastModel: string | undefined;
+    let lastModel: TurnModelVM | undefined;
 
     for (const turn of turns) {
       const reset = turn.messages.find(isSubagentContextReset);
@@ -130,10 +135,10 @@ export function useTranscriptViewModel({
         ...turn.localAgentContext,
         agent: turn.provider === codexProfileID ? "Codex" : "Antigravity",
       };
-      const model = modelFromTurn(turn);
+      const model = modelFromTurn(turn, modelDisplayNames);
       const previousModel = lastModel;
-      const modelSwitch = model && modelSwitchNotice(previousModel, model.model);
-      if (model) lastModel = model.model;
+      const modelSwitch = model && modelSwitchNotice(previousModel, model);
+      if (model) lastModel = model;
       const visibleMessages = turn.messages.filter((message) => {
         if (message.role !== "user" || !message.clientMessageID) {
           return true;
@@ -294,7 +299,14 @@ export function useTranscriptViewModel({
 
       const phaseForTurn = displayPhase?.turnID === turn.id ? displayPhase : undefined;
       const cached = canonicalTurnCache.get(turn.id);
-      if (cached?.turn === turn && cached.phase === phaseForTurn && cached.previousModel === previousModel) {
+      if (
+        cached?.turn === turn &&
+        cached.phase === phaseForTurn &&
+        cached.previousModel === previousModel?.model &&
+        cached.modelDisplayName === model?.displayName &&
+        cached.modelSwitchFrom === modelSwitch?.from &&
+        cached.modelSwitchTo === modelSwitch?.to
+      ) {
         seenCanonicalTurnIDs.add(turn.id);
         items.push(cached.item);
         continue;
@@ -334,7 +346,15 @@ export function useTranscriptViewModel({
         fileChangeRevision: turn.fileChangeRevision,
       };
       seenCanonicalTurnIDs.add(turn.id);
-      canonicalTurnCache.set(turn.id, { item, phase: phaseForTurn, previousModel, turn });
+      canonicalTurnCache.set(turn.id, {
+        item,
+        modelDisplayName: model?.displayName,
+        modelSwitchFrom: modelSwitch?.from,
+        modelSwitchTo: modelSwitch?.to,
+        phase: phaseForTurn,
+        previousModel: previousModel?.model,
+        turn,
+      });
       items.push(item);
     }
 
@@ -485,7 +505,7 @@ export function useTranscriptViewModel({
     const busy = Boolean(displayPhase) || pendingUsers.some((pending) => !pending.failure && pending.status !== "steered") ||
       visibleAssistantOverlays.some((overlay) => overlay.status === "streaming" && !completedCanonicalTurnIDs.has(overlay.turnID));
     return projectWidgetNotifications(groupRetryTurns(items.filter((item) => item.contextReset || item.user || item.assistant || item.sequence?.length || item.compact || item.header), parents, busy));
-  }, [completedCanonicalTurnIDs, compactRun, displayPhase, pendingUsers, sessionID, turns, visibleAssistantOverlays]);
+  }, [completedCanonicalTurnIDs, compactRun, displayPhase, modelDisplayNames, pendingUsers, sessionID, turns, visibleAssistantOverlays]);
 
   const itemKeys = useMemo(() => turnVMs.map((item) => item.key), [turnVMs]);
 
@@ -517,16 +537,20 @@ function headerFromTurn(turn: ConversationTurn, overlay?: AssistantOverlay): Tur
   };
 }
 
-function modelFromTurn(turn: ConversationTurn): TurnModelVM | undefined {
+function modelFromTurn(turn: ConversationTurn, modelDisplayNames: Record<string, string>): TurnModelVM | undefined {
   // External turns record the conversation's configured model, not the model the client used.
   if (isExternalAgentTurn(turn.clientMessageID) || isStandaloneCompaction(turn)) return undefined;
-  return turn.model ? { model: turn.model, provider: turn.provider } : undefined;
+  if (!turn.model) return undefined;
+  const displayName = resolveModelDisplayName(modelDisplayNames, turn.provider, turn.model);
+  return displayName
+    ? { model: turn.model, provider: turn.provider, displayName }
+    : { model: turn.model, provider: turn.provider };
 }
 
-function modelSwitchNotice(previous: string | undefined, current: string): TranscriptTurnVM["modelSwitch"] {
-  if (!previous || previous === current) return undefined;
-  const from = formatModelLabel(previous);
-  const to = formatModelLabel(current);
+function modelSwitchNotice(previous: TurnModelVM | undefined, current: TurnModelVM): TranscriptTurnVM["modelSwitch"] {
+  if (!previous || previous.model === current.model) return undefined;
+  const from = formatModelLabel(previous.model, previous.displayName);
+  const to = formatModelLabel(current.model, current.displayName);
   return from === to ? undefined : { from, to };
 }
 

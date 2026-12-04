@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const server = await createTestViteServer();
 const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
 const { useTranscriptViewModel } = await server.ssrLoadModule("/src/components/transcript/useTranscriptViewModel.ts");
 const { sessionEvent } = await server.ssrLoadModule("/contracts/events.ts");
 const { UserInput } = await server.ssrLoadModule("/src/components/transcript/UserInput.tsx");
@@ -541,4 +542,112 @@ test("loading older turns reveals model changes within a provider and ignores no
   }
   renderToString(React.createElement(Probe));
   assert.deepEqual(snapshots, [[], [["current", { from: "GPT 6.2 Astra", to: "GPT 6.2 Sol" }]]]);
+});
+
+test("model switch notice and message meta resolve remembered display names and refresh cached turns without changing turns reference", async () => {
+  const firstTurn = modelTurn("t-first", "gemini-4-neon", "local_agent:antigravity");
+  const secondTurn = {
+    ...modelTurn("t-second", "gemini-pro-orchestrator-neon", "local_agent:antigravity"),
+    messages: [
+      { ...initial, id: "t-second-user", turnID: "t-second", clientMessageID: "t-second" },
+      { ...message("t-second-reply", "assistant", [{ type: "text", text: "完成" }]), turnID: "t-second" },
+    ],
+  };
+  const turns = [firstTurn, secondTurn];
+  const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
+  const domNames = ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Element", "Node", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const;
+  const previousDescriptors = new Map<PropertyKey, PropertyDescriptor | undefined>();
+  for (const name of [...domNames, "ResizeObserver", "IS_REACT_ACT_ENVIRONMENT"] as const) {
+    previousDescriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+  }
+  for (const name of domNames) {
+    Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+  }
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    configurable: true,
+    value: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  });
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
+
+  const { createRoot } = await import("react-dom/client");
+  const container = dom.window.document.body.appendChild(dom.window.document.createElement("div"));
+  const root = createRoot(container);
+  const queryClient = new QueryClient();
+  let latestVM: ReturnType<typeof useTranscriptViewModel> | undefined;
+
+  function LiveView() {
+    const vm = useTranscriptViewModel({
+      sessionID,
+      sessionRunning: false,
+      turns,
+      assistantOverlays: [],
+      pendingUsers: [],
+    });
+    latestVM = vm;
+    const secondVM = vm.turnVMs[1];
+    return React.createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      React.createElement(
+        TooltipProvider,
+        null,
+        secondVM ? React.createElement(TranscriptTurn, { sessionID, token: "", turn: secondVM }) : null,
+      ),
+    );
+  }
+
+  try {
+    useModelDisplayNameStore.setState({ byKey: {} });
+    await React.act(async () => {
+      root.render(React.createElement(LiveView));
+    });
+    assert.deepEqual(latestVM?.turnVMs[1]?.modelSwitch, {
+      from: "Gemini 4 Neon",
+      to: "Gemini Pro Orchestrator Neon",
+    });
+
+    await React.act(async () => {
+      useModelDisplayNameStore.getState().rememberProfiles([
+        {
+          id: "local_agent:antigravity",
+          models: [
+            { id: "gemini-4-neon", displayName: "Gemini 4 Neon" },
+            { id: "gemini-pro-orchestrator-neon", displayName: "Orchestrator (Neon)" },
+          ],
+        },
+      ]);
+    });
+
+    const refreshedSecond = latestVM?.turnVMs[1];
+    assert.deepEqual(refreshedSecond?.modelSwitch, {
+      from: "Gemini 4 Neon",
+      to: "Orchestrator (Neon)",
+    });
+    assert.equal(
+      refreshedSecond?.assistant?.kind === "canonical" ? refreshedSecond.assistant.model?.displayName : undefined,
+      "Orchestrator (Neon)",
+    );
+    const note = container.querySelector('[role="note"]');
+    assert.equal(note?.textContent, translate("transcript.modelSwitched", { from: "Gemini 4 Neon", to: "Orchestrator (Neon)" }));
+    assert.ok(container.textContent?.includes("Orchestrator (Neon)"));
+    assert.ok(!container.textContent?.includes("Gemini Pro Orchestrator Neon"));
+  } finally {
+    await React.act(async () => {
+      root.unmount();
+    });
+    queryClient.clear();
+    useModelDisplayNameStore.setState({ byKey: {} });
+    dom.window.close();
+    for (const [name, descriptor] of previousDescriptors) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, name, descriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, name);
+      }
+    }
+  }
 });

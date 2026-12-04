@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createJSONStorage } from "zustand/middleware";
-import { HALLOWEEN_APPEARANCE, CHRISTMAS_APPEARANCE, SPRING_FESTIVAL_APPEARANCE, assistantSeason, wearsSeasonalOutfit } from "../src/lib/assistantSeasonal.ts";
+import { HALLOWEEN_APPEARANCE, CHRISTMAS_APPEARANCE, SPRING_FESTIVAL_APPEARANCE, assistantSeason, isChristmasComposerActive, wearsSeasonalOutfit } from "../src/lib/assistantSeasonal.ts";
 
 test("seasonal reminders follow local dates, expire after the holiday and renew each year", () => {
   for (const date of [new Date(2026,9,25,23,59,59),new Date(2026,10,1),new Date(2026,11,19,23,59,59),new Date(2026,11,26)]) assert.equal(assistantSeason(date),null);
@@ -72,4 +72,14 @@ test("version 1 holiday dismissals survive Spring Festival migration and remain 
     await store.persist.rehydrate();
     assert.deepEqual(store.getState().dismissedYears,{halloween:{assistant:2026},christmas:{assistant:2026},springFestival:{assistant:2027}});
   } finally { Reflect.deleteProperty(globalThis,"window"); }
+});
+
+test("Christmas composer decor activates only during the Christmas window", () => {
+  assert.equal(isChristmasComposerActive(new Date(2026, 10, 30, 23, 59, 59)), false);
+  assert.equal(isChristmasComposerActive(new Date(2026, 11, 1, 0, 0, 0)), true);
+  assert.equal(isChristmasComposerActive(new Date(2026, 11, 4, 12, 0, 0)), true);
+  assert.equal(isChristmasComposerActive(new Date(2026, 11, 25, 23, 59, 59)), true);
+  assert.equal(isChristmasComposerActive(new Date(2026, 11, 26, 0, 0, 0)), false);
+  assert.equal(isChristmasComposerActive(new Date(2026, 9, 31, 12, 0, 0)), false);
+  assert.equal(isChristmasComposerActive(new Date(2026, 1, 17, 12, 0, 0)), false);
 });

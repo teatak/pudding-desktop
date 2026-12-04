@@ -59,3 +59,7 @@ export function wearsSeasonalOutfit(appearance: AssistantAppearance, holiday: As
   const outfit = SEASONAL_OUTFITS[holiday].appearance;
   return (Object.keys(outfit) as (keyof AssistantAppearance)[]).every(key => appearance[key] === outfit[key]);
 }
+
+export function isChristmasComposerActive(date: Date = new Date()): boolean {
+  return date.getMonth() === 11 && date.getDate() >= 1 && date.getDate() <= 25;
+}

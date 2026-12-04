@@ -79,6 +79,17 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
 
+export const ANTIGRAVITY_EXIT_PLAN_MODE = "antigravity.exit_plan_mode";
+
+export function antigravityPlanMarkdown(input: unknown, result?: unknown): string | undefined {
+  // A saved result can be displayed without the original tool call.
+  for (const args of [input, record(result)?.rawInput]) {
+    const plan = record(args)?.plan;
+    if (typeof plan === "string" && plan.trim()) return plan;
+  }
+  return undefined;
+}
+
 const pathFields = new Set(["Path", "path", "AbsolutePath", "File", "TargetFile", "DirectoryPath", "SearchDirectory", "SearchPath", "NotebookPath", "ScriptPath"]);
 
 function compact(value: unknown, keepEnd = false) {
@@ -109,7 +120,7 @@ export function acpToolSummary(name: string, args: unknown, output: unknown, t: 
       .replace("{done}", String(steps.filter(step => step.status === "done").length))
       .replace("{total}", String(steps.length));
   }
-  if (name === "antigravity.exit_plan_mode" && typeof input?.plan === "string") {
+  if (name === ANTIGRAVITY_EXIT_PLAN_MODE && typeof input?.plan === "string") {
     const firstLine = input.plan
       .split(/\r?\n/)
       .map(line => line.trim().replace(/^#+\s*/, "").replace(/^[-*]\s+/, ""))

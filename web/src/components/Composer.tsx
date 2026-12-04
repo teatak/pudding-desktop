@@ -1091,7 +1091,7 @@ export function Composer({
               onRemoveProjectReference={removeProjectReference}
               onRevealPath={revealLocalPath}
             />
-            <div data-composer-editor className="px-3 pt-3.5 pb-1.5">
+            <div data-composer-editor className="relative px-3 pt-3.5 pb-1.5">
               <div className="relative">
                 <div className={inputDisabled ? "invisible" : undefined}>{composerTextArea}</div>
                 {composerAgent && (
@@ -1110,7 +1110,7 @@ export function Composer({
               </div>
             </div>
             {editingID && !externalAgent ? (
-              <div className="flex items-center justify-between gap-2 px-3 pb-3" data-queue-editor>
+              <div className="relative flex items-center justify-between gap-2 px-3 pb-3" data-queue-editor>
                 <span className="text-xs text-muted-foreground" role="status">{t(queueEditMissing ? "composer.queueEditMissing" : editingInput?.status === "queued" ? "composer.queueEditContinued" : "composer.queueEditing")}</span>
                 <div className="flex gap-2">
                   <Button type="button" variant="ghost" size="sm" disabled={queue.mutation.isPending || submitMutation.isPending || hasPendingAttachments} onClick={() => {

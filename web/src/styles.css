@@ -339,6 +339,28 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --phase-executing-tool: oklch(0.789 0.154 211.53);
     --phase-error: var(--destructive);
     --phase-cancelled: var(--muted-foreground);
+    --xmas-flake-dot: rgba(94, 148, 206, 0.9);
+    --xmas-flake-dot-core: rgba(255, 255, 255, 0.95);
+    --xmas-flake-crystal: #6696cc;
+    --xmas-shell-border: rgba(154, 184, 216, 0.65);
+    --xmas-shell-focus-border: rgba(118, 158, 200, 0.85);
+    --xmas-bg-top-wash: rgba(212, 232, 252, 0.44);
+    --xmas-bg-pine-glow: rgba(34, 114, 72, 0.065);
+    --xmas-bg-warm-glow: rgba(226, 178, 86, 0.085);
+    --xmas-bg-watermark-stroke: rgba(86, 132, 182, 0.145);
+    --xmas-bg-watermark-pine: rgba(38, 110, 72, 0.105);
+    --xmas-snowcap-top: #ffffff;
+    --xmas-snowcap-bottom: #e8f2fc;
+    --xmas-snowcap-stroke: rgba(120, 158, 200, 0.56);
+    --xmas-snowcap-shadow: rgba(96, 136, 180, 0.26);
+    --xmas-pine-dark: #1d5a3b;
+    --xmas-pine-mid: #2c7a50;
+    --xmas-pine-light: #47986b;
+    --xmas-pine-frost: rgba(255, 255, 255, 0.72);
+    --xmas-berry-base: #c92a33;
+    --xmas-berry-mid: #df3a42;
+    --xmas-berry-shine: rgba(255, 255, 255, 0.88);
+    --xmas-berry-shadow: rgba(65, 16, 20, 0.28);
 }
 
 /* 侧栏宽度：侧栏与对话列宽度公式共用，用户开合时过渡，分隔线在每一帧保持不动。 */
@@ -642,6 +664,32 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     }
 }
 
+@keyframes christmas-snow-fall {
+    0% {
+        transform: translate3d(0, -10px, 0) rotate(0deg);
+        opacity: 0;
+    }
+    14% {
+        opacity: var(--flake-opacity, 0.72);
+    }
+    82% {
+        opacity: var(--flake-opacity, 0.72);
+    }
+    100% {
+        transform: translate3d(var(--flake-drift, 10px), 66px, 0) rotate(var(--flake-spin, 140deg));
+        opacity: 0;
+    }
+}
+
+@keyframes christmas-snow-sway {
+    0%, 100% {
+        margin-left: 0;
+    }
+    50% {
+        margin-left: var(--flake-sway, 5px);
+    }
+}
+
 .pudding-composer-shell {
     container-type: inline-size;
     box-shadow: 0 10px 28px -18px rgb(0 0 0 / 0.2);
@@ -796,9 +844,165 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     mask-composite: exclude;
 }
 
+.pudding-composer-shell.is-christmas:not(.is-mic-active) {
+    border-color: var(--xmas-shell-border);
+}
+
+.pudding-composer-shell.is-christmas:not(.is-mic-active):focus-within {
+    border-color: var(--xmas-shell-focus-border);
+}
+
+.pudding-composer-christmas-layer {
+    pointer-events: none;
+    user-select: none;
+}
+
+.pudding-composer-christmas-snow {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: calc(100% - 4px);
+    height: 64px;
+    overflow: hidden;
+    z-index: 12;
+    -webkit-mask-image:
+        linear-gradient(to bottom, transparent 0%, #000 32%, #000 84%, transparent 100%),
+        linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+        linear-gradient(to bottom, transparent 0%, #000 32%, #000 84%, transparent 100%),
+        linear-gradient(to right, transparent 0%, #000 8%, #000 92%, transparent 100%);
+    mask-composite: intersect;
+}
+
+.xmas-flake {
+    position: absolute;
+    top: 0;
+    left: var(--flake-x, 50%);
+    animation:
+        christmas-snow-fall var(--flake-dur, 7s) linear var(--flake-delay, 0s) infinite,
+        christmas-snow-sway var(--flake-sway-dur, 3.6s) ease-in-out var(--flake-delay, 0s) infinite;
+    will-change: transform, opacity;
+}
+
+.xmas-flake-dot {
+    width: var(--flake-size, 4px);
+    height: var(--flake-size, 4px);
+    border-radius: 999px;
+    background: radial-gradient(circle at 35% 35%, var(--xmas-flake-dot-core) 0%, var(--xmas-flake-dot) 78%, transparent 100%);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--xmas-flake-dot) 45%, transparent);
+}
+
+.xmas-flake-crystal {
+    width: var(--flake-size, 10px);
+    height: var(--flake-size, 10px);
+    color: var(--xmas-flake-crystal);
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--xmas-flake-crystal) 30%, transparent));
+}
+
+.xmas-flake-crystal svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.pudding-composer-christmas-bg {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    z-index: 0;
+    background:
+        radial-gradient(240px 92px at 36px 0px, var(--xmas-bg-pine-glow) 0%, transparent 72%),
+        radial-gradient(280px 96px at calc(100% - 42px) 100%, var(--xmas-bg-warm-glow) 0%, transparent 74%),
+        linear-gradient(180deg, var(--xmas-bg-top-wash) 0%, transparent 62%);
+}
+
+.xmas-bg-watermark-tr {
+    position: absolute;
+    top: -6px;
+    right: 14px;
+    width: 108px;
+    height: 62px;
+    color: var(--xmas-bg-watermark-stroke);
+}
+
+.xmas-bg-watermark-bl {
+    position: absolute;
+    bottom: -4px;
+    left: 16px;
+    width: 112px;
+    height: 50px;
+    color: var(--xmas-bg-watermark-pine);
+}
+
+.xmas-bg-watermark-br {
+    position: absolute;
+    bottom: -8px;
+    right: 8px;
+    width: 52px;
+    height: 52px;
+    opacity: 0.65;
+    color: var(--xmas-bg-watermark-stroke);
+}
+
+.pudding-composer-christmas-snowcap {
+    position: absolute;
+    top: -5px;
+    left: 20px;
+    right: 20px;
+    height: 15px;
+    z-index: 14;
+}
+
+.pudding-conversation[data-assistant-appearance] .pudding-composer-christmas-snowcap {
+    right: calc(var(--pudding-composer-bottom-dock-inline-safe) + 0.25rem);
+}
+
+.pudding-composer-christmas-snowcap svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 1.5px 2px var(--xmas-snowcap-shadow));
+}
+
+.pudding-composer-christmas-sprig {
+    position: absolute;
+    top: -14px;
+    left: 8px;
+    width: 68px;
+    height: 36px;
+    z-index: 16;
+    filter: drop-shadow(0 1.5px 2.5px rgba(0, 0, 0, 0.14));
+}
+
+.pudding-composer-christmas-sprig svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+[data-composer-queue] ~ .pudding-composer-shell .pudding-composer-christmas-snow,
+[data-composer-queue] ~ .pudding-composer-shell .pudding-composer-christmas-snowcap,
+[data-composer-queue] ~ .pudding-composer-shell .pudding-composer-christmas-sprig {
+    display: none;
+}
+
+:is([data-main-approval], [data-input-flow-panel]) ~ .pudding-composer-shell .pudding-composer-christmas-snow {
+    display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .pudding-composer-shell.is-mic-active {
+    .pudding-composer-shell.is-mic-active,
+    .xmas-flake {
         animation: none;
+    }
+
+    .xmas-flake {
+        top: var(--flake-static-y, 26px);
+        opacity: calc(var(--flake-opacity, 0.72) * 0.85);
     }
 }
 
@@ -1235,6 +1439,28 @@ html[data-sidebar-resizing="true"] :is(webview, iframe) {
     --phase-executing-tool: oklch(0.789 0.154 211.53);
     --phase-error: var(--destructive);
     --phase-cancelled: var(--muted-foreground);
+    --xmas-flake-dot: rgba(240, 247, 255, 0.88);
+    --xmas-flake-dot-core: rgba(255, 255, 255, 0.98);
+    --xmas-flake-crystal: rgba(226, 240, 255, 0.86);
+    --xmas-shell-border: rgba(196, 222, 248, 0.2);
+    --xmas-shell-focus-border: rgba(196, 222, 248, 0.34);
+    --xmas-bg-top-wash: rgba(140, 186, 238, 0.11);
+    --xmas-bg-pine-glow: rgba(56, 152, 98, 0.11);
+    --xmas-bg-warm-glow: rgba(242, 192, 98, 0.085);
+    --xmas-bg-watermark-stroke: rgba(214, 232, 255, 0.11);
+    --xmas-bg-watermark-pine: rgba(96, 184, 134, 0.105);
+    --xmas-snowcap-top: rgba(246, 250, 255, 0.94);
+    --xmas-snowcap-bottom: rgba(192, 218, 246, 0.78);
+    --xmas-snowcap-stroke: rgba(255, 255, 255, 0.58);
+    --xmas-snowcap-shadow: rgba(0, 0, 0, 0.44);
+    --xmas-pine-dark: #256e49;
+    --xmas-pine-mid: #389463;
+    --xmas-pine-light: #5ab683;
+    --xmas-pine-frost: rgba(235, 246, 255, 0.55);
+    --xmas-berry-base: #d9343d;
+    --xmas-berry-mid: #ef4b54;
+    --xmas-berry-shine: rgba(255, 245, 245, 0.9);
+    --xmas-berry-shadow: rgba(0, 0, 0, 0.52);
 }
 
 [data-slot="dialog-overlay"],

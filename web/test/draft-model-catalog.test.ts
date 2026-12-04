@@ -12,16 +12,17 @@ const { loadAvailableModels } = await server.ssrLoadModule("/src/hooks/useModelC
 const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
 const { configureRemoteAPIBase, remoteMetadataURL } = await server.ssrLoadModule("/src/state/apiBase.ts");
 const { DraftConversation, draftModelStatus, submitDraftConversation } = await server.ssrLoadModule("/src/components/DraftConversation.tsx");
+const { ModelReasoningPicker } = await server.ssrLoadModule("/src/components/ModelReasoningPicker.tsx");
 const { CodexAccountStatus } = await server.ssrLoadModule("/src/components/CodexAccountMenu.tsx");
 const { ClientCapabilitiesContext, remoteCapabilities, desktopCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
 const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
 const { useDraftStore, defaultDraftKey } = await server.ssrLoadModule("/src/state/draftStore.ts");
+const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
 const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
 const { bundledCatalog } = await server.ssrLoadModule("/src/lib/userMessages.ts");
 const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
 const { buildDraftSubmitParts } = await server.ssrLoadModule("/src/lib/submitParts.ts");
-const { default: antigravityIcon } = await server.ssrLoadModule("/src/assets/mcp-clients/antigravity.png");
 setLocale("en");
 
 const profile = {
@@ -118,7 +119,10 @@ async function draftHTML(remote: boolean, selectedModel = "mock", options: { pro
   const metadataURL = remoteMetadataURL("/models");
   if (options.localAgent === "antigravity") client.setQueryData(remote ? ["remote-antigravity-models", metadataURL] : queryKeys.localAgentCatalog(), {
     status: "ready", image: true, audio: false, embeddedContext: true,
-    models: [{ id: "flash", displayName: "ACP Flash", reasoningOptions: [{ value: "low", name: "Low" }], defaultReasoning: "low" }],
+    models: [
+      { id: "flash", displayName: "ACP Flash", reasoningOptions: [{ value: "low", name: "Low" }], defaultReasoning: "low" },
+      { id: "gemini-4-neon", displayName: "Gemini 4 Neon", reasoningOptions: [{ value: "low", name: "Low" }], defaultReasoning: "low" },
+    ],
   });
   if (options.localAgent === "codex") {
     const accountKey = remote ? queryKeys.remoteCodexAccount(metadataURL) : queryKeys.codexAccount();
@@ -237,13 +241,66 @@ test("a ready local Agent enables the first desktop draft without any API profil
   assert.doesNotMatch(html, /pudding-draft-preset-grid/);
   assert.doesNotMatch(html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] || "", /\sdisabled(?:=|\s|>)/);
   assert.match(html, /Antigravity/);
-  assert.ok(antigravityIcon);
-  assert.ok(html.includes(`src="${antigravityIcon}"`), "Antigravity uses the bundled PNG without a system App icon");
+  assert.match(html, /data-brand-icon="antigravity"[^>]*><svg\b/, "Antigravity uses the bundled SVG mark without a system App icon");
 
   const systemIconURL = "data:image/png;base64,system-antigravity-icon";
   const withSystemIcon = await draftHTML(false, "flash", { profiles: [], localAgent: "antigravity", antigravityIconURL: systemIconURL });
-  assert.ok(withSystemIcon.includes(`src="${antigravityIcon}"`), "Antigravity also uses the bundled PNG when a system App icon is cached");
+  assert.match(withSystemIcon, /data-brand-icon="antigravity"[^>]*><svg\b/, "Antigravity also uses the bundled SVG mark when a system App icon is cached");
   assert.ok(!withSystemIcon.includes(`src="${systemIconURL}"`));
+
+  const withGeminiModel = await draftHTML(false, "gemini-4-neon", { profiles: [], localAgent: "antigravity" });
+  assert.match(withGeminiModel, /data-brand-icon="gemini"[^>]*><svg\b/, "Local agent trigger shows the specific model brand mark");
+
+  configureRemoteAPIBase("desktop-test");
+  configureCookieAuthentication(false);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  client.setQueryData(queryKeys.providers(), { providers: [profile] });
+  const initialDisplayNames = useModelDisplayNameStore.getInitialState();
+  const previousDisplayNames = { byKey: initialDisplayNames.byKey };
+  const remembered = { "local_agent:antigravity:gemini-pro-orchestrator-neon": "Orchestrator (Neon)" };
+  useModelDisplayNameStore.setState({ byKey: remembered });
+  Object.assign(initialDisplayNames, { byKey: remembered });
+  try {
+    const pickerHTML = renderToString(React.createElement(
+      QueryClientProvider,
+      { client },
+      React.createElement(
+        ClientCapabilitiesContext.Provider,
+        { value: desktopCapabilities },
+        React.createElement(
+          AppTooltipProvider,
+          null,
+          React.createElement(ModelReasoningPicker, {
+            token: "desktop-token",
+            session: {
+              id: "session-orchestrator",
+              title: "",
+              provider: "local_agent:antigravity",
+              model: "gemini-pro-orchestrator-neon",
+              activeMode: "code",
+              modeLease: "session",
+              pinned: false,
+              pinnedOrder: 0,
+              createdAt: "2026-10-06T00:00:00Z",
+              updatedAt: "2026-10-06T00:00:00Z",
+              lastActivityAt: "2026-10-06T00:00:00Z",
+              running: false,
+              approvalMode: "auto",
+              backgroundProcessCount: 0,
+            },
+            reasoningValue: "",
+            onReasoningChange: () => {},
+          }),
+        ),
+      ),
+    ));
+    assert.ok(pickerHTML.includes("Orchestrator (Neon)"));
+    assert.ok(!pickerHTML.includes("Gemini Pro Orchestrator Neon"));
+  } finally {
+    client.clear();
+    Object.assign(initialDisplayNames, previousDisplayNames);
+    useModelDisplayNameStore.setState({ byKey: {} });
+  }
 });
 
 test("model setup does not wait for greeting content or show a Studio creation title", async () => {

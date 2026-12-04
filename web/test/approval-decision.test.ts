@@ -361,6 +361,37 @@ test("command approval merges command and full non-truncated paths into one cont
   } finally { await ui.cleanup(); }
 });
 
+test("an Antigravity plan is readable before choosing the agent's permission option", async () => {
+  const plan = "## Proposed changes\n\n1. Review the diff.";
+  const ui = await panel("agent", async (_url, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)), { optionID: "reject-plan" });
+    ui.complete();
+    return Response.json({ status: "denied", session: approvedSession });
+  }, "en", false, {
+    source: "Antigravity",
+    toolCall: { name: "exit_plan_mode", title: "Run exit_plan_mode", rawInput: {
+      plan, reason: "Ready for review",
+    } },
+    options: [
+      { optionId: "allow-plan", name: "Allow", kind: "allow_once" },
+      { optionId: "reject-plan", name: "Deny", kind: "reject_once" },
+    ],
+  });
+  try {
+    const panelNode = document.querySelector("[data-approval-panel]")!;
+    assert.equal(panelNode.querySelector("h2")?.textContent, "Proposed changes");
+    assert.equal(panelNode.querySelector("ol li")?.textContent, "Review the diff.");
+    assert.deepEqual(JSON.parse(panelNode.querySelector("[data-agent-permission-details]")!.textContent!), { reason: "Ready for review" });
+    const source = [...panelNode.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === translate("project.browserSource", "en"));
+    assert.ok(source);
+    await act(async () => source.click());
+    assert.equal(panelNode.querySelector("pre code")?.textContent, plan);
+    assert.equal(ui.posts.length, 0);
+    await ui.click("deny");
+    assert.equal(ui.posts.length, 1);
+  } finally { await ui.cleanup(); }
+});
+
 test("ACP command approval renders source badge, combined command/cwd, native flags, and structured options without content:null", async () => {
   const cwd = "/Users/developer/workspace/github.com/teatak/pudding-desktop/.codex-tmp/acp-probe/workspace";
   const ui = await panel("agent", async (_url, init) => {

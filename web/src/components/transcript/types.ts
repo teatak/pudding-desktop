@@ -84,6 +84,7 @@ export type TurnHeaderVM = {
 export type TurnModelVM = {
   model: string;
   provider?: string;
+  displayName?: string;
 };
 
 export type TurnDisclosureState = {
