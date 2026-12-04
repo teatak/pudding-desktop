@@ -9,6 +9,7 @@ Based on 0.21.0 with Core pinned to `01c2ac43`. Both versions use database schem
 - The composer shows a holiday theme from December 1 through 25.
 - Refreshed navigation and provider icons. Model names are easier to read in the picker and conversation history.
 - Updated archive and download notifications, with clearer **Undo** and **Show in folder** actions.
+- Fixed notification details sometimes reopening after you collapse them with the keyboard.
 
 ### Agents and images
 

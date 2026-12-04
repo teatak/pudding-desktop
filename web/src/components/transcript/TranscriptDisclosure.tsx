@@ -93,6 +93,7 @@ export function TranscriptDisclosure({
   const resolvedOpen = open ?? localOpen;
   const [mounted, setMounted] = useState(resolvedOpen);
   const [visualOpen, setVisualOpen] = useState(resolvedOpen);
+  const detailsOpen = resolvedOpen || mounted;
   const measureItem = useContext(TranscriptItemMeasureContext);
   const previousLayoutRef = useRef({ expandable, open: resolvedOpen, mounted });
 
@@ -194,8 +195,11 @@ export function TranscriptDisclosure({
   return (
     <details
       className={cn("min-w-0 max-w-full overflow-hidden text-[13px] leading-[1.5] text-foreground/70", className)}
-      open={resolvedOpen || mounted}
-      onToggle={onToggle}
+      open={detailsOpen}
+      onToggle={(event) => {
+        // Our render can queue a toggle event while the exit animation keeps the element open.
+        if (event.currentTarget.open !== detailsOpen) onToggle?.(event);
+      }}
     >
       <summary
         className="group/disclosure grid h-6 w-fit max-w-full cursor-default list-none grid-cols-[18px_minmax(0,1fr)] items-center gap-1 pr-1 outline-none hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset [&::-webkit-details-marker]:hidden"

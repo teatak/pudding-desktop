@@ -192,7 +192,12 @@ test("notification details mount on demand, survive remount and open the source 
     await act(async () => { render(); });
     assert.equal(details().open, true, "virtualized remount must preserve expansion");
     await act(async () => { summary().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
-    assert.equal(details().open, false);
+    const collapseDeadline = Date.now() + 5000;
+    while (details().open && Date.now() < collapseDeadline) {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+    }
+    assert.equal(details().open, false, "keyboard collapse must settle after the exit animation");
+    assert.equal(container.querySelector("pre"), null, "collapsed notifications must unmount their payload");
     const formatsBeforeOpen = formats;
     await act(async () => {
       (container.querySelector("[data-widget-notification-open]") as HTMLButtonElement).click();
