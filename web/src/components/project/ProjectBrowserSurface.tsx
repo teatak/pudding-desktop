@@ -43,6 +43,7 @@ import type { ProjectGitRepositoryState } from "./git/types";
 import { ProjectSidebar, type ProjectSidebarView } from "./ProjectSidebar";
 import { ProjectSearch } from "./ProjectSearch";
 import { ProjectTree } from "./ProjectTree";
+import { hasDirectoryRows, projectDirectoryQuery } from "./projectTreeRows";
 import { projectBrowserError } from "./projectErrors";
 import { projectAbsolutePath, projectParentPath, projectPathContains, projectSelectionKey, projectTabKey } from "./projectPaths";
 import { resolveProjectFileReveal, type ProjectEditorReveal } from "./projectReveal";
@@ -173,9 +174,6 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
   const activeTurnDiff = activePreview?.source === "turn-diff" ? activePreview : undefined;
   const imageOnly = activePreview?.source === "image" && rootsQuery.data !== undefined && roots.every(root => root.temporary);
   const narrow = surfaceMode === "narrow";
-  const singlePane = narrow || imageOnly;
-  const treeVisible = !singlePane || narrowPane === "tree";
-  const viewerVisible = !singlePane || narrowPane === "viewer";
   const compact = surfaceMode !== "wide";
   const activeTurnChanges = useMemo(
     () => turnFileDiffChanges(activeTurnDiff?.fileChanges || []),
@@ -217,6 +215,18 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     root,
     status: gitQueries[index]?.data,
   })).filter(showProjectGitRepository);
+  // Keep observing the lone scratch directory while its sidebar is hidden so the first file can bring it back.
+  const inspectScratch = !imageOnly && roots.length === 1 && roots[0].temporary;
+  const scratchQueries = inspectScratch
+    ? [{ ...projectDirectoryQuery(token, sessionID, roots[0].id, "."), enabled: active }]
+    : [];
+  const [scratchListing] = useQueries({ queries: scratchQueries });
+  const hasSidebar = rootsQuery.isError || (roots.length > 0 && !inspectScratch)
+    || hasDirectoryRows(scratchListing) || gitRepositories.length > 0;
+  const singlePane = narrow || imageOnly || !hasSidebar;
+  const pane = hasSidebar ? narrowPane : "viewer";
+  const treeVisible = !singlePane || pane === "tree";
+  const viewerVisible = !singlePane || pane === "viewer";
   const gitStatuses = new Map(gitRepositories.flatMap((repository) => (
     repository.status?.available
       ? repository.status.files.map((file) => [projectGitFileKey(repository.root.id, file.path), file] as const)
@@ -707,7 +717,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       reveal={editorReveal}
       selection={activePreview ? undefined : workspace.selected}
       sessionID={sessionID}
-      sidebarView={sidebarView}
+      sidebarView={hasSidebar ? sidebarView : "files"}
       tabs={workspace.tabs}
       openFiles={workspace.openFiles}
       roots={roots}
@@ -729,7 +739,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       onReference={referenceSelection}
       onRequestClose={requestClose}
       onReveal={revealInTree}
-      onShowFiles={narrow && !imageOnly ? () => setNarrowPane("tree") : undefined}
+      onShowFiles={narrow && hasSidebar && !imageOnly ? () => setNarrowPane("tree") : undefined}
     />
   );
   return (
@@ -765,7 +775,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
           minSize={compact ? projectSidebarLayout.minWidthPx : 180} maxSize={projectSidebarLayout.maxWidthPx}>
           {projectSidebar}
         </ResizablePanel>
-        <ResizableHandle elementRef={sidebarHandleRef} disabled={singlePane} className={cn("pudding-project-browser-resize-handle cursor-ew-resize after:cursor-ew-resize", singlePane && "hidden")}
+        <ResizableHandle elementRef={sidebarHandleRef} disabled={singlePane} className={cn("pudding-project-browser-resize-handle cursor-ew-resize bg-[var(--workspace-border)] transition-colors hover:bg-foreground/20 after:cursor-ew-resize", singlePane && "hidden")}
           onKeyDownCapture={(event) => {
             if (["ArrowLeft", "ArrowRight", "Home", "End", "Enter"].includes(event.key)) sidebarInteractionWidth.current = surfaceRef.current?.clientWidth;
           }} />

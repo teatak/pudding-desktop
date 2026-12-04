@@ -127,8 +127,10 @@ test('empty temporary roots stay hidden and reappear when files arrive, includin
   ];
   const expanded = new Set(['tmp:nested']);
   assert.deepEqual(projectTreeDirectories(roots, expanded).map(({ root, path }: any) => [root.id, path]), [['tmp', '.']], 'refresh the temporary root without fetching its collapsed descendants');
-  const listings = new Map<string, any>([['tmp:.', { data: { entries: [] } }]]);
+  const listings = new Map<string, any>();
   const keys = () => projectTreeRows(roots, expanded, listings).map(({ key }: any) => key);
+  assert.deepEqual(keys(), ['r:.'], 'the temporary root stays hidden while the first listing is pending');
+  listings.set('tmp:.', { data: { entries: [] } });
   assert.deepEqual(keys(), ['r:.'], 'empty regular roots remain visible');
   listings.set('tmp:.', { data: { entries: [{ name: 'result.txt', path: 'result.txt', type: 'file' }] } });
   assert.deepEqual(keys(), ['r:.', 'tmp:.']);

@@ -2256,15 +2256,24 @@ async function verifyChatImageLinks(sessionID, projectRoot) {
   })()`);
   const hasWarning = key => js(`import('/src/i18n/index.ts').then(({ translate }) =>
     [...document.querySelectorAll('[data-sonner-toast]')].some(el => el.textContent.includes(translate(${q(key)}, 'zh-CN'))))`);
-  const [filesLabel, backLabel] = await js(`import('/src/i18n/index.ts').then(({ translate }) =>
-    ['project.browserFiles', 'project.browserBackToFile'].map(key => translate(key, 'zh-CN')))`);
+  const [filesLabel, backLabel, closeLabel, startTitle, collapseLabel, openLabel] = await js(`import('/src/i18n/index.ts').then(({ translate }) =>
+    ['project.browserFiles', 'project.browserBackToFile', 'project.browserCloseTab', 'workspace.projectStartTitle', 'workspace.collapse', 'workspace.open'].map(key => translate(key, 'zh-CN')))`);
   const filesButton = `[data-project-workspace] #viewer button[aria-label="${filesLabel}"]`;
   const backButton = `[data-project-workspace] nav button[aria-label="${backLabel}"]`;
-  const projectTreeWidth = () => js(`document.querySelector('[data-project-tree]')?.getBoundingClientRect().width ?? 0`);
-  const treeShowsProject = () => js(`(() => {
-    const tree = document.querySelector('[data-project-tree]');
-    return tree?.getBoundingClientRect().width > 0 && tree.innerText.includes('project-poster.svg');
+  const closeOutside = `[data-project-workspace] button[aria-label="${closeLabel} outside-poster.svg"]`;
+  const emptyStartFillsWorkspace = () => js(`(() => {
+    const workspace = document.querySelector('[data-project-workspace]');
+    const start = workspace?.querySelector(${q(`section[aria-label="${startTitle}"]`)});
+    return workspace?.clientWidth > 0 && start?.clientWidth >= workspace.clientWidth - 2
+      && !workspace.querySelector('[data-project-search] input')?.getClientRects().length
+      && !document.querySelector(${q(filesButton)});
   })()`);
+  const projectTreeWidth = () => js(`document.querySelector('[data-project-tree]')?.getBoundingClientRect().width ?? 0`);
+  const treeShowsFile = name => js(`(() => {
+    const tree = document.querySelector('[data-project-tree]');
+    return tree?.getBoundingClientRect().width > 0 && tree.innerText.includes(${q(name)});
+  })()`);
+  const treeShowsProject = () => treeShowsFile('project-poster.svg');
   window.setContentSize(1440, 920);
   await openChatImage('Project poster');
   await waitFor(() => visiblePoster('project-poster.svg'), 'authorized project image opens directly in the file viewer');
@@ -2326,14 +2335,82 @@ async function verifyChatImageLinks(sessionID, projectRoot) {
   assert.ok(await visiblePoster('outside-poster.svg'));
   assert.equal(await projectTreeWidth(), 0);
   assert.equal(await js(`Boolean(document.querySelector(${q(filesButton)}))`), false, 'the narrow preview also omits the empty tree button');
+  await click(closeOutside);
+  await waitFor(emptyStartFillsWorkspace, 'closing the image in a narrow empty workspace shows only the start page');
   window.webContents.setZoomFactor(1);
   window.setContentSize(1440, 920);
+  await selectSurface('总览');
+  await selectSurface('项目');
+  await waitFor(emptyStartFillsWorkspace, 'opening the empty project directly uses the full wide pane');
+  await screenshot('empty-project');
   await api(`/sessions/${sessionID}/directories`, 'PUT', { rootDirs: [projectRoot] });
+  await waitFor(treeShowsProject, 'adding a folder brings back the tree without opening a file');
   await openChatImage('Outside poster');
-  await waitFor(treeShowsProject, 'a separately authorized directory also appears beside an external image');
-  assert.ok(await visiblePoster('outside-poster.svg'));
+  await waitFor(() => visiblePoster('outside-poster.svg'), 'the external image reopens beside the separately authorized directory');
+  assert.ok(await treeShowsProject());
   check('image previews hide an empty file tree, retain project or authorized directories, and support narrow-window round trips');
   check('a real click or Enter opens the linked image beside the chat without a dialog; synthetic clicks and invalid images leave the preview in place');
+  await click(closeOutside);
+  const emptyProject = await api('/projects', 'POST', { name: 'Empty project', rootDirs: [] });
+  await api(`/sessions/${sessionID}`, 'PATCH', { projectID: emptyProject.id });
+  const scratch = path.join(home, 'temp', '.code', sessionID);
+  fs.mkdirSync(scratch, { recursive: true });
+  await api(`/sessions/${sessionID}/directories`, 'PUT', { rootDirs: [] });
+  await waitFor(emptyStartFillsWorkspace, 'an empty scratch directory also leaves the start page full width');
+
+  // Reopen without cached results and hold each real directory response across a paint.
+  await click(`button[aria-label="${collapseLabel}"]`);
+  await waitFor(() => js(`!document.querySelector('[data-project-workspace][aria-hidden="false"]')`), 'project workspace collapsed');
+  await js(`import('/src/main.tsx').then(({ router }) => router.options.context.queryClient.removeQueries({
+    queryKey: ['session', ${q(sessionID)}, 'project'], type: 'inactive'
+  }))`);
+  await js(`(() => {
+    const fetch = window.fetch;
+    const prefix = ${q(`/sessions/${sessionID}/project/`)};
+    const gates = { roots: Promise.withResolvers(), files: Promise.withResolvers(), git: Promise.withResolvers() };
+    let sidebarFrames = 0;
+    let frame = requestAnimationFrame(function sample() {
+      const tree = document.querySelector('[data-project-workspace][aria-hidden="false"] [data-project-tree]');
+      if (tree?.getBoundingClientRect().width > 0) sidebarFrames++;
+      frame = requestAnimationFrame(sample);
+    });
+    window.__projectLoad = {
+      gates, stopSampling: () => { cancelAnimationFrame(frame); return sidebarFrames; },
+      restore: () => { window.fetch = fetch; }
+    };
+    window.fetch = async (...args) => {
+      const url = new URL(args[0] instanceof Request ? args[0].url : args[0], location.href);
+      let gate;
+      if (url.pathname.endsWith(prefix + 'tree')) gate = url.searchParams.has('rootID') ? gates.files : gates.roots;
+      if (url.pathname.endsWith(prefix + 'git/status')) gate = gates.git;
+      if (gate) {
+        gate.requested = true;
+        await gate.promise;
+      }
+      return fetch(...args);
+    };
+  })()`);
+  await click(`button[aria-label="${openLabel}"]`);
+  for (const stage of ['roots', 'files', 'git']) {
+    await waitFor(() => js(`Boolean(window.__projectLoad.gates.${stage}.requested)`), `cold workspace requests ${stage}`);
+    await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    assert.ok(await emptyStartFillsWorkspace(), `the start page fills the workspace during the ${stage} request`);
+    if (stage !== 'git') await js(`window.__projectLoad.gates.${stage}.resolve()`);
+  }
+  assert.equal(await js('window.__projectLoad.stopSampling()'), 0, 'opening the empty workspace never paints a file tree');
+  const firstFile = path.join(scratch, 'first-result.txt');
+  fs.writeFileSync(firstFile, 'first result');
+  await waitFor(() => treeShowsFile('first-result.txt'), 'the first scratch file restores the tree even while Git is pending');
+  await js(`(() => {
+    window.__projectLoad.gates.git.resolve();
+    window.__projectLoad.gates.files = Promise.withResolvers();
+  })()`);
+  fs.unlinkSync(firstFile);
+  await waitFor(() => js('Boolean(window.__projectLoad.gates.files.requested)'), 'directory refresh is pending');
+  assert.ok(await treeShowsFile('first-result.txt'), 'the current tree stays visible during a refresh');
+  await js('window.__projectLoad.gates.files.resolve(); window.__projectLoad.restore()');
+  await waitFor(emptyStartFillsWorkspace, 'removing the last scratch file hides the sidebar again');
+  check('an empty workspace opens without a visible tree frame and updates as temporary files arrive and disappear');
 }
 
 async function verifyIntegratedProjectSearch(sessionID, secondaryID, projectRoot) {

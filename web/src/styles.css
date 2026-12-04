@@ -189,7 +189,7 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --sidebar-accent-foreground: oklch(0.2 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: var(--ring);
-    --shell-divider: oklch(0.86 0 0 / 64%);
+    --shell-divider: oklch(0 0 0 / 7%);
     --shell-layer-shadow: oklch(0 0 0 / 7%);
     /* macOS 红绿灯横向让位:浏览器 0;Electron 壳模式由 data-shell 切换,
        全屏时红绿灯隐藏、让位归零。 */
@@ -253,7 +253,7 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --workspace-chrome-background: var(--workspace-background);
     --workspace-panel-background: var(--workspace-background);
     --workspace-tree-background: var(--workspace-background);
-    --workspace-border: oklch(0.895 0 0);
+    --workspace-border: oklch(0 0 0 / 7%);
     --workspace-border-subtle: var(--workspace-border);
     --workspace-resize-border: var(--workspace-border);
     --workspace-segment-background: color-mix(in oklch, var(--workspace-panel-background) 65%, transparent);
@@ -1138,7 +1138,7 @@ html[data-sidebar-resizing="true"] :is(webview, iframe) {
     --sidebar-accent-foreground: oklch(0.96 0 0);
     --sidebar-border: oklch(1 0 0 / 12%);
     --sidebar-ring: var(--ring);
-    --shell-divider: oklch(1 0 0 / 10%);
+    --shell-divider: oklch(1 0 0 / 8%);
     /* 暗色下不画主区域描边和左侧投影，只靠外框与主区域的底色区分。 */
     --shell-frame-ring: transparent;
     --shell-frame-shadow: transparent;
@@ -1153,7 +1153,7 @@ html[data-sidebar-resizing="true"] :is(webview, iframe) {
     --workspace-chrome-background: var(--workspace-background);
     --workspace-panel-background: color-mix(in oklch, var(--background), var(--card) 14%);
     --workspace-tree-background: var(--workspace-panel-background);
-    --workspace-border: oklch(1 0 0 / 9%);
+    --workspace-border: oklch(1 0 0 / 8%);
     --workspace-border-subtle: var(--workspace-border);
     --workspace-resize-border: var(--workspace-border);
     --workspace-segment-background: color-mix(in oklch, var(--background) 45%, transparent);

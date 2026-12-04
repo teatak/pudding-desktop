@@ -3,14 +3,11 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, File } from "@/components/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import {
-  listProjectTree,
-  type ProjectBrowserRoot,
-  type ProjectGitStatusFile,
-  type ProjectTreeEntry,
-  type ProjectTreeResponse,
+import type {
+  ProjectBrowserRoot,
+  ProjectGitStatusFile,
+  ProjectTreeEntry,
 } from "@/api/client";
-import { queryKeys } from "@/api/queryKeys";
 import { Spinner } from "@/components/Spinner";
 import { useI18n } from "@/i18n";
 import {
@@ -26,7 +23,7 @@ import { projectGitFileKey, projectGitStatusLabel, projectGitStatusTone } from "
 import { projectBrowserError } from "./projectErrors";
 import { projectAbsolutePath, projectParentPath } from "./projectPaths";
 import { projectTreeFolderLabelInset, projectTreeGuideInset, projectTreeNodeInset } from "./projectTreeLayout";
-import { projectTreeDirectories, projectTreeRows } from "./projectTreeRows";
+import { projectDirectoryQuery, projectTreeDirectories, projectTreeRows } from "./projectTreeRows";
 import type { ProjectEntryTarget, ProjectSelection, ProjectTreeReveal } from "./types";
 
 type TreeRevealProps = {
@@ -89,14 +86,12 @@ export function ProjectTree({
   // of view must not stop watching its children or discard their loading state.
   const queries = useQueries({
     queries: directories.map(({ root, path }) => ({
+      ...projectDirectoryQuery(token, sessionID, root.id, path),
       enabled: active,
-      queryKey: queryKeys.projectTree(sessionID, root.id, path),
-      queryFn: () => listProjectTree(token, sessionID, root.id, path),
-      staleTime: 5_000,
     })),
   });
   const listings = new Map(directories.map(({ root, path }, index) => [
-    `${root.id}:${path}`, { data: queries[index].data as ProjectTreeResponse | undefined, error: queries[index].error },
+    `${root.id}:${path}`, { data: queries[index].data, error: queries[index].error },
   ]));
   const rows = projectTreeRows(roots, expandedKeySet, listings);
   const virtualizer = useVirtualizer({

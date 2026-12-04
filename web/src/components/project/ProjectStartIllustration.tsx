@@ -1,36 +1,79 @@
-import { Folder, GitBranch } from "@/components/icons";
-
 export function ProjectStartIllustration() {
   return (
-    <div aria-hidden="true" className="flex items-center -space-x-3">
-      <div className="grid size-14 -rotate-12 place-items-center rounded-2xl border border-amber-500/15 dark:border-amber-300/20 bg-amber-50 text-amber-600 dark:text-amber-300/85 dark:bg-[#302920]">
-        <Folder className="size-6" strokeWidth={1.5} />
-      </div>
-      <div className="relative z-10 flex h-20 w-28 flex-col overflow-hidden rounded-2xl border border-indigo-500/20 dark:border-indigo-300/25 bg-indigo-50 dark:bg-[#282838]">
-        <div className="flex h-6 shrink-0 items-center gap-1 border-b border-indigo-500/10 dark:border-indigo-300/15 px-2.5">
-          <span className="size-1 rounded-full bg-indigo-400/70 dark:bg-indigo-300/75" />
-          <span className="size-1 rounded-full bg-indigo-400/45 dark:bg-indigo-300/45" />
-          <span className="size-1 rounded-full bg-indigo-400/25 dark:bg-indigo-300/30" />
-          <span className="ml-2 h-1.5 w-8 rounded-full bg-indigo-500/15 dark:bg-indigo-300/20" />
-        </div>
-        <div className="flex flex-1 items-center gap-2 px-3">
-          <div className="flex flex-col gap-1.5 border-r border-indigo-500/10 dark:border-indigo-300/15 pr-1.5">
-            <span className="size-1 rounded-sm bg-indigo-500/20 dark:bg-indigo-300/30" />
-            <span className="size-1 rounded-sm bg-indigo-500/20 dark:bg-indigo-300/30" />
-            <span className="size-1 rounded-sm bg-indigo-500/20 dark:bg-indigo-300/30" />
-            <span className="size-1 rounded-sm bg-indigo-500/20 dark:bg-indigo-300/30" />
-          </div>
-          <div className="flex flex-1 flex-col gap-1.5">
-            <span className="h-1 w-8 rounded-full bg-indigo-500/50 dark:bg-indigo-300/60" />
-            <span className="ml-2 h-1 w-10 rounded-full bg-teal-500/40 dark:bg-teal-300/45" />
-            <span className="ml-2 h-1 w-6 rounded-full bg-indigo-500/25 dark:bg-indigo-300/30" />
-            <span className="h-1 w-4 rounded-full bg-indigo-500/50 dark:bg-indigo-300/60" />
-          </div>
-        </div>
-      </div>
-      <div className="grid size-14 rotate-12 place-items-center rounded-2xl border border-emerald-500/15 dark:border-emerald-300/20 bg-emerald-50 text-emerald-600 dark:text-emerald-300/85 dark:bg-[#202e29]">
-        <GitBranch className="size-6" strokeWidth={1.5} />
-      </div>
-    </div>
+    <svg
+      aria-hidden="true"
+      className="h-20 w-28 text-foreground"
+      fill="none"
+      viewBox="0 0 112 80"
+    >
+      {/* Subtle back sheet outline for light depth */}
+      <rect
+        height="50"
+        rx="9"
+        stroke="currentColor"
+        strokeDasharray="3 3"
+        strokeOpacity="0.14"
+        strokeWidth="1.2"
+        width="68"
+        x="28"
+        y="9"
+      />
+      {/* Main code document frame */}
+      <rect
+        fill="var(--workspace-panel-background, var(--background))"
+        height="54"
+        rx="10"
+        stroke="currentColor"
+        strokeOpacity="0.22"
+        strokeWidth="1.25"
+        width="74"
+        x="16"
+        y="17"
+      />
+      {/* Window header divider */}
+      <line
+        stroke="currentColor"
+        strokeOpacity="0.12"
+        strokeWidth="1"
+        x1="16.5"
+        x2="89.5"
+        y1="30"
+        y2="30"
+      />
+      {/* Header dots & filename hint */}
+      <circle cx="24" cy="23.5" fill="currentColor" fillOpacity="0.24" r="1.25" />
+      <circle cx="29" cy="23.5" fill="currentColor" fillOpacity="0.16" r="1.25" />
+      <circle cx="34" cy="23.5" fill="currentColor" fillOpacity="0.12" r="1.25" />
+      <line
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeOpacity="0.14"
+        strokeWidth="1.75"
+        x1="44"
+        x2="62"
+        y1="23.5"
+        y2="23.5"
+      />
+      {/* Line-number gutter divider */}
+      <line
+        stroke="currentColor"
+        strokeOpacity="0.1"
+        strokeWidth="1"
+        x1="32"
+        x2="32"
+        y1="30"
+        y2="70.5"
+      />
+      {/* Gutter ticks */}
+      <line stroke="currentColor" strokeLinecap="round" strokeOpacity="0.15" strokeWidth="1.5" x1="22.5" x2="26.5" y1="39" y2="39" />
+      <line stroke="currentColor" strokeLinecap="round" strokeOpacity="0.15" strokeWidth="1.5" x1="22.5" x2="26.5" y1="47" y2="47" />
+      <line stroke="currentColor" strokeLinecap="round" strokeOpacity="0.15" strokeWidth="1.5" x1="22.5" x2="26.5" y1="55" y2="55" />
+      <line stroke="currentColor" strokeLinecap="round" strokeOpacity="0.15" strokeWidth="1.5" x1="22.5" x2="26.5" y1="63" y2="63" />
+      {/* Code contour lines */}
+      <line stroke="currentColor" strokeLinecap="round" strokeOpacity="0.28" strokeWidth="1.75" x1="39" x2="60" y1="39" y2="39" />
+      <line stroke="currentColor" strokeLinecap="round" strokeOpacity="0.18" strokeWidth="1.75" x1="45" x2="77" y1="47" y2="47" />
+      <line stroke="currentColor" strokeLinecap="round" strokeOpacity="0.22" strokeWidth="1.75" x1="45" x2="67" y1="55" y2="55" />
+      <line stroke="currentColor" strokeLinecap="round" strokeOpacity="0.14" strokeWidth="1.75" x1="39" x2="53" y1="63" y2="63" />
+    </svg>
   );
 }

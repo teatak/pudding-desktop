@@ -1,7 +1,21 @@
-import type { ProjectBrowserRoot, ProjectTreeEntry, ProjectTreeResponse } from "@/api/client";
+import { listProjectTree, type ProjectBrowserRoot, type ProjectTreeEntry, type ProjectTreeResponse } from "@/api/client";
+import { queryKeys } from "@/api/queryKeys";
 import { projectParentPath } from "./projectPaths";
 
 type DirectoryListing = { data?: ProjectTreeResponse; error?: unknown };
+
+export function projectDirectoryQuery(token: string, sessionID: string, rootID: string, path: string) {
+  return {
+    queryKey: queryKeys.projectTree(sessionID, rootID, path),
+    queryFn: () => listProjectTree(token, sessionID, rootID, path),
+    staleTime: 5_000,
+  };
+}
+
+export function hasDirectoryRows(listing?: DirectoryListing) {
+  return Boolean(listing?.error || listing?.data?.entries.length || listing?.data?.truncated);
+}
+
 type RowBase = { key: string; depth: number; guides: number[] };
 export type ProjectTreeRow = RowBase & (
   | { kind: "entry"; root: ProjectBrowserRoot; entry: ProjectTreeEntry }
@@ -54,7 +68,7 @@ export function projectTreeRows(roots: ProjectBrowserRoot[], expanded: ReadonlyS
     const hiddenRoot = roots.length === 1 && root.temporary;
     const key = `${root.id}:.`;
     const listing = listings.get(key);
-    if (root.temporary && listing?.data && !listing.error && !listing.data.truncated && listing.data.entries.length === 0) continue;
+    if (root.temporary && !hasDirectoryRows(listing)) continue;
     if (!hiddenRoot) rows.push({ kind: "entry", key, root, entry: { name: root.name, path: ".", type: "dir" }, depth: 0, guides: [] });
     if (hiddenRoot || expanded.has(key)) children(root, ".", hiddenRoot ? 0 : 1, []);
   }
