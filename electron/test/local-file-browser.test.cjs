@@ -6,6 +6,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { BrowserHost } = require("../browser-host.cjs");
 const { createLocalFileBrowserOpener } = require("../local-file-browser.cjs");
+const { readLocalImageForPreview } = require("../local-image-preview.cjs");
 
 function fixture(t, nativeHost = false) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pudding-file-preview-")));
@@ -56,6 +57,51 @@ function fixture(t, nativeHost = false) {
   const request = (file, sessionID = "session-1") => ({ sessionID, url: pathToFileURL(file).href + "?q=1#intro" });
   return { home, project, inside, outside, state, owner, open, request, host };
 }
+
+test("image preview reads only the clicked file and detects replacement while opening it", async t => {
+  const { home } = fixture(t);
+  const image = path.join(home, "poster.svg");
+  const bytes = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+  fs.writeFileSync(image, bytes);
+  const selection = { path: image, resolvedPath: image };
+  const result = await readLocalImageForPreview(selection);
+  assert.equal(result.ok, true);
+  assert.equal(result.name, "poster.svg");
+  assert.equal(result.type, "image/svg+xml");
+  assert.deepEqual(Buffer.from(result.bytes), bytes);
+  assert.deepEqual(await readLocalImageForPreview({ ...selection, resolvedPath: path.join(home, "other.svg") }), { ok: false, reason: "denied" });
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, "open", (...args) => {
+    fs.renameSync(image, path.join(home, "previous.svg"));
+    fs.writeFileSync(image, "<svg/>");
+    return open(...args);
+  });
+  assert.deepEqual(await readLocalImageForPreview(selection), { ok: false, reason: "changed" });
+});
+
+test("a clicked relative image uses the chat's only current directory", async t => {
+  const { home, project } = fixture(t);
+  const selection = { path: "../poster.svg", resolvedPath: path.join(home, "poster.svg") };
+  fs.writeFileSync(selection.resolvedPath, "<svg/>");
+  const roots = [{ path: project }, { path: home, temporary: true }];
+  assert.equal((await readLocalImageForPreview(selection, () => roots)).ok, true);
+  for (const current of [[], [...roots, { path: home }], [{ path: path.join(project, "moved") }]]) {
+    assert.deepEqual(await readLocalImageForPreview(selection, () => current), { ok: false, reason: "denied" });
+  }
+});
+
+test("image preview rejects unavailable, unsupported and oversized files", async t => {
+  const { home, outside } = fixture(t);
+  const large = path.join(home, "large.png");
+  fs.closeSync(fs.openSync(large, "w"));
+  fs.truncateSync(large, 25 * 1024 * 1024 + 1);
+  for (const [filename, reason] of [
+    ["relative.png", "denied"], [path.join(home, "absent.png"), "not_found"],
+    [home, "unsupported"], [outside, "unsupported"], [large, "too_large"],
+  ]) {
+    assert.deepEqual(await readLocalImageForPreview({ path: filename, resolvedPath: filename }), { ok: false, reason });
+  }
+});
 
 test("project file opens without warning, keeps URL encoding/query/hash and reuses the live tab", async t => {
   const f = fixture(t), req = f.request(f.inside);

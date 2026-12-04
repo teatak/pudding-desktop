@@ -4,24 +4,25 @@ import type { TurnFileChange } from "@/api/client";
 import { turnFileDiffChanges } from "@/lib/turnFileChanges";
 import { fileWorkspaceTabKey, openWorkspaceTab, setWorkspaceOpen } from "@/state/workspaceStore";
 
-export type FilePreview = {
+type TextPreview = {
   callID?: string;
   content: string;
   focusLine?: number;
-  id: string;
   lineStart: number;
   lineStep: 1 | -1;
-  openedAt: number;
-  path: string;
-  sessionID: string;
-  source: "code-location" | "diagnostic" | "read" | "search" | "slice" | "write" | "turn-diff";
+  source: "code-location" | "diagnostic" | "read" | "search" | "slice" | "write";
   truncated: boolean;
-  turnID?: string;
-  fileChanges?: TurnFileChange[];
+};
+
+type DiffPreview = {
+  source: "turn-diff";
+  turnID: string;
+  fileChanges: TurnFileChange[];
   selectedFileChangeID?: string;
 };
 
-export type FilePreviewInput = Omit<FilePreview, "id" | "openedAt">;
+export type FilePreviewInput = { path: string; sessionID: string } & (TextPreview | DiffPreview | { source: "image"; image: File });
+export type FilePreview = FilePreviewInput & { id: string; openedAt: number };
 
 type FilePreviewReveal = {
   previewID: string;
@@ -68,7 +69,7 @@ const useFilePreviewStore = create<FilePreviewState>((set) => ({
     set((state) => {
       const openedAt = Date.now();
       const sessionPreviews = state.previews[preview.sessionID] || [];
-      const existing = sessionPreviews.find((entry) => entry.path === preview.path);
+      const existing = sessionPreviews.find((entry) => entry.path === preview.path && (entry.source === "image") === (preview.source === "image"));
       if (!existing) {
         previewSerial += 1;
       }
@@ -92,7 +93,7 @@ const useFilePreviewStore = create<FilePreviewState>((set) => ({
       previews: {
         ...state.previews,
         [sessionID]: (state.previews[sessionID] || []).map((preview) =>
-          preview.id === previewID ? { ...preview, selectedFileChangeID: changeID } : preview,
+          preview.id === previewID && preview.source === "turn-diff" ? { ...preview, selectedFileChangeID: changeID } : preview,
         ),
       },
     })),
@@ -109,6 +110,26 @@ export function openFilePreview(preview: FilePreviewInput) {
   openWorkspaceTab(preview.sessionID, fileWorkspaceTabKey(previewID));
 }
 
+const loadingImages = new Map<string, Promise<void>>();
+
+export function openImageFilePreview(sessionID: string, path: string, load: () => Promise<File | undefined>) {
+  const existing = useFilePreviewStore.getState().previews[sessionID]?.find(entry => entry.source === "image" && entry.path === path);
+  if (existing) {
+    openFilePreview(existing);
+    return Promise.resolve();
+  }
+  const key = JSON.stringify([sessionID, path]);
+  const pending = loadingImages.get(key);
+  if (pending) return pending;
+  const request: Promise<void> = load().then(image => {
+    if (image && loadingImages.get(key) === request) openFilePreview({ source: "image", sessionID, path, image });
+  }).finally(() => {
+    if (loadingImages.get(key) === request) loadingImages.delete(key);
+  });
+  loadingImages.set(key, request);
+  return request;
+}
+
 export function openTurnFileChanges(sessionID: string, turnID: string, changes: TurnFileChange[], selectedChangeID?: string) {
   const diffableChanges = turnFileDiffChanges(changes);
   if (!diffableChanges.length) {
@@ -116,15 +137,11 @@ export function openTurnFileChanges(sessionID: string, turnID: string, changes: 
   }
   const selectedChange = diffableChanges.find((change) => change.id === selectedChangeID) || diffableChanges[0];
   openFilePreview({
-    content: "",
     fileChanges: diffableChanges,
-    lineStart: 1,
-    lineStep: 1,
     path: `turn-diff://${turnID}`,
     selectedFileChangeID: selectedChange.id,
     sessionID,
     source: "turn-diff",
-    truncated: false,
     turnID,
   });
 }
@@ -138,6 +155,7 @@ export function closeFilePreview(sessionID: string, previewID: string) {
 }
 
 export function clearFilePreviews() {
+  loadingImages.clear();
   useFilePreviewStore.getState().clearPreviews();
 }
 

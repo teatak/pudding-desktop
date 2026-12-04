@@ -220,6 +220,10 @@ type ElectronDesktopBridge = {
   exportPDF?: (request: ContentPDFRequest) => Promise<Uint8Array>;
   saveExport?: (request: {filename:string;data:string}) => Promise<{saved:boolean;path?:string}>;
   saveToDownloads?: (request: {filename:string;data:string}) => Promise<{saved:boolean;path?:string;filename?:string}>;
+  takeClickedImagePreview?: () => null | ((resolvedPath: string) => Promise<
+    | { ok: true; bytes: ArrayBuffer; name: string; type: string }
+    | { ok: false; reason: "denied" | "changed" | "not_found" | "too_large" | "unsupported" }
+  >);
   revealPath?: (path: string) => Promise<boolean>;
   showEditorContextMenu?: (request: DesktopEditorContextMenuRequest) => Promise<DesktopEditorCommand | null>;
   pickDirectories: (options?: DirectoryPickerOptions) => Promise<string[]>;

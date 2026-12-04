@@ -54,6 +54,7 @@ import { attachmentResourceURL } from "@/lib/attachmentURL";
 import { downloadImageWithToast } from "@/lib/imageDownload";
 import { extractFilePathFromHref, markdownLinkHref } from "@/lib/markdownLinks";
 import { useMarkdownLink } from "@/components/project/useMarkdownLink";
+import { chatImageLinkPath } from "@/components/project/projectMarkdownLinks";
 import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
 import { cn } from "@/lib/utils";
 import type { AssistantOverlay, AssistantOverlayPart, TurnPhaseState } from "@/state/overlayStore";
@@ -1403,6 +1404,7 @@ const markdownComponents: Components = {
       <a
         {...props}
         data-file-link={isFileLink ? "" : undefined}
+        data-chat-image-path={chatImageLinkPath(href)}
         href={href ? markdownLinkHref(href) : undefined}
         role="link"
         tabIndex={0}
@@ -1471,7 +1473,10 @@ const markdownComponents: Components = {
       }
     }
     return (
-      <a href={markdownLinkHref(src)} role="link" tabIndex={0} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); onResolvedLinkClick?.(src); }}>
+      <a href={markdownLinkHref(src)} data-chat-image-path={chatImageLinkPath(src)} role="link" tabIndex={0} target="_blank" rel="noreferrer noopener"
+        onClick={(event) => { event.preventDefault(); onResolvedLinkClick?.(src); }}
+        onAuxClick={(event) => { event.preventDefault(); if (event.button === 1) onResolvedLinkClick?.(src); }}
+        onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onResolvedLinkClick?.(src); } }}>
         {label}
       </a>
     );
@@ -1529,7 +1534,7 @@ export const MarkdownBody = memo(function MarkdownBody({
   const [imagePreviewIndex, setImagePreviewIndex] = useState<number | null>(null);
   const markdownImages = useMemo(() => extractMarkdownImageItems(text, token), [text, token]);
   const imageIndexBySource = useMemo(() => new Map(markdownImages.map((item, index) => [item.sourceKey, index])), [markdownImages]);
-  const openLink = useMarkdownLink({ sessionID, token });
+  const openLink = useMarkdownLink({ sessionID, token, previewSessionImages: true });
   const handleLink = useCallback((href: string) => onResolvedLinkClick?.(href) || openLink(href), [onResolvedLinkClick, openLink]);
   const context = useMemo(() => ({
     onResolvedLinkClick: handleLink, resolveImageURL, markdownImages, imageIndexBySource, token, setImagePreviewIndex,
@@ -1552,6 +1557,7 @@ export const MarkdownBody = memo(function MarkdownBody({
       <div
         className={cn("pudding-markdown pudding-markdown-transcript", hasHtmlImage && "pudding-markdown-html-images")}
         data-transcript-message-id={messageID}
+        data-chat-image-session={resolveImageURL ? undefined : sessionID}
       >
         {segments.map((segment, index) => {
           if (segment.type === "image") {

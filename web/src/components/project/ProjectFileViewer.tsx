@@ -5,7 +5,7 @@ import { ActionFeedback, useActionFeedback } from "@/components/ActionFeedback";
 import type { ProjectBrowserRoot } from "@/api/client";
 import { FilePreviewSurface } from "@/components/workspace/FilePreviewSurface";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Eye, FileCode2, FilePenLine, Folders, Maximize2, Minimize2, Minus, Plus, Save } from "@/components/icons";
+import { AlertTriangle, Eye, FileCode2, FilePenLine, Folders, Save } from "@/components/icons";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "@/lib/notifications";
 
@@ -24,6 +24,7 @@ import { languageFromPath } from "@/lib/fileLanguage";
 import { formatBytes } from "@/lib/fileSize";
 import type { FilePreview } from "@/state/filePreviewStore";
 
+import { ProjectImagePreview } from "./ProjectImagePreview";
 import { ProjectFileTabs } from "./ProjectFileTabs";
 import { ProjectFileToolbar } from "./ProjectFileToolbar";
 import { ProjectStartIllustration } from "./ProjectStartIllustration";
@@ -61,7 +62,6 @@ export function ProjectFileViewer({
   reveal,
   selection,
   sessionID,
-  showFilesAction = false,
   sidebarView,
   tabs,
   openFiles,
@@ -82,14 +82,13 @@ export function ProjectFileViewer({
 }: {
   active: boolean;
   activePreview?: FilePreview;
-  activeTurnDiff?: FilePreview;
+  activeTurnDiff?: Extract<FilePreview, { source: "turn-diff" }>;
   activeTurnDiffSelection?: ProjectSelection;
   absolutePath?: string;
   dirtyKeys: ReadonlySet<string>;
   reveal?: ProjectEditorReveal;
   selection?: ProjectTab;
   sessionID: string;
-  showFilesAction?: boolean;
   sidebarView?: "files" | "git";
   tabs: ProjectTab[];
   openFiles: { sessionID: string; selection: ProjectSelection }[];
@@ -124,7 +123,7 @@ export function ProjectFileViewer({
         active={selection}
         activePreviewID={activePreview?.id}
         dirtyKeys={dirtyKeys}
-        leadingAction={showFilesAction ? (
+        leadingAction={onShowFiles ? (
           <button
             aria-label={t("project.browserFiles")}
             className="inline-flex h-full w-8 items-center justify-center text-muted-foreground hover:bg-(--interactive-hover) hover:text-foreground"
@@ -528,158 +527,6 @@ function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, s
 
 function ProjectViewerStatus({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
   return <div className="flex h-full min-h-64 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">{icon}<span>{children}</span></div>;
-}
-
-function ProjectImagePreview({ active, alt, src, viewModeToggle }: { active: boolean; alt: string; src: string; viewModeToggle?: ReactNode }) {
-  const { t } = useI18n();
-  const [failed, setFailed] = useState(false);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const [viewportSize, setViewportSize] = useState({ height: 0, width: 0 });
-  const [imageSize, setImageSize] = useState({ height: 0, width: 0 });
-  const [zoomMode, setZoomMode] = useState<"fit" | "custom">("fit");
-  const [customScale, setCustomScale] = useState(1);
-
-  useEffect(() => {
-    if (!active) return;
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    let resizeFrame = 0;
-    const updateSize = () => {
-      resizeFrame = 0;
-      const height = viewport.clientHeight;
-      const width = viewport.clientWidth;
-      setViewportSize((current) =>
-        current.height === height && current.width === width ? current : { height, width },
-      );
-    };
-    const scheduleSizeUpdate = () => {
-      if (resizeFrame) return;
-      resizeFrame = window.requestAnimationFrame(updateSize);
-    };
-    scheduleSizeUpdate();
-    const observer = new ResizeObserver(scheduleSizeUpdate);
-    observer.observe(viewport);
-    return () => {
-      observer.disconnect();
-      if (resizeFrame) window.cancelAnimationFrame(resizeFrame);
-    };
-  }, [active]);
-
-  const fitScale = useMemo(() => {
-    if (!viewportSize.width || !viewportSize.height || !imageSize.width || !imageSize.height) return 1;
-    return Math.max(
-      0.01,
-      Math.min(
-        1,
-        (viewportSize.width - 48) / imageSize.width,
-        (viewportSize.height - 48) / imageSize.height,
-      ),
-    );
-  }, [imageSize.height, imageSize.width, viewportSize.height, viewportSize.width]);
-  const layoutReady = Boolean(viewportSize.width && viewportSize.height && imageSize.width && imageSize.height);
-  const scale = zoomMode === "fit" ? fitScale : customScale;
-  const imageWidth = imageSize.width * scale;
-  const imageHeight = imageSize.height * scale;
-
-  const changeScale = (factor: number) => {
-    setCustomScale(clampImageScale(scale * factor));
-    setZoomMode("custom");
-  };
-
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--workspace-file-editor-background)]">
-      <ProjectFileToolbar path={alt} actions={!failed ? (
-          <>
-            {viewModeToggle}
-            <AppTooltip content={t("project.browserZoomOut")}><Button
-              aria-label={t("project.browserZoomOut")}
-              disabled={scale <= 0.1}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
-              onClick={() => changeScale(1 / 1.2)}
-            >
-              <Minus />
-            </Button></AppTooltip>
-            <span className="min-w-12 px-1.5 text-center text-xs tabular-nums">
-              {layoutReady ? `${Math.round(scale * 100)}%` : null}
-            </span>
-            <AppTooltip content={t("project.browserZoomIn")}><Button
-              aria-label={t("project.browserZoomIn")}
-              disabled={scale >= 8}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
-              onClick={() => changeScale(1.2)}
-            >
-              <Plus />
-            </Button></AppTooltip>
-            <AppTooltip content={t(zoomMode === "fit" ? "project.browserZoomReset" : "project.browserZoomFit")}><Button
-              aria-label={t(zoomMode === "fit" ? "project.browserZoomReset" : "project.browserZoomFit")}
-              aria-pressed={zoomMode === "fit"}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                if (zoomMode === "fit") {
-                  setCustomScale(1);
-                  setZoomMode("custom");
-                  return;
-                }
-                setZoomMode("fit");
-              }}
-            >
-              {zoomMode === "fit" ? <Maximize2 /> : <Minimize2 />}
-            </Button></AppTooltip>
-          </>
-        ) : null} />
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        {failed ? (
-          <ProjectViewerStatus>{t("project.browserUnsupportedFile")}</ProjectViewerStatus>
-        ) : (
-          <div
-            ref={viewportRef}
-            className="h-full min-h-0 overflow-auto"
-            onWheel={(event) => {
-              if (!event.ctrlKey && !event.metaKey) return;
-              event.preventDefault();
-              changeScale(event.deltaY < 0 ? 1.1 : 1 / 1.1);
-            }}
-          >
-            <div
-              className="flex min-h-full min-w-full items-center justify-center p-6"
-              style={{
-                height: layoutReady ? Math.max(viewportSize.height, imageHeight + 48) : undefined,
-                width: layoutReady ? Math.max(viewportSize.width, imageWidth + 48) : undefined,
-              }}
-            >
-              <img
-                alt={alt}
-                className="block shrink-0 object-contain"
-                draggable={false}
-                src={src}
-                style={{
-                  height: layoutReady ? imageHeight : 0,
-                  width: layoutReady ? imageWidth : 0,
-                }}
-                onError={() => setFailed(true)}
-                onLoad={(event) => {
-                  setImageSize({
-                    height: event.currentTarget.naturalHeight,
-                    width: event.currentTarget.naturalWidth,
-                  });
-                }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function clampImageScale(scale: number) {
-  return Math.min(8, Math.max(0.1, scale));
 }
 
 function ProjectPDFPreview({ src, title }: { src: string; title: string }) {

@@ -26,6 +26,7 @@ import { imageView } from "./imageView";
 import { codeFindExtension, createFindPlugin, StudioFind } from "./find";
 import { createCrepeKeyboard } from "./keyboard";
 import { guardListSelection } from "./listSelection";
+import { resolveMarkdownLink } from "@/lib/markdownLinks";
 import { MarkdownSource, markdownSourcePlugins, selectionOffset } from "./markdownSource";
 
 type Options = {
@@ -38,6 +39,14 @@ type Options = {
   pickImages: () => void;
 };
 
+
+// The editor clears native file URLs from navigable hrefs. Only a recognized
+// local destination is passed to the app's permission-aware click handler.
+function localLinkDestination(raw: unknown) {
+  if (typeof raw !== "string") return "";
+  const link = resolveMarkdownLink(raw);
+  return link.kind === "browser-file" || link.kind === "file" ? raw : "";
+}
 
 function sameBlock(a: ProseMirrorNode, b: ProseMirrorNode) {
   if (a.type !== b.type || a.childCount !== b.childCount) return false;
@@ -188,10 +197,15 @@ export class StudioEditor {
             else this.insert(event.dataTransfer?.getData("text/plain") ?? "", pos);
             return true;
           },
-          handleClick: (_view, _pos, event) => {
+          handleClick: (view, _pos, event) => {
             const anchor = (event.target as Element)?.closest("a");
             if (!anchor) return false;
-            event.preventDefault(); options.props().onOpenLink(anchor.getAttribute("href") ?? ""); return true;
+            event.preventDefault();
+            const href = anchor.getAttribute("href") || localLinkDestination(
+              view.state.doc.nodeAt(view.posAtDOM(anchor, 0))?.marks.find(mark => mark.type.name === "link")?.attrs.href,
+            );
+            if (href) options.props().onOpenLink(href);
+            return true;
           },
           handleDOMEvents: {
             dragstart: () => {
@@ -485,7 +499,8 @@ export class StudioEditor {
     event.preventDefault();
     event.stopPropagation();
     this.hideMenus();
-    this.options.props().onOpenLink(anchor.getAttribute("href") ?? "");
+    const href = anchor.getAttribute("href") || localLinkDestination(anchor.textContent);
+    if (href) this.options.props().onOpenLink(href);
   };
 
   private codeTarget(event: Event) {

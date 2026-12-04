@@ -284,18 +284,20 @@ export const WorkspacePane = memo(function WorkspacePane({
       return projectUIContext || { type: "ui_context", surface: "project" };
     }
     if (filePreviewActive && activeFilePreview) {
-      const fileChanges = turnFileDiffChanges(activeFilePreview.fileChanges || []);
-      const selectedChange = fileChanges.find((change) => change.id === activeFilePreview.selectedFileChangeID) || fileChanges[0];
-      if (activeFilePreview.source === "turn-diff" && selectedChange) {
-        return {
-          type: "ui_context",
-          surface: "file_preview",
-          resource: "project_diff",
-          id: selectedChange.id,
-          name: turnFileChangeLabel(selectedChange, fileChanges),
-          path: turnFileChangeFullPath(selectedChange),
-          kind: selectedChange.kind,
-        };
+      if (activeFilePreview.source === "turn-diff") {
+        const fileChanges = turnFileDiffChanges(activeFilePreview.fileChanges || []);
+        const selectedChange = fileChanges.find((change) => change.id === activeFilePreview.selectedFileChangeID) || fileChanges[0];
+        if (selectedChange) {
+          return {
+            type: "ui_context",
+            surface: "file_preview",
+            resource: "project_diff",
+            id: selectedChange.id,
+            name: turnFileChangeLabel(selectedChange, fileChanges),
+            path: turnFileChangeFullPath(selectedChange),
+            kind: selectedChange.kind,
+          };
+        }
       }
       return {
         type: "ui_context",

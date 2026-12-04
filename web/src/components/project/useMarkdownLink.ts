@@ -3,22 +3,24 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "@/lib/notifications";
 
-import { listProjectBrowserRoots, type ProjectBrowserRoot } from "@/api/client";
+import { APIError, getProjectEntry, getSessionOutputImage, listProjectBrowserRoots, type ProjectBrowserRoot } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { useOpenBrowserTab } from "@/browser/useOpenBrowserTab";
 import { useI18n } from "@/i18n";
-import { openExternalURL } from "@/lib/desktopBridge";
+import { desktopBridge, openExternalURL } from "@/lib/desktopBridge";
 import { localFileBrowserURL, resolveMarkdownLink } from "@/lib/markdownLinks";
 import { requestProjectFileReveal } from "@/state/projectRevealStore";
+import { openImageFilePreview } from "@/state/filePreviewStore";
 import { projectBrowserError } from "./projectErrors";
 import { resolveProjectMarkdownLink } from "./projectMarkdownLinks";
 import type { ProjectSelection } from "./types";
 
-export function useMarkdownLink({ current, roots, sessionID, token }: {
+export function useMarkdownLink({ current, roots, sessionID, token, previewSessionImages = false }: {
   current?: ProjectSelection;
   roots?: ProjectBrowserRoot[];
   sessionID?: string;
   token: string;
+  previewSessionImages?: boolean;
 }) {
   const capabilities = useClientCapabilities();
   const { t } = useI18n();
@@ -59,16 +61,45 @@ export function useMarkdownLink({ current, roots, sessionID, token }: {
         return;
       }
       if (!sessionID) { toast.warning(t("project.browserLinkMissingSource")); return; }
-      const cachedRoots = roots || queryClient.getQueryData<{ roots: ProjectBrowserRoot[] }>(queryKeys.projectBrowserRoots(sessionID))?.roots;
-      let effectiveRoots: ProjectBrowserRoot[] = cachedRoots || [];
-      let target = effectiveRoots.length > 0 ? resolveProjectMarkdownLink(linkHref, current, effectiveRoots) : undefined;
+      // Capture the clicked file before looking up roots. Loading it from disk
+      // is only necessary if Core reports it is outside the session workspace.
+      const readClickedImage = previewSessionImages && capabilities.nativeActions
+        ? desktopBridge()?.takeClickedImagePreview?.() : undefined;
+      // Chat links follow the session's current directories, including after it
+      // moves to another project. A document supplies its own location.
+      let effectiveRoots: ProjectBrowserRoot[] = current ? roots ?? [] : [];
+      let target = effectiveRoots.length > 0 ? resolveProjectMarkdownLink(linkHref, current, effectiveRoots, previewSessionImages) : undefined;
       if (!target || target.kind !== "file") {
         effectiveRoots = (await queryClient.fetchQuery({
           queryKey: queryKeys.projectBrowserRoots(sessionID),
           queryFn: () => listProjectBrowserRoots(token, sessionID),
           staleTime: 0,
         })).roots;
-        target = resolveProjectMarkdownLink(linkHref, current, effectiveRoots);
+        target = resolveProjectMarkdownLink(linkHref, current, effectiveRoots, previewSessionImages);
+      }
+      if (target.kind === "session-image") {
+        const path = target.path;
+        await openImageFilePreview(sessionID, path, async () => {
+          try {
+            return await getSessionOutputImage(token, sessionID, path);
+          } catch (error) {
+            if (!(error instanceof APIError) || error.code !== "outside_session_workspace") throw error;
+          }
+          if (!readClickedImage || !/^(?:\/|[a-z]:\/)/i.test(path)) {
+            toast.warning(t("project.browserFileAccessDenied"));
+            return;
+          }
+          const result = await readClickedImage(path);
+          if (result.ok) return new File([result.bytes], result.name, { type: result.type });
+          toast.warning(t({
+            denied: "project.browserFileAccessDenied",
+            changed: "project.imagePreviewChanged",
+            not_found: "project.browserFileUnavailable",
+            too_large: "project.browserFileTooLarge",
+            unsupported: "project.browserUnsupportedFile",
+          }[result.reason]));
+        });
+        return;
       }
       if (target.kind !== "file") {
         if (initial.kind === "browser-file") {
@@ -82,19 +113,19 @@ export function useMarkdownLink({ current, roots, sessionID, token }: {
         return;
       }
       const root = effectiveRoots.find(item => item.id === target.selection.rootID)!;
-      if (/\.html?$/i.test(target.selection.path)) {
+      const entry = await getProjectEntry(token, sessionID, root.id, target.selection.path);
+      if (entry.type === "file" && /\.html?$/i.test(entry.path)) {
         if (!browser.isPending) browser.mutate({
           targetSessionID: sessionID,
-          url: localFileBrowserURL(`${root.path.replace(/[\\/]+$/, "")}/${target.selection.path}`, target.anchor),
+          url: localFileBrowserURL(`${root.path.replace(/[\\/]+$/, "")}/${entry.path}`, target.anchor),
         });
         return;
       }
-      const isDir = target.selection.path.endsWith("/") || target.selection.path === ".";
       const rangeMatch = target.anchor?.match(/^L([1-9]\d*)(?:-L([1-9]\d*))?$/);
       const line = rangeMatch ? Number(rangeMatch[1]) : undefined;
       const endLine = rangeMatch?.[2] ? Number(rangeMatch[2]) : undefined;
       requestProjectFileReveal({
-        sessionID, rootPath: root.path, relativePath: target.selection.path, kind: isDir ? "dir" : "file",
+        sessionID, rootPath: root.path, relativePath: entry.path, kind: entry.type,
         line,
         endLine,
         anchor: rangeMatch ? undefined : target.anchor,
@@ -102,5 +133,5 @@ export function useMarkdownLink({ current, roots, sessionID, token }: {
     };
     void open().catch(error => toast.warning(projectBrowserError(error, t)));
     return true;
-  }, [capabilities.workspace, browser.isPending, browser.mutate, current, queryClient, roots, sessionID, t, token]);
+  }, [capabilities.workspace, capabilities.nativeActions, browser.isPending, browser.mutate, current, previewSessionImages, queryClient, roots, sessionID, t, token]);
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,7 +7,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
-for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+// jsdom has scroll offsets but doesn't implement Element.scrollTo.
+Object.defineProperty(dom.window.HTMLElement.prototype, "scrollTo", {
+  value(this: HTMLElement, { left, top }: ScrollToOptions) {
+    if (left !== undefined) this.scrollLeft = left;
+    if (top !== undefined) this.scrollTop = top;
+  },
+});
+for (const name of ["window", "document", "navigator", "localStorage", "HTMLElement", "HTMLInputElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -19,6 +26,182 @@ const { extractTurnPlan } = await server.ssrLoadModule("/src/components/transcri
 const { TurnPlanCard } = await server.ssrLoadModule("/src/components/transcript/TurnPlanCard.tsx");
 const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 const { toolIcon } = await server.ssrLoadModule("/src/lib/toolPresentation.ts");
+
+const { ProjectFileViewer } = await server.ssrLoadModule("/src/components/project/ProjectFileViewer.tsx");
+const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
+const { useFilePreviews, closeFilePreview, clearFilePreviews } = await server.ssrLoadModule("/src/state/filePreviewStore.ts");
+const { useWorkspaceSessionUI, getWorkspaceSessionUI, closeWorkspaceTab, setWorkspaceActiveTab, discardWorkspaceSession } = await server.ssrLoadModule("/src/state/workspaceStore.ts");
+const { ClientCapabilitiesContext, desktopCapabilities, remoteCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
+const pixelPNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jaysAAAAASUVORK5CYII=", "base64"));
+
+function previewWorkspace() {
+  const previews = useFilePreviews("media");
+  const { project, presentation } = useWorkspaceSessionUI("media");
+  if (presentation === "hidden" || !previews.length) return null;
+  return createElement(ProjectFileViewer, {
+    active: true, sessionID: "media", token: "test-token", roots: [], tabs: [], openFiles: [], dirtyKeys: new Set(),
+    previewTabs: previews, activePreview: previews.find((entry: { id: string }) => "file:" + entry.id === project.activeTab),
+    onActivatePreview: (id: string) => setWorkspaceActiveTab("media", "file:" + id),
+    onClosePreviews: (ids: string[]) => ids.forEach(id => { closeFilePreview("media", id); closeWorkspaceTab("media", "file:" + id); }),
+  });
+}
+
+async function renderImageLinkChat(context: TestContext, text: string, remote = false) {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const client = new QueryClient();
+  const observer = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+  Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: class { observe() {} disconnect() {} } });
+  context.after(async () => {
+    await act(async () => root.unmount());
+    clearFilePreviews();
+    discardWorkspaceSession("media");
+    client.clear();
+    host.remove();
+    if (observer) Object.defineProperty(globalThis, "ResizeObserver", observer);
+    else Reflect.deleteProperty(globalThis, "ResizeObserver");
+  });
+  await act(async () => root.render(createElement(QueryClientProvider, { client },
+    createElement(ClientCapabilitiesContext.Provider, { value: remote ? remoteCapabilities : desktopCapabilities },
+      createElement(AppTooltipProvider, null,
+        createElement(TurnParts, { parts: [{ type: "text", text }], sessionID: "media", token: "test-token" }),
+        createElement(previewWorkspace))))));
+  return host;
+}
+
+function mockImageDesktop(context: TestContext, bridge: object) {
+  const previous = Object.getOwnPropertyDescriptor(window, "puddingElectronDesktop");
+  Object.defineProperty(window, "puddingElectronDesktop", { configurable: true, value: bridge });
+  context.after(() => {
+    if (previous) Object.defineProperty(window, "puddingElectronDesktop", previous);
+    else Reflect.deleteProperty(window, "puddingElectronDesktop");
+  });
+}
+
+function buttonWithLabel(scope: ParentNode, label: string) {
+  const button = Array.from(scope.querySelectorAll("button")).find(button => button.getAttribute("aria-label") === label);
+  assert.ok(button, label);
+  return button;
+}
+
+test("a saved chat image opens a reusable file tab alongside the chat, with zoom and original download", async (context) => {
+  const nativeFetch = globalThis.fetch;
+  const requests: string[] = [];
+  const path = "/local-agents/workspaces/media/hotel poster.png";
+  let saved!: (request: unknown) => void;
+  const download = new Promise(resolve => { saved = resolve; });
+  mockImageDesktop(context, { saveToDownloads: async (request: unknown) => { saved(request); return { saved: true }; } });
+  context.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    if (input.startsWith("blob:")) return nativeFetch(input);
+    const url = new URL(input, document.baseURI);
+    requests.push(url.pathname);
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-token");
+    if (url.pathname === "/sessions/media/project/tree") return Response.json({ projectID: "", roots: [] });
+    assert.equal(url.pathname, "/sessions/media/output-image");
+    assert.equal(url.searchParams.get("path"), path);
+    return new Response(pixelPNG, { headers: { "Content-Type": "image/png" } });
+  });
+  const host = await renderImageLinkChat(context, `[打开海报原图](${encodeURI(path)})`);
+  const link = host.querySelector("a")!;
+  assert.deepEqual(requests, []);
+  await act(async () => link.click());
+  const image = host.querySelector('img[alt="hotel poster.png"]') as HTMLImageElement;
+  assert.ok(image);
+  assert.ok(link.isConnected);
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  const tab = getWorkspaceSessionUI("media").project.activeTab;
+  assert.match(tab, /^file:/);
+  assert.deepEqual(requests, ["/sessions/media/project/tree", "/sessions/media/output-image"]);
+  assert.deepEqual(new Uint8Array(await (await nativeFetch(image.src)).arrayBuffer()), pixelPNG);
+  await act(async () => buttonWithLabel(host, translate("project.browserZoomReset", "en")).click());
+  assert.ok(buttonWithLabel(host, translate("project.browserZoomFit", "en")));
+  await act(async () => {
+    buttonWithLabel(host, translate("imageLightbox.download", "en")).click();
+    assert.deepEqual(await download, { filename: "hotel poster.png", data: Buffer.from(pixelPNG).toString("base64") });
+  });
+  await act(async () => link.click());
+  assert.equal(getWorkspaceSessionUI("media").project.activeTab, tab);
+  assert.equal(requests.filter(path => path.endsWith("/output-image")).length, 1);
+  await act(async () => buttonWithLabel(host, translate("project.browserCloseTab", "en") + " hotel poster.png").click());
+  assert.equal(host.querySelector("img"), null);
+  await assert.rejects(nativeFetch(image.src));
+});
+
+function mockOutsideImage(context: TestContext) {
+  context.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input, document.baseURI);
+    if (url.pathname === "/sessions/media/project/tree") return Response.json({ projectID: "", roots: [] });
+    assert.equal(url.pathname, "/sessions/media/output-image");
+    assert.equal(url.searchParams.get("path"), "/outside/hotel poster.png");
+    return Response.json({ error: "outside_session_workspace" }, { status: 403 });
+  });
+}
+
+test("clicking an outside image opens it directly, reuses its tab, and reads it afresh after closing", async (context) => {
+  mockOutsideImage(context);
+  const calls: string[] = [];
+  let finish!: (result: unknown) => void;
+  mockImageDesktop(context, {
+    takeClickedImagePreview: () => (path: string) => { calls.push(path); return new Promise(resolve => { finish = resolve; }); },
+  });
+  const host = await renderImageLinkChat(context, "[poster](/outside/hotel%20poster.png) [original](file:///outside/hotel%20poster.png#logo)");
+  const [path, fileURL] = host.querySelectorAll("a");
+  assert.deepEqual(calls, []);
+  await act(async () => { path.click(); fileURL.click(); });
+  assert.deepEqual(calls, ["/outside/hotel poster.png"]);
+  const image = { ok: true, bytes: pixelPNG.buffer, type: "image/png", name: "hotel poster.png" };
+  await act(async () => finish(image));
+  const tab = getWorkspaceSessionUI("media").project.activeTab;
+  assert.match(tab, /^file:/);
+  assert.ok(host.querySelector('img[alt="hotel poster.png"]'));
+  await act(async () => path.click());
+  assert.equal(getWorkspaceSessionUI("media").project.activeTab, tab);
+  assert.equal(calls.length, 1);
+  await act(async () => buttonWithLabel(host, translate("project.browserCloseTab", "en") + " hotel poster.png").click());
+  assert.equal(host.querySelector("img"), null);
+  await act(async () => path.click());
+  assert.equal(calls.length, 2);
+  await act(async () => finish(image));
+  assert.ok(host.querySelector('img[alt="hotel poster.png"]'));
+});
+
+test("remote chat cannot open a host image outside its authorized directories", async (context) => {
+  mockOutsideImage(context);
+  const read = context.mock.fn();
+  mockImageDesktop(context, { takeClickedImagePreview: read });
+  const host = await renderImageLinkChat(context, "[poster](/outside/hotel%20poster.png)", true);
+  await act(async () => host.querySelector("a")!.click());
+  assert.equal(read.mock.callCount(), 0);
+  assert.equal(getWorkspaceSessionUI("media").presentation, "hidden");
+});
+
+test("a missing image in an authorized directory leaves the open file tab intact", async (context) => {
+  const checked: string[] = [];
+  context.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input, document.baseURI);
+    if (url.pathname.endsWith("/project/tree")) return Response.json({
+      projectID: "p", roots: [{ id: "r", name: "project", path: "/project" }],
+    });
+    if (url.pathname.endsWith("/output-image")) {
+      assert.equal(url.searchParams.get("path"), "/session/poster.png");
+      return new Response(pixelPNG, { headers: { "Content-Type": "image/png" } });
+    }
+    assert.equal(url.pathname, "/sessions/media/project/entry");
+    assert.equal(url.searchParams.get("rootID"), "r");
+    checked.push(url.searchParams.get("path")!);
+    return Response.json({ error: "project_path_not_found" }, { status: 404 });
+  });
+  const host = await renderImageLinkChat(context, "[poster](/session/poster.png) [missing](/project/missing.png)");
+  const [poster, missing] = host.querySelectorAll("a");
+  await act(async () => poster.click());
+  const image = host.querySelector('img[alt="poster.png"]');
+  assert.ok(image);
+  const active = getWorkspaceSessionUI("media").project.activeTab;
+  await act(async () => missing.click());
+  assert.deepEqual(checked, ["missing.png"]);
+  assert.equal(getWorkspaceSessionUI("media").project.activeTab, active);
+  assert.equal(host.querySelector('img[alt="poster.png"]'), image);
+});
 
 function detailButtons(root: ParentNode, key: "transcript.codeRawData" | "transcript.mcpCallRecord") {
   const label = translate(key, "en");

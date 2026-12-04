@@ -28,7 +28,7 @@ export function TurnFileDiffSurface({
   onOpenSource,
 }: {
   active: boolean;
-  preview: FilePreview;
+  preview: Extract<FilePreview, { source: "turn-diff" }>;
   token: string;
   onOpenPreview?: () => void;
   onOpenSource?: () => void;

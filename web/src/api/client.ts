@@ -48,6 +48,7 @@ import {
   patchProviderRequest,
   patchProjectRequest,
   projectBrowserRootsResponse,
+  projectEntry,
   projectEntryMutation,
   projectFile,
   projectGitDiff,
@@ -262,24 +263,18 @@ async function readJSON(response: Response) {
   return response.json();
 }
 
-export async function request<T>(
-  token: string,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
+async function fetchAPI(token: string, path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(apiURL(path), {
     ...init,
     credentials: usesCookieAuthentication() ? "same-origin" : init?.credentials,
     headers: {
       ...authHeaders(token),
-      "Content-Type": "application/json",
       ...init?.headers,
     },
   });
-  const payload = await readJSON(response);
   if (response.status === 401 && usesCookieAuthentication()) window.dispatchEvent(new Event("pudding-remote-auth-expired"));
   if (!response.ok) {
+    const payload = await readJSON(response);
     const parsedConflict = conflictResponse.safeParse(payload);
     const code = parsedConflict.success
       ? parsedConflict.data.error
@@ -297,7 +292,19 @@ export async function request<T>(
       typeof payload?.currentDraftHash === "string" ? payload.currentDraftHash : undefined,
     );
   }
-  return schema.parse(payload);
+  return response;
+}
+
+export async function request<T>(
+  token: string,
+  path: string,
+  schema: z.ZodType<T>,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetchAPI(token, path, {
+    ...init, headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  return schema.parse(await readJSON(response));
 }
 
 export function listSessions(token: string): Promise<{ sessions: Session[] }> {
@@ -352,6 +359,18 @@ export function listProjectBrowserRoots(token: string, sessionID: string): Promi
     `/sessions/${encodeURIComponent(sessionID)}/project/tree`,
     projectBrowserRootsResponse,
   );
+}
+
+export async function getSessionOutputImage(token: string, sessionID: string, path: string): Promise<File> {
+  const query = new URLSearchParams({ path });
+  const response = await fetchAPI(token, `/sessions/${encodeURIComponent(sessionID)}/output-image?${query}`);
+  const image = await response.blob();
+  return new File([image], path.split(/[\\/]/).pop()!, { type: image.type });
+}
+
+export function getProjectEntry(token: string, sessionID: string, rootID: string, path: string) {
+  const query = new URLSearchParams({ rootID, path });
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/entry?${query}`, projectEntry);
 }
 
 export function listProjectTree(

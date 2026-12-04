@@ -171,7 +171,11 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
   );
   const activePreview = previewTabs.find((preview) => preview.id === activePreviewID);
   const activeTurnDiff = activePreview?.source === "turn-diff" ? activePreview : undefined;
+  const imageOnly = activePreview?.source === "image" && rootsQuery.data !== undefined && roots.every(root => root.temporary);
   const narrow = surfaceMode === "narrow";
+  const singlePane = narrow || imageOnly;
+  const treeVisible = !singlePane || narrowPane === "tree";
+  const viewerVisible = !singlePane || narrowPane === "viewer";
   const compact = surfaceMode !== "wide";
   const activeTurnChanges = useMemo(
     () => turnFileDiffChanges(activeTurnDiff?.fileChanges || []),
@@ -263,10 +267,9 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       workspace.expandTo(activeTurnDiffSelection);
     }
   }, [activeTurnDiffSelection?.path, activeTurnDiffSelection?.rootID]);
-  useEffect(() => {
-    if (!narrow) return;
-    setNarrowPane(activePreview || workspace.selected ? "viewer" : "tree");
-  }, [activePreview?.id, narrow, sessionID, workspace.activeKey]);
+  useLayoutEffect(() => {
+    if (narrow || imageOnly) setNarrowPane(activePreview || workspace.selected ? "viewer" : "tree");
+  }, [activePreview?.id, activePreview?.openedAt, imageOnly, narrow, sessionID, workspace.activeKey]);
   useEffect(() => {
     setNameRequest(undefined);
     setDeleteTarget(undefined);
@@ -616,7 +619,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       files={(
         <ProjectSearch
           key={sessionID}
-          active={active && (!narrow || narrowPane === "tree")}
+          active={active && treeVisible}
           query={searchQuery}
           roots={roots}
           sessionID={sessionID}
@@ -625,7 +628,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
           onOpen={openSearchMatch}
         >
           <ProjectTree
-            active={active && (!narrow || narrowPane === "tree")}
+            active={active && treeVisible}
             canPaste={resourceClipboard?.sessionID === sessionID}
             error={rootsQuery.error}
             expandedKeys={workspace.expandedKeys}
@@ -689,12 +692,13 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
         />
       ) : undefined}
       gitChangeCount={gitChangeCount}
+      onBackToFile={singlePane && treeVisible && (activePreview || workspace.selected) ? () => setNarrowPane("viewer") : undefined}
       onViewChange={setSidebarView}
     />
   );
   const projectViewer = (
     <ProjectFileViewer
-      active={active && (!narrow || narrowPane === "viewer")}
+      active={active && viewerVisible}
       activePreview={activePreview}
       activeTurnDiff={activeTurnDiff}
       activeTurnDiffSelection={activeTurnDiffSelection}
@@ -703,7 +707,6 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       reveal={editorReveal}
       selection={activePreview ? undefined : workspace.selected}
       sessionID={sessionID}
-      showFilesAction={narrow}
       sidebarView={sidebarView}
       tabs={workspace.tabs}
       openFiles={workspace.openFiles}
@@ -726,7 +729,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       onReference={referenceSelection}
       onRequestClose={requestClose}
       onReveal={revealInTree}
-      onShowFiles={() => setNarrowPane("tree")}
+      onShowFiles={narrow && !imageOnly ? () => setNarrowPane("tree") : undefined}
     />
   );
   return (
@@ -738,8 +741,8 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     >
       {/* Keep the viewer mounted so responsive layout changes preserve drafts and editor state. */}
       <ResizablePanelGroup
-        className={cn("relative min-h-0 flex-1 overflow-hidden bg-[var(--workspace-panel-background)]", narrow && "[&>[data-panel]]:absolute [&>[data-panel]]:inset-0")}
-        disabled={narrow}
+        className={cn("relative min-h-0 flex-1 overflow-hidden bg-[var(--workspace-panel-background)]", singlePane && "[&>[data-panel]]:absolute [&>[data-panel]]:inset-0")}
+        disabled={singlePane}
         id="project-browser-layout"
         orientation="horizontal"
         resizeTargetMinimumSize={resizeTargetMinimumSize}
@@ -750,23 +753,23 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
           sidebarInteractionWidth.current = undefined;
           // Only separator interactions set a preference. Window resizing and
           // the narrow single-pane layout must not overwrite it.
-          if (!narrow && interactionWidth && interactionWidth === surfaceRef.current?.clientWidth) {
+          if (!singlePane && interactionWidth && interactionWidth === surfaceRef.current?.clientWidth) {
             const pixels = (interactionWidth - sidebarHandleRef.current!.offsetWidth) * layout.tree / 100;
             preferredSidebarWidth.current = pixels;
             savePanelPixelSize(layoutStorageKeys.projectSidebarWidth, pixels);
           }
         }}
       >
-        <ResizablePanel id="tree" hidden={narrow && narrowPane !== "tree"} className="h-full min-w-0"
+        <ResizablePanel id="tree" hidden={!treeVisible} className="h-full min-w-0"
           panelRef={sidebarPanelRef} defaultSize={sidebarWidth}
           minSize={compact ? projectSidebarLayout.minWidthPx : 180} maxSize={projectSidebarLayout.maxWidthPx}>
           {projectSidebar}
         </ResizablePanel>
-        <ResizableHandle elementRef={sidebarHandleRef} disabled={narrow} className={cn("pudding-project-browser-resize-handle cursor-ew-resize after:cursor-ew-resize", narrow && "hidden")}
+        <ResizableHandle elementRef={sidebarHandleRef} disabled={singlePane} className={cn("pudding-project-browser-resize-handle cursor-ew-resize after:cursor-ew-resize", singlePane && "hidden")}
           onKeyDownCapture={(event) => {
             if (["ArrowLeft", "ArrowRight", "Home", "End", "Enter"].includes(event.key)) sidebarInteractionWidth.current = surfaceRef.current?.clientWidth;
           }} />
-        <ResizablePanel id="viewer" hidden={narrow && narrowPane !== "viewer"} className="h-full min-w-0" minSize={compact ? 240 : 280}>
+        <ResizablePanel id="viewer" hidden={!viewerVisible} className="h-full min-w-0" minSize={compact ? 240 : 280}>
           {projectViewer}
         </ResizablePanel>
       </ResizablePanelGroup>

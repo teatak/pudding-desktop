@@ -47,6 +47,49 @@ ipcRenderer.on("pudding:scheduled-task:open", (_event, payload) => {
   if (!scheduledTaskOpenListeners.size) pendingScheduledTaskOpen = payload;
   else for (const listener of scheduledTaskOpenListeners) listener(payload);
 });
+
+// Only a real activation of a chat link may supply a file to the desktop
+// preview. Capture its destination before the renderer's asynchronous lookup.
+let clickedImage;
+function rememberClickedImage(event) {
+  if (!event.isTrusted) return;
+  const link = event.target.closest?.("a[data-chat-image-path]");
+  const sessionID = link?.closest("[data-chat-image-session]")?.dataset.chatImageSession;
+  if (!sessionID) return;
+  const click = { event, path: link.dataset.chatImagePath, sessionID };
+  clickedImage = click;
+  setTimeout(() => { if (clickedImage === click) clickedImage = null; }, 0);
+}
+window.addEventListener("click", event => { if (event.button === 0) rememberClickedImage(event); }, true);
+window.addEventListener("auxclick", event => { if (event.button === 1) rememberClickedImage(event); }, true);
+window.addEventListener("keydown", event => { if (event.key === "Enter") rememberClickedImage(event); }, true);
+
+function takeClickedImagePreview() {
+  if (!clickedImage || clickedImage.event.eventPhase === Event.NONE) return null;
+  const { path, sessionID } = clickedImage;
+  clickedImage = null;
+  let used = false;
+  return async resolvedPath => {
+    if (used) return { ok: false, reason: "denied" };
+    used = true;
+    const result = await ipcRenderer.invoke("pudding:desktop:preview-local-image", { path, sessionID, resolvedPath });
+    if (!result.ok) return result;
+    // Use Chromium's image decoder for every supported format, including SVG.
+    // Keep the original bytes for downloads. Never navigate to the file.
+    const url = URL.createObjectURL(new Blob([result.bytes], { type: result.type }));
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return result;
+    } catch {
+      return { ok: false, reason: "unsupported" };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+}
+
 contextBridge.exposeInMainWorld("puddingElectronDesktop", {
   browserAuthentication: {
     reset: () => ipcRenderer.invoke('pudding:browser:auth-reset'),
@@ -154,6 +197,7 @@ contextBridge.exposeInMainWorld("puddingElectronDesktop", {
   exportPDF: (request) => ipcRenderer.invoke("pudding:desktop:export-pdf", request),
   saveExport: (request) => ipcRenderer.invoke("pudding:desktop:save-export", request),
   saveToDownloads: (request) => ipcRenderer.invoke("pudding:desktop:save-to-downloads", request),
+  takeClickedImagePreview,
   widgetMCP: {
     config: () => ipcRenderer.invoke("pudding:mcp:config"),
     status: () => ipcRenderer.invoke("pudding:mcp:status"),

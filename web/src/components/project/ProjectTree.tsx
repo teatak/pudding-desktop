@@ -205,6 +205,7 @@ function ProjectDirectoryNode({
     <ProjectEntryContextMenu {...actions} isRoot={isRoot} target={target}>
         <button
           ref={directoryRef}
+          data-project-directory-path={projectAbsolutePath(root.path, path)}
           className={cn(
             "flex h-6 w-full min-w-0 items-center gap-1 pr-2 text-left text-xs hover:bg-(--interactive-hover) hover:text-accent-foreground",
             label.startsWith(".") && "text-muted-foreground",

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
-const { resolveProjectMarkdownLink } = await server.ssrLoadModule("/src/components/project/projectMarkdownLinks.ts");
+const { resolveProjectMarkdownLink, chatImageLinkPath } = await server.ssrLoadModule("/src/components/project/projectMarkdownLinks.ts");
 
 const current = { rootID: "project", path: "docs/README.md" };
 const roots = [{ id: "project", name: "Project", path: "/work/project" }];
@@ -57,6 +57,28 @@ test("relative links can cross into another authorized root", () => {
   assert.deepEqual(resolveProjectMarkdownLink("../../back/schema.md", current, multiRoots), {
     kind: "file", selection: { rootID: "back", path: "schema.md" }, anchor: undefined,
   });
+});
+
+test("chat image links use project files first and can preview a session output without a project", () => {
+  const image = (path: string) => ({ kind: "session-image", path });
+  assert.deepEqual(resolveProjectMarkdownLink("/chat/poster.png", undefined, [], true), image("/chat/poster.png"));
+  assert.deepEqual(resolveProjectMarkdownLink("art/hotel%20poster.png", undefined, [], true), image("art/hotel poster.png"));
+  assert.deepEqual(resolveProjectMarkdownLink("art/poster%2Epng", undefined, [], true), image("art/poster.png"));
+  assert.deepEqual(resolveProjectMarkdownLink("art/poster.png", undefined, roots, true), file("art/poster.png"));
+  assert.deepEqual(resolveProjectMarkdownLink("/chat/poster.png", undefined, roots, true), image("/chat/poster.png"));
+  assert.deepEqual(resolveProjectMarkdownLink("poster.png", undefined, [...roots, { id: "other", name: "Other", path: "/other" }], true),
+    { kind: "invalid", reason: "missing_source" });
+  assert.deepEqual(resolveProjectMarkdownLink("/chat/note.txt", undefined, [], true), { kind: "invalid", reason: "outside_project" });
+});
+
+test("a chat image click identifies the linked local file before resolving its directory", () => {
+  assert.equal(chatImageLinkPath("file:///C:/Pictures/blue%23sky.png#photo"), "C:/Pictures/blue#sky.png");
+  assert.equal(chatImageLinkPath("/art/clouds%3A12.svg"), "/art/clouds:12.svg");
+  assert.equal(chatImageLinkPath("../art/blue%20sky%2Epng#photo"), "../art/blue sky.png");
+  assert.equal(chatImageLinkPath("./photo.jpg:12"), "./photo.jpg");
+  for (const raw of ["https://example.com/photo.png", "file://server/private/photo.png", "bad%ZZ.png", "page.html"]) {
+    assert.equal(chatImageLinkPath(raw), undefined, raw);
+  }
 });
 
 test("Web and mail links remain URLs rather than project paths", () => {

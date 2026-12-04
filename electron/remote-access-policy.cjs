@@ -38,6 +38,7 @@ const ROUTES = [
   ["GET", new RegExp(`^/sessions/${ID}/input-requests/${INPUT_REQUEST_ID}$`)],
   ["POST", new RegExp(`^/sessions/${ID}/input-requests/${INPUT_REQUEST_ID}$`)],
   ["POST", new RegExp(`^/sessions/${ID}/attachments$`)],
+  ["GET", new RegExp(`^/sessions/${ID}/output-image$`)],
   ["GET", new RegExp(`^/sessions/${ID}/attachments/(?:${ID}/)*[A-Za-z0-9_.-]+$`)],
   ["GET", /^\/projects$/], ["GET", new RegExp(`^/projects/${ID}$`)],
   ["PATCH", new RegExp(`^/sessions/${ID}$`)],

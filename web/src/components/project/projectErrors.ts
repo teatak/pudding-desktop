@@ -10,7 +10,7 @@ export function projectBrowserError(error: unknown, t: (key: string) => string) 
     if (error.code === "session_has_no_project") {
       return t("project.browserNoProject");
     }
-    if (error.code === "project_file_not_text" || error.code === "project_file_not_regular") {
+    if (error.code === "project_file_not_text" || error.code === "project_file_not_regular" || error.code === "project_resource_not_previewable") {
       return t("project.browserUnsupportedFile");
     }
     if (error.code === "project_file_too_large") {

@@ -3,6 +3,7 @@ import { Check, Copy, FileCode2 } from "@/components/icons";
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { useEditorTypography } from "@/components/EditorTypographyProvider";
+import { ImageFilePreview } from "@/components/project/ProjectImagePreview";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { fileNameFromPath, languageFromPath } from "@/lib/fileLanguage";
@@ -20,13 +21,16 @@ export const FilePreviewSurface = memo(function FilePreviewSurface({
   preview: FilePreview;
   token: string;
 }) {
+  if (preview.source === "image") {
+    return <ImageFilePreview key={preview.id} active={active} file={preview.image} path={preview.path} />;
+  }
   if (preview.source === "turn-diff") {
     return <TurnFileDiffSurface active={active} preview={preview} token={token} />;
   }
   return <TextFilePreviewSurface active={active} preview={preview} />;
 });
 
-function TextFilePreviewSurface({ active, preview }: { active: boolean; preview: FilePreview }) {
+function TextFilePreviewSurface({ active, preview }: { active: boolean; preview: Exclude<FilePreview, { source: "image" | "turn-diff" }> }) {
   const { t } = useI18n();
   const typography = useEditorTypography();
   const [copied, setCopied] = useState(false);

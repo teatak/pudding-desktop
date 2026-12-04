@@ -40,7 +40,7 @@ fs.mkdirSync(process.env.PUDDING_ELECTRON_USER_DATA_DIR, { recursive: true });
 app.setPath("userData", process.env.PUDDING_ELECTRON_USER_DATA_DIR);
 process.env.PUDDING_DAEMON_BIN ||= path.join(repo, "bin", process.platform === 'win32' ? 'puddingd.exe' : 'puddingd');
 process.env.PUDDING_DEV_REGISTER_OAUTH = '0';
-if (['project-markdown', 'project-recovery'].includes(process.env.PUDDING_SMOKE_SCENARIO) || (widgetScenario?.mockDaemon || ['session-restart', 'assistant-delete', 'assistant-workspace', 'assistant-setup', 'assistant-halloween', 'conversation-feedback', 'floating-baseline', 'studio-workspace', 'library-search', 'batch-close', 'canvas-migration', 'studio-appearance', 'studio-archive', 'studio', 'catalog-preview', 'extension-compatibility', 'pocket-studio-layout', 'pocket-studio-files', 'conversation-restore', 'conversation-resize', 'conversation-markdown-resize', 'workspace-collapse', 'split-focus', 'native-ime', 'computer-preview', 'project-activity', 'markdown-links', 'browser-local-navigation', 'browser-tab-sizing', 'browser-screenshot', 'browser-link-loading', 'overview'].includes(process.env.PUDDING_SMOKE_SCENARIO))) {
+if (['project-markdown', 'project-recovery'].includes(process.env.PUDDING_SMOKE_SCENARIO) || (widgetScenario?.mockDaemon || ['session-restart', 'assistant-delete', 'assistant-workspace', 'assistant-setup', 'assistant-halloween', 'conversation-feedback', 'floating-baseline', 'studio-workspace', 'library-search', 'batch-close', 'canvas-migration', 'studio-appearance', 'studio-archive', 'studio', 'catalog-preview', 'extension-compatibility', 'pocket-studio-layout', 'pocket-studio-files', 'conversation-restore', 'conversation-resize', 'conversation-markdown-resize', 'workspace-collapse', 'split-focus', 'native-ime', 'computer-preview', 'project-activity', 'markdown-links', 'chat-image-links', 'browser-local-navigation', 'browser-tab-sizing', 'browser-screenshot', 'browser-link-loading', 'overview'].includes(process.env.PUDDING_SMOKE_SCENARIO))) {
   const wrapper = path.join(home, "mock-daemon");
   const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
   fs.writeFileSync(wrapper, `#!/bin/sh\nexec ${quote(process.env.PUDDING_DAEMON_BIN)} -mock "$@"\n`, { mode: 0o755 });
@@ -81,7 +81,7 @@ if (process.env.PUDDING_SMOKE_SCENARIO === "documents") {
 }
 const previewReveals = [];
 const browserFileWarnings = [];
-if (['session-restart', 'markdown-links', 'browser-local-navigation', 'browser-link-loading', 'browser-screenshot', 'background-notifications'].includes(process.env.PUDDING_SMOKE_SCENARIO)) {
+if (['session-restart', 'markdown-links', 'chat-image-links', 'browser-local-navigation', 'browser-link-loading', 'browser-screenshot', 'background-notifications'].includes(process.env.PUDDING_SMOKE_SCENARIO)) {
   // These file-navigation fixtures do not exercise saved passwords. Do not
   // request access to the user's login keychain from a disposable test app.
   require('electron').safeStorage.isEncryptionAvailable = () => false;
@@ -173,7 +173,7 @@ async function focusSmokeWindow(native = false) {
     window.webContents.focus();
     return;
   }
-  if (!native && (Boolean(widgetScenario) || ['conversation-feedback', 'floating-baseline', 'studio-workspace', 'compact-submission', 'provider-operation-feedback', 'provider-model-discovery', 'provider-save-acknowledgement', 'plugin-toolbar', 'model-setup', 'assistant-delete', 'assistant-workspace', 'assistant-setup', 'assistant-halloween', 'projects-landing', 'question-notifications', 'background-notifications', 'overview', 'library-search', 'batch-close', 'canvas-migration', 'studio-appearance', 'studio-archive', 'studio', 'content-plugins', 'documents', 'document-leases', 'page-stream-edit', 'page-stream-live', 'sheets', 'studio-write-recovery', 'studio-creation-recovery', 'studio-conversation', 'studio-composer-menus', 'studio-session-picker', 'studio-floating-layers', 'studio-collaboration', 'studio-page-controls', 'studio-editor-idle', 'studio-docx', 'docx-ai', 'docx-ai-live', 'catalog-preview', 'extension-compatibility', 'pocket-studio-layout', 'pocket-studio-files', 'gomoku-live', 'pocket-studio-live', 'gmail-board-live', 'workspace-collapse', 'split-focus', 'conversation-resize', 'conversation-markdown-resize', 'computer-app-grants', 'permission-scopes', 'approval-failures', 'external-agent-composer', 'composer-draft-submit', 'cancel-failures', 'first-submit-recovery', 'first-draft-acknowledgement', 'session-metadata', 'attachment-upload-recovery', 'queued-draft-acknowledgement', 'audio-input-recovery', 'command-session-approvals', 'command-sandbox-autonomy', 'command-results', 'code-tools-feedback', 'file-copy', 'browser-tab-sizing', 'browser-screenshot', 'browser-link-loading', 'browser-local-navigation', 'markdown-links', 'pending-fixes', 'settings-page', 'app-navigation'].includes(process.env.PUDDING_SMOKE_SCENARIO))) {
+  if (!native && (Boolean(widgetScenario) || ['conversation-feedback', 'floating-baseline', 'studio-workspace', 'compact-submission', 'provider-operation-feedback', 'provider-model-discovery', 'provider-save-acknowledgement', 'plugin-toolbar', 'model-setup', 'assistant-delete', 'assistant-workspace', 'assistant-setup', 'assistant-halloween', 'projects-landing', 'question-notifications', 'background-notifications', 'overview', 'library-search', 'batch-close', 'canvas-migration', 'studio-appearance', 'studio-archive', 'studio', 'content-plugins', 'documents', 'document-leases', 'page-stream-edit', 'page-stream-live', 'sheets', 'studio-write-recovery', 'studio-creation-recovery', 'studio-conversation', 'studio-composer-menus', 'studio-session-picker', 'studio-floating-layers', 'studio-collaboration', 'studio-page-controls', 'studio-editor-idle', 'studio-docx', 'docx-ai', 'docx-ai-live', 'catalog-preview', 'extension-compatibility', 'pocket-studio-layout', 'pocket-studio-files', 'gomoku-live', 'pocket-studio-live', 'gmail-board-live', 'workspace-collapse', 'split-focus', 'conversation-resize', 'conversation-markdown-resize', 'computer-app-grants', 'permission-scopes', 'approval-failures', 'external-agent-composer', 'composer-draft-submit', 'cancel-failures', 'first-submit-recovery', 'first-draft-acknowledgement', 'session-metadata', 'attachment-upload-recovery', 'queued-draft-acknowledgement', 'audio-input-recovery', 'command-session-approvals', 'command-sandbox-autonomy', 'command-results', 'code-tools-feedback', 'file-copy', 'browser-tab-sizing', 'browser-screenshot', 'browser-link-loading', 'browser-local-navigation', 'markdown-links', 'chat-image-links', 'pending-fixes', 'settings-page', 'app-navigation'].includes(process.env.PUDDING_SMOKE_SCENARIO))) {
     // This scenario checks renderer pointer handling, not OS keyboard/IME
     // routing. macOS may refuse foreground activation while another app is in
     // use; renderer focus and targeted input avoid stealing the user's focus.
@@ -1983,6 +1983,7 @@ async function verifyAutomationPresentation(sessionID, otherSessionID) {
 async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   phase = 'project Markdown links';
   const q = JSON.stringify;
+  const outsideFeedback = () => js(`import('/src/i18n/index.ts').then(m => document.body.innerText.includes(m.translate('project.browserLinkOutsideProject')))`);
   const webURL = process.env.PUDDING_DEV_URL + '/__workspace_smoke?from=markdown#intro';
   const source = '# Link fixture\n\n[中文文档](docs/%E4%B8%AD%E6%96%87%20Guide.md#%E5%AE%89%E8%A3%85)\n\n[Web](' + webURL + ')\n\n[Missing](gone.md)\n\n[Code](main.ts#L12)\n\n[Missing heading](#unknown-heading)\n\n[Outside](../outside.md)\n\n[Local](#local-section)\n\n[Reference][guide]\n\n[guide]: docs/%E4%B8%AD%E6%96%87%20Guide.md\n\n' + 'Spacing paragraph.\n\n'.repeat(70) + '## Local section\n\nEnd\n';
   const target = '# 中文文档\n\n[Back](../README.md)\n\n' + 'Spacing.\n\n'.repeat(65) + '## 安装\n\nInstall here.\n\n' + 'Tail.\n\n'.repeat(30);
@@ -2016,7 +2017,10 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
     await waitFor(()=>js(`Boolean(document.querySelector('[data-project-document]:not([hidden]) .pudding-crepe-content a[href]'))`),'Markdown links mounted');
     await delay(150);
   };
-  const link = raw => `Array.from(document.querySelectorAll('[data-project-document]:not([hidden]) a[href]')).find(el=>el.getAttribute('href')===${q(raw)})`;
+  const link = raw => {
+    const label = raw === insideBrowserFile ? 'Inside browser file' : raw === browserFile ? 'Browser file' : '';
+    return `Array.from(document.querySelectorAll('[data-project-document]:not([hidden]) a[href]')).find(el=>${label ? `el.textContent===${q(label)}` : `el.getAttribute('href')===${q(raw)}`})`;
+  };
   const activate = async (raw, modifier=false) => {
     const expression=link(raw);
     await waitFor(()=>js(`Boolean(${expression})`),'link target mounted');
@@ -2052,7 +2056,7 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   check('reference-style Markdown link uses its definition destination');
   await open('README.md');
   await activate('../outside.md',true);
-  await waitFor(()=>js(`document.body.innerText.includes('目标不在当前对话可访问')`),'out-of-root link feedback');
+  await waitFor(outsideFeedback,'out-of-root link feedback');
   assert.ok((await doc()).some(x=>x.endsWith(':README.md')));
   await activate('#unknown-heading',true);
   await waitFor(()=>js(`document.body.innerText.includes('文档中未找到此锚点')`),'missing anchor feedback');
@@ -2076,9 +2080,9 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   await waitFor(async()=>(await doc()).some(x=>x.endsWith(':'+specialName)),'special encoded filename');
   await open('README.md');
   await activate('docs',true);
-  await waitFor(()=>js(`document.activeElement?.textContent.trim()==='docs'`),'directory link focuses file tree');
+  await waitFor(()=>js(`document.activeElement?.dataset.projectDirectoryPath === ${q(path.join(projectRoot,'docs'))}`),'directory link focuses file tree');
   await activate('.',true);
-  await waitFor(()=>js(`document.activeElement?.textContent.trim()==='project'`),'root link focuses file tree');
+  await waitFor(()=>js(`document.activeElement?.dataset.projectDirectoryPath === ${q(projectRoot)}`),'root link focuses file tree');
   await activate('page.html',true);
   const guestFor = url => webContents.getAllWebContents().find(contents => contents.getType() === 'webview' && contents.getURL() === url);
   await waitFor(()=>guestFor(plainHTMLFile),'ordinary HTML path opens in browser');
@@ -2210,7 +2214,7 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   await waitFor(()=>js(`document.body.innerText.includes('目标文件或目录不存在')`),'missing chat path reports absence, not same-named scratch file');
   assert.ok(!(await doc()).some(x=>x.endsWith(':page.html')),'HTML link does not open source');
   await clickElement(chatLink('Chat escape'));
-  await waitFor(()=>js(`document.body.innerText.includes('目标不在当前对话可访问')`),'chat relative traversal does not gain file permissions');
+  await waitFor(outsideFeedback,'chat relative traversal does not gain file permissions');
   assert.equal((await api(`/sessions/${secondaryID}`)).projectID,originalProject);
   check('chat uses the sole live project root, excludes scratch, preserves source-relative documents and rejects missing/outside targets');
 
@@ -2233,6 +2237,103 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   assert.equal(window.webContents.getURL(),initialURL);
   check('moving a chat changes its relative base; detaching it disables relative resolution without guessing a scratch root');
   await screenshot('markdown-links');
+}
+
+async function verifyChatImageLinks(sessionID, projectRoot) {
+  phase = 'chat image links';
+  const q = JSON.stringify;
+  const chatLink = label => `Array.from(document.querySelectorAll('.pudding-conversation[data-session-id="${sessionID}"] .pudding-markdown a')).find(a=>a.textContent===${q(label)})`;
+  const browserCount = (await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length;
+  const openChatImage = async label => {
+    const link = chatLink(label);
+    await waitFor(() => js(`Boolean(${link})`), 'chat image link mounted');
+    await js(`(${link}).scrollIntoView({block:'center'})`);
+    await clickElement(link);
+  };
+  const visiblePoster = name => js(`(() => {
+    const image = document.querySelector('[data-project-workspace] img[alt="' + ${q(name)} + '"]');
+    return image?.naturalWidth === 1200 && image.getBoundingClientRect().width > 0;
+  })()`);
+  const hasWarning = key => js(`import('/src/i18n/index.ts').then(({ translate }) =>
+    [...document.querySelectorAll('[data-sonner-toast]')].some(el => el.textContent.includes(translate(${q(key)}, 'zh-CN'))))`);
+  const [filesLabel, backLabel] = await js(`import('/src/i18n/index.ts').then(({ translate }) =>
+    ['project.browserFiles', 'project.browserBackToFile'].map(key => translate(key, 'zh-CN')))`);
+  const filesButton = `[data-project-workspace] #viewer button[aria-label="${filesLabel}"]`;
+  const backButton = `[data-project-workspace] nav button[aria-label="${backLabel}"]`;
+  const projectTreeWidth = () => js(`document.querySelector('[data-project-tree]')?.getBoundingClientRect().width ?? 0`);
+  const treeShowsProject = () => js(`(() => {
+    const tree = document.querySelector('[data-project-tree]');
+    return tree?.getBoundingClientRect().width > 0 && tree.innerText.includes('project-poster.svg');
+  })()`);
+  window.setContentSize(1440, 920);
+  await openChatImage('Project poster');
+  await waitFor(() => visiblePoster('project-poster.svg'), 'authorized project image opens directly in the file viewer');
+  await waitFor(treeShowsProject, 'the regular project tree is visible beside the image');
+  const originalTreeWidth = await projectTreeWidth();
+  await js(`(${chatLink('Relative poster')}).focus()`);
+  window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+  window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+  await waitFor(() => visiblePoster('relative-poster.svg'), 'Enter previews a relative image outside the project');
+  assert.ok(await treeShowsProject());
+  assert.ok(Math.abs(await projectTreeWidth() - originalTreeWidth) <= 1, 'an external image preserves the project tree width');
+  window.setContentSize(672, 760);
+  window.webContents.setZoomFactor(1.5);
+  await waitFor(() => js(`document.querySelector(${q(filesButton)})?.getBoundingClientRect().width > 0`), 'narrow preview offers the project tree');
+  await click(filesButton);
+  await waitFor(treeShowsProject, 'the project tree opens from an external image in a narrow window');
+  await click(backButton);
+  await waitFor(() => visiblePoster('relative-poster.svg'), 'the back button returns to the same external image');
+  assert.equal(await projectTreeWidth(), 0);
+  window.webContents.setZoomFactor(1);
+  window.setContentSize(1440, 920);
+  await waitFor(treeShowsProject, 'widening the window restores the file tree beside the external image');
+  await api(`/sessions/${sessionID}`, 'PATCH', {projectID:''});
+  await openChatImage('Chat poster');
+  await waitFor(() => visiblePoster('chat-poster.svg'), 'projectless chat image renders in the file viewer');
+  await waitFor(() => js(`(() => {
+    const image = document.querySelector('[data-project-workspace] img[alt="chat-poster.svg"]');
+    const workspace = image?.closest('[data-project-workspace]');
+    const viewer = image?.closest('[data-panel]');
+    return workspace && viewer && viewer.getBoundingClientRect().width >= workspace.clientWidth - 2
+      && image.getBoundingClientRect().height <= viewer.clientHeight && image.getBoundingClientRect().width <= viewer.clientWidth;
+  })()`), 'projectless image uses the available workspace width');
+  assert.equal(await projectTreeWidth(), 0);
+  assert.equal(await js(`Boolean(document.querySelector(${q(filesButton)}))`), false, 'a projectless image has no empty tree to open');
+  await js(`(${chatLink('Outside poster')}).click()`);
+  await waitFor(() => hasWarning('project.browserFileAccessDenied'), 'a scripted click cannot read a host image');
+  assert.ok(await visiblePoster('chat-poster.svg'));
+  await openChatImage('Outside poster');
+  await waitFor(() => visiblePoster('outside-poster.svg'), 'one click renders the external image through native IPC');
+  assert.equal(await js("Boolean(document.querySelector('[data-browser-file-confirmation]'))"), false);
+  await waitFor(async () => {
+    const point = await js(`(() => {
+      const r = document.querySelector('[data-project-workspace] img[alt="outside-poster.svg"]').getBoundingClientRect();
+      return {x:r.x + r.width / 2, y:r.y + r.height / 2};
+    })()`);
+    const zoom = window.webContents.getZoomFactor();
+    const sample = await window.webContents.capturePage({x: Math.floor(point.x * zoom), y: Math.floor(point.y * zoom), width: 1, height: 1});
+    const [blue, green, red] = sample.toBitmap();
+    return red < 35 && green > 95 && blue > 95;
+  }, 'the desktop paints the clicked poster in the preview');
+  assert.equal((await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length, browserCount);
+  await screenshot('chat-image-links');
+  await openChatImage('Invalid image');
+  await waitFor(() => hasWarning('project.browserUnsupportedFile'), 'a non-image with an image extension is rejected');
+  assert.ok(await visiblePoster('outside-poster.svg'), 'an invalid image preserves the visible preview');
+  window.setContentSize(672, 760);
+  window.webContents.setZoomFactor(1.5);
+  await waitFor(() => js(`document.querySelector('[data-project-workspace]').clientWidth < 420`), 'projectless preview in a narrow window');
+  assert.ok(await visiblePoster('outside-poster.svg'));
+  assert.equal(await projectTreeWidth(), 0);
+  assert.equal(await js(`Boolean(document.querySelector(${q(filesButton)}))`), false, 'the narrow preview also omits the empty tree button');
+  window.webContents.setZoomFactor(1);
+  window.setContentSize(1440, 920);
+  await api(`/sessions/${sessionID}/directories`, 'PUT', { rootDirs: [projectRoot] });
+  await openChatImage('Outside poster');
+  await waitFor(treeShowsProject, 'a separately authorized directory also appears beside an external image');
+  assert.ok(await visiblePoster('outside-poster.svg'));
+  check('image previews hide an empty file tree, retain project or authorized directories, and support narrow-window round trips');
+  check('a real click or Enter opens the linked image beside the chat without a dialog; synthetic clicks and invalid images leave the preview in place');
 }
 
 async function verifyIntegratedProjectSearch(sessionID, secondaryID, projectRoot) {
@@ -2781,10 +2882,30 @@ db.executemany("INSERT INTO session_children(child_session_id,parent_session_id)
 db.commit();db.close()`, path.join(home, "data/pudding.db"), primary.id, JSON.stringify(overviewChildIDs)]);
     await api(`/sessions/${primary.id}/browser/tabs`, "POST");
   }
-  if (process.env.PUDDING_SMOKE_SCENARIO === 'markdown-links') {
-    // This scenario tests rendered links, not model execution. Seed the
-    // completed conversation fixture directly in its disposable database.
-    const text = `[Chat absolute](${path.join(projectRoot,'main.ts')}#L12)\n\n[Chat relative](docs/guide.md)\n\n[Chat dot](./page.html)\n\n[Chat missing](gone.md)\n\n[Chat escape](../outside.md)\n\n[Chat web](${process.env.PUDDING_DEV_URL}/__workspace_smoke?from=markdown#intro)\n\n[Chat file](${pathToFileURL(path.join(home,'local-preview.html')).href}?from=markdown#intro)`;
+  if (['markdown-links', 'chat-image-links'].includes(process.env.PUDDING_SMOKE_SCENARIO)) {
+    // Seed only the completed chat needed for this link scenario.
+    let text;
+    if (process.env.PUDDING_SMOKE_SCENARIO === 'chat-image-links') {
+      const imageDir = path.join(home, 'local-agents', 'workspaces', primary.id);
+      fs.mkdirSync(imageDir, { recursive: true, mode: 0o700 });
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600"><rect width="1200" height="1600" fill="teal"/></svg>';
+      fs.writeFileSync(path.join(imageDir, 'chat-poster.svg'), svg);
+      fs.writeFileSync(path.join(projectRoot, 'project-poster.svg'), svg);
+      const outsideImage = path.join(home, 'outside-poster.svg');
+      fs.writeFileSync(outsideImage, svg);
+      fs.writeFileSync(path.join(home, 'relative-poster.svg'), svg);
+      const invalidImage = path.join(home, 'invalid.png');
+      fs.writeFileSync(invalidImage, 'plain text');
+      text = [
+        '[Project poster](project-poster.svg)',
+        '[Chat poster](chat-poster.svg)',
+        `[Outside poster](${pathToFileURL(outsideImage).href})`,
+        '[Relative poster](../relative-poster.svg)',
+        `[Invalid image](${pathToFileURL(invalidImage).href})`,
+      ].join('\n\n');
+    } else {
+      text = `[Chat absolute](${path.join(projectRoot,'main.ts')}#L12)\n\n[Chat relative](docs/guide.md)\n\n[Chat dot](./page.html)\n\n[Chat missing](gone.md)\n\n[Chat escape](../outside.md)\n\n[Chat web](${process.env.PUDDING_DEV_URL}/__workspace_smoke?from=markdown#intro)\n\n[Chat file](${pathToFileURL(path.join(home,'local-preview.html')).href}?from=markdown#intro)`;
+    }
     await runFile('python3',['-c',`import sqlite3,json,sys,time
 with sqlite3.connect(sys.argv[1]) as db:
  now=int(time.time()*1000); session=sys.argv[2]; text=sys.argv[3]; turn='turn_link_fixture'
@@ -3343,6 +3464,11 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
     assert.deepEqual(rendererErrors, [], "integrated project search renderer errors");
     return;
   }
+  if (process.env.PUDDING_SMOKE_SCENARIO === "chat-image-links") {
+    await verifyChatImageLinks(primary.id, projectRoot);
+    assert.deepEqual(rendererErrors, [], "chat image renderer errors");
+    return;
+  }
   if (process.env.PUDDING_SMOKE_SCENARIO === "markdown-links") {
     await verifyMarkdownLinks(primary.id, secondary.id, projectRoot);
     assert.deepEqual(rendererErrors, [], "Markdown link renderer errors");
@@ -3673,8 +3799,8 @@ async function finish(error) {
   }, null, 2));
   await vite?.close();
   exitCode = error ? 1 : 0;
-  // Failed fixtures may retain drafts; only the isolated test window is closed.
-  if ((error || ["studio-docx", "docx-ai", "docx-ai-live"].includes(process.env.PUDDING_SMOKE_SCENARIO)) && window && !window.isDestroyed()) window.destroy();
+  // These fixtures deliberately leave unsaved drafts. Close only their isolated test window.
+  if ((error || ["markdown-links", "studio-docx", "docx-ai", "docx-ai-live"].includes(process.env.PUDDING_SMOKE_SCENARIO)) && window && !window.isDestroyed()) window.destroy();
   app.quit();
 }
 

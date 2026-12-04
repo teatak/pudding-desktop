@@ -31,9 +31,7 @@ export function resolveMarkdownLink(raw: string, base?: MarkdownLinkBase): Markd
       if (!normalizeAbsolutePath(pathname) || /%2f|%5c/i.test(url.pathname)) return { kind: "invalid", reason: "invalid" };
       return { kind: "browser-file", url: url.href };
     }
-    const path = value.split(/[?#]/, 1)[0];
-    const location = anchor === undefined ? fileLineReference(path) : undefined;
-    const rawPath = location?.path ?? path;
+    const { path: rawPath, anchor: lineAnchor } = markdownPathReference(value);
     const pathname = decodeURIComponent(rawPath);
     if (/^[a-z][a-z\d+.-]*:/i.test(rawPath) && !isAbsolutePath(pathname)) return { kind: "invalid", reason: "unsupported" };
     const source = base ? normalizeAbsolutePath(base.path) : undefined;
@@ -43,13 +41,18 @@ export function resolveMarkdownLink(raw: string, base?: MarkdownLinkBase): Markd
       : !pathname ? (base?.kind === "file" ? source : undefined) : directory && `${directory}/${pathname}`;
     if (!absolute) return { kind: "invalid", reason: "missing_source" };
     const absolutePath = normalizeAbsolutePath(absolute);
-    return absolutePath ? { kind: "file", absolutePath, anchor: anchor ?? location?.anchor } : { kind: "invalid", reason: "invalid" };
+    return absolutePath ? { kind: "file", absolutePath, anchor: anchor ?? lineAnchor } : { kind: "invalid", reason: "invalid" };
   } catch {
     return { kind: "invalid", reason: "invalid" };
   }
 }
 
-// Read the suffix before decoding so %3A can still name a literal colon.
+// Split before decoding so escaped hashes and colons still name the file.
+export function markdownPathReference(value: string): { path: string; anchor?: string } {
+  const path = value.trim().split(/[?#]/, 1)[0];
+  return (!value.includes("#") && fileLineReference(path)) || { path };
+}
+
 function fileLineReference(path: string) {
   const match = /^(.+):([1-9]\d*)$/.exec(path);
   if (!match) return;

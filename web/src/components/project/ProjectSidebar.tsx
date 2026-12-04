@@ -1,6 +1,8 @@
-import { Files, GitBranch } from "@/components/icons";
+import { ArrowLeft, Files, GitBranch } from "@/components/icons";
 import { type ReactNode, startTransition, useEffect, useRef, useState } from "react";
 
+import { AppTooltip } from "@/components/AppTooltip";
+import { ShellActionButton } from "@/components/ShellActionButton";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -11,12 +13,14 @@ export function ProjectSidebar({
   files,
   git,
   gitChangeCount,
+  onBackToFile,
   onViewChange,
 }: {
   activeView: ProjectSidebarView;
   files: ReactNode;
   git?: ReactNode;
   gitChangeCount: number;
+  onBackToFile?: () => void;
   onViewChange: (view: ProjectSidebarView) => void;
 }) {
   const { t } = useI18n();
@@ -92,6 +96,13 @@ export function ProjectSidebar({
         aria-label={t("workspace.project")}
         className="flex h-11 shrink-0 items-center px-2 pt-2 pb-1"
       >
+        {onBackToFile && (
+          <AppTooltip content={t("project.browserBackToFile")}>
+            <ShellActionButton aria-label={t("project.browserBackToFile")} className="mr-1 shrink-0" size="icon-sm" onClick={onBackToFile}>
+              <ArrowLeft />
+            </ShellActionButton>
+          </AppTooltip>
+        )}
         <div
           className="relative grid h-8 min-w-0 flex-1 items-center rounded-(--rail-radius) bg-foreground/[0.065] p-[3px] dark:bg-white/[0.09]"
           style={{ gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))` }}

@@ -73,6 +73,7 @@ const { readPreviewUpdatePreference, writePreviewUpdatePreference } = require(".
 const { createSystemTerminalOpener } = require("./system-terminal.cjs");
 const { createPowerShellInstaller } = require("./powershell-installer.cjs");
 const { createLocalFileBrowserOpener } = require("./local-file-browser.cjs");
+const { readLocalImageForPreview } = require("./local-image-preview.cjs");
 const { createBrowserFileConfirmation } = require("./browser-file-confirmation.cjs");
 const { PluginCredentialBridge } = require("./plugin-credential-bridge.cjs");
 const { RemoteAccessController } = require("./remote-access.cjs");
@@ -1932,6 +1933,19 @@ ipcMain.handle("pudding:project-file:unwatch", (event, request) => {
 });
 
 const browserFileConfirmation = createBrowserFileConfirmation();
+async function requestFileAPI(route, method = "GET") {
+  const response = await fetch(apiBase + route, {
+    method, headers: { Authorization: `Bearer ${await readDaemonToken()}` },
+  });
+  if (!response.ok) throw new Error(`file request failed: ${response.status}`);
+  return response.status === 204 ? undefined : response.json();
+}
+ipcMain.handle("pudding:desktop:preview-local-image", (event, request) => {
+  assertTrustedSender(event);
+  if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
+  return readLocalImageForPreview(request, async () =>
+    (await requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/tree`)).roots);
+});
 ipcMain.handle("pudding:browser:file-confirmation:subscribe", (event) => {
   const owner = assertTrustedSender(event);
   if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
@@ -1944,13 +1958,7 @@ ipcMain.handle("pudding:browser:file-confirmation:respond", (event, request) => 
 });
 const openLocalBrowserFile = createLocalFileBrowserOpener({
   host: browserHost,
-  requestAPI: async (route, method = "GET") => {
-    const response = await fetch(apiBase + route, {
-      method, headers: { Authorization: `Bearer ${await readDaemonToken()}` },
-    });
-    if (!response.ok) throw new Error(`browser file request failed: ${response.status}`);
-    return response.status === 204 ? undefined : response.json();
-  },
+  requestAPI: requestFileAPI,
   confirm: browserFileConfirmation.confirm,
 });
 
