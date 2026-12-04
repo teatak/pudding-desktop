@@ -322,12 +322,21 @@ async function run() {
   await clickSelector("[data-model-catalog-open]");
   assert.equal(await evaluate('Boolean(document.querySelector("[data-model-profile-trigger]"))'), false);
   assert.equal(await evaluate('Boolean(document.querySelector(\'[data-model-profile-header] button[aria-label="Sync models"]\'))'), true);
-  const icons = await evaluate(`Array.from(document.querySelectorAll('[data-model-option]')).map(row => ({
-    icon: row.querySelector('[data-slot="identity-icon"]')?.style.backgroundColor,
-    selected: row.getAttribute('aria-current') === 'true',
-    check: Boolean(row.querySelector('svg.lucide-check')),
-  }))`);
-  assert.deepEqual(icons.map(item => item.icon), ["rgb(255, 105, 0)", "rgb(255, 105, 0)", "rgb(1, 1, 3)", "rgb(45, 45, 45)", "rgb(13, 13, 13)", "rgb(77, 107, 254)"]);
+  const icons = await evaluate(`Array.from(document.querySelectorAll('[data-model-option]')).map(row => {
+    const icon = row.querySelector('[data-brand-icon]');
+    return {
+      brand: icon?.dataset.brandIcon,
+      background: icon && getComputedStyle(icon).backgroundColor,
+      drawn: (icon?.querySelector('svg')?.getBoundingClientRect().width ?? 0) > 0,
+      selected: row.getAttribute('aria-current') === 'true',
+      check: Boolean(row.querySelector('svg.lucide-check')),
+    };
+  })`);
+  assert.deepEqual(icons.map(item => item.brand), ["mimo", "mimo", "moonshot", "zhipu", "openai", "deepseek"]);
+  assert.ok(icons.every(item => item.drawn), "each model renders its brand mark");
+  assert.deepEqual(icons.map(item => item.background), [
+    "rgb(255, 105, 0)", "rgb(255, 105, 0)", ...Array(4).fill("rgba(0, 0, 0, 0)"),
+  ]);
   assert.equal(icons.filter(item => item.selected).length, 1);
   assert.ok(icons.every(item => !item.check), "selection does not reserve a column after the cost");
   const costAlignment = await evaluate(`(() => {
@@ -506,9 +515,8 @@ async function run() {
     await waitFor(`document.querySelector('[role="tooltip"]')?.textContent === ${JSON.stringify(sourceLabel)}`);
     await clickSelector('[data-model-source="local_agent:antigravity"]');
     await waitFor('Boolean(document.querySelector(\'[data-model-option="local_agent:antigravity:flash"]\'))');
-    const sourceIcon = `document.querySelector('[data-model-source="local_agent:antigravity"] img')`;
-    await waitFor(`${sourceIcon}?.naturalWidth > 0`);
-    assert.equal(await evaluate(`new URL(${sourceIcon}.src).pathname`), "/src/assets/mcp-clients/antigravity.png");
+    const sourceIcon = `document.querySelector('[data-model-source="local_agent:antigravity"] [data-brand-icon="antigravity"] svg')`;
+    await waitFor(`${sourceIcon}?.getBoundingClientRect().width > 0`);
     await evaluate('document.querySelector(\'[data-model-option="local_agent:antigravity:flash"]\').focus()');
     await waitFor('!document.querySelector(\'[role="tooltip"]\')');
     assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().selection"), before);
@@ -771,7 +779,7 @@ async function run() {
 async function selectProfile(name) {
   const before = await evaluate("window.modelReasoningSmoke.snapshot().selection");
   await clickSelector("[data-model-profile-trigger]");
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).every(item => item.querySelector('[data-slot="identity-icon"]'))`), true, "each profile option shows its brand icon");
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).every(item => item.querySelector('[data-brand-icon] svg'))`), true, "each profile option shows its brand icon");
   await clickElement(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent.trim() === ${JSON.stringify(name)})`);
   await waitFor(`!document.querySelector('[role="menu"]') && document.querySelector('[data-model-profile-trigger]')?.textContent.trim() === ${JSON.stringify(name)}`);
   await evaluate('Promise.all(document.querySelector("[data-slot=popover-content]").getAnimations().map(animation => animation.finished.catch(() => {})))');
@@ -836,14 +844,15 @@ async function checkProfileTransition(name) {
 async function checkProfileIconColors() {
   await clickSelector("[data-model-profile-trigger]");
   const appearance = (name) => evaluate(`(() => {
-    const icon = document.querySelector('[role="menuitemradio"][title="${name}"] [data-slot="identity-icon"]');
-    return [icon, ...icon.querySelectorAll('*')].map(node => {
+    const icon = document.querySelector('[role="menuitemradio"][title="${name}"] [data-brand-icon]');
+    return [...icon.querySelectorAll('svg, svg *')].map(node => {
       const style = getComputedStyle(node);
-      return [style.color, style.fill, style.backgroundColor];
+      return [style.fill, style.stroke, style.stopColor];
     });
   })()`);
   const buzzBefore = await appearance("BuzzHive smoke");
   const googleBefore = await appearance("Google smoke");
+  assert.ok(buzzBefore.length && googleBefore.length, "both profile marks have painted content");
   const point = await actionablePoint(`document.querySelector('[role="menuitemradio"][title="BuzzHive smoke"]')`);
   window.webContents.sendInputEvent({ type: "mouseMove", ...point });
   await waitFor('document.activeElement?.title === "BuzzHive smoke"');
