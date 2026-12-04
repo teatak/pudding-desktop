@@ -24,7 +24,7 @@ export function useArchiveStudioItem(token: string) {
     onSuccess: async (item) => {
       await removed(item.id);
       showArchiveUndo({
-        id: `studio-archive-${item.id}`, message: t("studio.archiveDone", { name: item.name }),
+        id: `studio-archive-${item.id}`, message: t("common.archiveDone"),
         pendingMessage: t("common.undoingArchive"),
         label: t("common.undoArchive"), failure: t("studio.restoreFailed"), retry: t("common.retry"),
         restore: async () => {

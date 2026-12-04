@@ -37,7 +37,8 @@ export default {
   "selectionComment.searchModels": "Modelle suchen…",
   "selectionComment.noModels": "Konfigurieren Sie zuerst ein verfügbares Modell in Einstellungen.",
   "selectionComment.noMatchingModels": "Keine entsprechenden Modelle",
-  "common.undoArchive": "Archivierung rückgängig machen",
+  "common.archiveDone": "Archiviert",
+  "common.undoArchive": "Rückgängig",
   "common.undoingArchive": "Archivierung wird rückgängig gemacht…",
   "common.opening": "Wird geöffnet…",
   "common.openFailed": "Öffnen fehlgeschlagen. Versuche es erneut.",
@@ -227,7 +228,7 @@ export default {
   "imageLightbox.previous": "Vorherige",
   "imageLightbox.next": "Als Nächstes",
   "imageLightbox.download": "Bild herunterladen",
-  "imageLightbox.downloaded": "{name} im Ordner „Downloads“ gespeichert",
+  "imageLightbox.downloaded": "Heruntergeladen",
   "imageLightbox.downloadFailed": "Bild konnte nicht heruntergeladen werden",
   "imageLightbox.showInFolder": "Im Ordner anzeigen"
 };

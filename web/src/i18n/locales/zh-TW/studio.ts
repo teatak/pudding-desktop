@@ -319,7 +319,6 @@ export default {
   "studio.unknownOperation": "未宣告的操作",
   "studio.archive": "封存",
   "studio.archived": "已封存，可在設定的封存中還原",
-  "studio.archiveDone": "已封存「{name}」",
   "studio.restoreFailed": "取消封存失敗，請重試。",
   "studio.archiveSaveFailed": "還有未儲存的修改，請先完成儲存後再封存。",
   "studio.restore": "還原",

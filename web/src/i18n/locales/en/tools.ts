@@ -65,7 +65,7 @@ export default {
   "tools.description.builtin_weather_get": "Get current weather and a short forecast for a location.",
   "tools.description.builtin_web_fetch": "Fetch the content of a webpage.",
   "tools.description.builtin_web_search": "Search the web for relevant information.",
-  "tools.description.request_capability": "Request authorization needed to perform an operation.",
+  "tools.description.builtin_request_capability": "Request authorization needed to perform an operation.",
   "tools.description.builtin_request_user_input": "Ask the user for a choice or additional information.",
   "tools.description.builtin_set_next_prompt": "Offer an optional next message in the input box after completing a task.",
   "tools.description.builtin_scheduled_task": "Create, inspect, or manage scheduled tasks.",

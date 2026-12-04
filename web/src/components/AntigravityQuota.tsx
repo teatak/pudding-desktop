@@ -71,6 +71,7 @@ function QuotaPanel({ token }: { token: string }) {
     queryKey: key,
     queryFn: ({ signal }) => fetchLocalAgentQuota(token, { signal }),
     staleTime: 60_000,
+    gcTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

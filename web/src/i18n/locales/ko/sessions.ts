@@ -42,7 +42,6 @@ export default {
   "session.addToProject": "프로젝트에 추가",
   "session.archive": "보관",
   "session.archiveFailed": "대화를 보관하지 못했습니다. 다시 시도하세요.",
-  "session.archiveDone": "대화 “{title}”을 보관했습니다",
   "session.pin": "고정",
   "session.pinned": "고정됨",
   "session.chats": "최근",

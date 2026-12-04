@@ -74,7 +74,7 @@ module.exports = async ({api, js, waitFor, click, clickText, check, screenshot, 
       else if(outputs.length){results.push(JSON.parse(outputs.at(-1).content));send({content:'Completed'},'stop');}
       else {
         const capability=JSON.stringify(body.messages[last]).includes('CAP');
-        const name=capability?'request_capability':'builtin_command_run';
+        const name=capability?'builtin_request_capability':'builtin_command_run';
         const args=capability?{targetMode:'code',reason:'读取临时授权目录',projectDirs:[extra]}:{scope:'project',cwd:projectRoot,command:`cat '${path.join(extra,'input.txt').replaceAll("'","'\\''")}'`};
         send({tool_calls:[{index:0,id:`lease-${results.length}`,type:'function',function:{name,arguments:JSON.stringify(args)}}]},'tool_calls');
       }

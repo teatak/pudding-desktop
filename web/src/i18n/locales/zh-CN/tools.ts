@@ -65,7 +65,7 @@ export default {
   "tools.description.builtin_weather_get": "查询指定地点的当前天气和短期预报。",
   "tools.description.builtin_web_fetch": "读取指定网页的内容。",
   "tools.description.builtin_web_search": "搜索互联网中的相关信息。",
-  "tools.description.request_capability": "请求执行操作所需的授权。",
+  "tools.description.builtin_request_capability": "请求执行操作所需的授权。",
   "tools.description.builtin_request_user_input": "向用户提问，收集选项或补充信息。",
   "tools.description.builtin_set_next_prompt": "任务完成后，为输入框提供可选的下一步建议。",
   "tools.description.builtin_scheduled_task": "创建、查看或管理定时执行的任务。",

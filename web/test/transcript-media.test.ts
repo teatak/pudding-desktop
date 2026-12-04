@@ -1048,6 +1048,24 @@ for (const live of [false, true]) test(`${live ? "live" : "canonical"} cancelled
   }
 });
 
+test("current and historical capability requests display their approval outcome", () => {
+  for (const name of ["builtin_request_capability", "request_capability"]) {
+    for (const [status, label] of Object.entries({
+      approved: "transcript.approvalApproved",
+      denied: "transcript.approvalDenied",
+      already_available: "transcript.capabilityAlreadyAvailable",
+    })) {
+      const parts = partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: [
+        { type: "tool_use", id: "cap", name, args: { targetMode: "work" } },
+        { type: "tool_result", id: "cap", name, ok: status !== "denied", content: JSON.stringify({ status }) },
+      ] }]);
+      const text = render(parts, true).textContent;
+      assert.ok(text?.includes(translate("transcript.toolRequestCapability", "en")), name);
+      assert.ok(text?.includes(translate(label, "en")), `${name}: ${status}`);
+    }
+  }
+});
+
 test("a failed catalog read remains visible beside a successful built-in tool", () => {
   const parts = partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
     { type: "tool", callID: "acp:catalog", name: "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_tools", phase: "error", resultOk: false, argsText: "{}", resultContent: "catalog unavailable" },

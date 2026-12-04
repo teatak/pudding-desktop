@@ -65,7 +65,7 @@ export default {
   "tools.description.builtin_weather_get": "現在の天気と場所の短い予報を入手してください.",
   "tools.description.builtin_web_fetch": "ウェブページの内容を集めます",
   "tools.description.builtin_web_search": "関連情報をウェブで検索する.",
-  "tools.description.request_capability": "操作に必要な権限を要求します。",
+  "tools.description.builtin_request_capability": "操作に必要な権限を要求します。",
   "tools.description.builtin_request_user_input": "ユーザーに選択または追加情報の提供を求めます。",
   "tools.description.builtin_set_next_prompt": "作業を完了した後,入力ボックスにオプションの次のメッセージを提示します.",
   "tools.description.builtin_scheduled_task": "予定された作業を作成し,検査したり管理する.",

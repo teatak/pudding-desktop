@@ -34,6 +34,7 @@
     "@lezer/highlight": "1.2.5",
     "@milkdown/crepe": "7.22.3",
     "@milkdown/kit": "7.22.3",
+    "@radix-ui/react-dismissable-layer": "1.1.19",
     "@shikijs/langs": "^4.2.0",
     "@shikijs/themes": "^4.2.0",
     "@tailwindcss/vite": "^4",

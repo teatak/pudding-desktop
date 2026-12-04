@@ -37,7 +37,8 @@ export default {
   "selectionComment.searchModels": "搜尋模型…",
   "selectionComment.noModels": "請先在設定中設定可用模型。",
   "selectionComment.noMatchingModels": "沒有符合的模型",
-  "common.undoArchive": "取消封存",
+  "common.archiveDone": "已封存",
+  "common.undoArchive": "復原",
   "common.undoingArchive": "正在取消封存…",
   "common.opening": "正在開啟…",
   "common.openFailed": "開啟失敗，請重試。",
@@ -227,7 +228,7 @@ export default {
   "imageLightbox.previous": "上一張",
   "imageLightbox.next": "下一張",
   "imageLightbox.download": "下載圖片",
-  "imageLightbox.downloaded": "已將 {name} 儲存至下載資料夾",
+  "imageLightbox.downloaded": "已下載",
   "imageLightbox.downloadFailed": "下載圖片失敗",
   "imageLightbox.showInFolder": "在資料夾中顯示"
 };

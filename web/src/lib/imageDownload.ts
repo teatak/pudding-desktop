@@ -60,7 +60,7 @@ export async function downloadImageWithToast(
       return;
     }
     const savedPath = result.path;
-    toast.success(t("imageLightbox.downloaded").replace("{name}", result.filename), {
+    toast.success(t("imageLightbox.downloaded"), {
       action: savedPath
         ? {
             label: t("imageLightbox.showInFolder"),

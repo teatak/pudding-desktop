@@ -209,11 +209,12 @@ export const toolDisplayMetadata: Record<string, ToolDisplayMetadata> = {
   canvas_markdown: { icon: StudioIcon, nameKey: "transcript.toolCanvasMarkdown" },
   canvas_table: { icon: StudioIcon, nameKey: "transcript.toolCanvasTable" },
   canvas_timeline: { icon: StudioIcon, nameKey: "transcript.toolCanvasTimeline" },
-  request_capability: { icon: ShieldCheck, nameKey: "transcript.toolRequestCapability", descriptionKey: "tools.description.request_capability" },
+  builtin_request_capability: { icon: ShieldCheck, nameKey: "transcript.toolRequestCapability", descriptionKey: "tools.description.builtin_request_capability" },
 };
 
 // Display existing canonical history; these are not callable-tool aliases.
 const historicalToolNames: Record<string, string> = {
+  request_capability: "builtin_request_capability",
   builtin_app_load: "builtin_plugin_load",
   builtin_app_unload: "builtin_plugin_unload",
   builtin_app_save: "builtin_plugin_save",
@@ -257,8 +258,13 @@ const historicalToolNames: Record<string, string> = {
   canvas_activate: "widget_activate",
 };
 
+export function currentDisplayToolName(name: string | undefined) {
+  return name ? historicalToolNames[name] || currentContentToolName(name) : name;
+}
+
 function metadataFor(name: string | undefined) {
-  return name ? toolDisplayMetadata[historicalToolNames[name] || currentContentToolName(name)!] : undefined;
+  const current = currentDisplayToolName(name);
+  return current ? toolDisplayMetadata[current] : undefined;
 }
 
 // Presentation only: this identifies transport records, never grants permission

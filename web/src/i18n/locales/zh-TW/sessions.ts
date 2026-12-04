@@ -42,7 +42,6 @@ export default {
   "session.addToProject": "加入專案",
   "session.archive": "封存",
   "session.archiveFailed": "封存失敗，請重試。",
-  "session.archiveDone": "已封存對話「{title}」",
   "session.pin": "置頂",
   "session.pinned": "已置頂",
   "session.chats": "最近",

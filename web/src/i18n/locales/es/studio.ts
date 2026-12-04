@@ -319,7 +319,6 @@ export default {
   "studio.unknownOperation": "Operaciones no declaradas",
   "studio.archive": "Archivar",
   "studio.archived": "Archivado. Puedes restaurarlo desde Archivos en Configuración.",
-  "studio.archiveDone": "Archivado \"{name}\"",
   "studio.restoreFailed": "No se pudo deshacer el archivado. Vuelve a intentarlo.",
   "studio.archiveSaveFailed": "Hay cambios sin guardar. Guárdalos antes de archivar.",
   "studio.restore": "Restaurar",

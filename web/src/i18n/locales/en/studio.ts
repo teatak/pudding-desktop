@@ -319,7 +319,6 @@ export default {
   "studio.unknownOperation": "Undeclared operation",
   "studio.archive": "Archive",
   "studio.archived": "Archived. Restore it from Archives in Settings.",
-  "studio.archiveDone": "Archived “{name}”",
   "studio.restoreFailed": "Failed to undo the archive. Try again.",
   "studio.archiveSaveFailed": "There are unsaved changes. Save them before archiving.",
   "studio.restore": "Restore",

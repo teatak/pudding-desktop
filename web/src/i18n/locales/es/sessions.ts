@@ -42,7 +42,6 @@ export default {
   "session.addToProject": "Añadir al proyecto",
   "session.archive": "Archivar",
   "session.archiveFailed": "No se pudo archivar la conversación. Vuelve a intentarlo.",
-  "session.archiveDone": "Conversación archivada \"{title}\"",
   "session.pin": "Fijar",
   "session.pinned": "Fijado",
   "session.chats": "Recientes",

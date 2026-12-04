@@ -4,6 +4,19 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Keep the stack centered as the window crosses Sonner's mobile breakpoint. */
+.app-toaster[data-sonner-toaster][data-x-position="center"] {
+    inset-inline: var(--mobile-offset-left) var(--mobile-offset-right);
+    width: auto;
+    max-width: var(--width);
+    margin-inline: auto;
+    transform: none;
+}
+
+.app-toaster[data-x-position="center"] [data-sonner-toast] {
+    width: 100%;
+}
+
 /* Fade top notices in place so their entrance/exit never covers the window bar. */
 .app-toaster [data-sonner-toast][data-y-position="top"][data-mounted="false"] {
     --y: translateY(0);
@@ -47,6 +60,28 @@
 .app-toaster [data-sonner-toast][data-styled="true"] .app-toast-close[data-close-button]:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+}
+
+.app-toaster [data-sonner-toast][data-styled="true"]:has([data-cancel]):has([data-action]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 8px;
+    padding-inline-end: 16px;
+
+    [data-content] {
+        grid-column: 2 / -1;
+        padding-inline-end: 32px;
+    }
+
+    [data-cancel] {
+        grid-column: 1 / 3;
+        justify-self: end;
+    }
+
+    .app-toast-close[data-close-button] {
+        top: 12px;
+        transform: none;
+    }
 }
 
 input:focus-visible,
@@ -2907,15 +2942,10 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 
 /* 会话正文：保持清晰分节节奏，暗色下略柔化正文对比度，由标题与加粗承担层级。 */
 .pudding-markdown-transcript {
-  @apply gap-2.5 py-1;
+  @apply gap-2.5 py-1.5;
   color: var(--markdown-foreground);
   line-height: 1.68;
   letter-spacing: 0;
-}
-
-/* 过程折叠区与紧随其后的正文之间留出明确过渡间距。 */
-.selectable-text :not(.pudding-markdown-transcript) + .pudding-markdown-transcript {
-  margin-top: 0.375rem;
 }
 
 .pudding-markdown-transcript > :where(h1, h2) {

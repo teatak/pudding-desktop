@@ -592,7 +592,7 @@ test("session discovery, reads and repeated turns share instruction versions per
   assert.equal(JSON.parse((await execute("builtin_plugin_load"))[0].text).content, browser.content);
   assert.equal((await execute("builtin_browser_open")).length, 1);
   rules = "Rules after directory approval";
-  assert.deepEqual(JSON.parse((await execute("request_capability"))[1].text), {projectInstructions: rules});
+  assert.deepEqual(JSON.parse((await execute("builtin_request_capability"))[1].text), {projectInstructions: rules});
   await run("pudding_turn_end", {bindingID, turnID});
   assert.equal((await run("pudding_turn_begin", begin)).projectInstructions, undefined);
   assert.deepEqual((await run("pudding_session_tools", {...lookup, refresh: true})).instructions, {[pluginKey]: browser});

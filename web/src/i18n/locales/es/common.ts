@@ -37,7 +37,8 @@ export default {
   "selectionComment.searchModels": "Buscar modelos…",
   "selectionComment.noModels": "Configurar un modelo disponible en la configuración primero.",
   "selectionComment.noMatchingModels": "Ningún modelo correspondiente",
-  "common.undoArchive": "Deshacer archivado",
+  "common.archiveDone": "Archivado",
+  "common.undoArchive": "Deshacer",
   "common.undoingArchive": "Deshaciendo archivado…",
   "common.opening": "Abriendo…",
   "common.openFailed": "No se pudo abrir. Vuelve a intentarlo.",
@@ -227,7 +228,7 @@ export default {
   "imageLightbox.previous": "Anteriormente",
   "imageLightbox.next": "Lo siguiente",
   "imageLightbox.download": "Descargar imagen",
-  "imageLightbox.downloaded": "Se guardó {name} en Descargas",
+  "imageLightbox.downloaded": "Descargado",
   "imageLightbox.downloadFailed": "No se pudo descargar la imagen",
   "imageLightbox.showInFolder": "Mostrar en carpeta"
 };

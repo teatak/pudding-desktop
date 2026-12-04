@@ -37,7 +37,8 @@ export default {
   "selectionComment.searchModels": "Search models…",
   "selectionComment.noModels": "Configure an available model in Settings first.",
   "selectionComment.noMatchingModels": "No matching models",
-  "common.undoArchive": "Undo archive",
+  "common.archiveDone": "Archived",
+  "common.undoArchive": "Undo",
   "common.undoingArchive": "Undoing archive…",
   "common.opening": "Opening…",
   "common.openFailed": "Could not open. Try again.",
@@ -227,7 +228,7 @@ export default {
   "imageLightbox.previous": "Previous",
   "imageLightbox.next": "Next",
   "imageLightbox.download": "Download image",
-  "imageLightbox.downloaded": "Saved {name} to Downloads",
+  "imageLightbox.downloaded": "Downloaded",
   "imageLightbox.downloadFailed": "Failed to download image",
   "imageLightbox.showInFolder": "Show in folder"
 };

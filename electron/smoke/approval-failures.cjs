@@ -22,7 +22,7 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, projectID,
       } else {
         const kind = marker.split('_')[1];
         const loaded = kind !== 'app' || body.tools.some(tool => tool.function.name === 'builtin_computer_use_app');
-        const name = kind === 'capability' || kind === 'work' ? 'request_capability' : kind === 'tool' ? 'builtin_command_run' : loaded ? 'builtin_computer_use_app' : 'builtin_plugin_load';
+        const name = kind === 'capability' || kind === 'work' ? 'builtin_request_capability' : kind === 'tool' ? 'builtin_command_run' : loaded ? 'builtin_computer_use_app' : 'builtin_plugin_load';
         const args = kind === 'work' ? { targetMode: 'work', reason: '工作权限审批回归', risk: '浏览器访问需要工作权限' }
           : kind === 'capability' ? { targetMode: 'code', reason: '审批故障回归', projectDirs: [projectRoot] }
           : kind === 'tool' ? { scope: 'project', command: 'cat file-01.md', env: { PYTHONPATH: projectRoot } }

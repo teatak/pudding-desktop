@@ -42,7 +42,6 @@ export default {
   "session.addToProject": "加入项目",
   "session.archive": "归档",
   "session.archiveFailed": "归档失败，请重试。",
-  "session.archiveDone": "已归档对话“{title}”",
   "session.pin": "置顶",
   "session.pinned": "已置顶",
   "session.chats": "最近",

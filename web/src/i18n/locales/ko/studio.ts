@@ -319,7 +319,6 @@ export default {
   "studio.unknownOperation": "선언되지 않은 사업",
   "studio.archive": "보관",
   "studio.archived": "보관되었습니다. 설정의 보관함에서 복원할 수 있습니다.",
-  "studio.archiveDone": "보관함{name}”",
   "studio.restoreFailed": "보관을 취소하지 못했습니다. 다시 시도하세요.",
   "studio.archiveSaveFailed": "저장하지 않은 변경 사항이 있습니다. 보관하기 전에 저장하세요.",
   "studio.restore": "복원",

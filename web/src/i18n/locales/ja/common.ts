@@ -37,7 +37,8 @@ export default {
   "selectionComment.searchModels": "モデルを検索…",
   "selectionComment.noModels": "まず設定で利用可能なモデルを設定します.",
   "selectionComment.noMatchingModels": "匹敵するモデルはない",
-  "common.undoArchive": "アーカイブを取り消す",
+  "common.archiveDone": "アーカイブ済み",
+  "common.undoArchive": "元に戻す",
   "common.undoingArchive": "アーカイブを取り消し中…",
   "common.opening": "開いています…",
   "common.openFailed": "開けませんでした。再試行してください。",
@@ -227,7 +228,7 @@ export default {
   "imageLightbox.previous": "前記",
   "imageLightbox.next": "次は",
   "imageLightbox.download": "画像をダウンロード",
-  "imageLightbox.downloaded": "{name} をダウンロードフォルダに保存しました",
+  "imageLightbox.downloaded": "ダウンロード済み",
   "imageLightbox.downloadFailed": "画像のダウンロードに失敗しました",
   "imageLightbox.showInFolder": "フォルダで表示"
 };

@@ -65,7 +65,7 @@ export default {
   "tools.description.builtin_weather_get": "Erhalten Sie aktuelles Wetter und eine kurze Standortprognose.",
   "tools.description.builtin_web_fetch": "Holen Sie den Inhalt einer Webseite.",
   "tools.description.builtin_web_search": "Suchen Sie im Internet nach relevanten Informationen.",
-  "tools.description.request_capability": "Fordert die für einen Vorgang erforderliche Berechtigung an.",
+  "tools.description.builtin_request_capability": "Fordert die für einen Vorgang erforderliche Berechtigung an.",
   "tools.description.builtin_request_user_input": "Bittet den Benutzer um eine Auswahl oder zusätzliche Informationen.",
   "tools.description.builtin_set_next_prompt": "Angeben Sie eine optional folgende Nachricht im Eingabefeld nach Abschluss einer Aufgabe.",
   "tools.description.builtin_scheduled_task": "Erstellen, überprüfen oder verwalten Sie geplante Aufgaben.",

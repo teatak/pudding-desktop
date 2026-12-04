@@ -37,7 +37,8 @@ export default {
   "selectionComment.searchModels": "모델 검색…",
   "selectionComment.noModels": "먼저 설정에서 사용 가능한 모델을 구성하십시오.",
   "selectionComment.noMatchingModels": "일치하는 모델이 없습니다",
-  "common.undoArchive": "보관 취소",
+  "common.archiveDone": "보관됨",
+  "common.undoArchive": "실행 취소",
   "common.undoingArchive": "보관 취소 중…",
   "common.opening": "여는 중…",
   "common.openFailed": "열지 못했습니다. 다시 시도하세요.",
@@ -227,7 +228,7 @@ export default {
   "imageLightbox.previous": "이전",
   "imageLightbox.next": "다음으로",
   "imageLightbox.download": "이미지 다운로드",
-  "imageLightbox.downloaded": "{name}을(를) 다운로드 폴더에 저장했습니다",
+  "imageLightbox.downloaded": "다운로드 완료",
   "imageLightbox.downloadFailed": "이미지 다운로드에 실패했습니다",
   "imageLightbox.showInFolder": "폴더에서 보기"
 };

@@ -319,7 +319,6 @@ export default {
   "studio.unknownOperation": "申告されていない事業",
   "studio.archive": "アーカイブ",
   "studio.archived": "アーカイブしました。設定の「アーカイブ」から復元できます。",
-  "studio.archiveDone": "アーカイブ{name}”",
   "studio.restoreFailed": "アーカイブを取り消せませんでした。再試行してください。",
   "studio.archiveSaveFailed": "未保存の変更があります。アーカイブする前に保存してください。",
   "studio.restore": "復元",

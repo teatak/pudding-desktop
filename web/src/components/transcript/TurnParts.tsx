@@ -68,7 +68,7 @@ import { TranscriptDisclosure } from "./TranscriptDisclosure";
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnPartVM } from "./types";
-import { puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
+import { currentDisplayToolName, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
 import { acpToolSummary } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
@@ -432,7 +432,6 @@ function computerToolAppID(part: Extract<TurnPartVM, { type: "tool_use" }>) {
   return appIDFromToolValue(part.argsText || part.args) || appIDFromToolValue(formatToolResult(part.resultContent)?.value);
 }
 
-const processAppNeutralToolNames = new Set(["request_capability"]);
 const computerUseProcessToolNames = new Set([
   "builtin_computer_list_apps",
   ...computerTargetToolNames,
@@ -450,7 +449,7 @@ function sharedProcessDesktopAppID(parts: TurnPartVM[]): string | undefined {
   }
   const compatible = tools.every((tool) => {
     const name = tool.name || tool.resultName || "";
-    if (processAppNeutralToolNames.has(name)) {
+    if (currentDisplayToolName(name) === "builtin_request_capability") {
       return true;
     }
     if (computerUseProcessToolNames.has(name)) {
@@ -2204,7 +2203,7 @@ function capabilityToolSummary(
   result: ReturnType<typeof formatToolResult>,
   t: (key: string) => string,
 ) {
-  if ((part.name || part.resultName) !== "request_capability") {
+  if (currentDisplayToolName(part.name || part.resultName) !== "builtin_request_capability") {
     return "";
   }
   const value = result?.value;

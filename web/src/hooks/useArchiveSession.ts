@@ -42,7 +42,7 @@ export function useArchiveSession(token: string) {
       clearSession(sessionID);
       await queryClient.invalidateQueries({ queryKey: queryKeys.sessions() });
       showArchiveUndo({
-        id: `session-archive-${sessionID}`, message: t("session.archiveDone", { title: archived.title || t("session.untitled") }),
+        id: `session-archive-${sessionID}`, message: t("common.archiveDone"),
         pendingMessage: t("common.undoingArchive"),
         label: t("common.undoArchive"), failure: t("archivedSessions.restoreFailed"), retry: t("common.retry"),
         restore: async () => {

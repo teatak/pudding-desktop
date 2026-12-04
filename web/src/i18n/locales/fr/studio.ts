@@ -319,7 +319,6 @@ export default {
   "studio.unknownOperation": "Opération non déclarée",
   "studio.archive": "Archiver",
   "studio.archived": "Archivé. Restaurez-le depuis Archives dans les paramètres.",
-  "studio.archiveDone": "Archivé dans les archives \"{name}\"",
   "studio.restoreFailed": "Impossible d’annuler l’archivage. Réessayez.",
   "studio.archiveSaveFailed": "Des modifications ne sont pas enregistrées. Enregistrez-les avant d’archiver.",
   "studio.restore": "Récupérer",

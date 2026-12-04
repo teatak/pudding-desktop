@@ -319,7 +319,6 @@ export default {
   "studio.unknownOperation": "未声明的操作",
   "studio.archive": "归档",
   "studio.archived": "已归档，可在设置的归档中恢复",
-  "studio.archiveDone": "已归档“{name}”",
   "studio.restoreFailed": "撤销归档失败，请重试。",
   "studio.archiveSaveFailed": "还有未保存的修改，请先完成保存后再归档。",
   "studio.restore": "恢复",

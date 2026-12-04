@@ -65,7 +65,7 @@ export default {
   "tools.description.builtin_weather_get": "查詢指定地點的目前天氣與短期預報。",
   "tools.description.builtin_web_fetch": "讀取指定網頁的內容。",
   "tools.description.builtin_web_search": "搜尋網際網路中的相關資訊。",
-  "tools.description.request_capability": "請求執行操作所需的授權。",
+  "tools.description.builtin_request_capability": "請求執行操作所需的授權。",
   "tools.description.builtin_request_user_input": "向使用者提問，收集選項或補充資訊。",
   "tools.description.builtin_set_next_prompt": "任務完成後，為輸入框提供可選的下一步建議。",
   "tools.description.builtin_scheduled_task": "建立、檢視或管理定時執行的任務。",

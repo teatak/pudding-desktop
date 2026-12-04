@@ -30,7 +30,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
       if (!body.tools?.length || results.length >= 3) send({ content: '权限范围验收完成' }, 'stop');
       else {
         assert.ok(++calls <= 12, 'bounded fixture calls');
-        const name = results.length ? 'builtin_file_list' : 'request_capability';
+        const name = results.length ? 'builtin_file_list' : 'builtin_request_capability';
         const args = results.length ? { scope: 'project', path: extra } : { targetMode: 'code', reason: '读取测试目录', projectDirs: [extra] };
         send({ tool_calls: [{ index: 0, id: `${results.length ? 'list' : 'capability'}-${calls}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, 'tool_calls');
       }

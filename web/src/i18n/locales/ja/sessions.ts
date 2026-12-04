@@ -42,7 +42,6 @@ export default {
   "session.addToProject": "プロジェクトに追加",
   "session.archive": "アーカイブ",
   "session.archiveFailed": "会話をアーカイブできませんでした。もう一度お試しください。",
-  "session.archiveDone": "会話「{title}」をアーカイブしました",
   "session.pin": "固定",
   "session.pinned": "固定済み",
   "session.chats": "最近",

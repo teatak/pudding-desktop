@@ -1,6 +1,7 @@
-import { ChevronDown, ChevronRight, CircleAlert } from "@/components/icons";
+import { ChevronRight, CircleAlert } from "@/components/icons";
 import {
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -9,6 +10,7 @@ import {
   type MouseEventHandler,
   type ReactNode,
   type ToggleEvent,
+  type TransitionEvent,
 } from "react";
 
 import { cn } from "@/lib/utils";
@@ -89,20 +91,70 @@ export function TranscriptDisclosure({
   const [localOpen, setLocalOpen] = useState(false);
   const expandable = children != null;
   const resolvedOpen = open ?? localOpen;
+  const [mounted, setMounted] = useState(resolvedOpen);
+  const [visualOpen, setVisualOpen] = useState(resolvedOpen);
   const measureItem = useContext(TranscriptItemMeasureContext);
-  const previousLayoutRef = useRef({ expandable, open: resolvedOpen });
+  const previousLayoutRef = useRef({ expandable, open: resolvedOpen, mounted });
+
+  useEffect(() => {
+    if (!expandable) {
+      setMounted(false);
+      setVisualOpen(false);
+      return;
+    }
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion || typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      setMounted(resolvedOpen);
+      setVisualOpen(resolvedOpen);
+      return;
+    }
+    if (resolvedOpen) {
+      setMounted(true);
+      let frame2 = 0;
+      const frame1 = window.requestAnimationFrame(() => {
+        frame2 = window.requestAnimationFrame(() => {
+          setVisualOpen(true);
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(frame1);
+        window.cancelAnimationFrame(frame2);
+      };
+    }
+    setVisualOpen(false);
+    const timer = window.setTimeout(() => {
+      setMounted(false);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [expandable, resolvedOpen]);
 
   useLayoutEffect(() => {
     const previous = previousLayoutRef.current;
-    previousLayoutRef.current = { expandable, open: resolvedOpen };
+    previousLayoutRef.current = { expandable, open: resolvedOpen, mounted };
     if (
       !measureItem ||
-      (previous.expandable === expandable && previous.open === resolvedOpen)
+      (previous.expandable === expandable &&
+        previous.open === resolvedOpen &&
+        previous.mounted === mounted)
     ) {
       return;
     }
     queueMicrotask(measureItem);
-  }, [expandable, measureItem, resolvedOpen]);
+  }, [expandable, measureItem, mounted, resolvedOpen]);
+
+  function handleBodyTransitionEnd(event: TransitionEvent<HTMLDivElement>) {
+    if (event.target !== event.currentTarget || event.propertyName !== "grid-template-rows") {
+      return;
+    }
+    if (!resolvedOpen) {
+      setMounted(false);
+    }
+    if (measureItem) {
+      queueMicrotask(measureItem);
+    }
+  }
 
   const row = (
     <>
@@ -119,7 +171,7 @@ export function TranscriptDisclosure({
         ) : null}
         {expandable ? (
           <span className="shrink-0">
-            {resolvedOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+            <ChevronRight className={cn("size-3.5 transition-transform duration-200 ease-out", resolvedOpen && "rotate-90")} />
           </span>
         ) : null}
         {action != null ? (
@@ -142,7 +194,7 @@ export function TranscriptDisclosure({
   return (
     <details
       className={cn("min-w-0 max-w-full overflow-hidden text-[13px] leading-[1.5] text-foreground/70", className)}
-      open={resolvedOpen}
+      open={resolvedOpen || mounted}
       onToggle={onToggle}
     >
       <summary
@@ -167,7 +219,19 @@ export function TranscriptDisclosure({
       >
         {row}
       </summary>
-      {resolvedOpen ? <div className={cn("min-w-0 max-w-full py-1", contentClassName)}>{children}</div> : null}
+      {mounted ? (
+        <div
+          className={cn(
+            "grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            visualOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+          )}
+          onTransitionEnd={handleBodyTransitionEnd}
+        >
+          <div className="min-h-0 min-w-0 overflow-hidden">
+            <div className={cn("min-w-0 max-w-full py-1", contentClassName)}>{children}</div>
+          </div>
+        </div>
+      ) : null}
     </details>
   );
 }

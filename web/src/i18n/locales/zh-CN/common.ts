@@ -37,7 +37,8 @@ export default {
   "selectionComment.searchModels": "搜索模型…",
   "selectionComment.noModels": "请先在设置中配置可用模型。",
   "selectionComment.noMatchingModels": "没有匹配的模型",
-  "common.undoArchive": "撤销归档",
+  "common.archiveDone": "已归档",
+  "common.undoArchive": "撤销",
   "common.undoingArchive": "正在撤销归档…",
   "common.opening": "正在打开…",
   "common.openFailed": "打开失败，请重试。",
@@ -227,7 +228,7 @@ export default {
   "imageLightbox.previous": "上一张",
   "imageLightbox.next": "下一张",
   "imageLightbox.download": "下载图片",
-  "imageLightbox.downloaded": "已将 {name} 保存到下载目录",
+  "imageLightbox.downloaded": "已下载",
   "imageLightbox.downloadFailed": "下载图片失败",
   "imageLightbox.showInFolder": "在文件夹中显示"
 };

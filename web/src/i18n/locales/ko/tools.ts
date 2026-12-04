@@ -65,7 +65,7 @@ export default {
   "tools.description.builtin_weather_get": "현재 날씨와 위치에 대한 짧은 예측을 얻으십시오.",
   "tools.description.builtin_web_fetch": "웹 페이지의 내용을 가져오세요.",
   "tools.description.builtin_web_search": "웹에서 관련 정보를 검색하세요.",
-  "tools.description.request_capability": "작업 수행에 필요한 권한을 요청합니다.",
+  "tools.description.builtin_request_capability": "작업 수행에 필요한 권한을 요청합니다.",
   "tools.description.builtin_request_user_input": "사용자에게 선택하거나 추가 정보를 제공하도록 요청합니다.",
   "tools.description.builtin_set_next_prompt": "작업이 완료된 후 입력 상자에 선택적으로 다음 메시지를 제공하십시오.",
   "tools.description.builtin_scheduled_task": "계획된 작업을 만들고, 검사하거나 관리한다.",

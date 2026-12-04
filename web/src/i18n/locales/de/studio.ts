@@ -319,7 +319,6 @@ export default {
   "studio.unknownOperation": "Unerklärte Operation",
   "studio.archive": "Archivieren",
   "studio.archived": "Archiviert. Unter Einstellungen → Archiv wiederherstellbar.",
-  "studio.archiveDone": "Archiviert \"{name}”",
   "studio.restoreFailed": "Die Archivierung konnte nicht rückgängig gemacht werden. Versuche es erneut.",
   "studio.archiveSaveFailed": "Es gibt nicht gespeicherte Änderungen. Speichere sie vor dem Archivieren.",
   "studio.restore": "Wiederherstellen",
