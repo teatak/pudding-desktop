@@ -861,7 +861,7 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     position: absolute;
     left: 10px;
     right: 10px;
-    bottom: calc(100% - 4px);
+    bottom: calc(100% - 1px);
     height: 64px;
     overflow: hidden;
     z-index: 12;
@@ -948,10 +948,10 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
 
 .pudding-composer-christmas-snowcap {
     position: absolute;
-    top: -5px;
+    top: -8.5px;
     left: 20px;
     right: 20px;
-    height: 15px;
+    height: 16px;
     z-index: 14;
 }
 
