@@ -96,7 +96,7 @@ export default {
   "usage.outputContent": "Output content",
   "usage.outputReasoning": "Reasoning output",
   "usage.rawEstimate": "Raw estimate",
-  "usage.reports": "Usage reports",
+  "usage.details": "Usage details",
   "usage.sessionCumulative": "Conversation total",
   "usage.systemPrompt": "System prompt",
   "usage.toolsSchema": "Tool definitions",

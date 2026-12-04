@@ -96,7 +96,7 @@ export default {
   "usage.outputContent": "輸出內容",
   "usage.outputReasoning": "推理輸出",
   "usage.rawEstimate": "原始估算",
-  "usage.reports": "用量紀錄數",
+  "usage.details": "用量明細",
   "usage.sessionCumulative": "對話累計",
   "usage.systemPrompt": "系統提示詞",
   "usage.toolsSchema": "工具定義",

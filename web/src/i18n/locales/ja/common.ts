@@ -96,7 +96,7 @@ export default {
   "usage.outputContent": "出力内容",
   "usage.outputReasoning": "出力された推論",
   "usage.rawEstimate": "補正前の推定値",
-  "usage.reports": "使用量の記録数",
+  "usage.details": "使用量の詳細",
   "usage.sessionCumulative": "この会話の累計",
   "usage.systemPrompt": "システムプロンプト",
   "usage.toolsSchema": "ツールスキーマ",

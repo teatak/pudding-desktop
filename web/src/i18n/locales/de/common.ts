@@ -96,7 +96,7 @@ export default {
   "usage.outputContent": "Ausgabeinhalt",
   "usage.outputReasoning": "Ausgegebenes Reasoning",
   "usage.rawEstimate": "Unbereinigte Schätzung",
-  "usage.reports": "Verbrauchsmeldungen",
+  "usage.details": "Verbrauchsdetails",
   "usage.sessionCumulative": "Summe dieser Unterhaltung",
   "usage.systemPrompt": "System-Prompt",
   "usage.toolsSchema": "Werkzeugschema",

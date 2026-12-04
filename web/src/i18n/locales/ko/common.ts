@@ -96,7 +96,7 @@ export default {
   "usage.outputContent": "출력 내용",
   "usage.outputReasoning": "출력된 추론",
   "usage.rawEstimate": "보정 전 추정치",
-  "usage.reports": "사용량 기록 수",
+  "usage.details": "사용량 세부 정보",
   "usage.sessionCumulative": "이 대화의 누적 합계",
   "usage.systemPrompt": "시스템 프롬프트",
   "usage.toolsSchema": "도구 스키마",

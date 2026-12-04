@@ -96,7 +96,7 @@ export default {
   "usage.outputContent": "Contenu en sortie",
   "usage.outputReasoning": "Raisonnement en sortie",
   "usage.rawEstimate": "Estimation brute",
-  "usage.reports": "Relevés d’utilisation",
+  "usage.details": "Détail de l’utilisation",
   "usage.sessionCumulative": "Total de cette conversation",
   "usage.systemPrompt": "Instructions système",
   "usage.toolsSchema": "Schéma des outils",

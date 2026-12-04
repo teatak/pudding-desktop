@@ -30,13 +30,16 @@ const reported = {
   cumulativeInputTokens: 220867327, cumulativeOutputTokens: 1858771, cumulativeTotalTokens: 222726098,
 };
 const estimated = { ...reported, messageEstimatedTokens: 190000, promptOverheadEstimatedTokens: 4000, systemPromptEstimatedTokens: 4000 };
+const turn = { inputUncachedTokens: 9000, inputCachedTokens: 25000, cacheCreationTokens: 1000, outputContentTokens: 1500, outputReasoningTokens: 500 };
 
-for (const [scenario, payload, estimate, heading] of [
-  ["Antigravity", { ...reported, contextSource: "agent", lastUsageScope: "turn" }, false, "usage.lastTurnTotal"],
-  ["Codex", { ...reported, contextSource: "agent", lastUsageScope: "request" }, false, "usage.lastRequest"],
-  ["API selected after Antigravity", { ...estimated, contextSource: "estimate", lastUsageScope: "turn" }, true, "usage.lastTurnTotal"],
-  ["legacy agent report", reported, false, "usage.lastReported"],
-  ["legacy API estimate", estimated, true, "usage.lastReported"],
+for (const [scenario, payload, estimate, heading, total] of [
+  ["Antigravity", { ...reported, contextSource: "agent", lastUsageScope: "turn", lastTurnUsage: turn }, false, "usage.lastTurnTotal", "37K"],
+  ["Codex", { ...reported, contextSource: "agent", lastUsageScope: "request", lastTurnUsage: turn }, false, "usage.lastTurnTotal", "37K"],
+  ["API selected after Antigravity", { ...estimated, contextSource: "estimate", lastUsageScope: "turn", lastTurnUsage: turn }, true, "usage.lastTurnTotal", "37K"],
+  ["unreported turn", { ...reported, lastTurnUsage: null }, false, null, null],
+  ["legacy per-request measurement", { ...reported, lastUsageScope: "request" }, false, "usage.lastRequest", "1.43M"],
+  ["legacy agent report", reported, false, "usage.lastReported", "1.43M"],
+  ["legacy API estimate", estimated, true, "usage.lastReported", "1.43M"],
 ] as const) {
   test(`context popover shows the available breakdown and accounting unit for ${scenario}`, async t => {
     t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json(payload)));
@@ -52,8 +55,25 @@ for (const [scenario, payload, estimate, heading] of [
     const panel = document.querySelector('[role="dialog"]');
     assert.ok(panel);
     assert.ok(panel.textContent?.includes(translate(estimate ? "usage.currentInput" : "usage.contextUsed")));
-    assert.ok(panel.textContent?.includes(translate(heading) + "1.43M"));
-    assert.ok(panel.textContent?.includes(translate("usage.reports") + "128"));
+    const details = Array.from(panel.querySelectorAll("button")).find(button => button.textContent === translate("usage.details"));
+    assert.ok(details);
+    assert.equal(details.getAttribute("aria-expanded"), "false");
+    assert.ok(!panel.textContent?.includes(translate("usage.sessionCumulative")));
+    await act(async () => details.click());
+    assert.ok(panel.textContent?.includes(translate("usage.sessionCumulative") + "223M"));
+    if (heading) {
+      assert.ok(panel.textContent?.includes(translate(heading) + total));
+    } else {
+      for (const label of ["usage.lastTurnTotal", "usage.lastRequest", "usage.lastReported"]) {
+        assert.ok(!panel.textContent?.includes(translate(label)));
+      }
+    }
+    if (total === "37K") {
+      const input = Array.from(panel.querySelectorAll("button")).find(button => button.textContent === translate("usage.inputTotal") + "35K");
+      assert.ok(input);
+      await act(async () => input.click());
+      assert.ok(panel.textContent?.includes(translate("usage.cacheWrite") + "1K"));
+    }
     const disclosure = Array.from(panel.querySelectorAll("button")).find(button => button.textContent?.includes(translate("usage.nextEstimate")));
     assert.equal(Boolean(disclosure), estimate);
     if (disclosure) {

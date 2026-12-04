@@ -78,10 +78,20 @@ function UsagePanel({
   usage: SessionUsage;
 }) {
   const { locale, t } = useI18n();
+  const [showDetails, setShowDetails] = useState(false);
   // Older daemons only return the component estimates.
   const hasEstimate = usage.contextSource
     ? usage.contextSource === "estimate"
     : usage.messageEstimatedTokens + usage.promptOverheadEstimatedTokens > 0;
+  const last = usage.lastTurnUsage === undefined ? {
+    inputUncachedTokens: usage.lastInputUncachedTokens,
+    inputCachedTokens: usage.lastInputCachedTokens,
+    cacheCreationTokens: usage.lastCacheCreationTokens,
+    outputContentTokens: usage.lastOutputContentTokens,
+    outputReasoningTokens: usage.lastOutputReasoningTokens,
+  } : usage.lastTurnUsage;
+  const lastLabel = usage.lastTurnUsage !== undefined ? "usage.lastTurnTotal"
+    : usage.lastUsageScope ? lastUsageLabels[usage.lastUsageScope] : "usage.lastReported";
   const compactPercent =
     usage.contextWindow > 0 && usage.autoCompactThresholdTokens > 0
       ? Math.min(100, (usage.autoCompactThresholdTokens / usage.contextWindow) * 100)
@@ -142,42 +152,50 @@ function UsagePanel({
           ) : null}
         </div>
       </div>
-      <div className="border-t px-3 py-2.5">
-        <SectionHeader className="mb-1.5" value={usage.lastPromptTokens + usage.lastOutputTokens}>
-          {t(usage.lastUsageScope ? lastUsageLabels[usage.lastUsageScope] : "usage.lastReported")}
-        </SectionHeader>
-        <div className="space-y-0.5">
-          <CollapsibleUsageGroup label={t("usage.inputTotal")} value={usage.lastPromptTokens} subtle>
-            <UsageRow label={t("usage.cacheMiss")} value={usage.lastInputUncachedTokens} muted indent />
-            {usage.lastCacheCreationTokens > 0 ? (
-              <UsageRow label={t("usage.cacheWrite")} value={usage.lastCacheCreationTokens} muted indent />
-            ) : null}
-            <UsageRow label={t("usage.cacheHit")} value={usage.lastInputCachedTokens} muted indent />
-          </CollapsibleUsageGroup>
-          <CollapsibleUsageGroup label={t("usage.outputTotal")} value={usage.lastOutputTokens} subtle>
-            <UsageRow label={t("usage.outputContent")} value={usage.lastOutputContentTokens} muted indent />
-            <UsageRow label={t("usage.outputReasoning")} value={usage.lastOutputReasoningTokens} muted indent />
-          </CollapsibleUsageGroup>
-        </div>
+      <div className="border-t px-3 py-2">
+        <button
+          aria-expanded={showDetails}
+          className="flex w-full items-center justify-between rounded-sm py-0.5 text-left font-medium text-muted-foreground hover:text-foreground"
+          onClick={() => setShowDetails(open => !open)}
+          type="button"
+        >
+          {t("usage.details")}
+          {showDetails ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+        </button>
       </div>
-      <div className="border-t px-3 py-2.5">
-        <SectionHeader className="mb-1.5" value={usage.cumulativeTotalTokens}>
-          {t("usage.sessionCumulative")}
-        </SectionHeader>
-        <div className="space-y-0.5">
-          <UsageRow label={t("usage.reports")} value={usage.requestCount} raw subtle />
-          <CollapsibleUsageGroup label={t("usage.inputTotal")} value={usage.cumulativeInputTokens} subtle>
-            <UsageRow label={t("usage.cacheMiss")} value={usage.cumulativeInputUncachedTokens} muted indent />
-            {usage.cumulativeCacheCreationTokens > 0 ? (
-              <UsageRow label={t("usage.cacheWrite")} value={usage.cumulativeCacheCreationTokens} muted indent />
-            ) : null}
-            <UsageRow label={t("usage.cacheHit")} value={usage.cumulativeInputCachedTokens} muted indent />
-          </CollapsibleUsageGroup>
-          <CollapsibleUsageGroup label={t("usage.outputTotal")} value={usage.cumulativeOutputTokens} subtle>
-            <UsageRow label={t("usage.outputContent")} value={usage.cumulativeOutputContentTokens} muted indent />
-            <UsageRow label={t("usage.outputReasoning")} value={usage.cumulativeOutputReasoningTokens} muted indent />
-          </CollapsibleUsageGroup>
-        </div>
+      {showDetails && (
+        <>
+          {last && <UsageSection label={t(lastLabel)} tokens={last} />}
+          <UsageSection label={t("usage.sessionCumulative")} tokens={{
+            inputUncachedTokens: usage.cumulativeInputUncachedTokens,
+            inputCachedTokens: usage.cumulativeInputCachedTokens,
+            cacheCreationTokens: usage.cumulativeCacheCreationTokens,
+            outputContentTokens: usage.cumulativeOutputContentTokens,
+            outputReasoningTokens: usage.cumulativeOutputReasoningTokens,
+          }} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function UsageSection({ label, tokens }: { label: string; tokens: NonNullable<SessionUsage["lastTurnUsage"]> }) {
+  const { t } = useI18n();
+  const input = tokens.inputUncachedTokens + tokens.inputCachedTokens + tokens.cacheCreationTokens;
+  const output = tokens.outputContentTokens + tokens.outputReasoningTokens;
+  return (
+    <div className="border-t px-3 py-2.5">
+      <SectionHeader className="mb-1.5" value={input + output}>{label}</SectionHeader>
+      <div className="space-y-0.5">
+        <CollapsibleUsageGroup label={t("usage.inputTotal")} value={input} subtle>
+          <UsageRow label={t("usage.cacheMiss")} value={tokens.inputUncachedTokens} muted indent />
+          {tokens.cacheCreationTokens > 0 && <UsageRow label={t("usage.cacheWrite")} value={tokens.cacheCreationTokens} muted indent />}
+          <UsageRow label={t("usage.cacheHit")} value={tokens.inputCachedTokens} muted indent />
+        </CollapsibleUsageGroup>
+        <CollapsibleUsageGroup label={t("usage.outputTotal")} value={output} subtle>
+          <UsageRow label={t("usage.outputContent")} value={tokens.outputContentTokens} muted indent />
+          <UsageRow label={t("usage.outputReasoning")} value={tokens.outputReasoningTokens} muted indent />
+        </CollapsibleUsageGroup>
       </div>
     </div>
   );
@@ -202,14 +220,12 @@ function CollapsibleUsageGroup({
   children,
   icon,
   label,
-  raw = false,
   subtle = false,
   value,
 }: {
   children: ReactNode;
   icon?: ReactNode;
   label: string;
-  raw?: boolean;
   subtle?: boolean;
   value: number;
 }) {
@@ -234,7 +250,7 @@ function CollapsibleUsageGroup({
           <Chevron className="ml-1 size-3 shrink-0 text-muted-foreground" />
         </div>
         <div className={cn("text-right font-medium tabular-nums", subtle ? "text-foreground/70" : "text-foreground/90")}>
-          {raw ? formatNumber(value, locale) : formatTokens(value, locale)}
+          {formatTokens(value, locale)}
         </div>
       </button>
       {open ? <div className="space-y-0.5">{children}</div> : null}
@@ -249,7 +265,6 @@ function UsageRow({
   label,
   labelMuted = false,
   muted = false,
-  raw = false,
   subtle = false,
   value,
 }: {
@@ -259,7 +274,6 @@ function UsageRow({
   label: string;
   labelMuted?: boolean;
   muted?: boolean;
-  raw?: boolean;
   subtle?: boolean;
   value: number;
 }) {
@@ -271,7 +285,7 @@ function UsageRow({
         <span className="truncate">{label}</span>
       </div>
       <div className={cn("text-right font-medium tabular-nums", muted ? "text-muted-foreground" : subtle ? "text-foreground/70" : "text-foreground/90")}>
-        {formattedValue ?? (raw ? formatNumber(value, locale) : formatTokens(value, locale))}
+        {formattedValue ?? formatTokens(value, locale)}
       </div>
     </div>
   );
