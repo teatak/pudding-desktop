@@ -122,7 +122,6 @@ const modelFormSchema = z.object({
   temperature: z.string().optional(),
   reasoningEffort: z.string().optional(),
   maxCompletionTokens: z.string().optional(),
-  maxToolLoops: z.string().optional(),
   anthropicMaxTokens: z.string().optional(),
 }).superRefine((value, context) => {
   if (!value.id.trim() && !isBlankModel(value)) {
@@ -1223,7 +1222,7 @@ function ModelDetailsDialog({
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2">
+                <div className="mt-3 border-t pt-3">
                   <ReadableNumberField
                     label={t("provider.maxOutput")}
                     value={modelForm.watch(providerProtocol === "anthropic" ? "anthropicMaxTokens" : "maxCompletionTokens")}
@@ -1233,11 +1232,6 @@ function ModelDetailsDialog({
                       {...modelForm.register(providerProtocol === "anthropic" ? "anthropicMaxTokens" : "maxCompletionTokens")}
                     />
                   </ReadableNumberField>
-                  {providerProtocol !== "anthropic" && providerProtocol !== "google" ? (
-                    <PlainField label={t("provider.maxToolLoops")}>
-                      <Input inputMode="numeric" {...modelForm.register("maxToolLoops")} />
-                    </PlainField>
-                  ) : null}
                 </div>
               </CollapsibleContent>
             </Collapsible>
@@ -1519,7 +1513,6 @@ function emptyModel(id = ""): ModelFormValue {
     temperature: "",
     reasoningEffort: "",
     maxCompletionTokens: "",
-    maxToolLoops: "",
     anthropicMaxTokens: "",
   };
 }
@@ -1532,7 +1525,6 @@ function isBlankModel(value: ModelFormValue) {
     !value.temperature?.trim() &&
     !value.reasoningEffort?.trim() &&
     !value.maxCompletionTokens?.trim() &&
-    !value.maxToolLoops?.trim() &&
     !value.anthropicMaxTokens?.trim() &&
     !value.image &&
     !value.audio &&
@@ -1568,7 +1560,6 @@ function modelToForm(model: ProviderModel, providerProtocol: ProviderProfileEdit
     temperature: stringifyOption(options.temperature),
     reasoningEffort: stringifyOption(reasoningEffortFromModel(providerProtocol, model)),
     maxCompletionTokens: stringifyOption(model.limits?.maxOutputTokens),
-    maxToolLoops: stringifyOption(model.limits?.maxToolLoops),
     anthropicMaxTokens: stringifyOption(model.limits?.maxOutputTokens),
   };
 }
@@ -1629,12 +1620,8 @@ function cleanModel(value: ModelFormValue, providerProtocol: ProviderProfileEdit
   const temperature = numberValue(value.temperature);
   const reasoningEffort = normalizedReasoningEffort(value.reasoningEffort);
   const maxOutputTokens = providerProtocol === "anthropic" ? positiveInt(value.anthropicMaxTokens) : positiveInt(value.maxCompletionTokens);
-  const maxToolLoops = providerProtocol === "anthropic" || providerProtocol === "google" ? undefined : positiveInt(value.maxToolLoops);
-  if (maxOutputTokens || maxToolLoops) {
-    out.limits = {
-      maxOutputTokens,
-      maxToolLoops,
-    };
+  if (maxOutputTokens) {
+    out.limits = { maxOutputTokens };
   }
   if (providerProtocol === "anthropic") {
     const outputConfig = compactOptions({ effort: reasoningEffort });

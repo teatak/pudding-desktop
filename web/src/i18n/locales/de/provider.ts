@@ -29,7 +29,6 @@ export default {
   "provider.contextWindow": "Kontext",
   "provider.maxOutput": "Maximale Ausgabe",
   "provider.advancedSettings": "Erweiterte Einstellungen",
-  "provider.maxToolLoops": "Werkzeugschleifen",
   "provider.modelID": "Modell-ID",
   "provider.modelIDRequired": "Eine Modell-ID ist erforderlich.",
   "provider.modelExists": "Diese Modell-ID ist bereits vorhanden.",

@@ -40,14 +40,18 @@ async function save(count) {
   await waitFor(`window.payloads.length === ${count} && document.querySelectorAll('[role="dialog"]').length === 1`);
 }
 async function dragModel(from, to) {
-  await js(`document.querySelectorAll('button[class*="cursor-grab"]')[${from}].scrollIntoView({block:"center"})`);
+  // The editor reveals a newly saved row on the next animation frame.
+  await js(`new Promise(resolve => requestAnimationFrame(() => {
+    document.querySelectorAll('button[class*="cursor-grab"]')[${from}].scrollIntoView({block:"center",behavior:"instant"});
+    requestAnimationFrame(resolve);
+  }))`);
   const handles = await js(`Array.from(document.querySelectorAll('button[class*="cursor-grab"]')).map(button => {
     const box = button.getBoundingClientRect(); return {x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2)};
   })`);
   window.webContents.sendInputEvent({type:'mouseMove', ...handles[from]});
   window.webContents.sendInputEvent({type:'mouseDown', ...handles[from], button:'left', clickCount:1});
   for (let step = 1; step <= 8; step++) {
-    window.webContents.sendInputEvent({type:'mouseMove', x:handles[from].x, y:Math.round(handles[from].y + (handles[to].y - handles[from].y) * step / 8), button:'left'});
+    window.webContents.sendInputEvent({type:'mouseMove', x:handles[from].x, y:Math.round(handles[from].y + (handles[to].y - handles[from].y) * step / 8), button:'left', modifiers:['leftButtonDown']});
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   window.webContents.sendInputEvent({type:'mouseUp', ...handles[to], button:'left', clickCount:1});
@@ -56,7 +60,7 @@ async function openEdit() {
   await js(`document.querySelector('button[aria-label="编辑模型"]').click()`);
   await waitFor(`document.querySelectorAll('[role="dialog"]').length === 2 && !!${trigger}`);
   assert.equal(await js(`${trigger}.getAttribute('aria-expanded')`), 'false');
-  assert.equal(await js(`!!${dialog}.querySelector('input[name="maxCompletionTokens"],input[name="anthropicMaxTokens"],input[name="maxToolLoops"]')`), false);
+  assert.equal(await js(`!!${dialog}.querySelector('input[name="maxCompletionTokens"],input[name="anthropicMaxTokens"]')`), false);
 }
 async function run() {
   assert.equal(process.execPath, path.join(repo, 'web/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'));
@@ -79,11 +83,12 @@ async function run() {
           import '/src/styles.css';
           const params = new URLSearchParams(location.search), protocol = params.get('protocol');
           setLocale('zh-CN'); applyTheme(params.get('theme'));
-          const hasLoops = !['anthropic', 'google'].includes(protocol);
+          // Older OpenAI-compatible profiles include the retired tool-round limit.
+          const legacyLimits = protocol.startsWith('openai') ? {maxToolLoops:64} : {};
           let profile = {id:'fixture',displayName:'Fixture',protocol,baseURL:'https://example.invalid',apiKeySet:false,
             models:[{id:params.get('model'),displayName:'Test model',contextWindow:1000000,
               capabilities:{image:true,audio:true,tools:true},
-              limits:{maxOutputTokens:131072,...(hasLoops?{maxToolLoops:64}:{})}}]};
+              limits:{maxOutputTokens:131072,...legacyLimits}}]};
           window.payloads = [];
           window.fetch = async (url, options) => {
             if (!String(url).endsWith('/providers/fixture') || options?.method !== 'PATCH')
@@ -113,7 +118,6 @@ async function run() {
   window = new BrowserWindow({width:1000,height:850,show:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   window.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   for (const [index, protocol] of ['openai-compatible', 'openai-responses', 'anthropic', 'google'].entries()) {
-    const hasLoops = !['anthropic', 'google'].includes(protocol);
     const field = protocol === 'anthropic' ? 'anthropicMaxTokens' : 'maxCompletionTokens';
     const theme = index % 2 ? 'dark' : 'light';
     const modelID = index % 2 ? 'mimo-v2.6-flash' : 'deepseek-flash';
@@ -125,7 +129,7 @@ async function run() {
     await fill('displayName', customName);
     await save(1);
     assert.equal(await js('window.payloads[0].models[0].displayName'), customName, 'custom capitalization must be preserved');
-    assert.deepEqual(await js('window.payloads[0].models[0].limits'), {maxOutputTokens:131072,...(hasLoops?{maxToolLoops:64}:{})});
+    assert.deepEqual(await js('window.payloads[0].models[0].limits'), {maxOutputTokens:131072});
     await openEdit();
     await capture(protocol + '-collapsed');
     // Native keyboard activation verifies the disclosure remains accessible.
@@ -134,21 +138,19 @@ async function run() {
     window.webContents.sendInputEvent({type:'keyUp',keyCode:'Space'});
     await waitFor(`!!${dialog}.querySelector('input[name="${field}"]')`);
     assert.equal(await js(`${dialog}.querySelector('input[name="${field}"]').value`), '131072');
-    assert.equal(await js(`!!${dialog}.querySelector('input[name="maxToolLoops"]')`), hasLoops);
+    assert.equal(await js(`!!${dialog}.querySelector('input[name="maxToolLoops"]')`), false);
     await capture(protocol + '-expanded');
     await fill(field, '65536');
-    if (hasLoops) await fill('maxToolLoops', '32');
     await js(`${trigger}.click()`);
     await waitFor(`!${dialog}.querySelector('input[name="${field}"]')`);
     await save(2);
-    assert.deepEqual(await js('window.payloads[1].models[0].limits'), {maxOutputTokens:65536,...(hasLoops?{maxToolLoops:32}:{})});
+    assert.deepEqual(await js('window.payloads[1].models[0].limits'), {maxOutputTokens:65536});
     await openEdit();
     await js(`${trigger}.click()`);
     await waitFor(`!!${dialog}.querySelector('input[name="${field}"]')`);
     assert.equal(await js(`${dialog}.querySelector('input[name="${field}"]').value`), '65536');
     // Clearing is still an explicit change; folding must not restore old values.
     await fill(field, '');
-    if (hasLoops) await fill('maxToolLoops', '');
     await js(`${trigger}.click()`);
     await save(3);
     assert.equal(await js('window.payloads[2].models[0].limits'), undefined);

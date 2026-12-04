@@ -29,7 +29,6 @@ export default {
   "provider.contextWindow": "上下文",
   "provider.maxOutput": "最大输出",
   "provider.advancedSettings": "高级设置",
-  "provider.maxToolLoops": "工具轮次",
   "provider.modelID": "模型 ID",
   "provider.modelIDRequired": "模型 ID 不能为空。",
   "provider.modelExists": "该模型 ID 已存在。",

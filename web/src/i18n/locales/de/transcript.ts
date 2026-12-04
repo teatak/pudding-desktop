@@ -101,6 +101,8 @@ export default {
   "transcript.newMessages": "{count} neue Nachrichten",
   "transcript.loadFailed": "Nachrichten konnten nicht geladen werden. Aktualisiere und versuche es erneut.",
   "transcript.errorRequestFailed": "Anfrage fehlgeschlagen",
+  "transcript.errorAntigravityOutputRetries": "Antigravity konnte keine Antwort generieren ({count} Wiederholungsversuche)",
+  "transcript.toolQuestionAsked": "Frage im Chat gestellt",
   "transcript.retryTurn": "Runde erneut versuchen",
   "transcript.retryFailed": "Erneuter Versuch nicht möglich. Prüfe den Unterhaltungsstatus oder die Modelleinstellungen.",
   "transcript.retryCount": "{count}-mal erneut versucht",

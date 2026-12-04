@@ -61,8 +61,8 @@ export type ProviderPreset = {
 // Creation/import templates only; saved profile.models remain authoritative.
 // Verified on 2026-11-18; OpenRouter refreshed on 2026-11-18 (docs/provider-presets.md).
 const DEEPSEEK_MODELS = [
-  model("deepseek-flash", { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 384_000, maxToolLoops: 64 } }),
-  model("deepseek-v4-pro", { contextWindow: 1_000_000, capabilities: { tools: true }, limits: { maxOutputTokens: 384_000, maxToolLoops: 64 } }),
+  model("deepseek-flash", { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 384_000 } }),
+  model("deepseek-v4-pro", { contextWindow: 1_000_000, capabilities: { tools: true }, limits: { maxOutputTokens: 384_000 } }),
 ];
 
 // V2.6: https://mimo.mi.com/docs/en-US/api/chat/responses (2026-09-22).

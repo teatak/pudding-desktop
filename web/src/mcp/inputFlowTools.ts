@@ -35,7 +35,7 @@ export function createInputFlowTools(): ToolDefinition[] {
               "phone_input",
               "date_input",
               "confirm",
-            ]),
+            ], true),
           },
           resultKey: { type: "string", description: "Result key for repeated records. Defaults to items." },
           minItems: { type: "number", description: "Minimum non-empty records, at least 1. Defaults to 1; entirely skipped records do not count." },
@@ -132,7 +132,7 @@ function assertNoSensitiveInputSteps(record: Record<string, unknown>) {
       if (!step) {
         continue;
       }
-      const searchable = [step.id, step.title, step.placeholder]
+      const searchable = [step.id, step.title, step.placeholder, step.customField, step.customLabel]
         .filter((item): item is string => typeof item === "string")
         .join(" ");
       if (sensitiveInputPattern.test(searchable)) {
@@ -142,7 +142,7 @@ function assertNoSensitiveInputSteps(record: Record<string, unknown>) {
   }
 }
 
-function inputStepSchema(types: string[]) {
+function inputStepSchema(types: string[], formStep = false) {
   return {
     type: "object",
     properties: {
@@ -179,7 +179,8 @@ function inputStepSchema(types: string[]) {
       max: { type: "number", description: "Maximum number, or maximum selections for multi_select." },
       maxFrom: { type: "string", description: "Path from prior selected step, such as room.data.availNum." },
       allowCustom: { type: "boolean", description: "For single_select only: show one always-visible custom text input alongside the options. Defaults to false. Custom text is returned as a string under this step's id." },
-      customLabel: { type: "string", description: "Label for the single_select custom input when allowCustom=true." },
+      ...(formStep ? {customField: {type: "string", description: "For a form choice with a separate Other field, return free text under this key and selections under the step id."}} : {}),
+      customLabel: { type: "string", description: "Label for the custom text input." },
     },
     required: ["id", "type", "title"],
     additionalProperties: false,

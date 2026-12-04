@@ -16,6 +16,7 @@ export type RepeatInputFlowSchema = {
 export type InputFlowSchema = FormInputFlowSchema | RepeatInputFlowSchema;
 export type InputFlowStep = {
   allowCustom?: boolean;
+  customField?: string;
   customLabel?: string;
   id: string;
   max?: number;
@@ -97,7 +98,8 @@ function normalizeStep(value: unknown): InputFlowStep | null {
     return null;
   }
   return {
-    allowCustom: record.allowCustom === true,
+    allowCustom: record.allowCustom === true || Boolean(stringValue(record.customField)),
+    customField: stringValue(record.customField) || undefined,
     customLabel: stringValue(record.customLabel),
     id,
     max: numberValue(record.max),

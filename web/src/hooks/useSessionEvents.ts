@@ -299,7 +299,7 @@ export function openSessionEventSource({
       const snapshot = fetchCanonicalTurn(data.turnID);
       if (verifyCompletion) void snapshot.then(turn => {
         if (turn && !turn.messages.some(message => message.id === data.assistantMessageID && isCompactMessage(message))) {
-          notifyCompletion(data.turnID, summary);
+          notifyCompletion(data.turnID, summary || extractCanonicalTurnSummary(turn));
         }
       });
     }
@@ -576,20 +576,42 @@ function browserStatusHasTab(content: string | undefined) {
   }
 }
 
+function lastNonEmptyTextPart(parts: ReadonlyArray<{ type: string; text?: string }> | undefined): string | undefined {
+  if (!Array.isArray(parts)) return undefined;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i];
+    if (part.type === "text" && part.text?.trim()) {
+      return part.text.trim();
+    }
+  }
+  return undefined;
+}
+
 function extractTurnSummary(turnID: string): string | undefined {
   const assistant = useOverlayStore.getState().assistants[turnID];
   if (!assistant) return undefined;
-  let text = assistant.text?.trim() || "";
-  if (!text && Array.isArray(assistant.parts)) {
-    for (const part of assistant.parts) {
-      if (part.type === "text" && part.text?.trim()) {
-        text = part.text.trim();
-        break;
-      }
+  const currentText = lastNonEmptyTextPart(assistant.parts);
+  if (currentText) return currentText;
+  if (Array.isArray(assistant.previousSegments)) {
+    for (let i = assistant.previousSegments.length - 1; i >= 0; i--) {
+      const overlay = assistant.previousSegments[i]?.overlay;
+      const segmentText = lastNonEmptyTextPart(overlay?.parts) || overlay?.text?.trim();
+      if (segmentText) return segmentText;
     }
   }
-  if (!text) return undefined;
-  return text;
+  return assistant.text?.trim() || undefined;
+}
+
+function extractCanonicalTurnSummary(turn: ConversationTurn): string | undefined {
+  for (let i = turn.messages.length - 1; i >= 0; i--) {
+    const message = turn.messages[i];
+    if (message.role !== "assistant" || message.kind === "thought" || isCompactMessage(message)) {
+      continue;
+    }
+    const text = lastNonEmptyTextPart(message.parts) || message.text?.trim();
+    if (text) return text;
+  }
+  return undefined;
 }
 
 function hydratePendingApprovals(

@@ -101,6 +101,8 @@ export default {
   "transcript.newMessages": "{count} 新しいメッセージ",
   "transcript.loadFailed": "メッセージを読み込めませんでした。更新して再試行してください。",
   "transcript.errorRequestFailed": "申請が失敗",
+  "transcript.errorAntigravityOutputRetries": "Antigravity が応答を生成できませんでした（再試行 {count} 回）",
+  "transcript.toolQuestionAsked": "チャットに質問を送信",
   "transcript.retryTurn": "このターンを再試行",
   "transcript.retryFailed": "再試行できません。会話の状態またはモデル設定を確認してください。",
   "transcript.retryCount": "{count} 回再試行しました",

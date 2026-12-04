@@ -666,7 +666,12 @@ export function Composer({
       ]);
     },
     onError: (error, submission) => {
-      useInputFlowStore.getState().addRequest(submission.request);
+      if (error instanceof APIError && error.code === "turn_not_active") {
+        useInputFlowStore.getState().acknowledgeAttention(submission.request);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.inputRequest(submission.request.sessionID, submission.request.id) });
+      } else {
+        useInputFlowStore.getState().addRequest(submission.request);
+      }
       const failure = getSubmitFailure(error, {
         noModel: t("composer.noModel"),
         providerConfig: t("composer.providerConfig"),

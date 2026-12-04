@@ -303,3 +303,156 @@ test("an ACP context notice fetches its canonical turn without completing the ac
     if (priorSource) Object.defineProperty(globalThis, "EventSource", priorSource); else Reflect.deleteProperty(globalThis, "EventSource");
   }
 });
+
+test("completion notifications use the last non-empty assistant text segment across live steps, steering, and canonical recovery", async (t) => {
+  const sessionID = "last-text-summary";
+  const listeners = new Map<string, (event: { data: string }) => void>();
+  const notifications: Array<{ kind: string; id: string; body: string }> = [];
+  const createdAt = "2026-12-04T00:00:00Z";
+  const canonicalTurn = {
+    id: "turn-canonical",
+    sessionID,
+    clientMessageID: "c-canonical",
+    status: "completed",
+    createdAt,
+    updatedAt: createdAt,
+    messages: [
+      {
+        id: "m-thought",
+        sessionID,
+        turnID: "turn-canonical",
+        role: "assistant",
+        kind: "thought",
+        text: "Internal reasoning",
+        parts: [{ type: "thought", text: "Internal reasoning" }],
+        turnIndex: 1,
+        createdAt,
+      },
+      {
+        id: "m-first",
+        sessionID,
+        turnID: "turn-canonical",
+        role: "assistant",
+        kind: "text",
+        text: "先核对一下现有代码结构。",
+        parts: [
+          { type: "text", text: "先核对一下现有代码结构。" },
+          { type: "tool_use", id: "tool-1", name: "builtin_file_read", args: {} },
+          { type: "text", text: "第一条回复末尾结论。" },
+        ],
+        turnIndex: 2,
+        createdAt,
+      },
+      {
+        id: "m-last",
+        sessionID,
+        turnID: "turn-canonical",
+        role: "assistant",
+        kind: "text",
+        text: "已经修好了，最后一段正文在这里。",
+        parts: [
+          { type: "text", text: "第二条过程说明。" },
+          { type: "tool_use", id: "tool-2", name: "builtin_command_run", args: {} },
+          { type: "text", text: "已经修好了，最后一段正文在这里。" },
+          { type: "text", text: "   \n  " },
+        ],
+        turnIndex: 3,
+        createdAt,
+      },
+    ],
+  };
+  t.mock.method(globalThis, "fetch", async (input) => {
+    if (String(input).endsWith("/turns/turn-canonical")) {
+      return Response.json(canonicalTurn);
+    }
+    return Response.json({ approvals: [] });
+  });
+  const priorWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const priorSource = Object.getOwnPropertyDescriptor(globalThis, "EventSource");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      addEventListener() {},
+      removeEventListener() {},
+      puddingElectronDesktop: {
+        notifyIfBackground: async (request: { kind: string; id: string; body: string }) => {
+          notifications.push(request);
+          return true;
+        },
+      },
+    },
+  });
+  Object.defineProperty(globalThis, "EventSource", {
+    configurable: true,
+    value: class {
+      addEventListener(kind: string, listener: (event: { data: string }) => void) {
+        listeners.set(kind, listener);
+      }
+      close() {}
+    },
+  });
+  const client = new QueryClient();
+  t.mock.method(client, "invalidateQueries", async () => {});
+  client.setQueryData(queryKeys.session(sessionID), { id: sessionID, title: "通知摘要测试" });
+  const emit = (event: Record<string, unknown>) => {
+    listeners.get(String(event.kind))!({ data: JSON.stringify(event) });
+  };
+  const source = openSessionEventSource({
+    queryClient: client,
+    token: "test",
+    sessionID,
+    syncMessages: false,
+    applyEvent: (event) => useOverlayStore.getState().applyEvent(event),
+  });
+  try {
+    // 1. 多步实时流式 turn：返回最后一次工具调用之后的结论正文
+    emit({ kind: "turn.started", sessionID, turnID: "turn-multi", seq: 1, clientMessageID: "c1" });
+    emit({ kind: "turn.delta", sessionID, turnID: "turn-multi", part: "text", delta: "先查看相关文件上下文。" });
+    emit({ kind: "turn.tool", sessionID, turnID: "turn-multi", callID: "call-1", name: "builtin_file_read", phase: "ok", ok: true, content: "{}" });
+    emit({ kind: "turn.delta", sessionID, turnID: "turn-multi", part: "text", delta: "正在修改核心代码。" });
+    emit({ kind: "turn.tool", sessionID, turnID: "turn-multi", callID: "call-2", name: "builtin_file_patch", phase: "ok", ok: true, content: "{}" });
+    emit({ kind: "turn.delta", sessionID, turnID: "turn-multi", part: "text", delta: "已经修好了！这是最后结论。" });
+    emit({ kind: "turn.delta", sessionID, turnID: "turn-multi", part: "text", delta: "   \n" });
+    emit({ kind: "turn.completed", sessionID, turnID: "turn-multi", assistantMessageID: "a1", seq: 2 });
+
+    // 2a. 末尾仅有工具调用（无新正文）时，保留最后一段非空正文
+    emit({ kind: "turn.started", sessionID, turnID: "turn-trailing-tool", seq: 3, clientMessageID: "c2" });
+    emit({ kind: "turn.delta", sessionID, turnID: "turn-trailing-tool", part: "text", delta: "第一步提示。" });
+    emit({ kind: "turn.tool", sessionID, turnID: "turn-trailing-tool", callID: "call-3", name: "builtin_file_read", phase: "ok", ok: true, content: "{}" });
+    emit({ kind: "turn.delta", sessionID, turnID: "turn-trailing-tool", part: "text", delta: "完成前最后一段正文。" });
+    emit({ kind: "turn.tool", sessionID, turnID: "turn-trailing-tool", callID: "call-4", name: "builtin_command_run", phase: "ok", ok: true, content: "{}" });
+    emit({ kind: "turn.completed", sessionID, turnID: "turn-trailing-tool", assistantMessageID: "a2", seq: 4 });
+
+    // 2b. input.steered 后仅执行工具无新正文时，回溯 previousSegments 返回最后一段非空正文
+    emit({ kind: "turn.started", sessionID, turnID: "turn-steered", seq: 5, clientMessageID: "c3" });
+    emit({ kind: "turn.delta", sessionID, turnID: "turn-steered", part: "text", delta: "早期分段。" });
+    emit({ kind: "turn.tool", sessionID, turnID: "turn-steered", callID: "call-5", name: "builtin_file_read", phase: "ok", ok: true, content: "{}" });
+    emit({ kind: "turn.delta", sessionID, turnID: "turn-steered", part: "text", delta: "被引导前最后一段正文。" });
+    emit({ kind: "input.steered", sessionID, turnID: "turn-steered", seq: 6, clientMessageID: "c3-steer", userMessageID: "u3-steer", text: "继续" });
+    emit({ kind: "turn.tool", sessionID, turnID: "turn-steered", callID: "call-6", name: "builtin_command_run", phase: "ok", ok: true, content: "{}" });
+    emit({ kind: "turn.completed", sessionID, turnID: "turn-steered", assistantMessageID: "a3", seq: 7 });
+
+    // 3. 后台/重连 verifyCompletion 路径（无 live overlay）：从 canonical turn.messages 提取最后一段 text
+    emit({ kind: "turn.completed", sessionID, turnID: "turn-canonical", assistantMessageID: "m-last", seq: 8 });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.deepEqual(
+      notifications.map((item) => [item.id, item.body]),
+      [
+        ["turn-multi", "已经修好了！这是最后结论。"],
+        ["turn-trailing-tool", "完成前最后一段正文。"],
+        ["turn-steered", "被引导前最后一段正文。"],
+        ["turn-canonical", "已经修好了，最后一段正文在这里。"],
+      ],
+    );
+  } finally {
+    await Promise.allSettled(client.getQueryCache().getAll().map((query) => query.promise));
+    source.close();
+    client.clear();
+    useOverlayStore.getState().clearSession(sessionID);
+    if (priorWindow) Object.defineProperty(globalThis, "window", priorWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+    if (priorSource) Object.defineProperty(globalThis, "EventSource", priorSource);
+    else Reflect.deleteProperty(globalThis, "EventSource");
+  }
+});

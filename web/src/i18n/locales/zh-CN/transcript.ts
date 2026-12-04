@@ -96,6 +96,8 @@ export default {
   "transcript.newMessages": "{count} 条新消息",
   "transcript.loadFailed": "消息加载失败，请刷新重试。",
   "transcript.errorRequestFailed": "请求失败",
+  "transcript.errorAntigravityOutputRetries": "Antigravity 重试 {count} 次后仍未能生成回复",
+  "transcript.toolQuestionAsked": "已在聊天中提问",
   "transcript.errorOutputLimit": "输出达到上限，任务尚未完成",
   "transcript.errorOutputLimitHint": "已保留生成内容和工具执行结果。点击重试，继续处理未完成的任务。",
   "transcript.retryTurn": "重试本轮",

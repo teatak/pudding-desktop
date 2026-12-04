@@ -29,7 +29,6 @@ export default {
   "provider.contextWindow": "コンテキスト",
   "provider.maxOutput": "最大出力",
   "provider.advancedSettings": "詳細設定",
-  "provider.maxToolLoops": "ツールループ",
   "provider.modelID": "モデル ID",
   "provider.modelIDRequired": "モデル ID を入力してください。",
   "provider.modelExists": "このモデル ID はすでに存在します。",

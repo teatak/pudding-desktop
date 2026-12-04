@@ -96,6 +96,8 @@ export default {
   "transcript.newMessages": "{count} new messages",
   "transcript.loadFailed": "Messages failed to load. Refresh and retry.",
   "transcript.errorRequestFailed": "Request failed",
+  "transcript.errorAntigravityOutputRetries": "Antigravity could not generate a response (retries: {count})",
+  "transcript.toolQuestionAsked": "Question sent in chat",
   "transcript.errorOutputLimit": "Output limit reached; task unfinished",
   "transcript.errorOutputLimitHint": "Generated content and tool results were kept. Retry to continue the unfinished task.",
   "transcript.retryTurn": "Retry turn",

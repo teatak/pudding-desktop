@@ -29,7 +29,6 @@ export default {
   "provider.contextWindow": "Contexte",
   "provider.maxOutput": "Sortie maximale",
   "provider.advancedSettings": "Paramètres avancés",
-  "provider.maxToolLoops": "Boucles d’outils",
   "provider.modelID": "ID du modèle",
   "provider.modelIDRequired": "L’ID du modèle est obligatoire.",
   "provider.modelExists": "Cet ID de modèle existe déjà.",

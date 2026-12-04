@@ -101,6 +101,8 @@ export default {
   "transcript.newMessages": "{count} nouveaux messages",
   "transcript.loadFailed": "Impossible de charger les messages. Actualisez et réessayez.",
   "transcript.errorRequestFailed": "La demande a été rejetée",
+  "transcript.errorAntigravityOutputRetries": "Antigravity n’a pas pu générer de réponse après {count} nouvelles tentatives",
+  "transcript.toolQuestionAsked": "Question posée dans la conversation",
   "transcript.retryTurn": "Réessayer ce tour",
   "transcript.retryFailed": "Impossible de réessayer. Vérifiez l’état de la conversation ou les paramètres du modèle.",
   "transcript.retryCount": "{count} nouvelles tentatives effectuées",

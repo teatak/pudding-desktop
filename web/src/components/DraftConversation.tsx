@@ -301,7 +301,11 @@ export function DraftConversation({ token, projectID, widgetDraft, ...approval }
             </p>
           </div>
         ) : null}
-        <div className={cn("pudding-draft-stack", showPresetSetup && "pudding-draft-stack-with-setup")}>
+        <div className={cn(
+          "pudding-draft-stack",
+          showPresetSetup && "pudding-draft-stack-with-setup",
+          !showPresetSetup && !widgetDraft && "pudding-draft-stack-with-greeting",
+        )}>
           {capabilities.configuration ? (
             <DraftPresetSetup
               visible={showPresetSetup}

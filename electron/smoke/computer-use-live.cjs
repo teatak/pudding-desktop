@@ -144,7 +144,7 @@ async function run({api,js,waitFor,check,screenshot,home,reportDir}) {
     await api('/providers','POST',{id:'computer-live',displayName:'Computer Use live acceptance',protocol:profile.protocol,
       baseURL:`http://127.0.0.1:${proxy.address().port}/v1`,apiKey,
       models:[{id:model.id,contextWindow:model.context_window,capabilities:model.capabilities,providerOptions:model.provider_options,
-        limits:{maxOutputTokens:4096,maxToolLoops:12}}]});
+        limits:{maxOutputTokens:4096}}]});
     const permissions=await groundTruth.permissions();assert(permissions.accessibility&&permissions.screenRecording,'existing native permissions required');
     const appPath=path.join(root,'web/node_modules/electron/dist/Electron.app');
     const appID=execFileSync('/usr/libexec/PlistBuddy',['-c','Print :CFBundleIdentifier',path.join(appPath,'Contents/Info.plist')],{encoding:'utf8'}).trim();

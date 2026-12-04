@@ -28,13 +28,14 @@ export function InputFlowLifecycle({request, token, children, sourceLabel}: {req
     queryKey: queryKeys.inputRequest(request.sessionID, request.id),
     queryFn: () => getUserInputRequest(token!, request.sessionID, request.id),
     enabled: token !== undefined,
+    refetchOnMount: "always",
     retry: false,
     refetchInterval: (query) => query.state.data?.status === "waiting" ? 1000 : false,
   });
   const status = requestQuery.data?.status;
   const previousStatus = useRef(status);
   useEffect(() => {
-    if (status === "answered" || (previousStatus.current === "waiting" && status === "cancelled")) {
+    if (status === "answered" || (previousStatus.current === "waiting" && (status === "cancelled" || status === "dismissed"))) {
       dismissInputFlow(request);
       if (status === "answered") useInputFlowStore.getState().clearDraft(request);
     }

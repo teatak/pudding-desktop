@@ -247,6 +247,57 @@ function renderStreamedText(text: string, status = "streaming", parts: object[] 
   return render(partsFromOverlay({ sessionID: "media", turnID: "turn", parts, status, text }, text, "streaming_text"));
 }
 
+test("Antigravity output exhaustion shows a localized disclosure with the original diagnostic", () => {
+  const diagnostic = "\n⚠ agent executor error: generating and executing: A response attempt was discarded due to an unspecified provider stop reason\nOutput retries exhausted after 4 attempts\n";
+  const message = { type: "text", text: diagnostic };
+  const title = translate("transcript.errorAntigravityOutputRetries", "en").replace("{count}", "4");
+  for (const parts of [
+    partsFromMessages([{ id: "warning", role: "assistant", parts: [message] }]),
+    partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: diagnostic, parts: [message] }, diagnostic),
+  ]) {
+    const closed = render(parts);
+    assert.equal(closed.querySelector("summary")?.textContent, title);
+    assert.ok(!closed.textContent?.includes("agent executor error"));
+    const open = render(parts, true);
+    assert.equal(open.querySelector("pre")?.textContent, diagnostic);
+    assert.equal(open.textContent?.trim(), (title + diagnostic).trim());
+  }
+  const quoted = render([{ type: "text", text: "Example:\n\n```text\n" + diagnostic + "```" }]);
+  assert.ok(quoted.querySelector("code")?.textContent?.includes("agent executor error"));
+  assert.ok(!quoted.textContent?.includes(title));
+});
+
+test("Antigravity questions delivered in chat keep their question and genuine failures stay visible", () => {
+  const question = "Which colour?";
+  const name = "antigravity.ask_question";
+  const args = { questions: [{ question, options: ["Red", "Blue"] }] };
+  const legacy = "Antigravity ended before this tool returned";
+  const asked = translate("transcript.toolQuestionAsked", "en");
+  const failed = translate("transcript.toolFailed", "en");
+  for (const [content, ok, text, status, sent] of [
+    ['{"status":"awaiting_user"}', true, question, "completed", true],
+    [legacy, false, question, "completed", true],
+    [legacy, false, question, "failed", false],
+    [legacy, false, "Other text", "completed", false],
+    ['{"status":"failed","rawOutput":"Question rejected"}', false, question, "completed", false],
+  ] as const) {
+    const reply = { type: "text", text };
+    const saved = partsFromMessages([{ id: "question", role: "assistant", parts: [
+      { type: "tool_use", id: "ask", name, args }, reply, { type: "tool_result", id: "ask", name, content, ok },
+    ] }], status);
+    const live = partsFromOverlay({ sessionID: "s", turnID: "t", status, text, parts: [
+      { type: "tool", callID: "ask", name, argsText: JSON.stringify(args), phase: ok ? "ok" : "error", resultContent: content, resultOk: ok }, reply,
+    ] }, text);
+    for (const parts of [saved, live]) {
+      const view = render(parts, true);
+      assert.equal(view.textContent?.includes(asked), sent);
+      assert.equal(view.textContent?.includes(failed), !sent);
+      assert.ok(view.textContent?.includes(text));
+      assert.equal(parts[0].resultContent, content);
+    }
+  }
+});
+
 test("streamed web and file links keep their formatted label until the destination closes", () => {
   for (const destination of ["https://example.com/" + "long-path/".repeat(40) + "a(b)", "</folder/long name/report.md>", "/folder/a\\(b\\).md", "url (title with spaces)"]) {
     const prefix = "查看 [**报告**](";

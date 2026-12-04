@@ -176,6 +176,7 @@ export function useTranscriptViewModel({
               assistant: {
                 kind: "canonical",
                 messages: outputs,
+                turnStatus: turn.status,
                 model,
               },
               key: `assistant:turn:${turn.id}`,
@@ -201,6 +202,7 @@ export function useTranscriptViewModel({
               assistant: {
                 kind: "canonical",
                 messages: segment.outputs,
+                turnStatus: turn.status,
                 model,
               },
               key: assistantSegmentKey(segment.user, turn.id),
@@ -324,6 +326,7 @@ export function useTranscriptViewModel({
                 error: failed ? turn.error : undefined,
                 kind: "canonical",
                 messages: outputMessages,
+                turnStatus: turn.status,
                 model,
               }
             : phaseForTurn

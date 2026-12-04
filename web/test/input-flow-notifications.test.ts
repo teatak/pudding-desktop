@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { JSDOM } from "jsdom";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import { createTestViteServer } from "./vite-test-server.ts";
 const server = await createTestViteServer();
 const { createInputFlowTools } = await server.ssrLoadModule("/src/mcp/inputFlowTools.ts");
 const { showInputFlow, useInputFlowStore } = await server.ssrLoadModule("/src/state/inputFlowStore.ts");
-const { setLocale } = await server.ssrLoadModule("/src/i18n/index.ts");
+const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 const { InputFlowPanel } = await server.ssrLoadModule("/src/components/transcript/InputFlowToolPart.tsx");
 type Notification = { kind: string; id: string; title: string; body: string; sessionID: string };
 
@@ -107,5 +108,78 @@ test("native notification suppression, delays and failures cannot block the ques
     const result = await tool.handler(question);
     assert.equal(JSON.parse(result.content[0].text).requestID, question._pudding_request_id);
     assert.equal(useInputFlowStore.getState().requests[0].sessionID, question._pudding_session_id);
+  }
+});
+
+test("an Antigravity form submits the original choice IDs and the separate Other answer", async () => {
+  const dom = new JSDOM("<!doctype html><body></body>", {url: "http://localhost"});
+  const globals = {window: dom.window, document: dom.window.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement,
+    HTMLInputElement: dom.window.HTMLInputElement, IS_REACT_ACT_ENVIRONMENT: true};
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value });
+  const {createRoot} = await import("react-dom/client");
+  const {FormResultCard} = await server.ssrLoadModule("/src/components/transcript/FormResultCard.tsx");
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const client = new QueryClient();
+  const results: Array<{result: Record<string, unknown>; formResult: object}> = [];
+  const request = {id: "turn:acp:call", sessionID: "chat", title: "Two questions", args: {type: "form", title: "Two questions", steps: [
+    {id: "q1", type: "single_select", title: "Color", options: [{title: "Blue", value: "2"}], customField: "q1_other", customLabel: "Other", required: false},
+    {id: "q2", type: "multi_select", title: "Shapes", options: [{title: "Circle", value: "1"}, {title: "Square", value: "2"}], customField: "q2_other", customLabel: "Other", required: false},
+  ]}};
+  async function choose(label: string) {
+    const option = Array.from(container.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent.includes(label));
+    assert.ok(option, label);
+    await React.act(async () => { option.click(); });
+  }
+  async function enterOther(value: string) {
+    const input = container.querySelector("input");
+    assert.ok(input);
+    await React.act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new dom.window.Event("input", {bubbles: true}));
+    });
+  }
+  try {
+    await React.act(async () => {
+      await createInputFlowTools()[0].handler({...request.args, _pudding_request_id: request.id, _pudding_session_id: request.sessionID});
+      root.render(React.createElement(QueryClientProvider, {client}, React.createElement(InputFlowPanel, {
+        request: useInputFlowStore.getState().requests[0], onSubmit: submission => results.push(submission),
+      })));
+    });
+    await choose("Blue");
+    await choose("Circle");
+    await choose("Square");
+    await enterOther("Triangle");
+    const confirm = Array.from(container.querySelectorAll("button")).find(button => button.textContent === translate("inputFlow.confirm"));
+    assert.ok(confirm);
+    await React.act(async () => { confirm.click(); });
+    assert.equal(results.length, 1);
+    assert.deepEqual(results[0].result, {type: "user_input_result", title: "Two questions", q1: "2", q2: ["1","2"], q2_other: "Triangle"});
+    const card = renderToStaticMarkup(React.createElement(FormResultCard, {part: results[0].formResult}));
+    assert.match(JSDOM.fragment(card).textContent!, /Circle、Square、Triangle/);
+    const single = {...request, id: "turn:acp:single", args: {...request.args, steps: [request.args.steps[0]]}};
+    await React.act(async () => {
+      root.render(React.createElement(QueryClientProvider, {client}, React.createElement(InputFlowPanel, {
+        key: single.id, request: single, onSubmit: submission => results.push(submission),
+      })));
+    });
+    // A typed "2" is literal free text even when an option has that same wire ID.
+    await enterOther("2");
+    const send = Array.from(container.querySelectorAll("button")).find(button => button.textContent === translate("composer.send"));
+    assert.ok(send);
+    await React.act(async () => { send.click(); });
+    assert.deepEqual(results[1].result, {type: "user_input_result", title: "Two questions", q1_other: "2"});
+    const customCard = renderToStaticMarkup(React.createElement(FormResultCard, {part: results[1].formResult}));
+    assert.match(JSDOM.fragment(customCard).textContent!, /Color2/);
+  } finally {
+    await React.act(async () => { root.unmount(); });
+    client.clear();
+    useInputFlowStore.setState({requests: [], attentionRequests: [], drafts: {}});
+    for (const key of Object.keys(globals)) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    dom.window.close();
   }
 });

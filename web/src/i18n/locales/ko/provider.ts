@@ -29,7 +29,6 @@ export default {
   "provider.contextWindow": "컨텍스트",
   "provider.maxOutput": "최대 출력",
   "provider.advancedSettings": "고급 설정",
-  "provider.maxToolLoops": "도구 루프",
   "provider.modelID": "모델 ID",
   "provider.modelIDRequired": "모델 ID를 입력하세요.",
   "provider.modelExists": "이 모델 ID는 이미 존재합니다.",

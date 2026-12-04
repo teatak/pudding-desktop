@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 type FormResultPart = Extract<ContentPart, { type: "form_result" }>;
 
 type FormStep = {
+  customField?: string;
   id: string;
   options?: unknown[];
   title: string;
@@ -93,6 +94,7 @@ export function FormResultCard({ part }: { part: FormResultPart }) {
               revealed={revealed.has(step.id)}
               step={step}
               value={part.result[step.id]}
+              customValue={step.customField ? part.result[step.customField] : undefined}
               onToggleRevealed={toggleRevealed}
             />
           ))}
@@ -103,12 +105,14 @@ export function FormResultCard({ part }: { part: FormResultPart }) {
 }
 
 function ResultField({
+  customValue,
   fieldKey,
   revealed,
   step,
   value,
   onToggleRevealed,
 }: {
+  customValue?: unknown;
   fieldKey: string;
   revealed: boolean;
   step: FormStep;
@@ -116,13 +120,15 @@ function ResultField({
   onToggleRevealed: (key: string) => void;
 }) {
   const { t } = useI18n();
-  if (value === undefined) {
+  const customText = typeof customValue === "string" ? customValue : "";
+  if (value === undefined && !customText) {
     return null;
   }
   const sensitive = isSensitiveStep(step);
-  const displayValue = sensitive && !revealed ? "••••••••" : formatStepValue(step, value, t("inputFlow.confirmed"));
+  const formatted = value === undefined ? "" : formatStepValue(step, value, t("inputFlow.confirmed"));
+  const displayValue = sensitive && !revealed ? "••••••••" : [formatted, customText].filter(Boolean).join("、");
   return (
-    <div className={cn("min-w-0", isFullWidthStep(step, value) && "sm:col-span-2")}>
+    <div className={cn("min-w-0", isFullWidthStep(step, value ?? customText) && "sm:col-span-2")}>
       <div className="truncate text-xs leading-5 text-muted-foreground">{step.title}</div>
       <div className="flex min-h-6 min-w-0 items-start gap-1">
         <div className={cn("min-w-0 flex-1 text-sm font-medium leading-6 break-words whitespace-pre-wrap [overflow-wrap:anywhere]", sensitive && !revealed && "tracking-widest")}>
@@ -175,7 +181,7 @@ function normalizeSteps(value: unknown): FormStep[] {
     if (!id || !title || !type) {
       return [];
     }
-    return [{ id, title, type, options: Array.isArray(record?.options) ? record.options : undefined }];
+    return [{ id, title, type, customField: stringValue(record?.customField), options: Array.isArray(record?.options) ? record.options : undefined }];
   });
 }
 

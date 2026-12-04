@@ -3,8 +3,43 @@ import type { ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import { ToolHoverCopyButton } from "./CodeToolDetails";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
+import { useLocalDisclosure } from "./useLocalDisclosure";
 import { formatDurationBetween } from "./time";
 import type { TranscriptTurnVM } from "./types";
+
+export function antigravityOutputRetries(text: string) {
+  return /^⚠\uFE0F?\s*agent executor error:\s*generating and executing:\s*A response attempt was discarded due to an unspecified provider stop reason\s+Output retries exhausted after (\d+) attempts?$/.exec(text.trim())?.[1];
+}
+
+function ErrorDetail({ text }: { text: string }) {
+  return (
+    <div className="group/error-detail relative min-w-0 overflow-hidden rounded-md border border-border/50 bg-muted/20 p-2 pr-8">
+      <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-muted-foreground">{text}</pre>
+      <ToolHoverCopyButton className="absolute top-1 right-1 group-hover/error-detail:opacity-100" text={text} />
+    </div>
+  );
+}
+
+export function AntigravityOutputError({ text, retries, defaultOpen, onOpenChange }: {
+  text: string; retries: string; defaultOpen: boolean; onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const { open, handleToggle, handleSummaryClick, handleSummaryKeyDown } = useLocalDisclosure(defaultOpen, onOpenChange);
+  return (
+    <TranscriptDisclosure
+      icon={<CircleAlert />}
+      iconClassName="text-destructive/70"
+      title={t("transcript.errorAntigravityOutputRetries").replace("{count}", retries)}
+      open={open}
+      summaryTabIndex={0}
+      onToggle={handleToggle}
+      onSummaryClick={handleSummaryClick}
+      onSummaryKeyDown={handleSummaryKeyDown}
+    >
+      <ErrorDetail text={text} />
+    </TranscriptDisclosure>
+  );
+}
 
 export function errorFromTurn(turn: TranscriptTurnVM) {
   const assistant = turn.sequence?.filter((item) => item.kind === "assistant").at(-1)?.assistant || turn.assistant;
@@ -34,12 +69,7 @@ export function TurnErrorRow({ turn, action }: { turn: TranscriptTurnVM; action?
       >
         {outputLimited ? <p className="mb-2 text-xs text-muted-foreground">{t("transcript.errorOutputLimitHint")}</p> : null}
         {repeatedFailure ? <p className="mb-2 text-xs text-muted-foreground">{t("transcript.errorRepeatedToolFailureHint")}</p> : null}
-        {error ? (
-          <div className="group/error-detail relative min-w-0 overflow-hidden rounded-md border border-border/50 bg-muted/20 p-2 pr-8">
-            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-muted-foreground">{error}</pre>
-            <ToolHoverCopyButton className="absolute top-1 right-1 group-hover/error-detail:opacity-100" text={error} />
-          </div>
-        ) : null}
+        {error ? <ErrorDetail text={error} /> : null}
       </TranscriptDisclosure>
     </div>
   );

@@ -101,6 +101,8 @@ export default {
   "transcript.newMessages": "{count} 새로운 메시지",
   "transcript.loadFailed": "메시지를 불러오지 못했습니다. 새로 고친 후 다시 시도하세요.",
   "transcript.errorRequestFailed": "요청 실패",
+  "transcript.errorAntigravityOutputRetries": "Antigravity가 응답을 생성하지 못했습니다 (재시도 {count}회)",
+  "transcript.toolQuestionAsked": "채팅에 질문을 보냈습니다",
   "transcript.retryTurn": "이번 턴 다시 시도",
   "transcript.retryFailed": "다시 시도할 수 없습니다. 대화 상태나 모델 설정을 확인하세요.",
   "transcript.retryCount": "{count}회 재시도함",

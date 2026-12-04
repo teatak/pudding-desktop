@@ -224,8 +224,10 @@ function FormInputFlowContent({
     setMultiSelectedKeys([]);
   }
 
-  function commitValue(step: InputFlowStep, value: unknown, rawValue: unknown = value) {
-    const nextValues = value === undefined ? values : { ...values, [step.id]: value };
+  function commitValue(step: InputFlowStep, value: unknown, rawValue: unknown = value, customText = "") {
+    const nextValues = { ...values };
+    if (value !== undefined) nextValues[step.id] = value;
+    if (step.customField && customText) nextValues[step.customField] = customText;
     setValues(nextValues);
     if (rawValue !== undefined) {
       setRawSelections((previous) => ({ ...previous, [step.id]: rawValue }));
@@ -241,7 +243,7 @@ function FormInputFlowContent({
   }
 
   function selectOption(step: InputFlowStep, option: InputFlowOption) {
-    commitValue(step, optionValue(option), option);
+    commitValue(step, optionValue(option), option, textValue.trim());
   }
 
   if (!activeStep) {
@@ -263,11 +265,17 @@ function FormInputFlowContent({
           textValue={textValue}
           onConfirm={() => commitValue(activeStep, true)}
           onMultiSelectedKeys={setMultiSelectedKeys}
-          onMultiSubmit={(selected) => commitValue(activeStep, selected, selected)}
+          onMultiSubmit={(selected) => {
+            const value = activeStep.customField && !selected.length && textValue.trim() ? undefined : selected;
+            commitValue(activeStep, value, value, textValue.trim());
+          }}
           onOptionSelect={(option) => selectOption(activeStep, option)}
           onSkip={activeStep.required === false && activeStep.type !== "confirm" ? () => commitValue(activeStep, undefined) : undefined}
           onTextChange={setTextValue}
-          onTextSubmit={(value) => commitValue(activeStep, value)}
+          onTextSubmit={(value) => {
+            if (activeStep.customField) commitValue(activeStep, undefined, undefined, String(value));
+            else commitValue(activeStep, value);
+          }}
           confirmValues={values}
         />
       </div>
@@ -382,6 +390,8 @@ function ActiveStep({
         <OptionList step={step} value={textValue} skipAction={skipAction} onChange={onTextChange || noop} onCustomSubmit={onTextSubmit || noop} onSelect={onOptionSelect} />
       ) : step.type === "multi_select" ? (
         <MultiSelect
+          customText={textValue}
+          onCustomChange={onTextChange || noop}
           selectedKeys={multiSelectedKeys}
           skipAction={skipAction}
           step={step}
@@ -464,12 +474,16 @@ function StepTitle({ step }: { step: InputFlowStep }) {
 }
 
 function MultiSelect({
+  customText,
+  onCustomChange,
   selectedKeys,
   skipAction,
   step,
   onSelectedKeys,
   onSubmit,
 }: {
+  customText: string;
+  onCustomChange: (value: string) => void;
   selectedKeys: string[];
   skipAction: ReactNode;
   step: InputFlowStep;
@@ -521,12 +535,21 @@ function MultiSelect({
         })}
         onSelect={toggle}
       />
+      {step.customField ? <InputEntryRow>
+        <input
+          aria-label={step.customLabel || t("inputFlow.custom")}
+          className={entryInputClassName}
+          placeholder={step.customLabel || t("inputFlow.customPlaceholder")}
+          value={customText}
+          onChange={(event) => onCustomChange(event.target.value)}
+        />
+      </InputEntryRow> : null}
       <div className="flex items-center gap-2">
         {skipAction}
         <Button
           className="px-3 text-xs"
           type="button"
-          disabled={selected.size < min}
+          disabled={selected.size < min && !(step.customField && !selected.size && customText.trim() && step.required === false)}
           onClick={() =>
             onSubmit(
               entries
@@ -809,10 +832,10 @@ function inputFlowSubmissionText(schema: InputFlowSchema, result: Record<string,
   const details: string[] = [];
   if (schema.type === "form") {
     for (const step of schema.steps) {
-      if (!Object.prototype.hasOwnProperty.call(result, step.id)) {
-        continue;
-      }
-      details.push(`${step.title}: ${formatStepSubmissionValue(step, result[step.id], t)}`);
+      const answers: string[] = [];
+      if (Object.prototype.hasOwnProperty.call(result, step.id)) answers.push(formatStepSubmissionValue(step, result[step.id], t));
+      if (step.customField && typeof result[step.customField] === "string") answers.push(String(result[step.customField]));
+      if (answers.length) details.push(`${step.title}: ${answers.join("、")}`);
     }
   } else {
     const resultKey = schema.resultKey || "items";

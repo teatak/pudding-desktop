@@ -11,6 +11,7 @@ const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.
 const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
 const { useTranscriptViewModel } = await server.ssrLoadModule("/src/components/transcript/useTranscriptViewModel.ts");
 const { sessionEvent } = await server.ssrLoadModule("/contracts/events.ts");
+const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
 const { UserInput } = await server.ssrLoadModule("/src/components/transcript/UserInput.tsx");
 const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
 const { TranscriptTurn } = await server.ssrLoadModule("/src/components/transcript/TranscriptTurn.tsx");
@@ -58,8 +59,7 @@ function viewTurns(turns, sessionRunning = true) {
 function bubbleHTML(user) {
   return renderToString(React.createElement(TooltipProvider, null, React.createElement(UserInput, { disclosureKey: "k", token: "", user })));
 }
-function renderTurn(turn) {
-  const client = new QueryClient();
+function renderTurn(turn, client = new QueryClient()) {
   try {
     return JSDOM.fragment(renderToString(React.createElement(QueryClientProvider, { client },
       React.createElement(TooltipProvider, null, React.createElement(TranscriptTurn, { sessionID, token: "", turn })))));
@@ -319,6 +319,26 @@ test("an accepted form answer keeps the tool and structured bubble before the RE
   assert.equal(vm.sequence[0].assistant.overlay.parts[0].name, "builtin_request_user_input");
   assert.deepEqual(vm.sequence[1].user.parts, [form], "never show summary text as a temporary answer bubble");
   assert.equal(useOverlayStore.getState().turnPhases[sessionID].activity, undefined, "answer is not generic steering activity");
+});
+
+test("a reloaded Antigravity question can be reopened only while the native request is waiting", () => {
+  useOverlayStore.getState().clearSession(sessionID);
+  const id = "acp:color";
+  const name = "antigravity.ask_question";
+  const question = message("native-question", "assistant", [{type: "tool_use", id, name, args: {}}]);
+  const result = message("native-result", "tool", [{type: "tool_result", id, name, ok: true, content: "{}"}]);
+  for (const [status, messages, visible] of [
+    ["waiting", [initial, question], true],
+    ["cancelled", [initial, question], false],
+    ["answered", [initial, question, result], false],
+  ] as const) {
+    const client = new QueryClient();
+    const requestID = `${turnID}:${id}`;
+    client.setQueryData(queryKeys.inputRequest(sessionID, requestID), {id: requestID, sessionID, turnID, status});
+    const row = renderTurn(view(messages), client);
+    const action = Array.from(row.querySelectorAll("button")).some(button => button.textContent === translate("inputFlow.answerLater"));
+    assert.equal(action, visible, status);
+  }
 });
 test("the first output ID in a terminal event cannot retire a later live answer", () => {
   begin();

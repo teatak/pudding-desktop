@@ -558,8 +558,8 @@ export function ModelReasoningPicker({
         >
           {visibleModel ? (
             activeBrand
-              ? <PickerBrandIcon name={activeBrand} sizeClassName={iconOnly ? "size-[18px]" : "size-4"} />
-              : <span className={cn("grid shrink-0 place-items-center rounded-[5px] bg-background/60 text-[10px] text-foreground", iconOnly ? "size-[18px]" : "size-4")}>{(activeProfile?.displayName || selectedProvider).slice(0, 1).toUpperCase()}</span>
+              ? <PickerBrandIcon name={activeBrand} sizeClassName="size-4" />
+              : <span className="grid size-4 shrink-0 place-items-center rounded-[5px] bg-background/60 text-[10px] text-foreground">{(activeProfile?.displayName || selectedProvider).slice(0, 1).toUpperCase()}</span>
           ) : null}
           {iconOnly ? null : isSliderMode ? (
             <span className="flex h-5 min-w-0 flex-1 items-center gap-1 overflow-hidden">
@@ -725,7 +725,7 @@ export function ModelReasoningPicker({
                           setViewedProfileID(profile.id);
                         }}
                       >
-                        <PickerBrandIcon name={providerBrandKey(profile)} sizeClassName="size-5" />
+                        <PickerBrandIcon name={providerBrandKey(profile)} sizeClassName="size-4" />
                       </button>
                     </AppTooltip>
                   </div>)}
@@ -832,7 +832,7 @@ function ScrollFadeArea({
 
 function PickerBrandIcon({
   name,
-  sizeClassName = "size-5",
+  sizeClassName = "size-4",
   iconClassName,
 }: {
   name: string;

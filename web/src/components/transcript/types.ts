@@ -27,6 +27,7 @@ export type AssistantOutputVM =
       error?: string;
       kind: "canonical";
       messages: Message[];
+      turnStatus?: TurnHeaderVM["status"];
       model?: TurnModelVM;
     }
   | {

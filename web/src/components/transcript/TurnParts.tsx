@@ -65,9 +65,10 @@ import { formatBrowserControlTree, formatComputerToolResult } from "./computerTo
 import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
+import { AntigravityOutputError, antigravityOutputRetries } from "./TurnErrorRow";
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
-import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnPartVM } from "./types";
+import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
 import { currentDisplayToolName, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
 import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
@@ -167,8 +168,15 @@ function renderTranscriptPart({
   token: string;
 }) {
   switch (part.type) {
-    case "text":
+    case "text": {
+      const retries = antigravityOutputRetries(part.text);
+      if (retries) {
+        return <AntigravityOutputError key={partKey} text={part.text} retries={retries}
+          defaultOpen={disclosure?.isOpen(disclosureKey) || false}
+          onOpenChange={(open) => disclosure?.setOpen(disclosureKey, open)} />;
+      }
       return <MarkdownBody key={partKey} streaming={part.active} messageID={part.messageID} sessionID={sessionID} text={part.text} token={token} />;
+    }
     case "attachment":
       return <AttachmentPart key={partKey} attachment={part.attachment} token={token} />;
     case "thought":
@@ -363,7 +371,8 @@ export function mergeHostToolParts(parts: TurnPartVM[]): TurnPartVM[] {
 // Inspection images stay with their tools; delivered attachments and explicit
 // Markdown images remain separate content parts and already break the run.
 function breaksProcessRun(part: Extract<TurnPartVM, { type: "tool_use" }>) {
-  return (part.name || part.resultName) === "builtin_request_user_input";
+  const name = part.name || part.resultName;
+  return name === "builtin_request_user_input" || name === "antigravity.ask_question";
 }
 
 function isActiveProcessPart(part: TurnPartVM) {
@@ -495,8 +504,8 @@ function appIDFromToolValue(value: unknown): string | undefined {
   return undefined;
 }
 
-export function partsFromMessages(messages: Message[]): TurnPartVM[] {
-  return withPartKeys(
+export function partsFromMessages(messages: Message[], status?: TurnHeaderVM["status"]): TurnPartVM[] {
+  return prepareTranscriptParts(
     dedupeAttachmentParts(
       mergeToolParts(
         messages.flatMap((message) =>
@@ -512,6 +521,7 @@ export function partsFromMessages(messages: Message[]): TurnPartVM[] {
         ),
       ),
     ),
+    status === "completed",
   );
 }
 
@@ -557,7 +567,7 @@ export function partsFromOverlay(
   ));
   const hasTextPart = overlayParts.some((part) => part.type === "text");
   const streamingText = overlay.status === "streaming" && activePhaseName === "streaming_text";
-  return withPartKeys(
+  return prepareTranscriptParts(
     dedupeAttachmentParts([
       ...overlayParts.flatMap((part, index): TurnPartVM[] => {
         if (part.type === "text") {
@@ -611,6 +621,7 @@ export function partsFromOverlay(
       }),
       ...(hasTextPart || !streamedText ? [] : [{ type: "text" as const, text: streamedText, active: streamingText }]),
     ]),
+    overlay.status === "completed",
   );
 }
 
@@ -740,13 +751,24 @@ function attachmentIdentity(attachment: { attachmentKey?: string; id: string; ur
   return attachment.attachmentKey || attachment.url || attachment.id;
 }
 
-function withPartKeys(parts: TurnPartVM[]) {
+// Older daemons closed even a question delivered in chat with this synthetic error.
+// Keep its original output inspectable, and only relabel a question actually shown.
+function legacyQuestionWasShown(part: Extract<TurnPartVM, { type: "tool_use" }>, index: number, parts: TurnPartVM[]) {
+  if ((part.name || part.resultName) !== "antigravity.ask_question" || part.resultOk !== false ||
+    part.resultContent !== "Antigravity ended before this tool returned") return false;
+  const args = normalizeRawToolValue(part.argsText || part.args) as { questions?: { question?: string }[] } | null;
+  if (!Array.isArray(args?.questions) || !args.questions.length) return false;
+  const displayed = parts.slice(index + 1).flatMap(next => next.type === "text" ? [next.text] : []).join("\n");
+  return args.questions.every(item => typeof item?.question === "string" && !!item.question.trim() && displayed.includes(item.question.trim()));
+}
+
+function prepareTranscriptParts(parts: TurnPartVM[], completed: boolean) {
   let textIndex = 0;
   let attachmentIndex = 0;
   let thoughtIndex = 0;
   let toolIndex = 0;
   let resultIndex = 0;
-  return parts.map((part) => {
+  return parts.map((part, index) => {
     switch (part.type) {
       case "text":
         return { ...part, key: `text:${textIndex++}` };
@@ -757,7 +779,8 @@ function withPartKeys(parts: TurnPartVM[]) {
       case "approval":
         return { ...part, key: `approval:${part.approvalID}` };
       case "tool_use":
-        return { ...part, key: part.id ? `tool:${part.id}` : `tool:${toolIndex++}` };
+        return { ...part, key: part.id ? `tool:${part.id}` : `tool:${toolIndex++}`,
+          summaryKind: completed && legacyQuestionWasShown(part, index, parts) ? "question_asked" : part.summaryKind };
       case "tool_result":
         return { ...part, key: part.id ? `tool-result:${part.id}` : `tool-result:${resultIndex++}` };
     }
@@ -1260,10 +1283,11 @@ function ToolUsePart({
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);
   const showDetails = codeTool || hasMediaPreview || Boolean(observationDetails) || Boolean(plan);
-  if (toolName === "builtin_request_user_input" && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
+  const nativeQuestionPending = toolName === "antigravity.ask_question" && part.resultOk === undefined && !result && !failed;
+  if ((toolName === "builtin_request_user_input" || nativeQuestionPending) && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
     const requestID = typeof value.requestID === "string" ? value.requestID : part.turnID && part.id ? `${part.turnID}:${part.id}` : undefined;
-    if (requestID) inputAction = <InputFlowToolAction token={token} sessionID={sessionID} requestID={requestID} status={String(value.status ?? "waiting")} />;
+    if (requestID) inputAction = <InputFlowToolAction token={token} sessionID={sessionID} requestID={requestID} status={String(value.status ?? "waiting")} liveOnly={nativeQuestionPending} />;
   }
   const rawDataAction = showRawInfo ? (
     <RawToolDataButton
@@ -2056,6 +2080,10 @@ function toolTitle(
   }
   if (acpToolCancelled(part)) return { label: baseTitle, summary: t("transcript.codeCancelled") };
   const name = part.name || part.resultName || "";
+  if (name === "antigravity.ask_question" && (part.summaryKind === "question_asked" ||
+    (part.resultOk && (result?.value as { status?: string } | undefined)?.status === "awaiting_user"))) {
+    return { label: baseTitle, summary: t("transcript.toolQuestionAsked") };
+  }
   const exitCode = (result?.value as { exitCode?: unknown } | undefined)?.exitCode;
   if (name === "codex.commandExecution" && typeof exitCode === "number" && exitCode >= 0) {
     return { label: baseTitle, summary: acpToolSummary(name, part.args, result?.value, t) };
@@ -2268,6 +2296,7 @@ function acpToolCancelled(part: Extract<TurnPartVM, { type: "tool_use" }>): bool
 
 function toolFailed(part: Extract<TurnPartVM, { type: "tool_use" }>) {
   if (part.mcpCall && toolFailed(part.mcpCall)) return true;
+  if (part.summaryKind === "question_asked") return false;
   if (toolMissingPath(part) || acpToolCancelled(part)) return false;
   if ((part.name || part.resultName) === "builtin_command_run") {
     const value = formatToolResult(part.resultContent)?.value;
