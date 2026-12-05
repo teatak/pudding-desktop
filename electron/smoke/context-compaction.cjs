@@ -81,22 +81,43 @@ module.exports = async function verifyContextCompaction({ api, js, waitFor, clic
       ],
     });
     const budget = await api('/sessions', 'POST', { title: 'Context budget acceptance', provider: 'compact-smoke', model: 'budget-model' });
+    const labels = await js(`import('/src/i18n/index.ts').then(({ translate }) => ({
+      usage: translate('usage.contextWindow'), threshold: translate('usage.autoCompactThreshold'),
+      failed: translate('composer.compactFailed'), empty: translate('composer.compactEmpty'),
+      noGain: translate('composer.compactNoGain'), notReduced: translate('composer.compactNotReduced'),
+      summaryEmpty: translate('composer.compactSummaryEmpty'), incomplete: translate('composer.compactIncomplete'),
+      retry: translate('common.retry'), cancel: translate('common.cancel'),
+    }))`);
+    const compactFailureHeader = `(() => {
+      const summary = document.querySelector('[data-compact-run-id] details:not([open]) > summary');
+      if (!summary) return null;
+      const header = summary.cloneNode(true);
+      const buttons = Array.from(header.querySelectorAll('button'));
+      for (const button of buttons) button.remove();
+      return { title: header.textContent.trim(), actions: buttons.map(button => button.textContent.trim()) };
+    })()`;
+    const usageLabel = labels.usage;
+    const thresholdLabel = labels.threshold;
+    const usageButton = `button[aria-label=${JSON.stringify(usageLabel)}]`;
+    const thresholdMarker = (value) => `[role="progressbar"] [aria-label=${JSON.stringify(`${thresholdLabel} ${value}`)}]`;
+    const anyThresholdMarker = `[role="progressbar"] [aria-label^=${JSON.stringify(`${thresholdLabel} `)}]`;
     const selectBudget = async () => {
       await js(`(async () => {
         const { router } = await import('/src/main.tsx');
         await router.options.context.queryClient.invalidateQueries({queryKey:['sessions']});
         await router.navigate({to:'/',search:{session:${JSON.stringify(budget.id)}}});
       })()`);
-      await waitFor(() => js(`Boolean(document.querySelector('button[aria-label="上下文窗口"]'))`), 'context usage button');
-      await click('button[aria-label="上下文窗口"]');
+      await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(usageButton)}))`), 'context usage button');
+      await click(usageButton);
     };
     await selectBudget();
-    await waitFor(() => js(`Boolean(document.querySelector('[aria-label="压缩线 840K · 80%"]'))`), '80 percent line with 1M output capability');
-    assert.equal(await js(`document.querySelector('[aria-label="压缩线 840K · 80%"]')?.style.left`), '80%');
+    const defaultThreshold = thresholdMarker('840K · 80%');
+    await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(defaultThreshold)}))`), '80 percent line with 1M output capability');
+    assert.equal(await js(`document.querySelector(${JSON.stringify(defaultThreshold)})?.style.left`), '80%');
     assert.equal(await js(`document.body.innerText.includes('实际提前触发')`), false);
     await js(`new Promise(resolve => { let frames = 12; const tick = () => --frames ? requestAnimationFrame(tick) : resolve(); requestAnimationFrame(tick); })`);
     await screenshot('context-budget-80-percent');
-    await click('button[aria-label="上下文窗口"]');
+    await click(usageButton);
     for (const percent of [40, 0, 80]) {
       await js(`import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{view:'settings',section:'advanced'}}))`);
       await waitFor(() => js(`Boolean(document.querySelector('#pudding-auto-compact-threshold:not(:disabled)'))`), 'auto compact setting');
@@ -105,9 +126,9 @@ module.exports = async function verifyContextCompaction({ api, js, waitFor, clic
       await waitFor(async () => (await api('/settings')).settings.compact_auto_threshold_percent === String(percent), 'threshold saved');
       await selectBudget();
       await waitFor(() => js(percent
-        ? `Boolean(document.querySelector('[aria-label="压缩线 ${percent === 40 ? '420K · 40%' : '840K · 80%'}"]'))`
-        : `Boolean(document.querySelector('[data-slot="popover-content"]')) && !document.querySelector('[aria-label^="压缩线 "]')`), 'saved threshold reflected in usage');
-      await click('button[aria-label="上下文窗口"]');
+        ? `Boolean(document.querySelector(${JSON.stringify(thresholdMarker(percent === 40 ? '420K · 40%' : '840K · 80%'))}))`
+        : `Boolean(document.querySelector('[data-slot="popover-content"]')) && !document.querySelector(${JSON.stringify(anyThresholdMarker)})`), 'saved threshold reflected in usage');
+      await click(usageButton);
     }
     const budgetTurn = await api(`/sessions/${budget.id}/submit`, 'POST', { clientMessageID: 'context-budget', text: 'OUTPUT_BUDGET_CHECK ' + 'x'.repeat(240000) });
     await waitFor(async () => (await api(`/sessions/${budget.id}/turns/${budgetTurn.turnID}`)).status === 'completed', 'large-output model completes normally');
@@ -217,18 +238,18 @@ module.exports = async function verifyContextCompaction({ api, js, waitFor, clic
       const card = document.querySelector('[data-compact-run-id]');
       const rect = card?.getBoundingClientRect();
       return { same: card === window.__pendingCompactCard, height: rect?.height, dy: rect ? rect.y - window.__pendingCompactRect.y : null,
-        text: card?.innerText, expanded: Boolean(card?.querySelector('details[open]')), errorsOutside: Array.from(document.querySelectorAll('[role="alert"]')).some(el => !card?.contains(el)) };
+        expanded: Boolean(card?.querySelector('details[open]')), errorsOutside: Array.from(document.querySelectorAll('[role="alert"]')).some(el => !card?.contains(el)) };
     })()`);
     assert.equal(failed.same, true, 'failed compact keeps the original card DOM node');
     assert.equal(failed.height, 24, 'error remains a collapsed tool-height row');
     assert.ok(Math.abs(failed.dy) <= 1, `failed card moved ${failed.dy}px`);
-    assert.equal(failed.text.trim(), '压缩失败', 'collapsed failure shows only its title');
+    assert.deepEqual(await js(compactFailureHeader), { title: labels.failed, actions: [labels.retry, labels.cancel] }, 'collapsed failure shows its title and available actions');
     assert.equal(failed.expanded, false, 'error details do not expand automatically');
     assert.equal(failed.errorsOutside, false, 'no separate composer error banner');
     await screenshot('context-compaction-failed');
     await click('[data-compact-run-id] summary');
     await waitFor(() => js(`Boolean(document.querySelector('[data-compact-run-id] [role="alert"]'))`), 'expand compact failure details');
-    assert.ok(await js(`document.querySelector('[data-compact-run-id] [role="alert"]').textContent.includes('可压缩的历史还不够')`), 'expanded card shows the detailed cause');
+    assert.ok(await js(`document.querySelector('[data-compact-run-id] [role="alert"]').textContent.includes(${JSON.stringify(labels.empty)})`), 'expanded card shows the detailed cause');
     check('failed compact retains its card, height and position; details expand inside the card');
 
     await api('/settings', 'PUT', { compact_auto_threshold_percent: '0' });
@@ -316,11 +337,12 @@ module.exports = async function verifyContextCompaction({ api, js, waitFor, clic
     check('manual compact accepts a useful summary above its length and auto targets, displaying canonical estimated savings');
     await api('/settings', 'PUT', { compact_auto_threshold_percent: '0' });
     for (const outcome of [
-      { text: 'verbose '.repeat(900), hold: true, title: '未获得压缩收益', detail: '没有减少上下文', role: 'status' },
-      { text: '', title: '压缩失败', detail: '空摘要', role: 'alert' },
-      { text: 'partial summary', finish: 'length', title: '压缩失败', detail: '未完整生成', role: 'alert' },
+      { text: 'verbose '.repeat(900), hold: true, title: labels.noGain, detail: labels.notReduced, role: 'status' },
+      { text: '', title: labels.failed, detail: labels.summaryEmpty, role: 'alert' },
+      { text: 'partial summary', finish: 'length', title: labels.failed, detail: labels.incomplete, role: 'alert' },
     ]) {
       manualSummary = outcome;
+      const previousRun = await js(`document.querySelector('[data-compact-run-id]')?.dataset.compactRunId ?? null`);
       await compactFromUI();
       let readingPosition;
       if (outcome.hold) {
@@ -330,7 +352,8 @@ module.exports = async function verifyContextCompaction({ api, js, waitFor, clic
         readingPosition = await js(`window.__sampleCompact()`);
         manualSummary.release();
       }
-      await waitFor(() => js(`document.querySelector('[data-compact-run-id]')?.innerText.trim() === ${JSON.stringify(outcome.title)}`), 'manual outcome remains in card');
+      await waitFor(() => js(`document.querySelector('[data-compact-run-id]')?.dataset.compactRunId !== ${JSON.stringify(previousRun)}
+        && (${compactFailureHeader})?.title === ${JSON.stringify(outcome.title)}`), 'manual outcome remains in card');
       if (readingPosition) {
         const after = await js(`window.__sampleCompact()`);
         console.info('[compact-scroll] reading on completion', JSON.stringify({before:readingPosition, after}));
