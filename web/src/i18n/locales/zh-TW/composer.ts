@@ -116,5 +116,6 @@ export default {
   "composer.sendQueueDraftAsNew": "作為新訊息傳送",
   "composer.discardQueueDraft": "捨棄修改",
   "composer.queueSaveUnconfirmed": "儲存結果未確認，修改已保留。可重試或核對歷史。",
-  "composer.queueSteering": "正在引導"
+  "composer.queueSteering": "正在引導",
+  "composer.hideSeasonalDecor": "關閉裝飾"
 };

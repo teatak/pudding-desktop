@@ -86,6 +86,8 @@ export default {
   "settings.general.tailTurnsDesc": "Intenta conservar esta cantidad de turnos recientes sin comprimir; se conservarán menos si lo exige el límite de contexto.",
   "settings.general.theme": "Tema",
   "settings.general.themeDesc": "Elige el aspecto claro, oscuro o del sistema.",
+  "settings.general.seasonalDecor": "Decoración de temporada",
+  "settings.general.seasonalDecorDesc": "Muestra decoraciones de temporada en el cuadro de entrada durante las festividades.",
   "settings.resetDefaults": "Restaurar valores predeterminados",
   "settings.voice.asr": "Reconocimiento del habla",
   "settings.voice.asrClearAudio": "Eliminar todas las grabaciones de voz",

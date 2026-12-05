@@ -86,6 +86,8 @@ export default {
   "settings.general.tailTurnsDesc": "During compaction, prioritize preserving this many recent turns unchanged. Fewer turns may be kept to fit the context budget.",
   "settings.general.theme": "Theme",
   "settings.general.themeDesc": "Choose light, dark, or system appearance.",
+  "settings.general.seasonalDecor": "Seasonal decorations",
+  "settings.general.seasonalDecorDesc": "Show seasonal decorations on the composer during holidays.",
   "settings.resetDefaults": "Restore defaults",
   "settings.voice.asr": "Speech recognition",
   "settings.voice.asrClearAudio": "Clear all voice recordings",

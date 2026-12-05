@@ -1,6 +1,9 @@
-import { useEffect, useId, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
+import { X } from "@/components/icons";
+import { useI18n } from "@/i18n";
 import { isChristmasComposerActive } from "@/lib/assistantSeasonal";
+import { useSeasonalDecorStore } from "@/state/seasonalDecorStore";
 
 type FlakeSpec = {
   x: string;
@@ -9,47 +12,56 @@ type FlakeSpec = {
   delay: number;
   sway: number;
   drift: number;
-  spin: number;
   op: number;
   y: number;
-  type?: "crystal";
+  blur?: number;
+  crystal?: boolean;
+  spin?: number;
 };
 
-const CHRISTMAS_FLAKES: readonly FlakeSpec[] = [
-  { x: "3%", size: 2.0, dur: 6.2, delay: -0.6, sway: 4, drift: 7, spin: 70, op: 0.58, y: 16 },
-  { x: "6%", size: 2.6, dur: 7.1, delay: -3.4, sway: -5, drift: -6, spin: 90, op: 0.72, y: 34 },
-  { x: "10%", type: "crystal", size: 6.8, dur: 8.4, delay: -5.1, sway: 5, drift: 10, spin: 180, op: 0.70, y: 24 },
-  { x: "13%", size: 1.7, dur: 5.2, delay: -1.8, sway: -3, drift: -5, spin: 50, op: 0.48, y: 42 },
-  { x: "16%", size: 2.4, dur: 6.8, delay: -4.6, sway: 4, drift: 8, spin: 80, op: 0.68, y: 18 },
-  { x: "20%", size: 1.9, dur: 5.7, delay: -2.5, sway: -4, drift: -7, spin: 60, op: 0.54, y: 36 },
-  { x: "23%", type: "crystal", size: 6.0, dur: 7.9, delay: -0.9, sway: 5, drift: -8, spin: -160, op: 0.64, y: 28 },
-  { x: "26%", size: 2.7, dur: 7.3, delay: -6.1, sway: -4, drift: 9, spin: 100, op: 0.76, y: 14 },
-  { x: "29%", size: 1.8, dur: 5.4, delay: -3.1, sway: 3, drift: -5, spin: 55, op: 0.50, y: 40 },
-  { x: "33%", size: 2.3, dur: 6.5, delay: -5.5, sway: -5, drift: 7, spin: 85, op: 0.66, y: 22 },
-  { x: "36%", type: "crystal", size: 7.2, dur: 8.8, delay: -2.2, sway: 6, drift: 11, spin: 200, op: 0.74, y: 32 },
-  { x: "39%", size: 1.6, dur: 4.9, delay: -4.0, sway: -3, drift: -4, spin: 45, op: 0.46, y: 46 },
-  { x: "42%", size: 2.5, dur: 7.0, delay: -1.1, sway: 4, drift: 8, spin: 95, op: 0.74, y: 19 },
-  { x: "46%", size: 2.1, dur: 6.0, delay: -3.8, sway: -4, drift: -6, spin: 65, op: 0.60, y: 35 },
-  { x: "49%", type: "crystal", size: 6.4, dur: 8.2, delay: -6.8, sway: 5, drift: -9, spin: -175, op: 0.68, y: 26 },
-  { x: "52%", size: 2.8, dur: 7.5, delay: -2.7, sway: -5, drift: 9, spin: 110, op: 0.80, y: 15 },
-  { x: "55%", size: 1.7, dur: 5.1, delay: -0.4, sway: 3, drift: -5, spin: 50, op: 0.48, y: 41 },
-  { x: "59%", size: 2.2, dur: 6.4, delay: -4.9, sway: -4, drift: 7, spin: 75, op: 0.64, y: 23 },
-  { x: "62%", type: "crystal", size: 5.8, dur: 7.7, delay: -1.6, sway: 4, drift: 8, spin: 165, op: 0.62, y: 33 },
-  { x: "65%", size: 2.6, dur: 7.2, delay: -5.8, sway: -5, drift: -8, spin: 95, op: 0.74, y: 17 },
-  { x: "69%", size: 1.9, dur: 5.6, delay: -3.3, sway: 4, drift: 6, spin: 60, op: 0.54, y: 39 },
-  { x: "72%", type: "crystal", size: 7.4, dur: 9.0, delay: -7.4, sway: -6, drift: -10, spin: -195, op: 0.76, y: 25 },
-  { x: "75%", size: 2.0, dur: 5.9, delay: -1.3, sway: 3, drift: 6, spin: 70, op: 0.58, y: 44 },
-  { x: "79%", size: 2.5, dur: 6.9, delay: -4.2, sway: -4, drift: -7, spin: 85, op: 0.70, y: 20 },
-  { x: "82%", type: "crystal", size: 6.2, dur: 8.1, delay: -6.3, sway: 5, drift: 9, spin: 170, op: 0.66, y: 31 },
-  { x: "85%", size: 1.8, dur: 5.3, delay: -2.0, sway: -3, drift: -5, spin: 55, op: 0.50, y: 37 },
-  { x: "88%", size: 2.4, dur: 6.7, delay: -5.0, sway: 4, drift: 7, spin: 80, op: 0.68, y: 16 },
-  { x: "91%", type: "crystal", size: 5.6, dur: 7.6, delay: -0.7, sway: -4, drift: -7, spin: -155, op: 0.60, y: 29 },
-  { x: "94%", size: 2.1, dur: 6.1, delay: -3.6, sway: 3, drift: 6, spin: 65, op: 0.60, y: 40 },
-  { x: "97%", size: 1.7, dur: 5.0, delay: -1.5, sway: -3, drift: -4, spin: 45, op: 0.48, y: 22 },
+/** 36 颗错落雪花：28 颗 2.4–4.6px 柔边雪点搭配 8 颗 7.8–10.4px 纤细六角雪晶 */
+const WINTER_FLAKES: readonly FlakeSpec[] = [
+  { x: "3%", size: 2.5, dur: 11.8, delay: -1.4, sway: 3, drift: 6, op: 0.48, y: 22, blur: 0.55 },
+  { x: "6%", size: 3.7, dur: 9.6, delay: -5.8, sway: -4, drift: -6, op: 0.76, y: 64 },
+  { x: "9%", size: 8.4, dur: 11.4, delay: -9.1, sway: 5, drift: 8, op: 0.66, y: 38, crystal: true, spin: 120 },
+  { x: "12%", size: 4.1, dur: 8.9, delay: -2.7, sway: -4, drift: -7, op: 0.82, y: 78 },
+  { x: "15%", size: 2.4, dur: 12.6, delay: -7.3, sway: 3, drift: 8, op: 0.44, y: 18, blur: 0.65 },
+  { x: "18%", size: 3.4, dur: 10.3, delay: -4.2, sway: -5, drift: -5, op: 0.72, y: 52 },
+  { x: "21%", size: 9.6, dur: 9.2, delay: -10.4, sway: 5, drift: 9, op: 0.74, y: 68, crystal: true, spin: -135 },
+  { x: "24%", size: 2.7, dur: 12.1, delay: -0.9, sway: -3, drift: -6, op: 0.52, y: 28, blur: 0.5 },
+  { x: "27%", size: 3.6, dur: 9.9, delay: -6.5, sway: 5, drift: 7, op: 0.74, y: 84 },
+  { x: "30%", size: 3.1, dur: 10.9, delay: -3.1, sway: -4, drift: -8, op: 0.64, y: 44 },
+  { x: "33%", size: 4.2, dur: 8.8, delay: -8.6, sway: 4, drift: 8, op: 0.82, y: 60 },
+  { x: "36%", size: 8.0, dur: 11.8, delay: -1.9, sway: -4, drift: -6, op: 0.62, y: 20, crystal: true, spin: 110 },
+  { x: "39%", size: 3.8, dur: 9.7, delay: -5.2, sway: 4, drift: 6, op: 0.76, y: 74 },
+  { x: "42%", size: 3.2, dur: 10.6, delay: -11.0, sway: -4, drift: -7, op: 0.68, y: 34 },
+  { x: "45%", size: 2.7, dur: 11.9, delay: -7.9, sway: 3, drift: 5, op: 0.52, y: 56, blur: 0.5 },
+  { x: "48%", size: 10.4, dur: 9.0, delay: -2.3, sway: -6, drift: -9, op: 0.76, y: 86, crystal: true, spin: -145 },
+  { x: "51%", size: 3.4, dur: 10.1, delay: -6.1, sway: 4, drift: 7, op: 0.72, y: 42 },
+  { x: "54%", size: 2.4, dur: 12.8, delay: -9.7, sway: -3, drift: -6, op: 0.44, y: 26, blur: 0.65 },
+  { x: "57%", size: 3.9, dur: 9.3, delay: -0.6, sway: 5, drift: 8, op: 0.78, y: 66 },
+  { x: "60%", size: 8.8, dur: 10.8, delay: -4.8, sway: -5, drift: -7, op: 0.68, y: 48, crystal: true, spin: 130 },
+  { x: "63%", size: 4.3, dur: 8.7, delay: -8.2, sway: 4, drift: 9, op: 0.82, y: 80 },
+  { x: "66%", size: 2.9, dur: 11.5, delay: -3.6, sway: -3, drift: -5, op: 0.56, y: 30, blur: 0.45 },
+  { x: "69%", size: 3.6, dur: 9.8, delay: -10.8, sway: 4, drift: 6, op: 0.74, y: 70 },
+  { x: "72%", size: 2.6, dur: 12.3, delay: -1.7, sway: -4, drift: -6, op: 0.48, y: 16, blur: 0.6 },
+  { x: "75%", size: 9.4, dur: 9.4, delay: -5.5, sway: 5, drift: 8, op: 0.72, y: 58, crystal: true, spin: -125 },
+  { x: "78%", size: 3.0, dur: 11.0, delay: -9.3, sway: -3, drift: -7, op: 0.62, y: 40 },
+  { x: "81%", size: 3.8, dur: 9.5, delay: -2.9, sway: 4, drift: 7, op: 0.76, y: 76 },
+  { x: "84%", size: 2.7, dur: 12.0, delay: -7.1, sway: -4, drift: -5, op: 0.5, y: 24, blur: 0.55 },
+  { x: "87%", size: 8.2, dur: 10.2, delay: -4.4, sway: 5, drift: 8, op: 0.68, y: 62, crystal: true, spin: 115 },
+  { x: "90%", size: 3.2, dur: 10.5, delay: -11.4, sway: -3, drift: -6, op: 0.68, y: 46 },
+  { x: "93%", size: 2.9, dur: 11.6, delay: -0.4, sway: 3, drift: 6, op: 0.56, y: 32, blur: 0.45 },
+  { x: "96%", size: 3.5, dur: 9.9, delay: -6.8, sway: -4, drift: -7, op: 0.72, y: 72 },
+  { x: "16%", size: 3.2, dur: 10.4, delay: -8.9, sway: 3, drift: 5, op: 0.66, y: 82 },
+  { x: "38%", size: 4.6, dur: 9.2, delay: -11.7, sway: -3, drift: 6, op: 0.78, y: 50 },
+  { x: "62%", size: 3.1, dur: 11.1, delay: -2.1, sway: 4, drift: -6, op: 0.62, y: 36 },
+  { x: "82%", size: 7.8, dur: 10.6, delay: -9.8, sway: -4, drift: 7, op: 0.64, y: 88, crystal: true, spin: -110 },
 ];
 
 export function useChristmasComposerActive(): boolean {
-  const [active, setActive] = useState(() => isChristmasComposerActive());
+  const enabled = useSeasonalDecorStore((state) => state.enabled);
+  const [inWindow, setInWindow] = useState(() => isChristmasComposerActive());
 
   useEffect(() => {
     let timer = 0;
@@ -60,7 +72,7 @@ export function useChristmasComposerActive(): boolean {
       timer = window.setTimeout(refresh, Math.max(1_000, nextDay.getTime() - now.getTime()));
     };
     const refresh = () => {
-      setActive(isChristmasComposerActive(new Date()));
+      setInWindow(isChristmasComposerActive(new Date()));
       scheduleNextDay();
     };
 
@@ -74,11 +86,63 @@ export function useChristmasComposerActive(): boolean {
     };
   }, []);
 
-  return active;
+  return enabled && inWindow;
+}
+
+/** 搭在单层圆角输入框左上肩部的极简圣诞冬青松枝与红浆果小徽章 */
+function ComposerCornerSprig() {
+  return (
+    <svg className="xmas-sprig-svg" viewBox="0 0 64 34" fill="none" aria-hidden="true">
+      {/* 顺着左上圆弧与顶边舒展的松针枝 */}
+      <g stroke="var(--xmas-sprig-pine)" strokeWidth="1.2" strokeLinecap="round">
+        {/* 向右平展的松枝主茎与错落松针 */}
+        <path d="M24 13.5 Q 40 9.6 58.5 12.2" stroke="var(--xmas-sprig-pine-deep)" strokeWidth="1.35" />
+        <path d="M31 11.8 L 35.5 6.4 M36 11.2 L 41.5 6.0 M41.5 11.0 L 47.2 6.6 M47.2 11.2 L 52.8 7.6 M52.5 11.7 L 57.4 9.0" />
+        <path d="M32.5 12.2 L 37.8 16.4 M38.5 11.8 L 44.2 16.0 M44.8 11.8 L 50.2 15.6 M50.8 12.1 L 55.6 15.2" />
+
+        {/* 向左下方顺着圆角伏贴的短松枝 */}
+        <path d="M20.5 14.4 Q 11.5 16.4 5.8 24.4" stroke="var(--xmas-sprig-pine-deep)" strokeWidth="1.3" />
+        <path d="M16.5 15.8 L 11.2 12.8 M12.4 18.0 L 6.8 16.2 M9.4 20.6 L 4.4 20.0" />
+        <path d="M15.8 16.6 L 14.6 22.0 M11.8 19.2 L 10.6 24.6 M8.6 22.0 L 8.2 26.8" />
+      </g>
+
+      {/* 两片极简冬青叶与淡叶脉 */}
+      <path
+        d="M23.5 12.5 C 25.5 7.2, 31.2 4.2, 37.2 4.8 C 35.2 7.2, 35.2 9.4, 37.0 10.8 C 32.0 11.2, 28.0 12.8, 23.5 12.5 Z"
+        fill="var(--xmas-sprig-leaf)"
+      />
+      <path d="M25.2 11.5 Q 30.6 8.2 35.6 5.8" stroke="var(--xmas-sprig-vein)" strokeWidth="0.75" strokeLinecap="round" />
+
+      <path
+        d="M21.2 13.0 C 17.8 8.0, 12.4 6.4, 7.6 8.2 C 9.8 10.0, 10.4 11.8, 9.2 13.6 C 13.6 12.8, 17.6 13.4, 21.2 13.0 Z"
+        fill="var(--xmas-sprig-pine-deep)"
+      />
+      <path d="M19.8 12.4 Q 14.8 10.2 9.2 8.9" stroke="var(--xmas-sprig-vein)" strokeWidth="0.75" strokeLinecap="round" />
+
+      {/* 3 颗低饱和圣诞红浆果及微高光 */}
+      <circle cx="25.6" cy="11.2" r="2.6" fill="var(--xmas-sprig-berry-deep)" />
+      <circle cx="25.4" cy="10.9" r="2.2" fill="var(--xmas-sprig-berry)" />
+      <circle cx="24.6" cy="10.1" r="0.65" fill="var(--xmas-sprig-highlight)" />
+
+      <circle cx="20.8" cy="13.8" r="2.8" fill="var(--xmas-sprig-berry-deep)" />
+      <circle cx="20.6" cy="13.5" r="2.4" fill="var(--xmas-sprig-berry)" />
+      <circle cx="19.7" cy="12.6" r="0.7" fill="var(--xmas-sprig-highlight)" />
+
+      <circle cx="25.8" cy="15.7" r="2.2" fill="var(--xmas-sprig-berry-deep)" />
+      <circle cx="25.6" cy="15.5" r="1.85" fill="var(--xmas-sprig-berry)" />
+      <circle cx="24.9" cy="14.8" r="0.55" fill="var(--xmas-sprig-highlight)" />
+
+      {/* 极轻的霜雪微点呼应上方飘雪 */}
+      <circle cx="42.2" cy="7.2" r="0.95" fill="var(--xmas-sprig-snow)" />
+      <circle cx="53.6" cy="9.2" r="0.8" fill="var(--xmas-sprig-snow)" />
+      <circle cx="11.4" cy="14.2" r="0.85" fill="var(--xmas-sprig-snow)" />
+    </svg>
+  );
 }
 
 export function ComposerChristmasDecor({ active }: { active: boolean }) {
-  const snowCapGradientID = useId();
+  const { t } = useI18n();
+  const setEnabled = useSeasonalDecorStore((state) => state.setEnabled);
   if (!active) {
     return null;
   }
@@ -90,31 +154,32 @@ export function ComposerChristmasDecor({ active }: { active: boolean }) {
         data-composer-christmas="snow"
         aria-hidden="true"
       >
-        {CHRISTMAS_FLAKES.map((flake, index) => {
+        {WINTER_FLAKES.map((flake, index) => {
           const style = {
             "--flake-x": flake.x,
             "--flake-size": `${flake.size}px`,
             "--flake-dur": `${flake.dur}s`,
             "--flake-delay": `${flake.delay}s`,
             "--flake-sway": `${flake.sway}px`,
-            "--flake-sway-dur": `${(flake.dur * 0.52).toFixed(2)}s`,
+            "--flake-sway-dur": `${(flake.dur * 0.54).toFixed(2)}s`,
             "--flake-drift": `${flake.drift}px`,
-            "--flake-spin": `${flake.spin}deg`,
+            "--flake-spin": `${flake.spin ?? 0}deg`,
             "--flake-opacity": String(flake.op),
             "--flake-static-y": `${flake.y}px`,
+            "--flake-blur": `${flake.blur ?? 0}px`,
           } as CSSProperties;
           return (
             <span
               key={index}
-              className={flake.type === "crystal" ? "xmas-flake xmas-flake-crystal" : "xmas-flake xmas-flake-dot"}
+              className={flake.crystal ? "xmas-flake xmas-flake-crystal" : "xmas-flake xmas-flake-dot"}
               style={style}
             >
-              {flake.type === "crystal" ? (
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+              {flake.crystal ? (
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.05" strokeLinecap="round" strokeLinejoin="round">
                   {[0, 60, 120].map((deg) => (
                     <path
                       key={deg}
-                      d="M8 1.5v13M6.3 3.2 8 4.9l1.7-1.7M6.3 12.8 8 11.1l1.7 1.7"
+                      d="M8 1.4v13.2M6.4 3.2 8 4.8l1.6-1.6M6.4 12.8 8 11.2l1.6 1.6"
                       transform={deg ? `rotate(${deg} 8 8)` : undefined}
                     />
                   ))}
@@ -126,104 +191,23 @@ export function ComposerChristmasDecor({ active }: { active: boolean }) {
       </div>
 
       <div
-        className="pudding-composer-christmas-layer pudding-composer-christmas-bg"
-        data-composer-christmas="bg"
+        className="pudding-composer-christmas-layer pudding-composer-christmas-sprig"
+        data-composer-christmas="sprig"
         aria-hidden="true"
       >
-        <svg className="xmas-bg-watermark-tr" viewBox="0 0 108 62" fill="none">
-          <g stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
-            {[0, 60, 120].map((deg) => (
-              <path
-                key={deg}
-                d="M84 10v28M80.5 13.5 84 17l3.5-3.5M80.5 34.5 84 31l3.5 3.5"
-                transform={deg ? `rotate(${deg} 84 24)` : undefined}
-              />
-            ))}
-          </g>
-          <circle cx="52" cy="18" r="1.4" fill="currentColor" />
-          <circle cx="62" cy="40" r="1" fill="currentColor" />
-          <path
-            d="M36 16v8M32 20h8M33.2 17.2l5.6 5.6M38.8 17.2l-5.6 5.6"
-            stroke="currentColor"
-            strokeWidth="0.9"
-            strokeLinecap="round"
-          />
-        </svg>
-        <svg className="xmas-bg-watermark-bl" viewBox="0 0 112 50" fill="none">
-          <path d="M2 44c16-4 32-11 46-21" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
-          <path
-            d="M12 41l-5-11M18 39l-2-13M25 36l2-13M32 33l5-12M39 28l7-10M15 41l10 5M24 38l11 4M33 34l10 3"
-            stroke="currentColor"
-            strokeWidth="0.95"
-            strokeLinecap="round"
-          />
-        </svg>
-        <svg className="xmas-bg-watermark-br" viewBox="0 0 56 56" fill="none">
-          <g stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
-            {[0, 60, 120].map((deg) => (
-              <path
-                key={deg}
-                d="M34 22v18M31.8 24.4 34 26.6l2.2-2.2M31.8 37.6 34 35.4l2.2 2.2"
-                transform={deg ? `rotate(${deg} 34 31)` : undefined}
-              />
-            ))}
-          </g>
-          <circle cx="18" cy="36" r="1.2" fill="currentColor" />
-        </svg>
+        <ComposerCornerSprig />
       </div>
 
-      <div
-        className="pudding-composer-christmas-layer pudding-composer-christmas-snowcap"
-        data-composer-christmas="snowcap"
-        aria-hidden="true"
-      >
-        <svg viewBox="0 0 720 22" preserveAspectRatio="none" fill="none">
-          <defs>
-            <linearGradient id={snowCapGradientID} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--xmas-snowcap-top)" />
-              <stop offset="65%" stopColor="var(--xmas-snowcap-top)" stopOpacity="0.96" />
-              <stop offset="100%" stopColor="var(--xmas-snowcap-bottom)" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M0 11.5
-               C 3 8.2, 10 6.1, 24 5.8
-               C 62 5.2, 102 6.8, 148 5.6
-               C 196 4.5, 244 6.6, 294 5.9
-               C 346 5.1, 396 4.7, 448 6.1
-               C 500 7.3, 550 5.0, 602 5.7
-               C 644 6.3, 676 5.4, 698 5.9
-               C 711 6.2, 717 8.2, 720 11.5
-               L 720 12.4
-               C 702 11.8, 682 12.1, 660 11.7
-               C 636 11.3, 620 13.6, 606 13.7
-               C 592 13.8, 582 11.5, 558 11.4
-               C 520 11.3, 482 11.8, 448 11.6
-               C 426 11.5, 414 14.1, 402 14.1
-               C 389 14.1, 378 11.5, 354 11.5
-               C 310 11.5, 268 11.9, 228 11.5
-               C 204 11.3, 192 13.8, 180 13.8
-               C 168 13.8, 158 11.5, 134 11.4
-               C 106 11.3, 90 13.4, 78 13.4
-               C 66 13.4, 56 11.5, 34 11.7
-               C 18 11.8, 8 12.0, 0 12.4
-               Z"
-            fill={`url(#${snowCapGradientID})`}
-          />
-          <path
-            d="M1.5 11.0
-               C 4.5 8.0, 11 6.1, 24 5.8
-               C 62 5.2, 102 6.8, 148 5.6
-               C 196 4.5, 244 6.6, 294 5.9
-               C 346 5.1, 396 4.7, 448 6.1
-               C 500 7.3, 550 5.0, 602 5.7
-               C 644 6.3, 676 5.4, 698 5.9
-               C 710 6.2, 716 8.1, 718.5 11.0"
-            stroke="var(--xmas-snowcap-stroke)"
-            strokeWidth="0.9"
-            strokeLinecap="round"
-          />
-        </svg>
+      <div className="pudding-composer-christmas-dismiss" data-composer-christmas="dismiss">
+        <button
+          type="button"
+          data-christmas-dismiss=""
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border/70 bg-background/92 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:border-border hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          onClick={() => setEnabled(false)}
+        >
+          <span>{t("composer.hideSeasonalDecor")}</span>
+          <X className="size-3" aria-hidden="true" />
+        </button>
       </div>
     </>
   );

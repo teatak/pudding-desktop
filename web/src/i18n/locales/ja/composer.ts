@@ -116,5 +116,6 @@ export default {
   "composer.sendQueueDraftAsNew": "新しいメッセージとして送信する",
   "composer.discardQueueDraft": "編集を削除する",
   "composer.queueSaveUnconfirmed": "保存結果を確認できません。編集内容は保持されています。再試行するか、履歴を確認してください。",
-  "composer.queueSteering": "追加指示を送信中"
+  "composer.queueSteering": "追加指示を送信中",
+  "composer.hideSeasonalDecor": "装飾を非表示"
 };

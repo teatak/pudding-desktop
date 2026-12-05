@@ -116,5 +116,6 @@ export default {
   "composer.sendQueueDraftAsNew": "새로운 메시지로 보내",
   "composer.discardQueueDraft": "편집을 폐기",
   "composer.queueSaveUnconfirmed": "저장 결과를 확인하지 못했습니다. 편집 내용은 유지됩니다. 다시 시도하거나 기록을 확인하세요.",
-  "composer.queueSteering": "추가 지침 전달 중"
+  "composer.queueSteering": "추가 지침 전달 중",
+  "composer.hideSeasonalDecor": "장식 숨기기"
 };

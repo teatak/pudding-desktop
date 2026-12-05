@@ -116,5 +116,6 @@ export default {
   "composer.sendQueueDraftAsNew": "Senden Sie als neue Nachricht",
   "composer.discardQueueDraft": "Verwerfen von Änderungen",
   "composer.queueSaveUnconfirmed": "Das Speichern konnte nicht bestätigt werden. Deine Änderungen bleiben erhalten; versuche es erneut oder prüfe den Verlauf.",
-  "composer.queueSteering": "Zusatzanweisungen werden gesendet"
+  "composer.queueSteering": "Zusatzanweisungen werden gesendet",
+  "composer.hideSeasonalDecor": "Dekoration ausblenden"
 };

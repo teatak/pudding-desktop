@@ -86,6 +86,8 @@ export default {
   "settings.general.tailTurnsDesc": "压缩时优先保留最近几轮原始对话；超出预算时会减少保留轮数。",
   "settings.general.theme": "主题",
   "settings.general.themeDesc": "选择浅色、深色或跟随系统。",
+  "settings.general.seasonalDecor": "节日装饰",
+  "settings.general.seasonalDecorDesc": "在节日期间于输入框显示应季装饰。",
   "settings.resetDefaults": "恢复默认",
   "settings.voice.asr": "语音识别",
   "settings.voice.asrClearAudio": "清除全部语音原音",

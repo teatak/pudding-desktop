@@ -86,6 +86,8 @@ export default {
   "settings.general.tailTurnsDesc": "最近のターンをこの数まで元の形で優先的に保持します。コンテキストの上限に応じて減る場合があります。",
   "settings.general.theme": "テーマ",
   "settings.general.themeDesc": "ライト、ダーク、システムの外観から選択します。",
+  "settings.general.seasonalDecor": "季節の装飾",
+  "settings.general.seasonalDecorDesc": "ホリデー期間中、入力欄に季節の装飾を表示します。",
   "settings.resetDefaults": "初期設定に戻す",
   "settings.voice.asr": "スピーチ認識",
   "settings.voice.asrClearAudio": "すべての音声録音を削除",

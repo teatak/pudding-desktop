@@ -116,5 +116,6 @@ export default {
   "composer.sendQueueDraftAsNew": "Send as new message",
   "composer.discardQueueDraft": "Discard edits",
   "composer.queueSaveUnconfirmed": "Save result unconfirmed. Your edits are kept; retry or check history.",
-  "composer.queueSteering": "Steering"
+  "composer.queueSteering": "Steering",
+  "composer.hideSeasonalDecor": "Hide decor"
 };

@@ -86,6 +86,8 @@ export default {
   "settings.general.tailTurnsDesc": "Diese Anzahl der neuesten Runden möglichst ungekürzt beibehalten; bei begrenztem Kontext werden weniger Runden behalten.",
   "settings.general.theme": "Design",
   "settings.general.themeDesc": "Helle, dunkle oder Systemdarstellung wählen.",
+  "settings.general.seasonalDecor": "Saisonale Dekoration",
+  "settings.general.seasonalDecorDesc": "Zeigt während der Feiertage saisonale Dekoration am Eingabefeld an.",
   "settings.resetDefaults": "Standardwerte wiederherstellen",
   "settings.voice.asr": "Spracherkennung",
   "settings.voice.asrClearAudio": "Alle Sprachaufnahmen löschen",

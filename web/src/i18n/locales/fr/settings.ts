@@ -86,6 +86,8 @@ export default {
   "settings.general.tailTurnsDesc": "Conserve de préférence ce nombre de tours récents non compressés ; en conserve moins si la limite de contexte l’exige.",
   "settings.general.theme": "Thème",
   "settings.general.themeDesc": "Choisissez le thème clair, sombre ou celui du système.",
+  "settings.general.seasonalDecor": "Décorations saisonnières",
+  "settings.general.seasonalDecorDesc": "Affiche des décorations saisonnières sur la zone de saisie pendant les fêtes.",
   "settings.resetDefaults": "Rétablir les valeurs par défaut",
   "settings.voice.asr": "Reconnaissance du langage",
   "settings.voice.asrClearAudio": "Supprimer tous les enregistrements vocaux",

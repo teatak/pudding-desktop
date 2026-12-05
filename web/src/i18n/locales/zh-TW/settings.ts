@@ -86,6 +86,8 @@ export default {
   "settings.general.tailTurnsDesc": "壓縮時優先保留最近幾輪原始對話；超出預算時會減少保留輪數。",
   "settings.general.theme": "主題",
   "settings.general.themeDesc": "選擇淺色、深色或跟隨系統。",
+  "settings.general.seasonalDecor": "節日裝飾",
+  "settings.general.seasonalDecorDesc": "在節日期間於輸入框顯示應季裝飾。",
   "settings.resetDefaults": "還原預設值",
   "settings.voice.asr": "語音辨識",
   "settings.voice.asrClearAudio": "清除全部語音原音",

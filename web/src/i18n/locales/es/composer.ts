@@ -116,5 +116,6 @@ export default {
   "composer.sendQueueDraftAsNew": "Envía como nuevo mensaje",
   "composer.discardQueueDraft": "Desechar las ediciones",
   "composer.queueSaveUnconfirmed": "No se pudo confirmar el guardado. Tus cambios se conservan; reintenta o comprueba el historial.",
-  "composer.queueSteering": "Enviando indicaciones"
+  "composer.queueSteering": "Enviando indicaciones",
+  "composer.hideSeasonalDecor": "Ocultar decoración"
 };

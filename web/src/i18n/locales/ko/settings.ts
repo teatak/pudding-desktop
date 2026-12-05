@@ -86,6 +86,8 @@ export default {
   "settings.general.tailTurnsDesc": "최근 대화 턴을 지정한 수만큼 원본으로 우선 유지합니다. 컨텍스트 한도에 따라 더 적게 유지될 수 있습니다.",
   "settings.general.theme": "테마",
   "settings.general.themeDesc": "밝게, 어둡게 또는 시스템 설정을 선택합니다.",
+  "settings.general.seasonalDecor": "시즌 장식",
+  "settings.general.seasonalDecorDesc": "명절 및 시즌 기간 동안 입력창에 계절 장식을 표시합니다.",
   "settings.resetDefaults": "기본값 복원",
   "settings.voice.asr": "음성 인식",
   "settings.voice.asrClearAudio": "모든 음성 녹음 삭제",

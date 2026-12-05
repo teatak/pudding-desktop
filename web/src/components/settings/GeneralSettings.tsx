@@ -33,6 +33,7 @@ import {
   setDesktopPreviewUpdatesEnabled,
 } from "@/lib/desktopBridge";
 import { cn } from "@/lib/utils";
+import { useSeasonalDecorStore } from "@/state/seasonalDecorStore";
 import { setTheme, type Theme, useTheme } from "@/theme/theme";
 import { toast } from "@/lib/notifications";
 import { LocalWidgetDevelopmentSetting } from "@/studio/WidgetDevelopment";
@@ -61,6 +62,8 @@ export function GeneralSettings({
   const queryClient = useQueryClient();
   const { localePreference, setLocale, t } = useI18n();
   const { theme } = useTheme();
+  const seasonalDecorEnabled = useSeasonalDecorStore((state) => state.enabled);
+  const setSeasonalDecorEnabled = useSeasonalDecorStore((state) => state.setEnabled);
   const [promptContent, setPromptContent] = useState("");
   const [promptEdited, setPromptEdited] = useState(false);
   const [coolingEnabled, setCoolingEnabled] = useState(true);
@@ -396,6 +399,13 @@ export function GeneralSettings({
               </DialogSelectContent>
             </Select>
           </SettingsControlRow>
+          <SettingsToggleRow
+            checked={seasonalDecorEnabled}
+            description={t("settings.general.seasonalDecorDesc")}
+            id="pudding-seasonal-decor"
+            label={t("settings.general.seasonalDecor")}
+            onChange={setSeasonalDecorEnabled}
+          />
         </div>
       </SettingsSection> : null}
 

@@ -83,3 +83,33 @@ test("Christmas composer decor activates only during the Christmas window", () =
   assert.equal(isChristmasComposerActive(new Date(2026, 9, 31, 12, 0, 0)), false);
   assert.equal(isChristmasComposerActive(new Date(2026, 1, 17, 12, 0, 0)), false);
 });
+
+test("seasonal decor preference defaults to enabled and persists toggling off and back on", async () => {
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+    },
+  });
+  try {
+    const { useSeasonalDecorStore: store } = await import("../src/state/seasonalDecorStore.ts");
+    store.persist.setOptions({ storage: createJSONStorage(() => window.localStorage) });
+    await store.persist.rehydrate();
+    assert.equal(store.getState().enabled, true);
+
+    store.getState().setEnabled(false);
+    await store.persist.rehydrate();
+    assert.equal(store.getState().enabled, false);
+
+    store.getState().setEnabled(true);
+    await store.persist.rehydrate();
+    assert.equal(store.getState().enabled, true);
+  } finally {
+    Reflect.deleteProperty(globalThis, "window");
+  }
+});
