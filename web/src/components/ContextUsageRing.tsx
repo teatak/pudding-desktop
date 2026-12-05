@@ -1,11 +1,12 @@
 import { hasAPIAuthentication } from "@/state/apiTransport";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight } from "@/components/icons";
 import { useState, type ReactNode } from "react";
 
 import { getSessionUsage, type SessionUsage } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { AppPopoverContent as PopoverContent } from "@/components/AppPopover";
+import { AppTooltip } from "@/components/AppTooltip";
+import { ChevronDown, ChevronRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
@@ -27,9 +28,15 @@ export function ContextUsageRing({ token, sessionID }: ContextUsageRingProps) {
     staleTime: 5_000,
   });
   const usage = usageQuery.data;
-  const contextTokens = usage?.contextEstimatedTokens || 0;
-  const contextPercent = usage && usage.contextWindow > 0 ? Math.min(100, (contextTokens / usage.contextWindow) * 100) : 0;
-  const tone = contextPercent >= 95 ? "danger" : contextPercent >= 80 ? "warning" : "ok";
+  // Older daemons only return the component estimates and agent occupancy.
+  const hasEstimate = Boolean(usage && (usage.contextSource
+    ? usage.contextSource === "estimate"
+    : usage.messageEstimatedTokens + usage.promptOverheadEstimatedTokens > 0));
+  const contextTokens = usage?.contextUsedTokens !== undefined ? usage.contextUsedTokens
+    : usage && !hasEstimate && (usage.contextWindow > 0 || usage.contextEstimatedTokens > 0) ? usage.contextEstimatedTokens : null;
+  const contextPercent = usage && contextTokens !== null && usage.contextWindow > 0
+    ? Math.min(100, (contextTokens / usage.contextWindow) * 100) : null;
+  const tone = (contextPercent ?? 0) >= 95 ? "danger" : (contextPercent ?? 0) >= 80 ? "warning" : "ok";
 
   return (
     <Popover onOpenChange={(open) => { if (open) void usageQuery.refetch(); }}>
@@ -41,12 +48,12 @@ export function ContextUsageRing({ token, sessionID }: ContextUsageRingProps) {
           type="button"
           variant="ghost"
         >
-          <Ring percent={usageQuery.isLoading ? 0 : contextPercent} tone={tone} />
+          <Ring percent={contextPercent ?? 0} tone={tone} />
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-68 gap-0 p-0 text-xs"
+        className="max-h-(--radix-popover-content-available-height) w-68 max-w-(--radix-popover-content-available-width) gap-0 overflow-y-auto overscroll-contain p-0 text-xs"
         side="top"
         sideOffset={10}
         onOpenAutoFocus={(event) => event.preventDefault()}
@@ -55,6 +62,7 @@ export function ContextUsageRing({ token, sessionID }: ContextUsageRingProps) {
           <UsagePanel
             contextPercent={contextPercent}
             contextTokens={contextTokens}
+            hasEstimate={hasEstimate}
             tone={tone}
             usage={usage}
           />
@@ -69,20 +77,17 @@ export function ContextUsageRing({ token, sessionID }: ContextUsageRingProps) {
 function UsagePanel({
   contextPercent,
   contextTokens,
+  hasEstimate,
   tone,
   usage,
 }: {
-  contextPercent: number;
-  contextTokens: number;
+  contextPercent: number | null;
+  contextTokens: number | null;
+  hasEstimate: boolean;
   tone: "ok" | "warning" | "danger";
   usage: SessionUsage;
 }) {
   const { locale, t } = useI18n();
-  const [showDetails, setShowDetails] = useState(false);
-  // Older daemons only return the component estimates.
-  const hasEstimate = usage.contextSource
-    ? usage.contextSource === "estimate"
-    : usage.messageEstimatedTokens + usage.promptOverheadEstimatedTokens > 0;
   const last = usage.lastTurnUsage === undefined ? {
     inputUncachedTokens: usage.lastInputUncachedTokens,
     inputCachedTokens: usage.lastInputCachedTokens,
@@ -101,20 +106,33 @@ function UsagePanel({
     <div>
       <div className="space-y-2 px-3 py-2.5">
         <SectionHeader>{t("usage.contextWindow")}</SectionHeader>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
-          <div className="flex min-w-0 items-baseline gap-1.5">
-            <span className="shrink-0 text-xs font-medium text-muted-foreground">{t(hasEstimate ? "usage.currentInput" : "usage.contextUsed")}</span>
-            <span className="truncate text-base font-semibold text-foreground">
-              {formatTokens(contextTokens, locale)} / {usage.contextWindow > 0 ? formatTokens(usage.contextWindow, locale) : "--"}
-            </span>
+        {contextTokens !== null || usage.contextWindow > 0 ? (
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
+            <div className="flex min-w-0 items-baseline gap-1.5">
+              <span className="shrink-0 text-xs font-medium text-muted-foreground">{t("usage.contextUsed")}</span>
+              <span className="truncate text-base font-semibold text-foreground">
+                {contextTokens !== null ? <TokenValue value={contextTokens} /> : "--"} / {usage.contextWindow > 0 ? <TokenValue value={usage.contextWindow} /> : "--"}
+              </span>
+            </div>
+            {contextPercent !== null && <div className="text-right text-xs font-medium tabular-nums text-muted-foreground">{contextPercent > 0 && contextPercent < 1 ? "<1" : formatNumber(contextPercent, locale)}%</div>}
           </div>
-          <div className="text-right text-xs font-medium tabular-nums text-muted-foreground">{Math.round(contextPercent)}%</div>
-        </div>
-        <div className="relative h-1.5 overflow-hidden rounded-full bg-foreground/10">
-          <div
-            className={cn("absolute inset-y-0 left-0 rounded-full", progressClass(tone))}
-            style={{ width: `${Math.min(100, contextPercent)}%` }}
-          />
+        ) : (
+          <p className="text-muted-foreground">{t("usage.unavailable")}</p>
+        )}
+        <div
+          aria-label={t("usage.contextUsed")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={contextPercent ?? undefined}
+          className="relative h-1.5 overflow-hidden rounded-full bg-foreground/10"
+          role="progressbar"
+        >
+          {contextPercent !== null && (
+            <div
+              className={cn("absolute inset-y-0 left-0 rounded-full", progressClass(tone))}
+              style={{ width: `${contextPercent}%` }}
+            />
+          )}
           {compactPercent > 0 ? (
             <div
               aria-label={`${t("usage.autoCompactThreshold")} ${compactValue}`}
@@ -125,7 +143,7 @@ function UsagePanel({
         </div>
         <div className="space-y-0.5 empty:hidden">
           {hasEstimate ? (
-            <CollapsibleUsageGroup label={t("usage.nextEstimate")} value={contextTokens}>
+            <CollapsibleUsageGroup label={t("usage.nextEstimate")} value={usage.contextEstimatedTokens}>
               {usage.inputCalibrationSamples > 0 ? (
                 <>
                   <UsageRow label={t("usage.rawEstimate")} value={usage.contextRawEstimatedTokens} muted indent />
@@ -144,47 +162,42 @@ function UsagePanel({
             </CollapsibleUsageGroup>
           ) : null}
           {usage.autoCompactThresholdTokens > 0 ? (
-            <UsageRow
-              formattedValue={compactValue}
-              label={t("usage.autoCompactThreshold")}
-              value={usage.autoCompactThresholdTokens}
-            />
+            <dl>
+              <UsageRow
+                formattedValue={<><TokenValue value={usage.autoCompactThresholdTokens} /> · {formatNumber(compactPercent, locale, 1)}%</>}
+                label={t("usage.autoCompactThreshold")}
+                value={usage.autoCompactThresholdTokens}
+              />
+            </dl>
           ) : null}
         </div>
       </div>
-      <div className="border-t px-3 py-2">
-        <button
-          aria-expanded={showDetails}
-          className="flex w-full items-center justify-between rounded-sm py-0.5 text-left font-medium text-muted-foreground hover:text-foreground"
-          onClick={() => setShowDetails(open => !open)}
-          type="button"
-        >
-          {t("usage.details")}
-          {showDetails ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-        </button>
-      </div>
-      {showDetails && (
-        <>
-          {last && <UsageSection label={t(lastLabel)} tokens={last} />}
-          <UsageSection label={t("usage.sessionCumulative")} tokens={{
-            inputUncachedTokens: usage.cumulativeInputUncachedTokens,
-            inputCachedTokens: usage.cumulativeInputCachedTokens,
-            cacheCreationTokens: usage.cumulativeCacheCreationTokens,
-            outputContentTokens: usage.cumulativeOutputContentTokens,
-            outputReasoningTokens: usage.cumulativeOutputReasoningTokens,
-          }} />
-        </>
-      )}
+      <UsageSection label={t(lastLabel)} tokens={last} />
+      <UsageSection label={t("usage.sessionCumulative")} tokens={{
+        inputUncachedTokens: usage.cumulativeInputUncachedTokens,
+        inputCachedTokens: usage.cumulativeInputCachedTokens,
+        cacheCreationTokens: usage.cumulativeCacheCreationTokens,
+        outputContentTokens: usage.cumulativeOutputContentTokens,
+        outputReasoningTokens: usage.cumulativeOutputReasoningTokens,
+      }} />
     </div>
   );
 }
 
-function UsageSection({ label, tokens }: { label: string; tokens: NonNullable<SessionUsage["lastTurnUsage"]> }) {
+function UsageSection({ label, tokens }: { label: string; tokens: NonNullable<SessionUsage["lastTurnUsage"]> | null }) {
   const { t } = useI18n();
+  if (tokens === null) {
+    return (
+      <section aria-label={label} className="border-t px-3 py-2.5">
+        <SectionHeader className="mb-1.5" value={null}>{label}</SectionHeader>
+        <p className="text-muted-foreground">{t("usage.notReported")}</p>
+      </section>
+    );
+  }
   const input = tokens.inputUncachedTokens + tokens.inputCachedTokens + tokens.cacheCreationTokens;
   const output = tokens.outputContentTokens + tokens.outputReasoningTokens;
   return (
-    <div className="border-t px-3 py-2.5">
+    <section aria-label={label} className="border-t px-3 py-2.5">
       <SectionHeader className="mb-1.5" value={input + output}>{label}</SectionHeader>
       <div className="space-y-0.5">
         <CollapsibleUsageGroup label={t("usage.inputTotal")} value={input} subtle>
@@ -197,7 +210,7 @@ function UsageSection({ label, tokens }: { label: string; tokens: NonNullable<Se
           <UsageRow label={t("usage.outputReasoning")} value={tokens.outputReasoningTokens} muted indent />
         </CollapsibleUsageGroup>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -206,54 +219,48 @@ function EmptyPanel({ loading }: { loading: boolean }) {
   return <div className="p-3 text-xs text-muted-foreground">{loading ? t("common.loading") : t("usage.unavailable")}</div>;
 }
 
-function SectionHeader({ children, className, value }: { children: ReactNode; className?: string; value?: number }) {
-  const { locale } = useI18n();
+function SectionHeader({ children, className, value }: { children: ReactNode; className?: string; value?: number | null }) {
   return (
-    <div className={cn("grid min-h-6 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm font-semibold text-foreground", className)}>
-      <div>{children}</div>
-      {typeof value === "number" ? <div className="text-right tabular-nums">{formatTokens(value, locale)}</div> : null}
-    </div>
+    <h3 className={cn("grid min-h-6 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm font-semibold text-foreground", className)}>
+      <span>{children}</span>
+      {value !== undefined && <span className="text-right tabular-nums">{value === null ? "--" : <TokenValue value={value} />}</span>}
+    </h3>
   );
 }
 
-function CollapsibleUsageGroup({
-  children,
-  icon,
-  label,
-  subtle = false,
-  value,
-}: {
+function CollapsibleUsageGroup({ children, label, subtle = false, value }: {
   children: ReactNode;
-  icon?: ReactNode;
   label: string;
   subtle?: boolean;
   value: number;
 }) {
-  const { locale } = useI18n();
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
 
+  const button = (
+    <button
+      aria-expanded={open}
+      className={cn(
+        "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm text-left leading-[18px] hover:text-foreground",
+        subtle && "text-foreground/70",
+      )}
+      type="button"
+      onClick={() => setOpen(current => !current)}
+    >
+      <span className="flex min-w-0 items-center gap-1.5 truncate">
+        <span className="truncate">{label}</span>
+        <Chevron aria-hidden="true" className="ml-1 size-3 shrink-0 text-muted-foreground" />
+      </span>
+      <span className={cn("text-right font-medium tabular-nums", subtle ? "text-foreground/70" : "text-foreground/90")}>
+        <TokenValue value={value} />
+      </span>
+    </button>
+  );
+
   return (
     <div className="space-y-0.5">
-      <button
-        aria-expanded={open}
-        className={cn(
-          "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm text-left leading-[18px] hover:text-foreground",
-          subtle && "text-foreground/70",
-        )}
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-      >
-        <div className="flex min-w-0 items-center gap-1.5 truncate">
-          {icon}
-          <span className="truncate">{label}</span>
-          <Chevron className="ml-1 size-3 shrink-0 text-muted-foreground" />
-        </div>
-        <div className={cn("text-right font-medium tabular-nums", subtle ? "text-foreground/70" : "text-foreground/90")}>
-          {formatTokens(value, locale)}
-        </div>
-      </button>
-      {open ? <div className="space-y-0.5">{children}</div> : null}
+      {button}
+      {open && <dl className="space-y-0.5">{children}</dl>}
     </div>
   );
 }
@@ -268,7 +275,7 @@ function UsageRow({
   subtle = false,
   value,
 }: {
-  formattedValue?: string;
+  formattedValue?: ReactNode;
   icon?: ReactNode;
   indent?: boolean;
   label: string;
@@ -277,17 +284,30 @@ function UsageRow({
   subtle?: boolean;
   value: number;
 }) {
-  const { locale } = useI18n();
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 leading-[18px]", subtle && "text-foreground/70", muted && "text-muted-foreground")}>
-      <div className={cn("flex min-w-0 items-center gap-1.5 truncate", indent && "pl-3", labelMuted && "text-muted-foreground")}>
+      <dt className={cn("flex min-w-0 items-center gap-1.5 truncate", indent && "pl-3", labelMuted && "text-muted-foreground")}>
         {icon}
         <span className="truncate">{label}</span>
-      </div>
-      <div className={cn("text-right font-medium tabular-nums", muted ? "text-muted-foreground" : subtle ? "text-foreground/70" : "text-foreground/90")}>
-        {formattedValue ?? formatTokens(value, locale)}
-      </div>
+      </dt>
+      <dd className={cn("text-right font-medium tabular-nums", muted ? "text-muted-foreground" : subtle ? "text-foreground/70" : "text-foreground/90")}>
+        {formattedValue ?? <TokenValue value={value} />}
+      </dd>
     </div>
+  );
+}
+
+function TokenValue({ value }: { value: number }) {
+  const { locale, t } = useI18n();
+  if (Math.abs(value) < 1_000) return <span>{formatTokens(value, locale)}</span>;
+  const exact = t("usage.exactTokens", { count: value.toLocaleString(locale) });
+  return (
+    <AppTooltip content={exact} side="top">
+      <span>
+        <span aria-hidden="true">{formatTokens(value, locale)}</span>
+        <span className="sr-only">{exact}</span>
+      </span>
+    </AppTooltip>
   );
 }
 
