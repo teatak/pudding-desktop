@@ -1,4 +1,9 @@
 export default {
+  "composer.mentionSessions": "對話",
+  "composer.mentionSessionSearch": "搜尋對話",
+  "composer.mentionBack": "返回引用選單",
+  "composer.mentionSessionNoProject": "未指定專案",
+  "composer.mentionSessionsUnavailable": "無法載入對話。",
   "composer.messagePlaceholder": "訊息",
   "composer.modeMessagePlaceholder": "{mode}模式 · 輸入訊息",
   "composer.addMenuTitle": "加入",
@@ -119,3 +124,4 @@ export default {
   "composer.queueSteering": "正在引導",
   "composer.hideSeasonalDecor": "關閉裝飾"
 };
+

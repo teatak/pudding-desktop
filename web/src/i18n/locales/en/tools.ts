@@ -1,4 +1,7 @@
 export default {
+  "tools.description.builtin_session_list": "Find existing main conversations by title or project.",
+  "tools.description.builtin_session_read": "Read recent messages from another main conversation.",
+  "tools.description.builtin_session_send": "Send a message to another main conversation or guide its current task.",
   "tools.description.builtin_browser_drag": "Drag between webpage elements.",
   "tools.description.builtin_browser_dialog": "Inspect or respond to a webpage dialog.",
   "tools.description.builtin_browser_hover": "Hover over a webpage element without clicking.",
@@ -106,3 +109,4 @@ export default {
   "tools.description.widget_inspect": "Inspect a widget version's appearance, layout, and runtime behavior.",
   "tools.description.widget_activate": "Activate a widget version that has been built and inspected."
 };
+

@@ -1,4 +1,9 @@
 export default {
+  "composer.mentionSessions": "대화",
+  "composer.mentionSessionSearch": "대화 검색",
+  "composer.mentionBack": "참조 메뉴로 돌아가기",
+  "composer.mentionSessionNoProject": "프로젝트 없음",
+  "composer.mentionSessionsUnavailable": "대화를 불러올 수 없습니다.",
   "composer.messagePlaceholder": "메시지",
   "composer.modeMessagePlaceholder": "{mode} 모드 · 메시지",
   "composer.addMenuTitle": "추가",
@@ -119,3 +124,4 @@ export default {
   "composer.queueSteering": "추가 지침 전달 중",
   "composer.hideSeasonalDecor": "장식 숨기기"
 };
+

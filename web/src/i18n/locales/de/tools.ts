@@ -1,4 +1,7 @@
 export default {
+  "tools.description.builtin_session_list": "Bestehende Hauptunterhaltungen nach Titel oder Projekt suchen.",
+  "tools.description.builtin_session_read": "Aktuelle Nachrichten einer anderen Hauptunterhaltung lesen.",
+  "tools.description.builtin_session_send": "Eine Nachricht an eine andere Hauptunterhaltung senden oder deren laufende Aufgabe lenken.",
   "tools.description.builtin_browser_drag": "Zwischen Elementen einer Webseite ziehen.",
   "tools.description.builtin_browser_dialog": "Einen Webseitendialog anzeigen oder beantworten.",
   "tools.description.builtin_browser_hover": "Den Mauszeiger ohne Klick über ein Seitenelement bewegen.",
@@ -106,3 +109,4 @@ export default {
   "tools.description.widget_inspect": "Überprüfen Sie das Aussehen, die Layout und das Laufzeitenverhalten einer Widget-Version.",
   "tools.description.widget_activate": "Aktivieren Sie eine Version des Widgets, die erstellt und überprüft wurde."
 };
+

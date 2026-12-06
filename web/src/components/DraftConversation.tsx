@@ -51,6 +51,7 @@ import { buildComposerMentionReferences } from "@/components/composerMentionData
 import { usePluginCatalog } from "@/hooks/usePluginCatalog";
 import { ComposerMentionMenu } from "@/components/ComposerMentionMenu";
 import { useComposerMentions } from "@/components/useComposerMentions";
+import { useSessionMentionReferences } from "@/hooks/useSessionMentionReferences";
 import { ImageLightbox, type ImageLightboxItem } from "@/components/ImageLightbox";
 import { ModelReasoningPicker } from "@/components/ModelReasoningPicker";
 import { AudioControlButtons, AudioRuntimeInstallDialog, audioAPIErrorMessage } from "@/components/SessionAudioControls";
@@ -649,9 +650,11 @@ function DraftComposer({
     enabled: capabilities.configuration && hasAPIAuthentication(token),
     staleTime: 30_000,
   });
+  const sessionMentionsEnabled = capabilities.sessionManagement && hasAPIAuthentication(token);
+  const sessionMentions = useSessionMentionReferences(token, sessionMentionsEnabled, undefined, projectID);
   const mentionReferences = useMemo(
-    () => buildComposerMentionReferences({ plugins: pluginsQuery.data?.plugins ?? [], skills: skillsQuery.data?.skills ?? [], catalogPlugins: catalogQuery.data?.items, studioItems: studioItemsQuery.data?.items, locale, t, token }).filter(reference => capabilities.nativeActions || reference.actionID === "files"),
-    [pluginsQuery.data?.plugins, skillsQuery.data?.skills, catalogQuery.data?.items, studioItemsQuery.data?.items, locale, t, token, capabilities.nativeActions],
+    () => buildComposerMentionReferences({ plugins: pluginsQuery.data?.plugins ?? [], skills: skillsQuery.data?.skills ?? [], catalogPlugins: catalogQuery.data?.items, studioItems: studioItemsQuery.data?.items, includeSessions: sessionMentionsEnabled, locale, t, token }).filter(reference => capabilities.nativeActions || reference.actionID === "files"),
+    [pluginsQuery.data?.plugins, skillsQuery.data?.skills, catalogQuery.data?.items, studioItemsQuery.data?.items, sessionMentionsEnabled, locale, t, token, capabilities.nativeActions],
   );
   const setComposerText = useCallback(
     (nextText: string) => {
@@ -665,6 +668,7 @@ function DraftComposer({
   );
   const mentions = useComposerMentions({
     references: mentionReferences,
+    sessionReferences: sessionMentionsEnabled ? sessionMentions.references : undefined,
     text: draftText,
     setText: setComposerText,
     textAreaRef,
@@ -1152,6 +1156,7 @@ function DraftComposer({
   };
   const handleTextBlur = (event: FocusEvent<HTMLTextAreaElement>) => {
     textField.onBlur(event);
+    if (mentions.menuRef.current?.contains(event.relatedTarget as Node | null)) return;
     mentions.close();
     setTextFocused(false);
   };
@@ -1220,6 +1225,8 @@ function DraftComposer({
                 selectedIndex={mentions.activeIndex}
                 onHover={mentions.setActiveIndex}
                 onSelect={mentions.select}
+                navigation={mentions}
+                sessionMentions={sessionMentionsEnabled ? sessionMentions : undefined}
               />
             ) : null}
             <div
@@ -1395,3 +1402,4 @@ function DraftDropOverlay({ active }: { active: boolean }) {
     </div>
   );
 }
+

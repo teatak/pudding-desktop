@@ -1,4 +1,7 @@
 export default {
+  "transcript.toolSessionList": "Buscar conversaciones",
+  "transcript.toolSessionRead": "Leer conversación",
+  "transcript.toolSessionSend": "Enviar mensaje a conversación",
   "transcript.modelSwitched": "El modelo cambió de {from} a {to}.",
   "transcript.modelSwitchHint": "Este turno usa el nuevo modelo. Los mensajes anteriores se conservan en esta conversación.",
   "transcript.mcpCallRecord": "Registro de llamada MCP",

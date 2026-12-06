@@ -1,6 +1,6 @@
 # 会话互通与 @ 会话引用
 
-状态：实施中。基于 2026-12-06 已确认需求。
+状态：实现完成，配套变更验证中。基于 2026-12-06 已确认需求。
 
 ## 目标
 
@@ -57,6 +57,17 @@
 同一目标轮次接收多个来源时，分别遵守各自回报设置。
 旧记录迁移后默认开启回报。
 
+### 使用示例
+
+在输入框打开 `@ → 会话`，选择对象后继续写要求：
+
+- 「读一下 @session/…(登录问题) 里的处理结论，帮我整理。」按需读取相关上下文。
+- 「让 @session/…(构建任务) 执行构建，完成后回报。」派发并回收结果。
+- 「让 @session/…(构建任务) 执行构建，做完不用回报。」派发时设置 `collect_result: false`。
+- 「给刚才那项任务补充：只构建 macOS。」续接同一 `task_id`，沿用上次的回报设置。
+
+是否只引用、读取或发送由这条消息的要求决定，选择菜单项本身不会触发任务。
+
 ## 实现范围
 
 ### Core
@@ -95,5 +106,15 @@
 
 ## 验证记录
 
-实施完成后补充实际运行的命令、结果及未覆盖范围。
+使用配套 Core 源码设置 `PUDDING_CORE_DIR`，先运行 `node scripts/core-dependency.cjs prepare` 生成开发契约，再执行验证；不修改 `core.lock.json`。
+
+| 检查 | 实际结果 |
+| --- | --- |
+| `cd web && node --test test/composer-mention-localization.test.ts test/keyboard-shortcuts.test.ts` | 28 项通过，覆盖排序、引用文本、普通输入框与 Studio 弹层、搜索、Enter/Tab、Escape、焦点及原有插件引用 |
+| `cd web && node --test test/tool-name-localization.test.ts` | 12 项通过，包含三种会话工具的八语言名称、说明和图标 |
+| Store v74 → v75 升级、fresh schema 与任务投影 SQL | SQLite 实际执行通过，旧记录默认回报，显式关闭值持久化 |
+| `node scripts/web-build.cjs` 的类型检查与 desktop 构建；`cd web && node node_modules/vite/bin/vite.js build --mode remote` | 均通过；使用与 lockfile 一致的直接依赖版本和配套 Core 开发契约 |
+| Core Go 测试 | 已在配套 Core PR 的现有 CI 启动，待记录最终结果 |
+
+原生 Electron 联调与真实模型跨会话操作尚未实测；以上交互验证使用现有 Vite/JSDOM 测试环境。
 

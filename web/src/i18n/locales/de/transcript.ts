@@ -1,4 +1,7 @@
 export default {
+  "transcript.toolSessionList": "Unterhaltungen suchen",
+  "transcript.toolSessionRead": "Unterhaltung lesen",
+  "transcript.toolSessionSend": "Nachricht an Unterhaltung",
   "transcript.modelSwitched": "Modell von {from} zu {to} gewechselt.",
   "transcript.modelSwitchHint": "Für diese Antwort wird das neue Modell verwendet. Frühere Nachrichten bleiben im Chat.",
   "transcript.mcpCallRecord": "MCP-Aufrufprotokoll",

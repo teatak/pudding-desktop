@@ -1,4 +1,9 @@
 export default {
+  "composer.mentionSessions": "会話",
+  "composer.mentionSessionSearch": "会話を検索",
+  "composer.mentionBack": "参照メニューに戻る",
+  "composer.mentionSessionNoProject": "プロジェクトなし",
+  "composer.mentionSessionsUnavailable": "会話を読み込めませんでした。",
   "composer.messagePlaceholder": "メッセージ",
   "composer.modeMessagePlaceholder": "{mode} モード · メッセージ",
   "composer.addMenuTitle": "追加する",
@@ -119,3 +124,4 @@ export default {
   "composer.queueSteering": "追加指示を送信中",
   "composer.hideSeasonalDecor": "装飾を非表示"
 };
+

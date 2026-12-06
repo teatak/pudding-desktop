@@ -1,4 +1,7 @@
 export default {
+  "tools.description.builtin_session_list": "依標題或專案尋找現有的主對話。",
+  "tools.description.builtin_session_read": "讀取另一個主對話的近期訊息。",
+  "tools.description.builtin_session_send": "向另一個主對話傳送訊息，或引導它正在進行的工作。",
   "tools.description.builtin_browser_drag": "在網頁元素之間拖曳。",
   "tools.description.builtin_browser_dialog": "查看並回應網頁對話框。",
   "tools.description.builtin_browser_hover": "將指標懸停在網頁元素上，不點擊。",
@@ -106,3 +109,4 @@ export default {
   "tools.description.widget_inspect": "檢查指定版本的畫面、版面設定與執行情況。",
   "tools.description.widget_activate": "啟用已建置並通過檢查的小工具版本。"
 };
+

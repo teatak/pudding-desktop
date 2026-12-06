@@ -1,4 +1,7 @@
 export default {
+  "transcript.toolSessionList": "会話を検索",
+  "transcript.toolSessionRead": "会話を読む",
+  "transcript.toolSessionSend": "会話にメッセージを送信",
   "transcript.modelSwitched": "モデルを {from} から {to} に切り替えました。",
   "transcript.modelSwitchHint": "このターンでは新しいモデルを使用します。これまでのメッセージはこの会話に残ります。",
   "transcript.mcpCallRecord": "MCP 呼び出し記録",

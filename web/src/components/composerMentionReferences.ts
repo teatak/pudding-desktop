@@ -1,6 +1,6 @@
 import type { StudioIcon as StudioIconValue } from "@/contracts/studio";
 export type ComposerMentionActionID = "files" | "folder" | "photo" | "screenshot";
-export type ComposerMentionKind = "action" | "plugin" | "skill" | "page" | "note" | "sheet" | "widget";
+export type ComposerMentionKind = "action" | "plugin" | "skill" | "page" | "note" | "sheet" | "widget" | "session";
 export type ComposerMentionPluginIcon = {
   svg?: string;
   color?: {
@@ -28,6 +28,7 @@ export type ComposerMentionReference = {
   itemIcon?: StudioIconValue;
   itemIconColor?: string;
   keepOpen?: boolean;
+  submenu?: "sessions";
 };
 
 export type ComposerMentionTrigger = {
@@ -85,6 +86,7 @@ export function filterComposerMentionReferences(
   if (
     raw === "plugin" ||
     raw === "skill" ||
+    raw === "session" ||
     raw === "widget" ||
     raw === "page" ||
     raw === "note" ||
@@ -99,6 +101,33 @@ export function filterComposerMentionReferences(
   return references.filter((reference) => referenceMatchesQuery(reference, raw));
 }
 
+export function buildSessionMentionReferences({ sessions, projects, currentSessionID, currentProjectID, noProjectLabel }: {
+  sessions: Array<{ id: string; title: string; projectID?: string; archivedAt?: string; lastActivityAt: string }>;
+  projects: Array<{ id: string; name: string }>;
+  currentSessionID?: string;
+  currentProjectID?: string;
+  noProjectLabel: string;
+}): ComposerMentionReference[] {
+  const projectNames = new Map(projects.map(project => [project.id, project.name]));
+  const activeProjectID = currentProjectID || "";
+  // GET /sessions already excludes child sessions and the private assistant.
+  return sessions.filter(session => session.id !== currentSessionID && !session.archivedAt)
+    .sort((left, right) => {
+      const projectOrder = Number((right.projectID || "") === activeProjectID)
+        - Number((left.projectID || "") === activeProjectID);
+      return projectOrder || Date.parse(right.lastActivityAt) - Date.parse(left.lastActivityAt) || left.id.localeCompare(right.id);
+    })
+    .map(session => {
+      const label = session.title.trim() || session.id;
+      const projectName = session.projectID ? projectNames.get(session.projectID) || session.projectID : noProjectLabel;
+      return {
+        kind: "session", id: session.id, label, description: projectName,
+        searchText: `${label} ${projectName}`,
+        insertText: `@session/${session.id}${label !== session.id ? `(${label.replace(/\s+/g, " ")})` : ""}`,
+      };
+    });
+}
+
 function referenceMatchesQuery(reference: ComposerMentionReference, query: string) {
   return (
     reference.id.toLowerCase().includes(query) ||
@@ -108,3 +137,4 @@ function referenceMatchesQuery(reference: ComposerMentionReference, query: strin
     reference.kind.toLowerCase().includes(query)
   );
 }
+

@@ -1,4 +1,7 @@
 export default {
+  "tools.description.builtin_session_list": "제목이나 프로젝트로 기존 기본 대화를 찾습니다.",
+  "tools.description.builtin_session_read": "다른 기본 대화의 최근 메시지를 읽습니다.",
+  "tools.description.builtin_session_send": "다른 기본 대화에 메시지를 보내거나 진행 중인 작업에 지시를 추가합니다.",
   "tools.description.builtin_browser_drag": "웹페이지 요소 사이를 드래그합니다.",
   "tools.description.builtin_browser_dialog": "웹페이지 대화상자를 확인하거나 응답합니다.",
   "tools.description.builtin_browser_hover": "클릭하지 않고 웹페이지 요소 위로 포인터를 이동합니다.",
@@ -106,3 +109,4 @@ export default {
   "tools.description.widget_inspect": "위젯 버전의 외모, 레이아웃 및 런타임 동작을 검사하십시오.",
   "tools.description.widget_activate": "제작 및 검사된 위젯 버전을 활성화하십시오."
 };
+

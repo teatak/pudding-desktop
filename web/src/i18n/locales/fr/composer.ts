@@ -1,4 +1,9 @@
 export default {
+  "composer.mentionSessions": "Conversations",
+  "composer.mentionSessionSearch": "Rechercher des conversations",
+  "composer.mentionBack": "Revenir aux références",
+  "composer.mentionSessionNoProject": "Aucun projet",
+  "composer.mentionSessionsUnavailable": "Impossible de charger les conversations.",
   "composer.messagePlaceholder": "Le message",
   "composer.modeMessagePlaceholder": "Mode {mode} · Message",
   "composer.addMenuTitle": "Ajouter",
@@ -119,3 +124,4 @@ export default {
   "composer.queueSteering": "Envoi d’instructions supplémentaires",
   "composer.hideSeasonalDecor": "Masquer les décorations"
 };
+
