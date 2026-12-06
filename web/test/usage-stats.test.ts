@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { DailyUsageStat } from "../src/api/client.ts";
+import {
+  aggregateUsageByModel,
+  buildDisplayNameByModel,
+  buildModelChartData,
+  filterDaysByModel,
+  summarizeDailyUsage,
+} from "../src/lib/usageStats.ts";
+
+function makeDay(date: string, models: Array<{ model: string; total: number; cached?: number; uncached?: number; requests?: number }>): DailyUsageStat {
+  const entries = models.map((item) => {
+    const cached = item.cached ?? 0;
+    const uncached = item.uncached ?? item.total - cached;
+    return {
+      model: item.model,
+      requestCount: item.requests ?? 1,
+      inputUncachedTokens: uncached,
+      inputCachedTokens: cached,
+      cacheCreationTokens: 0,
+      outputContentTokens: 0,
+      outputReasoningTokens: 0,
+      totalTokens: item.total,
+    };
+  });
+  return {
+    date,
+    requestCount: entries.reduce((sum, item) => sum + item.requestCount, 0),
+    inputUncachedTokens: entries.reduce((sum, item) => sum + item.inputUncachedTokens, 0),
+    inputCachedTokens: entries.reduce((sum, item) => sum + item.inputCachedTokens, 0),
+    cacheCreationTokens: 0,
+    outputContentTokens: 0,
+    outputReasoningTokens: 0,
+    totalTokens: entries.reduce((sum, item) => sum + item.totalTokens, 0),
+    models: entries.length > 0 ? entries : undefined,
+  };
+}
+
+test("filterDaysByModel filters metrics including unspecified empty model", () => {
+  const days = [
+    makeDay("2026-12-01", [
+      { model: "gpt-5", total: 100, cached: 80, requests: 2 },
+      { model: "", total: 50, cached: 10, requests: 1 },
+    ]),
+    makeDay("2026-12-02", [{ model: "claude-sonnet-4", total: 200, requests: 3 }]),
+  ];
+
+  const gptDays = filterDaysByModel(days, "gpt-5");
+  const gptSummary = summarizeDailyUsage(gptDays);
+  assert.equal(gptSummary.totalTokens, 100);
+  assert.equal(gptSummary.requestCount, 2);
+  assert.equal(gptSummary.activeDays, 1);
+  assert.equal(gptSummary.peakDate, "2026-12-01");
+
+  const emptyModelSummary = summarizeDailyUsage(filterDaysByModel(days, ""));
+  assert.equal(emptyModelSummary.totalTokens, 50);
+  assert.equal(emptyModelSummary.requestCount, 1);
+});
+
+test("aggregateUsageByModel ranks models and computes share and cacheHitShare", () => {
+  const days = [
+    makeDay("2026-12-01", [
+      { model: "m-a", total: 100, cached: 90, uncached: 10, requests: 2 },
+      { model: "m-b", total: 300, cached: 150, uncached: 150, requests: 4 },
+    ]),
+    makeDay("2026-12-02", [{ model: "m-a", total: 100, cached: 90, uncached: 10, requests: 1 }]),
+  ];
+
+  const ranked = aggregateUsageByModel(days, "days");
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0].model, "m-b");
+  assert.equal(ranked[0].totalTokens, 300);
+  assert.equal(ranked[0].share, 0.6);
+  assert.equal(ranked[0].cacheHitShare, 0.5);
+  assert.equal(ranked[1].model, "m-a");
+  assert.equal(ranked[1].totalTokens, 200);
+  assert.equal(ranked[1].share, 0.4);
+  assert.equal(ranked[1].cacheHitShare, 0.9);
+});
+
+test("buildModelChartData groups top 4 models and folds remaining into other", () => {
+  const days = [
+    makeDay("2026-12-01", [
+      { model: "m1", total: 500 },
+      { model: "m2", total: 400 },
+      { model: "m3", total: 300 },
+      { model: "m4", total: 200 },
+      { model: "m5", total: 100 },
+      { model: "m6", total: 50 },
+    ]),
+  ];
+
+  const chart = buildModelChartData({
+    days,
+    locale: "en",
+    otherLabel: "Other models",
+    period: "days",
+    resolveLabel: (model) => model,
+  });
+
+  assert.equal(chart.series.length, 5);
+  assert.deepEqual(
+    chart.series.map((item) => item.label),
+    ["m1", "m2", "m3", "m4", "Other models"],
+  );
+  assert.equal(chart.data.length, 1);
+  assert.equal(chart.data[0].model_0, 500);
+  assert.equal(chart.data[0].model_other, 150);
+  assert.equal(chart.data[0].totalTokens, 1550);
+});
+
+test("buildDisplayNameByModel extracts model id from provider:model keys", () => {
+  const map = buildDisplayNameByModel({
+    "agy:gemini-4-neon": "Gemini 4 Neon",
+    "mimo:mimo-v2.5": "MiMo V2.5",
+  });
+  assert.equal(map.get("gemini-4-neon"), "Gemini 4 Neon");
+  assert.equal(map.get("mimo-v2.5"), "MiMo V2.5");
+});

@@ -144,6 +144,7 @@ import {
   type BackgroundProcessLog,
   type StudioMount,
   type ContentPart,
+  type DailyModelUsageStat,
   type DailyUsageStat,
   type DesktopAboutSection,
   type LocalFolder,
@@ -1500,7 +1501,7 @@ export async function deleteProvider(token: string, name: string): Promise<void>
   });
 }
 
-export type { PluginConnection, PluginDefinition, PluginMCPEndpointStatus, PluginMCPStatusResponse, PluginMCPTool, PluginSkillDetail, Attachment, AudioBindings, BackgroundProcess, BackgroundProcessLog, BuiltinTool, CommandShellStatus, BrowserActionResult, BrowserHistoryEntry, BrowserMCPSession, BrowserObservation, BrowserScreenshot, BrowserTab, ContentPart, DailyUsageStat, DesktopAboutSection, LocalFolder, Message, PendingApproval, ConversationTurn, Project, ProjectReference, ProviderModel, ProviderProfile, QueuedInput, Session, SessionUsage, Skill, TurnFileChange, WebToolsConfig };
+export type { PluginConnection, PluginDefinition, PluginMCPEndpointStatus, PluginMCPStatusResponse, PluginMCPTool, PluginSkillDetail, Attachment, AudioBindings, BackgroundProcess, BackgroundProcessLog, BuiltinTool, CommandShellStatus, BrowserActionResult, BrowserHistoryEntry, BrowserMCPSession, BrowserObservation, BrowserScreenshot, BrowserTab, ContentPart, DailyModelUsageStat, DailyUsageStat, DesktopAboutSection, LocalFolder, Message, PendingApproval, ConversationTurn, Project, ProjectReference, ProviderModel, ProviderProfile, QueuedInput, Session, SessionUsage, Skill, TurnFileChange, WebToolsConfig };
 export { createProjectRequest, createProviderRequest, mergeProjectRequest, patchProjectRequest, patchProviderRequest };
 
 export function listChildSessions(token: string, sessionID: string) {

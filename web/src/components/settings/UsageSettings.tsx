@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { RefreshCw } from "@/components/icons";
+import { RefreshCw, X } from "@/components/icons";
 import {
   Bar,
   BarChart,
@@ -13,6 +13,7 @@ import {
 
 import { getDailyUsage, type DailyUsageStat } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
+import { BrandIcon } from "@/components/BrandIcons";
 import { Spinner } from "@/components/Spinner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -25,15 +26,45 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useI18n } from "@/i18n";
+import { formatModelLabel } from "@/lib/model";
+import {
+  MODEL_SERIES_COLORS,
+  OTHER_MODEL_COLOR,
+  aggregateUsageByModel,
+  buildDisplayNameByModel,
+  buildModelChartData,
+  filterDaysByModel,
+  hasAnyModelBreakdown,
+  parseUsageDate,
+  summarizeDailyUsage,
+  usageMonthKey,
+  type ModelChartDatum,
+  type ModelUsageSummary,
+  type UsagePeriod,
+  type UsageSummary,
+} from "@/lib/usageStats";
 import { cn } from "@/lib/utils";
+import { providerBrandForModel } from "@/provider/presets";
+import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 
 import { SETTINGS_CONTENT_CLASS, SettingsSection } from "./shared";
 
 const USAGE_QUERY_DAYS = 370;
 const USAGE_SUMMARY_DAYS = 365;
+const MODEL_BREAKDOWN_COLLAPSED_LIMIT = 8;
+const TOP_MODEL_COLOR_COUNT = 4;
+
+type ChartGroupMode = "type" | "model";
 
 export function UsageSettings({ token }: { token: string }) {
   const { locale, t } = useI18n();
+  const [period, setPeriod] = useState<UsagePeriod>("days");
+  const [chartGroup, setChartGroup] = useState<ChartGroupMode>("type");
+  const [selectedModel, setSelectedModel] = useState<string | null>(null);
+
+  const byKey = useModelDisplayNameStore((state) => state.byKey);
+  const displayNameByModel = useMemo(() => buildDisplayNameByModel(byKey), [byKey]);
+
   const usageQuery = useQuery({
     queryKey: queryKeys.usageDaily(USAGE_QUERY_DAYS),
     queryFn: () => getDailyUsage(token, USAGE_QUERY_DAYS),
@@ -41,10 +72,40 @@ export function UsageSettings({ token }: { token: string }) {
     refetchOnMount: "always",
   });
   const days = usageQuery.data?.days || [];
-  const summary = useMemo(() => summarizeDailyUsage(days.slice(-USAGE_SUMMARY_DAYS)), [days]);
-  const dailyChartData = useMemo(() => dailyUsageChartData(days, locale), [days, locale]);
-  const monthlyChartData = useMemo(() => monthlyUsageChartData(days, locale), [days, locale]);
-  const hasUsage = summary.requestCount > 0 || summary.totalTokens > 0;
+  const hasModels = useMemo(() => hasAnyModelBreakdown(days), [days]);
+
+  const resolveModelLabel = useMemo(
+    () => (model: string) => {
+      if (!model) {
+        return t("settings.usage.unknownModel");
+      }
+      return formatModelLabel(model, displayNameByModel.get(model));
+    },
+    [displayNameByModel, t],
+  );
+
+  const filteredDays = useMemo(() => filterDaysByModel(days, selectedModel), [days, selectedModel]);
+  const totalSummary = useMemo(() => summarizeDailyUsage(days.slice(-USAGE_SUMMARY_DAYS)), [days]);
+  const overviewSummary = useMemo(
+    () => (selectedModel === null ? totalSummary : summarizeDailyUsage(filteredDays.slice(-USAGE_SUMMARY_DAYS))),
+    [filteredDays, selectedModel, totalSummary],
+  );
+  const dailyTypeChartData = useMemo(() => dailyUsageChartData(filteredDays, locale), [filteredDays, locale]);
+  const monthlyTypeChartData = useMemo(() => monthlyUsageChartData(filteredDays, locale), [filteredDays, locale]);
+  const modelChart = useMemo(
+    () =>
+      buildModelChartData({
+        days,
+        locale,
+        otherLabel: t("settings.usage.otherModels"),
+        period,
+        resolveLabel: resolveModelLabel,
+      }),
+    [days, locale, period, resolveModelLabel, t],
+  );
+  const modelBreakdown = useMemo(() => aggregateUsageByModel(days, period), [days, period]);
+  const hasUsage = totalSummary.requestCount > 0 || totalSummary.totalTokens > 0;
+  const effectiveChartGroup: ChartGroupMode = selectedModel === null && hasModels ? chartGroup : "type";
 
   return (
     <div className={cn(SETTINGS_CONTENT_CLASS, "gap-6")}>
@@ -69,13 +130,37 @@ export function UsageSettings({ token }: { token: string }) {
         {usageQuery.isLoading && !usageQuery.data ? <UsageSkeleton /> : null}
         {usageQuery.data && hasUsage ? (
           <>
-            <UsageOverview locale={locale} summary={summary} t={t} />
-            <UsageBarChartCard
-              dailyData={dailyChartData}
+            <UsageOverview
               locale={locale}
-              monthlyData={monthlyChartData}
+              resolveModelLabel={resolveModelLabel}
+              selectedModel={selectedModel}
+              summary={overviewSummary}
               t={t}
+              onClearModel={() => setSelectedModel(null)}
             />
+            <UsageBarChartCard
+              chartGroup={effectiveChartGroup}
+              dailyData={dailyTypeChartData}
+              hasModels={hasModels}
+              locale={locale}
+              modelChart={modelChart}
+              monthlyData={monthlyTypeChartData}
+              period={period}
+              selectedModel={selectedModel}
+              t={t}
+              onChartGroupChange={setChartGroup}
+              onPeriodChange={setPeriod}
+            />
+            {hasModels ? (
+              <UsageModelBreakdownCard
+                locale={locale}
+                models={modelBreakdown}
+                resolveModelLabel={resolveModelLabel}
+                selectedModel={selectedModel}
+                t={t}
+                onSelectModel={(model) => setSelectedModel((current) => (current === model ? null : model))}
+              />
+            ) : null}
           </>
         ) : null}
         {usageQuery.data && !hasUsage ? (
@@ -88,10 +173,36 @@ export function UsageSettings({ token }: { token: string }) {
   );
 }
 
-type Translate = (key: string) => string;
+type Translate = (key: string, params?: Record<string, string | number>) => string;
 type UsageMetricData = { detail?: string; label: string; value: string };
 
-function UsageOverview({ locale, summary, t }: { locale: string; summary: UsageSummary; t: Translate }) {
+function UsageModelIcon({ model }: { model: string }) {
+  const brand = providerBrandForModel(model);
+  if (!brand) {
+    return (
+      <span className="grid size-4 shrink-0 place-items-center rounded-[5px] bg-muted text-[10px] font-medium text-muted-foreground">
+        {(model.trim()[0] || "?").toUpperCase()}
+      </span>
+    );
+  }
+  return <BrandIcon className="size-4 shrink-0" name={brand} variant="mark" />;
+}
+
+function UsageOverview({
+  locale,
+  onClearModel,
+  resolveModelLabel,
+  selectedModel,
+  summary,
+  t,
+}: {
+  locale: string;
+  onClearModel: () => void;
+  resolveModelLabel: (model: string) => string;
+  selectedModel: string | null;
+  summary: UsageSummary;
+  t: Translate;
+}) {
   const inputTokens = summary.inputUncachedTokens + summary.inputCachedTokens + summary.cacheCreationTokens;
   const outputTokens = summary.outputContentTokens + summary.outputReasoningTokens;
   const primaryMetrics: UsageMetricData[] = [
@@ -125,7 +236,25 @@ function UsageOverview({ locale, summary, t }: { locale: string; summary: UsageS
   const metrics = [...primaryMetrics, ...insightMetrics];
 
   return (
-    <SettingsSection title={t("settings.usage.overview")}>
+    <SettingsSection
+      action={
+        selectedModel !== null ? (
+          <Button
+            className="h-7 gap-1.5 rounded-full px-2.5 text-xs font-normal"
+            size="sm"
+            type="button"
+            variant="secondary"
+            onClick={onClearModel}
+          >
+            <UsageModelIcon model={selectedModel} />
+            <span className="max-w-44 truncate">{resolveModelLabel(selectedModel)}</span>
+            <X aria-hidden className="size-3.5 text-muted-foreground" />
+            <span className="sr-only">{t("settings.usage.clearModelFilter")}</span>
+          </Button>
+        ) : undefined
+      }
+      title={t("settings.usage.overview")}
+    >
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {metrics.map((metric, index) => (
           <Card key={metric.label} className="min-w-0 gap-0 py-3" size="sm">
@@ -160,9 +289,13 @@ type UsageChartDatum = {
   totalTokens: number;
 };
 
-type UsageSeriesKey = "cacheHitTokens" | "cacheMissTokens" | "contentOutputTokens" | "reasoningOutputTokens";
+type UsageSeriesDescriptor = {
+  color: string;
+  key: string;
+  label: string;
+};
 
-function usageChartSeries(t: Translate): Array<{ color: string; key: UsageSeriesKey; label: string }> {
+function usageChartSeries(t: Translate): UsageSeriesDescriptor[] {
   return [
     { color: "var(--chart-1)", key: "cacheHitTokens", label: t("settings.usage.cacheHit") },
     { color: "var(--chart-2)", key: "cacheMissTokens", label: t("settings.usage.cacheMiss") },
@@ -172,148 +305,299 @@ function usageChartSeries(t: Translate): Array<{ color: string; key: UsageSeries
 }
 
 function UsageBarChartCard({
+  chartGroup,
   dailyData,
+  hasModels,
   locale,
+  modelChart,
   monthlyData,
+  onChartGroupChange,
+  onPeriodChange,
+  period,
+  selectedModel,
   t,
 }: {
+  chartGroup: ChartGroupMode;
   dailyData: UsageChartDatum[];
+  hasModels: boolean;
   locale: string;
+  modelChart: ReturnType<typeof buildModelChartData>;
   monthlyData: UsageChartDatum[];
+  onChartGroupChange: (mode: ChartGroupMode) => void;
+  onPeriodChange: (period: UsagePeriod) => void;
+  period: UsagePeriod;
+  selectedModel: string | null;
   t: Translate;
 }) {
-  const [period, setPeriod] = useState<"months" | "days">("days");
-  const data = period === "months" ? monthlyData : dailyData;
-  const description = t(period === "months" ? "settings.usage.trend12MonthsDesc" : "settings.usage.trend30DaysDesc");
+  const isModelGroup = chartGroup === "model";
+  const data: Array<UsageChartDatum | ModelChartDatum> = isModelGroup
+    ? modelChart.data
+    : period === "months"
+      ? monthlyData
+      : dailyData;
+  const description = t(
+    isModelGroup
+      ? period === "months"
+        ? "settings.usage.trendByModel12MonthsDesc"
+        : "settings.usage.trendByModel30DaysDesc"
+      : period === "months"
+        ? "settings.usage.trend12MonthsDesc"
+        : "settings.usage.trend30DaysDesc",
+  );
   const xAxisInterval = period === "months" ? 0 : 4;
-  const series = usageChartSeries(t);
+  const series: UsageSeriesDescriptor[] = isModelGroup
+    ? modelChart.series.map((item) => ({
+        color: item.color,
+        key: item.dataKey,
+        label: item.label,
+      }))
+    : usageChartSeries(t);
   const stackedSeries = [...series].reverse();
+  const topSeriesKey = series[0]?.key;
   const chartConfig = Object.fromEntries(
     series.map((item) => [item.key, { color: item.color, label: item.label }]),
   ) as ChartConfig;
   const hasPeriodUsage = data.some((item) => item.totalTokens > 0 || item.requestCount > 0);
 
   return (
-    <Tabs value={period} onValueChange={(value) => setPeriod(value === "days" ? "days" : "months")}>
-      <Card className="min-w-0" size="sm">
-        <CardHeader>
-          <CardTitle>{t("settings.usage.tokenTrend")}</CardTitle>
-          <CardDescription>{description}</CardDescription>
-          <CardAction>
+    <Card className="min-w-0" size="sm">
+      <CardHeader>
+        <CardTitle>{t("settings.usage.tokenTrend")}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+        <CardAction className="flex flex-wrap items-center justify-end gap-2">
+          {selectedModel === null && hasModels ? (
+            <Tabs value={chartGroup} onValueChange={(value) => onChartGroupChange(value === "model" ? "model" : "type")}>
+              <TabsList aria-label={t("settings.usage.groupBy")}>
+                <TabsTrigger className="px-2.5" value="type">{t("settings.usage.groupByType")}</TabsTrigger>
+                <TabsTrigger className="px-2.5" value="model">{t("settings.usage.groupByModel")}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          ) : null}
+          <Tabs value={period} onValueChange={(value) => onPeriodChange(value === "days" ? "days" : "months")}>
             <TabsList aria-label={t("settings.usage.period")}>
               <TabsTrigger className="px-3" value="months">{t("settings.usage.period12Months")}</TabsTrigger>
               <TabsTrigger className="px-3" value="days">{t("settings.usage.period30Days")}</TabsTrigger>
             </TabsList>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="grid gap-3">
+          </Tabs>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {series.length > 0 ? (
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
             {series.map((item) => (
               <span key={item.key} className="inline-flex items-center gap-1.5">
                 <span className="size-2 rounded-[2px]" style={{ backgroundColor: item.color }} />
-                {item.label}
+                <span className="max-w-44 truncate">{item.label}</span>
               </span>
             ))}
           </div>
-          {hasPeriodUsage ? (
-            <ChartContainer
-              aria-label={`${t("settings.usage.tokenTrend")} · ${description}`}
-              className="h-60 w-full aspect-auto [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none"
-              config={chartConfig}
-              initialDimension={{ height: 240, width: 760 }}
-              role="img"
-              onFocusCapture={(event) => {
-                const target = event.target;
-                const blur = "blur" in target ? target.blur : undefined;
-                if (target !== event.currentTarget && typeof blur === "function") {
-                  blur.call(target);
-                }
-              }}
-              onMouseDownCapture={(event) => event.preventDefault()}
-            >
-              <BarChart accessibilityLayer={false} barCategoryGap="20%" data={data} margin={{ bottom: 0, left: 0, right: 4, top: 8 }}>
-                <CartesianGrid vertical={false} />
-                <XAxis
-                  axisLine={false}
-                  dataKey="label"
-                  fontSize={10}
-                  interval={xAxisInterval}
-                  minTickGap={12}
-                  tickLine={false}
-                  tickMargin={10}
-                />
-                <YAxis
-                  axisLine={false}
-                  fontSize={10}
-                  tickFormatter={(value: number) => formatUsageTokens(value, locale)}
-                  tickLine={false}
-                  width={48}
-                />
-                <ChartTooltip
-                  content={<UsageChartTooltip locale={locale} t={t} />}
-                  cursor={false}
+        ) : null}
+        {hasPeriodUsage ? (
+          <ChartContainer
+            aria-label={`${t("settings.usage.tokenTrend")} · ${description}`}
+            className="h-60 w-full aspect-auto [&_.recharts-surface]:outline-none [&_.recharts-wrapper]:outline-none"
+            config={chartConfig}
+            initialDimension={{ height: 240, width: 760 }}
+            role="img"
+            onFocusCapture={(event) => {
+              const target = event.target;
+              const blur = "blur" in target ? target.blur : undefined;
+              if (target !== event.currentTarget && typeof blur === "function") {
+                blur.call(target);
+              }
+            }}
+            onMouseDownCapture={(event) => event.preventDefault()}
+          >
+            <BarChart accessibilityLayer={false} barCategoryGap="20%" data={data} margin={{ bottom: 0, left: 0, right: 4, top: 8 }}>
+              <CartesianGrid vertical={false} />
+              <XAxis
+                axisLine={false}
+                dataKey="label"
+                fontSize={10}
+                interval={xAxisInterval}
+                minTickGap={12}
+                tickLine={false}
+                tickMargin={10}
+              />
+              <YAxis
+                axisLine={false}
+                fontSize={10}
+                tickFormatter={(value: number) => formatUsageTokens(value, locale)}
+                tickLine={false}
+                width={48}
+              />
+              <ChartTooltip
+                content={<UsageChartTooltip hideZero={isModelGroup} locale={locale} series={series} t={t} />}
+                cursor={false}
+                isAnimationActive={false}
+              />
+              {stackedSeries.map((item) => (
+                <Bar
+                  key={item.key}
+                  activeBar={false}
+                  dataKey={item.key}
+                  fill={`var(--color-${item.key})`}
+                  focusable="false"
                   isAnimationActive={false}
+                  maxBarSize={48}
+                  name={item.label}
+                  radius={item.key === topSeriesKey ? [4, 4, 0, 0] : 0}
+                  stackId="tokens"
                 />
-                {stackedSeries.map((item) => (
-                  <Bar
-                    key={item.key}
-                    activeBar={false}
-                    dataKey={item.key}
-                    fill={`var(--color-${item.key})`}
-                    focusable="false"
-                    isAnimationActive={false}
-                    maxBarSize={48}
-                    name={item.label}
-                    radius={item.key === "cacheHitTokens" ? [4, 4, 0, 0] : 0}
-                    stackId="tokens"
-                  />
-                ))}
-              </BarChart>
-            </ChartContainer>
-          ) : (
-            <div className="grid h-60 place-items-center text-sm text-muted-foreground">{t("settings.usage.noPeriodData")}</div>
-          )}
-        </CardContent>
-      </Card>
-    </Tabs>
+              ))}
+            </BarChart>
+          </ChartContainer>
+        ) : (
+          <div className="grid h-60 place-items-center text-sm text-muted-foreground">{t("settings.usage.noPeriodData")}</div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
 type UsageChartTooltipProps = Partial<TooltipContentProps<TooltipValueType, string>> & {
+  hideZero?: boolean;
   locale: string;
+  series: UsageSeriesDescriptor[];
   t: Translate;
 };
 
-function UsageChartTooltip({ active, locale, payload, t }: UsageChartTooltipProps) {
+function UsageChartTooltip({ active, hideZero, locale, payload, series, t }: UsageChartTooltipProps) {
   if (!active || !payload?.length) {
     return null;
   }
-  const datum = payload[0]?.payload as UsageChartDatum | undefined;
+  const datum = payload[0]?.payload as Record<string, number | string> | undefined;
   if (!datum) {
     return null;
   }
-  const series = usageChartSeries(t);
+  const visibleSeries = hideZero
+    ? series.filter((item) => Number(datum[item.key] || 0) > 0)
+    : series;
+  const rows = visibleSeries.length > 0 ? visibleSeries : series;
 
   return (
     <div className="grid min-w-56 gap-2 rounded-xl border border-border/60 bg-popover p-3 text-xs text-popover-foreground shadow-xl">
-      <div className="text-sm font-semibold">{datum.tooltipLabel}</div>
+      <div className="text-sm font-semibold">{String(datum.tooltipLabel || "")}</div>
       <div className="h-px bg-border/70" />
       <div className="grid gap-2">
-        {series.map((item) => (
+        {rows.map((item) => (
           <div key={item.key} className="flex items-center gap-2">
             <span className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: item.color }} />
-            <span className="min-w-0 flex-1 text-muted-foreground">{item.label}</span>
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.label}</span>
             <span className="shrink-0 font-mono font-medium tabular-nums">
-              {formatUsageTokens(datum[item.key], locale)}
+              {formatUsageTokens(Number(datum[item.key] || 0), locale)}
             </span>
           </div>
         ))}
       </div>
       <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-2">
         <span className="text-muted-foreground">{t("settings.usage.totalTokens")}</span>
-        <span className="font-mono font-semibold tabular-nums">{formatUsageTokens(datum.totalTokens, locale)}</span>
+        <span className="font-mono font-semibold tabular-nums">{formatUsageTokens(Number(datum.totalTokens || 0), locale)}</span>
       </div>
     </div>
+  );
+}
+
+function UsageModelBreakdownCard({
+  locale,
+  models,
+  onSelectModel,
+  resolveModelLabel,
+  selectedModel,
+  t,
+}: {
+  locale: string;
+  models: ModelUsageSummary[];
+  onSelectModel: (model: string) => void;
+  resolveModelLabel: (model: string) => string;
+  selectedModel: string | null;
+  t: Translate;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const canExpand = models.length > MODEL_BREAKDOWN_COLLAPSED_LIMIT;
+  const visibleModels = expanded || !canExpand ? models : models.slice(0, MODEL_BREAKDOWN_COLLAPSED_LIMIT);
+
+  return (
+    <Card className="min-w-0" size="sm">
+      <CardHeader>
+        <CardTitle>{t("settings.usage.modelBreakdown")}</CardTitle>
+        <CardDescription>{t("settings.usage.modelBreakdownDesc")}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-1.5">
+        {models.length > 0 ? (
+          <>
+            {visibleModels.map((item, index) => {
+              const selected = selectedModel === item.model;
+              const dimmed = selectedModel !== null && !selected;
+              const barColor =
+                index < TOP_MODEL_COLOR_COUNT
+                  ? MODEL_SERIES_COLORS[index % MODEL_SERIES_COLORS.length]
+                  : OTHER_MODEL_COLOR;
+              const widthPercent = item.share > 0 ? Math.max(2, Math.min(100, item.share * 100)) : 0;
+
+              return (
+                <button
+                  key={item.model || "__unspecified__"}
+                  aria-pressed={selected}
+                  className={cn(
+                    "grid w-full gap-1.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted/60",
+                    selected && "bg-accent/70 ring-1 ring-inset ring-border",
+                    dimmed && "opacity-55 hover:opacity-100",
+                  )}
+                  type="button"
+                  onClick={() => onSelectModel(item.model)}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <UsageModelIcon model={item.model} />
+                      <span className="truncate text-sm font-medium text-foreground">
+                        {resolveModelLabel(item.model)}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-baseline gap-2 tabular-nums">
+                      <span className="text-sm font-semibold text-foreground">
+                        {formatUsageTokens(item.totalTokens, locale)}
+                      </span>
+                      <span className="w-11 text-right text-xs text-muted-foreground">
+                        {formatPercentage(item.share, locale)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full transition-[width]"
+                        style={{ backgroundColor: barColor, width: `${widthPercent}%` }}
+                      />
+                    </div>
+                    <div className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                      {t("settings.usage.requests")} {formatNumber(item.requestCount, locale)} · {t("settings.usage.cacheHit")} {formatPercentage(item.cacheHitShare, locale)}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+            {canExpand ? (
+              <div className="pt-1">
+                <Button
+                  className="h-7 px-2 text-xs text-muted-foreground"
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setExpanded((current) => !current)}
+                >
+                  {expanded
+                    ? t("settings.usage.collapseModels")
+                    : t("settings.usage.showAllModels", { count: models.length })}
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="grid h-24 place-items-center text-sm text-muted-foreground">{t("settings.usage.noPeriodData")}</div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -328,50 +612,6 @@ function UsageSkeleton() {
       </div>
       <Skeleton className="h-44" />
     </div>
-  );
-}
-
-type UsageSummary = ReturnType<typeof summarizeDailyUsage>;
-
-function summarizeDailyUsage(days: DailyUsageStat[]) {
-  let currentStreak = 0;
-  let longestStreak = 0;
-  return days.reduce(
-    (summary, day) => {
-      summary.totalTokens += day.totalTokens;
-      summary.requestCount += day.requestCount;
-      summary.inputUncachedTokens += day.inputUncachedTokens;
-      summary.inputCachedTokens += day.inputCachedTokens;
-      summary.cacheCreationTokens += day.cacheCreationTokens;
-      summary.outputContentTokens += day.outputContentTokens;
-      summary.outputReasoningTokens += day.outputReasoningTokens;
-      if (day.totalTokens > 0 || day.requestCount > 0) {
-        summary.activeDays += 1;
-        currentStreak += 1;
-        longestStreak = Math.max(longestStreak, currentStreak);
-      } else {
-        currentStreak = 0;
-      }
-      if (day.totalTokens > summary.peakTokens) {
-        summary.peakTokens = day.totalTokens;
-        summary.peakDate = day.date;
-      }
-      summary.longestStreak = longestStreak;
-      return summary;
-    },
-    {
-      activeDays: 0,
-      cacheCreationTokens: 0,
-      inputCachedTokens: 0,
-      inputUncachedTokens: 0,
-      longestStreak: 0,
-      outputContentTokens: 0,
-      outputReasoningTokens: 0,
-      peakDate: "",
-      peakTokens: 0,
-      requestCount: 0,
-      totalTokens: 0,
-    },
   );
 }
 
@@ -436,16 +676,8 @@ function usageChartDatum(day: DailyUsageStat, key: string, label: string, toolti
   };
 }
 
-function usageMonthKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
-
 function formatUsageDateLabel(date: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(parseUsageDate(date));
-}
-
-function parseUsageDate(date: string) {
-  return new Date(`${date}T00:00:00`);
 }
 
 function ratio(value: number, total: number) {
