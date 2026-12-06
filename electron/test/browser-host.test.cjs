@@ -3459,3 +3459,102 @@ test('drag cancellation after press releases the button, ends native dragging an
     assert.ok(!events.some(e=>e.type==='drop'));
   }
 });
+
+test('host.type tolerates dynamic reflow after typing and reports browser_action_outcome_unknown if target is removed or recycled post-input', async () => {
+  const {JSDOM}=require('../../web/node_modules/jsdom');
+  const {pageTargets}=require('../page-targets.cjs');
+  let required;
+  const host=new BrowserHost(undefined,undefined,undefined,request=>{required=request;});
+  const request={sessionID:'type-reflow',tabID:'tab',url:'about:blank'};
+  const opening=host.ensure(request);
+  await new Promise(resolve=>setImmediate(resolve));
+  const contents=new FakeWebContents(152);
+  await host.registerWebContents(required,contents);
+  await opening;
+  const send=contents.debugger.sendCommand.bind(contents.debugger);
+  try {
+    // 1. Dynamic reflow (surrounding row text + aria-label mutation) between typing and commit/result succeeds.
+    {
+      const {window}=new JSDOM('<body><div data-id="draft-1"><div id="row" role="listitem"><textarea id="box" aria-label="Post"></textarea></div></div></body>',{runScripts:'outside-only'});
+      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
+      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      const el=window.document.querySelector('#box'), row=window.document.querySelector('#row');
+      const ref=window.eval(`(${pageTargets.toString()})()`).ref(el);
+      let evalCount=0;
+      contents.debugger.sendCommand=(method,params)=>{
+        if(method==='Runtime.evaluate') {
+          evalCount++;
+          if(evalCount===3) {
+            el.setAttribute('aria-label','Post with link preview');
+            const card=window.document.createElement('div');
+            card.textContent='Preview card rendered';
+            row.append(card);
+          }
+          return Promise.resolve({result:{value:window.eval(params.expression)}});
+        }
+        return send(method,params);
+      };
+      try {
+        const res=await host.type({...request,selector:ref,text:'https://example.com',commit:true});
+        assert.equal(res.result.delivered,true);
+        assert.equal(res.result.committed,true);
+        assert.equal(el.value,'https://example.com');
+      } finally {window.close();}
+    }
+    // 2a. Removing the input during input dispatch after value was written yields browser_action_outcome_unknown.
+    {
+      const {window}=new JSDOM('<body><div data-id="draft-2"><textarea id="box"></textarea></div></body>',{runScripts:'outside-only'});
+      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
+      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      const el=window.document.querySelector('#box');
+      const ref=window.eval(`(${pageTargets.toString()})()`).ref(el);
+      el.addEventListener('input',()=>el.remove());
+      contents.debugger.sendCommand=(method,params)=>method==='Runtime.evaluate'
+        ? Promise.resolve({result:{value:window.eval(params.expression)}})
+        : send(method,params);
+      try {
+        await assert.rejects(host.type({...request,selector:ref,text:'hello'}),{code:'browser_action_outcome_unknown'});
+        assert.equal(el.value,'hello');
+      } finally {window.close();}
+    }
+    // 2b. Recycling data-id after typing yields browser_action_outcome_unknown rather than element_stale.
+    {
+      const {window}=new JSDOM('<body><div id="wrap" data-id="draft-3"><textarea id="box"></textarea></div></body>',{runScripts:'outside-only'});
+      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
+      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      const el=window.document.querySelector('#box'), wrap=window.document.querySelector('#wrap');
+      const ref=window.eval(`(${pageTargets.toString()})()`).ref(el);
+      let evalCount=0;
+      contents.debugger.sendCommand=(method,params)=>{
+        if(method==='Runtime.evaluate') {
+          evalCount++;
+          if(evalCount===3) wrap.dataset.id='draft-other';
+          return Promise.resolve({result:{value:window.eval(params.expression)}});
+        }
+        return send(method,params);
+      };
+      try {
+        await assert.rejects(host.type({...request,selector:ref,text:'hello'}),{code:'browser_action_outcome_unknown'});
+        assert.equal(el.value,'hello');
+      } finally {window.close();}
+    }
+    // 3. Stale ref before typing still fails without browser_action_outcome_unknown (stays element_stale).
+    {
+      const {window}=new JSDOM('<body><div id="wrap" data-id="draft-4"><textarea id="box"></textarea></div></body>',{runScripts:'outside-only'});
+      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
+      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      const el=window.document.querySelector('#box'), wrap=window.document.querySelector('#wrap');
+      const ref=window.eval(`(${pageTargets.toString()})()`).ref(el);
+      wrap.dataset.id='draft-changed';
+      contents.debugger.sendCommand=(method,params)=>method==='Runtime.evaluate'
+        ? Promise.resolve({result:{value:window.eval(params.expression)}})
+        : send(method,params);
+      try {
+        await assert.rejects(
+          host.type({...request,selector:ref,text:'hello'}),
+          error=>error.code===undefined && /reference expired/.test(error.message),
+        );
+      } finally {window.close();}
+    }
+  } finally {host.closeAll();}
+});

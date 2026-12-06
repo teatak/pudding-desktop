@@ -85,11 +85,17 @@ function waitConditionScript(input) {
   return `(() => {
     const input = ${JSON.stringify(input)};
     const page = (${pageTargets.toString()})();
-    const el = input.selector ? page.resolveForWait(input.selector) : null;
+    const multiWait = ['visible', 'hidden', 'text', 'textAbsent'].includes(input.condition);
+    const matches = input.selector
+      ? (multiWait
+        ? page.resolveAllForWait(input.selector)
+        : (() => { const el = page.resolveForWait(input.selector); return el ? [el] : []; })())
+      : [];
+    const el = matches[0] || null;
     let matched;
     switch (input.condition) {
-      case 'visible': matched = Boolean(el && page.visible(el)); break;
-      case 'hidden': matched = !el || !page.visible(el); break;
+      case 'visible': matched = matches.some(node => page.visible(node)); break;
+      case 'hidden': matched = matches.every(node => !page.visible(node)); break;
       case 'enabled': matched = Boolean(el && page.visible(el) && !page.disabled(el)); break;
       case 'disabled': matched = Boolean(el && page.disabled(el)); break;
       case 'checked': case 'unchecked': {
@@ -107,7 +113,10 @@ function waitConditionScript(input) {
         break;
       }
       case 'text': case 'textAbsent': {
-        const found = page.renderedText(input.selector ? el : document.body).includes(page.normalizeText(input.text));
+        const needle = page.normalizeText(input.text);
+        const found = input.selector
+          ? matches.some(node => page.renderedText(node).includes(needle))
+          : page.renderedText(document.body).includes(needle);
         matched = input.condition === 'text' ? found : !found; break;
       }
       case 'url': matched = location.href === input.url; break;

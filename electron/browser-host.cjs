@@ -618,9 +618,28 @@ class BrowserHost {
         const page = await frameContext(slot, request.frameID);
         const expectation = await evaluateJSON(page, typePrepareScript(request));
         markInputDispatched();
-        await evaluateJSON(page, typeTargetInputScript(request));
-        if (request.commit) await evaluateJSON(page, typeCommitScript(request, expectation));
-        const typed = await evaluateJSON(page, typeResultScript(request, "target", expectation));
+        let inputResult;
+        try {
+          inputResult = await evaluateJSON(page, typeTargetInputScript(request));
+        } catch (error) {
+          if (!error?.code && String(error?.message || "").includes("input outcome unknown after typing")) {
+            error.code = "browser_action_outcome_unknown";
+          }
+          throw error;
+        }
+        let typed;
+        try {
+          if (request.commit) await evaluateJSON(page, typeCommitScript(request, expectation));
+          typed = await evaluateJSON(page, typeResultScript(request, "target", expectation));
+        } catch (error) {
+          if (!inputResult?.canceled && !error?.code && !String(error?.message || "").includes("did not produce the expected value")) {
+            throw Object.assign(
+              new Error("input outcome unknown after typing; observe before retrying: " + String(error?.message || "")),
+              { code: "browser_action_outcome_unknown" },
+            );
+          }
+          throw error;
+        }
         if (!typed.matchesExpected) {
           throw new Error("browser input did not produce the expected value");
         }

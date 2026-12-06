@@ -89,12 +89,26 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
     return page.ref(el);
   };
   const controls = "a,button,input,textarea,select,canvas,[role=button],[role=link],[role=tab],[role=menuitem],[role=gridcell],[role=checkbox],[role=radio],[role=slider],[role=combobox],[role=listbox],[role=option],[contenteditable=true]";
+  const atomicControls = "a,button,input,textarea,select,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=radio],[role=option]";
+  const isInheritedPointerOnly = (el) => {
+    for (let anc = page.parent(el), pointerBroken = false; anc; anc = page.parent(anc)) {
+      if (anc.nodeType !== 1) continue;
+      if (anc.matches(atomicControls) && visible(anc)) return true;
+      if (!pointerBroken) {
+        if (anc.ownerDocument.defaultView.getComputedStyle(anc).cursor !== "pointer") pointerBroken = true;
+        else if (visible(anc)) return true;
+      }
+    }
+    return false;
+  };
   const nodes = includeControls ? page.query("*") : [];
   const viewportNodes = [];
   const offscreenNodes = [];
   for (const el of nodes) {
-    if (!el.matches(controls) && !(el.tabIndex >= 0 || typeof el.onclick === "function" || /(^|;)\\s*click\\s*:/.test(el.getAttribute("jsaction") || "") || el.ownerDocument.defaultView.getComputedStyle(el).cursor === "pointer")) continue;
+    const explicit = el.matches(controls) || el.tabIndex >= 0 || typeof el.onclick === "function" || /(^|;)\\s*click\\s*:/.test(el.getAttribute("jsaction") || "");
+    if (!explicit && el.ownerDocument.defaultView.getComputedStyle(el).cursor !== "pointer") continue;
     if (!visible(el) && !el.matches('input[type="file"]')) continue;
+    if (!explicit && isInheritedPointerOnly(el)) continue;
     const rect = page.bounds(el);
     const inViewport = rect.right > 0 && rect.bottom > 0 && rect.left < innerWidth && rect.top < innerHeight;
     (inViewport ? viewportNodes : offscreenNodes).push(el);
@@ -402,7 +416,11 @@ function typeTargetInputScript(input) {
   }
   // Editing text may change the action fingerprint, but must not change the
   // business record before a later commit or result check.
-  if (!page.resolveForWait(ref)) throw new Error('target input was removed during input');
+  try {
+    if (!page.resolveForWait(ref)) throw new Error('target input was removed during input');
+  } catch (error) {
+    throw new Error('input outcome unknown after typing; observe before retrying: ' + error.message);
+  }
   page.state.typing = page.ref(el);
   return JSON.stringify({ok: true, tag: el.tagName.toLowerCase()});
 })()`;
@@ -420,7 +438,7 @@ function typeCommitScript(input, expectation) {
     if (!before.matchesExpected) throw new Error('browser input did not produce the expected value');
     const page = (${pageTargets.toString()})();
     const ref = page.state.typing;
-    const el = page.resolve(ref);
+    const el = page.resolveForWait(ref);
     if (!el) throw new Error('target input not found');
     el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', {bubbles:true, composed:true}));
     if (!page.resolveForWait(ref)) throw new Error('target input was removed during change');
@@ -505,7 +523,7 @@ function typeResultScript(input, method, expectation) {
     }
     return (hash >>> 0).toString(16).padStart(8, "0");
   };
-  const el = page.resolve(page.state.typing || selector);
+  const el = page.resolveForWait(page.state.typing || selector);
   if (!el || el === document.body) throw new Error("target input not found after typing");
   if (!isEditable(el)) throw new Error("target is not editable after typing");
   const rect = page.bounds(el);

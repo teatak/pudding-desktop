@@ -506,3 +506,139 @@ test('observation serializes SVGAnimatedString href as a string rather than an o
     assert.equal(bySelector('#svg-empty')?.href,undefined);
   } finally {window.close();}
 });
+
+test('observeScript filters inherited cursor:pointer layout noise while preserving interactive controls',()=>{
+  const {observeScript}=require('../page-operations.cjs');
+  const dom=new JSDOM(`<body><main>
+    <a id="nav-link" href="/home" style="cursor:pointer">
+      <div id="link-div">
+        <svg id="link-svg"><g id="link-g"><path id="link-path"></path></g></svg>
+      </div>
+    </a>
+    <button id="skip-btn" type="button" style="cursor:default">
+      <div id="btn-div" style="cursor:pointer">Skip</div>
+    </button>
+    <div id="pointer-card" style="cursor:pointer">
+      <div id="card-layout"><span id="card-text">Tweet body</span></div>
+      <a id="card-link" href="/tweet/1">Open tweet</a>
+      <div id="card-action" role="button" tabindex="0">Like</div>
+    </div>
+    <svg id="standalone-svg" style="cursor:pointer"><g id="standalone-g"><path id="standalone-path"></path></g></svg>
+    <div id="contents-wrap" data-zero="1" style="display:contents;cursor:pointer">
+      <div id="contents-child">Inside display contents</div>
+    </div>
+    <div id="reset-outer" style="cursor:pointer">
+      <div id="reset-middle" style="cursor:default">
+        <div id="reset-inner" style="cursor:pointer">Clickable after reset</div>
+      </div>
+    </div>
+  </main></body>`,{runScripts:'outside-only'});
+  const {window}=dom;
+  window.CSS={escape:value=>value};
+  Object.defineProperty(window.HTMLElement.prototype,'innerText',{get(){return this.textContent;}});
+  window.Element.prototype.getBoundingClientRect=function(){
+    return this.dataset?.zero==='1'
+      ? {x:0,y:0,left:0,top:0,right:0,bottom:0,width:0,height:0}
+      : {x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20};
+  };
+  const nativeComputedStyle=window.getComputedStyle.bind(window);
+  window.getComputedStyle=el=>{
+    const style=nativeComputedStyle(el);
+    let cursor=style.cursor;
+    for(let cur=el.parentNode;!cursor && cur?.nodeType===1;cur=cur.parentNode) cursor=nativeComputedStyle(cur).cursor;
+    return new Proxy(style,{get(target,prop){
+      if(prop==='cursor') return cursor||'auto';
+      const value=Reflect.get(target,prop,target);
+      return typeof value==='function'?value.bind(target):value;
+    }});
+  };
+  try {
+    assert.equal(window.getComputedStyle(window.document.querySelector('#link-path')).cursor,'pointer');
+    assert.equal(window.getComputedStyle(window.document.querySelector('#contents-child')).cursor,'pointer');
+    assert.equal(window.getComputedStyle(window.document.querySelector('#reset-middle')).cursor,'default');
+    const observed=JSON.parse(window.eval(observeScript(6000,100,0,{structure:true})));
+    const selectors=new Set(observed.elements.map(el=>el.selector));
+    for (const kept of ['#nav-link','#skip-btn','#pointer-card','#card-link','#card-action','#standalone-svg','#contents-child','#reset-outer','#reset-inner']) {
+      assert.equal(selectors.has(kept),true,`expected ${kept} to be observed`);
+    }
+    for (const skipped of ['#link-div','#link-svg','#link-g','#link-path','#btn-div','#card-layout','#card-text','#standalone-g','#standalone-path','#contents-wrap','#reset-middle']) {
+      assert.equal(selectors.has(skipped),false,`expected inherited/non-interactive ${skipped} to be filtered`);
+    }
+  } finally {window.close();}
+});
+
+test('typing validation and commit tolerate dynamic surrounding reflow on the same control',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {typePrepareScript,typeTargetInputScript,typeCommitScript,typeResultScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<body><div data-id="composer"><div id="row" role="listitem"><div id="editor" contenteditable="true" tabindex="0" aria-label="Post text"></div></div></div></body>',{runScripts:'outside-only'});
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
+  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  const editor=window.document.querySelector('#editor'), row=window.document.querySelector('#row');
+  Object.defineProperty(editor,'isContentEditable',{value:true});
+  const page=window.eval(`(${pageTargets.toString()})()`);
+  const ref=page.ref(editor), input={selector:ref,text:'https://example.com',clear:false};
+  try {
+    const expectation=JSON.parse(window.eval(typePrepareScript(input)));
+    window.eval(typeTargetInputScript(input));
+    // Simulate async framework reflow (link preview card rendered inside the row + updated aria-label) after typing.
+    editor.setAttribute('aria-label','Post text with preview');
+    const preview=window.document.createElement('div');
+    preview.textContent='Example Domain preview card';
+    row.append(preview);
+    assert.equal(JSON.parse(window.eval(typeCommitScript(input,expectation))).committed,true);
+    assert.equal(JSON.parse(window.eval(typeResultScript(input,'target',expectation))).matchesExpected,true);
+    assert.equal(editor.textContent,'https://example.com');
+  } finally {window.close();}
+});
+
+test('browser waits accept multi-match CSS selectors for existence and text while keeping state waits unique',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {waitConditionScript,validateWait}=require('../browser-actions.cjs');
+  const {window}=new JSDOM(`<body>
+    <div data-id="feed">
+      <article class="tweet">First post</article>
+      <article class="tweet">Target tweet</article>
+      <input type="checkbox" class="flag">
+      <input type="checkbox" class="flag">
+    </div>
+  </body>`,{runScripts:'outside-only'});
+  window.HTMLElement.prototype.getBoundingClientRect=function(){
+    return this.style.display==='none'
+      ? {x:0,y:0,left:0,top:0,right:0,bottom:0,width:0,height:0}
+      : {x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20};
+  };
+  window.Range.prototype.getClientRects=()=>[{width:100,height:20}];
+  const articles=window.document.querySelectorAll('article.tweet');
+  const wait=(condition,selector,extra={})=>JSON.parse(window.eval(waitConditionScript(validateWait({condition,selector,...extra})))).matched;
+  try {
+    assert.equal(wait('visible','article.tweet'),true);
+    assert.equal(wait('hidden','article.tweet'),false);
+    assert.equal(wait('text','article.tweet',{text:'Target tweet'}),true);
+    assert.equal(wait('textAbsent','article.tweet',{text:'Target tweet'}),false);
+    assert.equal(wait('textAbsent','article.tweet',{text:'Missing text'}),true);
+
+    articles[0].style.display='none';
+    assert.equal(wait('visible','article.tweet'),true);
+    assert.equal(wait('hidden','article.tweet'),false);
+    assert.equal(wait('text','article.tweet',{text:'First post'}),false);
+    assert.equal(wait('text','article.tweet',{text:'Target tweet'}),true);
+
+    articles[1].style.display='none';
+    assert.equal(wait('visible','article.tweet'),false);
+    assert.equal(wait('hidden','article.tweet'),true);
+    assert.equal(wait('visible','article.missing'),false);
+    assert.equal(wait('hidden','article.missing'),true);
+
+    for (const [condition,extra] of [['checked',{}],['unchecked',{}],['enabled',{}],['disabled',{}],['expanded',{}],['collapsed',{}],['value',{value:''}],['valueChanged',{value:''}]]) {
+      assert.throws(()=>wait(condition,'input.flag',extra),/ambiguous/,`${condition} must reject ambiguous selectors`);
+    }
+
+    const page=window.eval(`(${pageTargets.toString()})()`);
+    const articleRef=page.ref(articles[1]);
+    articles[1].style.display='block';
+    assert.equal(wait('visible',articleRef),true);
+    window.document.querySelector('[data-id]').dataset.id='other-feed';
+    assert.throws(()=>wait('visible',articleRef),/reference expired/);
+    assert.throws(()=>wait('text',articleRef,{text:'Target'}),/reference expired/);
+  } finally {window.close();}
+});

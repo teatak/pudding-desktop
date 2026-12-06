@@ -159,6 +159,14 @@ function pageTargets() {
     }
     return token;
   };
+  const matchSelector = selector => {
+    const contains = selector.match(/^(.*):contains\((["']?)(.*?)\2\)\s*$/);
+    let matches;
+    try { matches = query(contains ? contains[1].trim() || '*' : selector); }
+    catch { throw new Error('invalid selector: ' + selector); }
+    if (contains) matches = matches.filter(el => text(el).includes(contains[3]) && visible(el));
+    return matches;
+  };
   const resolve = selector => {
     if (selector.startsWith('pudding-ref:')) {
       const saved = state.refs.get(selector), el = saved?.node.deref();
@@ -168,11 +176,7 @@ function pageTargets() {
       }
       return el;
     }
-    const contains = selector.match(/^(.*):contains\((["']?)(.*?)\2\)\s*$/);
-    let matches;
-    try { matches = query(contains ? contains[1].trim() || '*' : selector); }
-    catch { throw new Error('invalid selector: ' + selector); }
-    if (contains) matches = matches.filter(el => text(el).includes(contains[3]) && visible(el));
+    const matches = matchSelector(selector);
     if (matches.length > 1) throw new Error('target selector is ambiguous; use a reference from observe');
     return matches[0] || null;
   };
@@ -188,6 +192,13 @@ function pageTargets() {
     if (el.ownerDocument.defaultView?.document !== el.ownerDocument || !allRoots().includes(el.getRootNode()) || bindingIdentity(el) !== saved.bindingIdentity)
       throw new Error('target reference expired or changed; observe again');
     return el;
+  };
+  const resolveAllForWait = selector => {
+    if (selector.startsWith('pudding-ref:')) {
+      const el = resolveForWait(selector);
+      return el ? [el] : [];
+    }
+    return matchSelector(selector);
   };
   const frameTransform = frame => {
     const r = frame.getBoundingClientRect();
@@ -248,7 +259,7 @@ function pageTargets() {
       el = el.shadowRoot?.activeElement || el.contentDocument.activeElement;
     return el;
   };
-  return { state, parent, query, ref, resolve, resolveForWait, bounds, visible, disabled, hit, contains, point, scroll, active, text, ariaName, accessibleName, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation };
+  return { state, parent, query, ref, resolve, resolveForWait, resolveAllForWait, bounds, visible, disabled, hit, contains, point, scroll, active, text, ariaName, accessibleName, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation };
 }
 
 module.exports = { pageTargets };
