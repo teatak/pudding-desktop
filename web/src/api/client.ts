@@ -1467,8 +1467,9 @@ export function fetchLocalAgentCatalog(token: string, signal?: AbortSignal) {
   return request(token, "/desktop/local-agent-catalog", localAgentCatalog, { signal });
 }
 
-export function fetchLocalAgentQuota(token: string, { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {}) {
-  const path = refresh ? "/desktop/local-agent-quota?refresh=1" : "/desktop/local-agent-quota";
+export function fetchLocalAgentQuota(token: string, { refresh = false, remote = false, signal }: { refresh?: boolean; remote?: boolean; signal?: AbortSignal } = {}) {
+  const base = remote ? "/remote/quota/antigravity" : "/desktop/local-agent-quota";
+  const path = refresh ? `${base}?refresh=1` : base;
   return request(token, path, localAgentQuota, { signal });
 }
 

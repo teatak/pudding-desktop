@@ -583,12 +583,12 @@ async function run() {
       await clickSelector(trigger);
       await clickSelector('[data-model-option="local_agent:antigravity:pro"]');
       await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "pro"');
-      const [auto, high] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
-        ["provider.reasoningEffort.auto", "provider.reasoningEffort.high"].map(key => translate(key)))`);
-      await waitFor(`${selectedEffort} === ${JSON.stringify(auto)}`);
+      const [low, high] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
+        ["provider.reasoningEffort.low", "provider.reasoningEffort.high"].map(key => translate(key)))`);
+      await waitFor(`${selectedEffort} === ${JSON.stringify(low)}`);
       await clickButton(high);
       assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:pro"], "high");
-      await clickEffort(auto);
+      await clickEffort(low);
       assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:pro"], undefined);
     } else {
       await waitFor('Boolean(document.querySelector("[role=status]"))');

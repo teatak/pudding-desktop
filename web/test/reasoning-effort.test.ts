@@ -26,9 +26,25 @@ test("ACP models use only negotiated effort options and defaults", () => {
   assert.equal(resolveReasoningEffortForSelection(value, "xhigh"), "high");
   assert.equal(resolveReasoningEffortForSelection(value, "low"), "low");
   const presets = { ...value, localAgent: { ...value.localAgent, defaultReasoning: "" } };
-  assert.equal(resolveReasoningEffortForSelection(presets), "");
-  assert.equal(resolveReasoningEffortForSelection(presets, "xhigh"), "");
+  assert.equal(resolveReasoningEffortForSelection(presets), "low");
+  assert.equal(resolveReasoningEffortForSelection(presets, "xhigh"), "low");
   assert.equal(resolveReasoningEffortForSelection(presets, "high"), "high");
+  const hydrogen = {
+    provider: "local_agent:antigravity",
+    model: "gemini-4-hydrogen",
+    localAgent: {
+      id: "gemini-4-hydrogen",
+      displayName: "Gemini 4 Hydrogen",
+      defaultReasoning: "",
+      reasoningOptions: [
+        { value: "low", name: "Low" },
+        { value: "medium", name: "Medium" },
+        { value: "high", name: "High" },
+        { value: "xhigh", name: "XHigh" },
+      ],
+    },
+  };
+  assert.equal(recommendedReasoningEffortForSelection(hydrogen), "high");
   assert.deepEqual(reasoningEffortOptionsForSelection({ ...value, localAgent: { ...value.localAgent, reasoningOptions: [] } }), []);
 });
 

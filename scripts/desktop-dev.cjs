@@ -154,6 +154,15 @@ function pinDevelopmentContracts(config) {
   console.log(`Development Core contracts: ${snapshot.coreDirectory} (${snapshot.hash.slice(0, 12)})`);
 }
 
+function buildDevelopmentRemoteWeb(config, run = runChecked) {
+  console.log('Building remote web assets...');
+  run(
+    process.execPath,
+    [path.join(config.root, 'web', 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--mode', 'remote', '--logLevel', 'warn'],
+    { cwd: path.join(config.root, 'web'), env: config.env },
+  );
+}
+
 function track(child) {
   const closed = new Promise(resolve => {
     child.once('error', error => resolve({ error }));
@@ -202,6 +211,7 @@ async function runDevelopment(config, dependencies = {}) {
   const electronPath = dependencies.electronPath || require(path.join(config.root, 'web', 'node_modules', 'electron'));
   await (dependencies.prepare || prepareDevelopment)(config);
   (dependencies.pinContracts || pinDevelopmentContracts)(config);
+  await (dependencies.buildRemoteWeb || buildDevelopmentRemoteWeb)(config);
   await checkPorts(config);
   const start = dependencies.spawn || spawn;
   const signals = dependencies.signals || process;
@@ -256,4 +266,4 @@ async function main(args) {
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { resolveDevConfig, assertPortAvailable, assertPortsAvailable, prepareDevelopment, pinDevelopmentContracts, runDevelopment };
+module.exports = { resolveDevConfig, assertPortAvailable, assertPortsAvailable, prepareDevelopment, pinDevelopmentContracts, buildDevelopmentRemoteWeb, runDevelopment };

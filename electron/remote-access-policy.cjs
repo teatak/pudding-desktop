@@ -14,6 +14,7 @@ const ID = "[A-Za-z0-9_-]+";
 const INPUT_REQUEST_ID = "(?:[A-Za-z0-9_-]|%3[Aa]|:)+";
 const ROUTES = [
   ["GET", /^\/remote\/models\/(?:antigravity|codex)$/],
+  ["GET", /^\/remote\/quota\/antigravity$/],
   ["GET", /^\/remote\/codex\/account$/], ["POST", /^\/remote\/codex\/account\/select$/],
   ["GET", /^\/assistant$/], ["POST", /^\/assistant\/open$/],
   ["GET", new RegExp(`^/sessions/${ID}/assistant-tasks$`)],

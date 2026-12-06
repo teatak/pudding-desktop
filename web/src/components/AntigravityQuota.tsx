@@ -10,10 +10,8 @@ import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
-import { openExternalURL } from "@/lib/desktopBridge";
 import { cn } from "@/lib/utils";
 
-const usageURL = "https://antigravity.google.com/remote?settingsOpen=true&settingsScreen=Models";
 const actionClass = cn(
   "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:text-foreground",
   appPopoverItemStateClassName,
@@ -22,19 +20,6 @@ const actionClass = cn(
 export function AntigravityQuota({ token, remote }: { token: string; remote: boolean }) {
   const { t } = useI18n();
   const label = t("picker.viewQuota");
-  if (remote) {
-    return (
-      <AppTooltip content={label} side="top">
-        <a href={usageURL} target="_blank" rel="noreferrer" aria-label={label} className={actionClass}
-          onClick={(event) => {
-            event.preventDefault();
-            void openExternalURL(event.currentTarget.href);
-          }}>
-          <Gauge aria-hidden className="size-3.5" />
-        </a>
-      </AppTooltip>
-    );
-  }
   return (
     <Popover>
       <AppTooltip content={label} side="top">
@@ -52,13 +37,13 @@ export function AntigravityQuota({ token, remote }: { token: string; remote: boo
         side="bottom"
         sideOffset={6}
       >
-        <QuotaPanel token={token} />
+        <QuotaPanel token={token} remote={remote} />
       </AppPopoverContent>
     </Popover>
   );
 }
 
-function QuotaPanel({ token }: { token: string }) {
+function QuotaPanel({ token, remote }: { token: string; remote: boolean }) {
   const { t, locale } = useI18n();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -69,7 +54,7 @@ function QuotaPanel({ token }: { token: string }) {
   const key = queryKeys.localAgentQuota();
   const quota = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => fetchLocalAgentQuota(token, { signal }),
+    queryFn: ({ signal }) => fetchLocalAgentQuota(token, { remote, signal }),
     staleTime: 60_000,
     gcTime: Infinity,
     retry: false,
@@ -77,7 +62,7 @@ function QuotaPanel({ token }: { token: string }) {
     refetchOnReconnect: false,
   });
   const refresh = useMutation({
-    mutationFn: () => fetchLocalAgentQuota(token, { refresh: true }),
+    mutationFn: () => fetchLocalAgentQuota(token, { refresh: true, remote }),
     onSuccess: (snapshot) => queryClient.setQueryData(key, snapshot),
   });
   const loading = quota.isFetching || refresh.isPending;

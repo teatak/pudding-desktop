@@ -119,6 +119,51 @@ for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antig
   assert.equal(status(), undefined);
 });
 
+test("remote Antigravity quota opens the native popover over the remote API instead of window.open", async (t) => {
+  const { AntigravityQuota } = await server.ssrLoadModule("/src/components/AntigravityQuota.tsx");
+  const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
+  const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
+  const { configureRemoteAPIBase, initAPIBase } = await server.ssrLoadModule("/src/state/apiBase.ts");
+  configureRemoteAPIBase("fixture");
+  configureCookieAuthentication(true);
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  let openedExternal = 0;
+  const origOpen = window.open;
+  window.open = () => { openedExternal++; return null; };
+  t.after(async () => {
+    window.open = origOpen;
+    await act(() => root.unmount());
+    client.clear(); container.remove();
+    configureCookieAuthentication(false); initAPIBase();
+  });
+
+  const quotaPaths: string[] = [];
+  t.mock.method(globalThis, "fetch", (url: string) => {
+    const parsed = new URL(url, "http://localhost");
+    quotaPaths.push(parsed.pathname + parsed.search);
+    return Promise.resolve(Response.json({
+      groups: [{ name: "Gemini", windows: [{ window: "5h", remainingFraction: 0.8 }] }],
+    }));
+  });
+
+  await act(() => root.render(createElement(QueryClientProvider, { client },
+    createElement(AppTooltipProvider, null,
+      createElement(AntigravityQuota, { token: "", remote: true })))));
+  const trigger = container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.viewQuota")}"]`)!;
+  assert.ok(trigger, "remote quota trigger should render a button, not an external link");
+  await act(async () => { trigger.click(); await tick(); });
+  assert.equal(openedExternal, 0, "remote quota must not open a blank external tab");
+  assert.deepEqual(quotaPaths, ["/d/fixture/api/remote/quota/antigravity"]);
+  const dialog = document.querySelector(`[aria-label="${translate("picker.quotaAccount")}"]`);
+  assert.ok(dialog?.textContent?.includes("Gemini"));
+
+  const refreshBtn = dialog!.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.quotaRefresh")}"]`)!;
+  await act(async () => { refreshBtn.click(); await tick(); });
+  assert.deepEqual(quotaPaths, ["/d/fixture/api/remote/quota/antigravity", "/d/fixture/api/remote/quota/antigravity?refresh=1"]);
+});
+
 test("connecting an Agent waits for the remembered model and creates the session with that model", async (t) => {
   const { NewAgentSessionButton } = await server.ssrLoadModule("/src/components/DraftConversation.tsx");
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");

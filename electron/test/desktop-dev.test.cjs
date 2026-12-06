@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
 const { EventEmitter } = require('node:events');
-const { resolveDevConfig, assertPortsAvailable, prepareDevelopment, runDevelopment } = require('../../scripts/desktop-dev.cjs');
+const { resolveDevConfig, assertPortsAvailable, prepareDevelopment, buildDevelopmentRemoteWeb, runDevelopment } = require('../../scripts/desktop-dev.cjs');
 
 function fixture(t, overrides = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pudding-dev-launch-'));
@@ -178,7 +178,7 @@ test('normal exit closes only the owned Vite and never signals exited Electron',
   const vite = childFixture(), electron = childFixture(true), calls = [];
   const signals = new EventEmitter();
   await runDevelopment(config, {
-    checkPorts: async () => {}, prepare: () => {}, pinContracts: () => {}, waitForVite: async () => {}, signals,
+    checkPorts: async () => {}, prepare: () => {}, pinContracts: () => {}, buildRemoteWeb: () => {}, waitForVite: async () => {}, signals,
     electronPath: '/isolated/electron',
     spawn: (file, args, opts) => {
       calls.push({ file, args, opts });
@@ -202,7 +202,7 @@ test('launcher interruption requests graceful Electron exit by disconnecting IPC
   const vite = childFixture(), electron = childFixture(true);
   let count = 0;
   await runDevelopment(config, {
-    checkPorts: async () => {}, prepare: () => {}, pinContracts: () => {}, waitForVite: async () => {}, signals,
+    checkPorts: async () => {}, prepare: () => {}, pinContracts: () => {}, buildRemoteWeb: () => {}, waitForVite: async () => {}, signals,
     electronPath: '/isolated/electron',
     spawn: () => {
       if (++count === 1) return vite;
@@ -217,10 +217,41 @@ test('launcher interruption requests graceful Electron exit by disconnecting IPC
 test('Vite startup failure prevents Electron launch and cleans up owned children', async t => {
   const config = fixture(t), vite = childFixture(); let count = 0;
   await assert.rejects(runDevelopment(config, {
-    checkPorts: async () => {}, prepare: () => {}, pinContracts: () => {}, signals: new EventEmitter(),
+    checkPorts: async () => {}, prepare: () => {}, pinContracts: () => {}, buildRemoteWeb: () => {}, signals: new EventEmitter(),
     electronPath: '/isolated/electron', waitForVite: async () => { throw new Error('Vite unavailable'); },
     spawn: () => { count++; return vite; },
   }), /Vite unavailable/);
   assert.equal(count, 1);
   assert.deepEqual(vite.kills, ['SIGTERM']);
+});
+
+test('development launcher builds remote web assets with pinned contracts before starting Vite and Electron', async t => {
+  const config = fixture(t);
+  const order = [];
+  const vite = childFixture(), electron = childFixture(true);
+  let count = 0;
+  await runDevelopment(config, {
+    checkPorts: async () => {},
+    prepare: () => { order.push('prepare'); },
+    pinContracts: current => { current.env.PUDDING_CONTRACTS_DIR = '/pinned/contracts'; order.push('pinContracts'); },
+    buildRemoteWeb: current => {
+      order.push(`buildRemoteWeb:${current.env.PUDDING_CONTRACTS_DIR}`);
+      const calls = [];
+      buildDevelopmentRemoteWeb(current, (file, args, options) => calls.push({ file, args, options }));
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].file, process.execPath);
+      assert.deepEqual(calls[0].args, [path.join(config.root, 'web', 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--mode', 'remote', '--logLevel', 'warn']);
+      assert.equal(calls[0].options.cwd, path.join(config.root, 'web'));
+      assert.equal(calls[0].options.env.PUDDING_CONTRACTS_DIR, '/pinned/contracts');
+    },
+    waitForVite: async () => {},
+    signals: new EventEmitter(),
+    electronPath: '/isolated/electron',
+    spawn: () => {
+      order.push(++count === 1 ? 'spawn:vite' : 'spawn:electron');
+      if (count === 2) queueMicrotask(() => electron.finish());
+      return count === 1 ? vite : electron;
+    },
+  });
+  assert.deepEqual(order, ['prepare', 'pinContracts', 'buildRemoteWeb:/pinned/contracts', 'spawn:vite', 'spawn:electron']);
 });

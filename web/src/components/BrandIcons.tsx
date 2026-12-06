@@ -513,12 +513,14 @@ export function BrandIcon({
         <span
           data-brand-icon={normalizedName}
           className={cn(
-            "inline-grid aspect-square shrink-0 place-items-center overflow-hidden rounded-[22%] bg-[#FF6900] p-[7%] text-white",
+            "inline-grid aspect-square shrink-0 place-items-center overflow-hidden rounded-[22%] bg-[#FF6900] text-white",
             markSizeClassByToken[size],
             className,
           )}
         >
-          <BrandMark className={cn("block size-full", iconClassName)} name={normalizedName} />
+          <span className="grid size-full place-items-center p-[7%]">
+            <BrandMark className={cn("block size-full", iconClassName)} name={normalizedName} />
+          </span>
         </span>
       );
     }

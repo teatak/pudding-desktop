@@ -108,11 +108,6 @@ export function recommendedReasoningEffortForSelection(selection: ResolvedModelS
   if (configured && options.includes(configured)) {
     return configured;
   }
-  // ACP only reports a current value for the selected model. Let agy
-  // choose when the other model's presets have no declared default.
-  if (selection.localAgent && selection.provider === "local_agent:antigravity") {
-    return "";
-  }
   if (GEMINI_XHIGH_MODELS.has(normalizeGeminiModelID(selection.model)) && options.includes("high")) {
     return "high";
   }

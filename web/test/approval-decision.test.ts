@@ -447,9 +447,11 @@ test("ACP command approval renders source badge, combined command/cwd, native fl
 for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko", "es", "de", "fr"]) test(`${locale}: ACP standard permission options are localized without losing custom scopes`, async () => {
   const options = [
     { optionId: "once", name: "Allow", kind: "allow_once", key: "allowOnce" },
+    { optionId: "session", name: "Allow for session", kind: "allow_session", key: "allowSession" },
     { optionId: "always", name: "Always Allow", kind: "allow_always", key: "allowAlways" },
     { optionId: "reject-once", name: "Deny", kind: "reject_once", key: "rejectOnce" },
     { optionId: "reject-always", name: "Always Deny", kind: "reject_always", key: "rejectAlways" },
+    { optionId: "session-target", name: "python3 -c 'print(42)'", kind: "allow_session", key: "allowSession" },
     { optionId: "custom-scope", name: "Allow commands in this directory", kind: "allow_always", key: "allowAlways" },
     { optionId: "custom-kind", name: "Inspect before deciding", kind: "custom", key: null },
   ];
@@ -465,7 +467,7 @@ for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko", "es", "de", "fr"]) tes
         assert.notEqual(translate(key, locale), key);
         assert.ok(choices[index].textContent?.includes(translate(key, locale)));
       }
-      if (index >= 4) assert.ok(choices[index].textContent?.includes(option.name), "custom semantics must remain visible");
+      if (index >= 5) assert.ok(choices[index].textContent?.includes(option.name), "custom semantics must remain visible");
     }
   } finally { await ui.cleanup(); }
 });

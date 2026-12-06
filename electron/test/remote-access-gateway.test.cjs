@@ -103,6 +103,9 @@ async function fixture(t, { watching = true, lineEnding = "\n", mode = "lan" } =
       if (["/remote/models/antigravity", "/remote/models/codex"].includes(req.url)) {
         return json(res, 200, { models: [{ id: "fixture", displayName: "Fixture", reasoningOptions: [], defaultReasoning: "" }] });
       }
+      if (req.url === "/remote/quota/antigravity" || req.url === "/remote/quota/antigravity?refresh=1") {
+        return json(res, 200, { groups: [{ name: "Gemini", windows: [{ window: "5h", remainingFraction: 0.75 }] }] });
+      }
       if (req.url === "/assistant" || req.url === "/assistant/open") return json(res, 200, {
         assistant: { name: "Puddy", sessionID: "assistant1", appearance: { version: 1 }, userName: "owner", appearanceHistory: [] },
         memories: [{ content: "private preference" }],
@@ -222,6 +225,14 @@ test("HTTP public gateway rejects private/control/encoded paths and serves only 
   const asset = await request(f.base, f.remotePath("/phone.js")); assert.equal(asset.status, 200);
   if (process.platform !== "win32") assert.equal((await request(f.base, f.remotePath("/escape.json"))).status, 404);
   assert.equal((await request(f.base, f.remotePath("/private.json"))).status, 404);
+});
+
+test("HTTP static gateway reports missing remote assets directory instead of leaking ENOENT", { timeout: 5000 }, async (t) => {
+  const f = await fixture(t);
+  f.gateway.staticDir = path.join(f.gateway.staticDir, "missing");
+  const response = await request(f.base, f.remotePath("/pair"));
+  assert.equal(response.status, 503);
+  assert.deepEqual(response.json(), { error: "remote_web_assets_missing" });
 });
 
 test("HTTP business dispatch fails closed while authorization watch is unavailable", { timeout: 5000 }, async (t) => {
@@ -478,6 +489,12 @@ for (const mode of ["lan", "relay"]) {
       assert.deepEqual(f.calls.at(-1).body, body);
       assert.equal(f.calls.at(-1).headers["x-pudding-request-source"], "remote");
     }
+    const quota = f.remotePath("/api/remote/quota/antigravity");
+    assert.equal((await request(f.base, quota)).status, 401);
+    const quotaRes = await request(f.base, quota + "?refresh=1", signedIn);
+    assert.equal(quotaRes.status, 200);
+    assert.equal(quotaRes.json().groups[0].name, "Gemini");
+    assert.equal(f.calls.at(-1).path, "/remote/quota/antigravity?refresh=1");
     const account = f.remotePath("/api/remote/codex/account");
     assert.equal((await request(f.base, account)).status, 401);
     assert.equal((await request(f.base, account, signedIn)).json().active, "saved");
@@ -487,7 +504,7 @@ for (const mode of ["lan", "relay"]) {
     assert.equal((await request(f.base, account + "/select", { ...select, ...signedIn })).status, 200);
     assert.deepEqual(f.calls.at(-1).body, select.body);
     for (const [method, path] of [
-      ["GET", "/desktop/local-agent-catalog"], ["GET", "/desktop/codex/account"], ["GET", "/desktop/codex/models"],
+      ["GET", "/desktop/local-agent-catalog"], ["GET", "/desktop/local-agent-quota"], ["GET", "/desktop/codex/account"], ["GET", "/desktop/codex/models"],
       ["POST", "/desktop/codex/account/login"], ["POST", "/desktop/codex/account/logout"],
       ["POST", "/remote/codex/account/login"], ["POST", "/remote/codex/account/logout"],
     ]) {

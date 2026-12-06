@@ -169,7 +169,8 @@ class RemoteAccessGateway {
     if (!this.staticDir) throw error("remote_web_assets_missing", 503);
     const entry = pathname === "/" || pathname === "/index.html" || pathname === "/pair" || /^\/s\/[A-Za-z0-9_-]+$/.test(pathname);
     const relative = entry ? "index.html" : pathname.replace(/^\//, "");
-    const root = await fs.realpath(this.staticDir);
+    let root;
+    try { root = await fs.realpath(this.staticDir); } catch { throw error("remote_web_assets_missing", 503); }
     let filename;
     try { filename = await fs.realpath(path.join(root, relative)); } catch { throw error(entry ? "remote_web_assets_missing" : "remote_asset_not_found", entry ? 503 : 404); }
     if (!filename.startsWith(root + path.sep) || !(await fs.stat(filename)).isFile()) throw error("remote_asset_not_found", 404);

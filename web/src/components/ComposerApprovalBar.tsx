@@ -677,6 +677,7 @@ function agentPermissionOptionIcon(kind: string): LucideIcon {
   switch (kind) {
     case "allow_once":
       return Check;
+    case "allow_session":
     case "allow_always":
       return ShieldCheck;
     case "reject_once":
@@ -690,6 +691,7 @@ function agentPermissionOptionIcon(kind: string): LucideIcon {
 function agentPermissionOptionLabel(option: { name: string; kind: string }, t: (key: string) => string) {
   const known: Record<string, { key: string; names: RegExp }> = {
     allow_once: { key: "allowOnce", names: /^(allow|approve)( once)?$/i },
+    allow_session: { key: "allowSession", names: /^(allow|approve) for (this )?(session|conversation)$/i },
     allow_always: { key: "allowAlways", names: /^(allow always|always allow)$/i },
     reject_once: { key: "rejectOnce", names: /^(deny|reject)( once)?$/i },
     reject_always: { key: "rejectAlways", names: /^(deny always|always deny|reject always|always reject)$/i },
@@ -706,6 +708,8 @@ function agentPermissionOptionDescription(kind: string, t: (key: string) => stri
   switch (kind) {
     case "allow_once":
       return t("transcript.approvalAgentOption.allowOnce");
+    case "allow_session":
+      return t("transcript.approvalAgentOption.allowSession");
     case "allow_always":
       return t("transcript.approvalAgentOption.allowAlways");
     case "reject_once":
