@@ -17,6 +17,9 @@ const {
   systemPreferences,
   webContents,
 } = require("electron");
+if (process.platform === "win32" && app?.commandLine) {
+  app.commandLine.appendSwitch("enable-features", "FluentOverlayScrollbars");
+}
 const { createScheduledTaskNotifier } = require("./scheduled-task-notifications.cjs");
 const { createBackgroundNotifier, deliverNotification } = require("./background-notifications.cjs");
 // Only macOS self-updates. Store packages use StoreUpdateQuery; unpacked Windows

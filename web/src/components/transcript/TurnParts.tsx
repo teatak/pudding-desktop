@@ -2440,7 +2440,7 @@ function RawToolDataButton({
                 <TabsContent
                   key={value}
                   value={value}
-                  className="pudding-markdown min-h-0 text-xs data-[state=active]:flex data-[state=active]:flex-col [&>.code-block-wrap]:flex-1 [&_.code-block-scroll]:flex-1 [&_.code-block-scroll]:[scrollbar-gutter:stable]"
+                  className="pudding-markdown min-h-0 text-xs data-[state=active]:flex data-[state=active]:flex-col [&>.code-block-wrap]:flex-1 [&_.code-block-scroll]:flex-1"
                 >
                   <CodeBlock code={rawJSON} lang="json" actionTabIndex={0} />
                 </TabsContent>

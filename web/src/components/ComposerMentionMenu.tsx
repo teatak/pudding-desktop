@@ -63,7 +63,7 @@ export function ComposerMentionMenu({
       ) : (
         <div
           ref={listRef}
-          className="grid max-h-[20.25rem] gap-1 overflow-y-auto p-1"
+          className="grid max-h-[20.25rem] gap-1 overflow-y-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {sections.map((section) => (
             <div key={section.id} className="contents">

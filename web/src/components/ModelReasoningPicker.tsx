@@ -708,7 +708,7 @@ export function ModelReasoningPicker({
                   role="group"
                   aria-label={t("picker.sources")}
                   contentKey={selectableProfiles.length}
-                  className="hidden w-12 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/40 p-1.5 sm:flex"
+                  className="hidden w-12 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/40 p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex"
                 >
                   {selectableProfiles.map((profile, index) => <div key={profile.id} className={profile.localAgent && index > 0 && !selectableProfiles[index - 1].localAgent ? "mt-0.5 border-t border-border/50 pt-1" : undefined}>
                     <AppTooltip content={profile.displayName} side="right">
@@ -738,7 +738,7 @@ export function ModelReasoningPicker({
                 <ScrollFadeArea
                   key={viewedProfile.id}
                   contentKey={`${viewedProfile.models.length}:${viewingCodex ? codexModels.fetchStatus : agentStatus.fetchStatus}`}
-                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-gutter:stable]"
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
                   {showCodexAccount && <CodexAccountStatus catalog={codex} action={codexAction} manageAccounts={capabilities.configuration} />}
                   {showAgentPlaceholder ? (
