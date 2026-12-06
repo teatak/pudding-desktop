@@ -1,5 +1,5 @@
 import { pluginIconURL, skillIconURL, type PluginDefinition, type Skill } from "@/api/client";
-import { type ComposerMentionKind, type ComposerMentionReference } from "@/components/composerMentionReferences";
+import { mentionInsertText, type ComposerMentionReference } from "@/components/composerMentionReferences";
 import { pluginDisplayDescription, pluginDisplayName } from "@/components/PluginIdentity";
 import { pluginIDAliases } from "@/lib/pluginIDs";
 import type { StudioItem } from "@/contracts/studio";
@@ -78,14 +78,6 @@ export function buildComposerMentionReferences({
       .map((item) => studioToMentionReference(item, t)),
     ...skills.map((skill) => skillToMentionReference(skill, token)),
   ];
-}
-
-// 所有 @ 引用统一为 @<类型>/<ID>(<名称>)：ID 原样交给工具使用；括号里是菜单里显示的名称，只为阅读，
-// 与 ID 相同时省略。名称里的换行等空白压成一个空格，引用不会断成多行。
-// 模型侧的含义：通用格式与 plugin、skill 写在 core 的系统提示词（User Mentions），widget 写在小组件创作插件的说明里。
-function mentionInsertText(kind: ComposerMentionKind, id: string, label: string) {
-  const name = label.replace(/\s+/g, " ").trim();
-  return `@${kind}/${id}${name && name !== id ? `(${name})` : ""}`;
 }
 
 // 小组件引用的含义写在小组件创作插件的说明里（mcp/widgetTools.ts），随 Available Plugins 进入系统提示词。

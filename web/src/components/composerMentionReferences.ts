@@ -101,6 +101,14 @@ export function filterComposerMentionReferences(
   return references.filter((reference) => referenceMatchesQuery(reference, raw));
 }
 
+// 所有 @ 引用统一为 @<类型>/<ID>(<名称>)：ID 原样交给工具使用；括号里是菜单里显示的名称，只为阅读，
+// 与 ID 相同时省略。名称里的换行等空白压成一个空格，引用不会断成多行。
+// 模型侧的含义：通用格式与 plugin、skill 写在 core 的系统提示词（User Mentions），widget 写在小组件创作插件的说明里。
+export function mentionInsertText(kind: ComposerMentionKind, id: string, label: string) {
+  const name = label.replace(/\s+/g, " ").trim();
+  return `@${kind}/${id}${name && name !== id ? `(${name})` : ""}`;
+}
+
 export function buildSessionMentionReferences({ sessions, projects, currentSessionID, currentProjectID, noProjectLabel }: {
   sessions: Array<{ id: string; title: string; projectID?: string; archivedAt?: string; lastActivityAt: string }>;
   projects: Array<{ id: string; name: string }>;
@@ -123,7 +131,7 @@ export function buildSessionMentionReferences({ sessions, projects, currentSessi
       return {
         kind: "session", id: session.id, label, description: projectName,
         searchText: `${label} ${projectName}`,
-        insertText: `@session/${session.id}${label !== session.id ? `(${label.replace(/\s+/g, " ")})` : ""}`,
+        insertText: mentionInsertText("session", session.id, label),
       };
     });
 }

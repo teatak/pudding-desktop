@@ -25,7 +25,7 @@ const { TurnParts, partsFromMessages, partsFromOverlay, mergeHostToolParts } = a
 const { extractTurnPlan } = await server.ssrLoadModule("/src/components/transcript/turnPlan.ts");
 const { TurnPlanCard } = await server.ssrLoadModule("/src/components/transcript/TurnPlanCard.tsx");
 const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
-const { toolIcon } = await server.ssrLoadModule("/src/lib/toolPresentation.ts");
+const { toolIcon, puddingHostToolKind } = await server.ssrLoadModule("/src/lib/toolPresentation.ts");
 
 const { ProjectFileViewer } = await server.ssrLoadModule("/src/components/project/ProjectFileViewer.tsx");
 const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
@@ -612,6 +612,13 @@ for (const live of [false, true]) {
     assert.deepEqual(parts, before, "canonical and overlay records are not removed or paired by name");
   });
 }
+
+test("puddingHostToolKind recognizes 12-char Base32 and legacy 16-hex host tool names without matching demo names", () => {
+  assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_7k3m9p2q4r8x_discover_tools"), "tools");
+  assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_7k3m9p2q4r8x_run_tool"), "call");
+  assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_e40da5cc3d9d00dc_run_tool"), "call");
+  assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_demo_run_tool"), undefined);
+});
 
 for (const live of [false, true]) for (const raw of [false, true]) {
   test(`${live ? "live" : "canonical"} catalog-only greeting renders a normal tool even with raw info ${raw}`, () => {

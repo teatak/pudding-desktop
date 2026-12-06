@@ -273,7 +273,7 @@ function metadataFor(name: string | undefined) {
 // Presentation only: this identifies transport records, never grants permission
 // or associates an ACP call with a particular business tool invocation.
 export function puddingHostToolKind(name: string | undefined): "tools" | "call" | undefined {
-  const tool = name?.match(/^(?:codex\.|antigravity\.mcp_pudding_host_[0-9a-f]{16}_)(\w+)$/)?.[1];
+  const tool = name?.match(/^(?:codex\.|antigravity\.mcp_pudding_host_(?:[0-9a-f]{16}|[0-9a-hjkmnp-tv-z]{12})_)(\w+)$/)?.[1];
   if (tool === "discover_tools" || tool === "pudding_tools") return "tools";
   if (tool === "run_tool" || tool === "pudding_call") return "call";
 }
