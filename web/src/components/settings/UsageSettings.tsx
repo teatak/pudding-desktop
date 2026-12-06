@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useModelCatalog } from "@/hooks/useModelCatalog";
 import { useI18n } from "@/i18n";
 import { formatModelLabel } from "@/lib/model";
 import {
@@ -63,7 +64,8 @@ export function UsageSettings({ token }: { token: string }) {
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
 
   const byKey = useModelDisplayNameStore((state) => state.byKey);
-  const displayNameByModel = useMemo(() => buildDisplayNameByModel(byKey), [byKey]);
+  const { profiles } = useModelCatalog(token, true);
+  const displayNameByModel = useMemo(() => buildDisplayNameByModel(byKey, profiles), [byKey, profiles]);
 
   const usageQuery = useQuery({
     queryKey: queryKeys.usageDaily(USAGE_QUERY_DAYS),
@@ -176,8 +178,8 @@ export function UsageSettings({ token }: { token: string }) {
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 type UsageMetricData = { detail?: string; label: string; value: string };
 
-function UsageModelIcon({ model }: { model: string }) {
-  const brand = providerBrandForModel(model);
+function UsageModelIcon({ displayName, model }: { displayName?: string; model: string }) {
+  const brand = providerBrandForModel(model) || providerBrandForModel(displayName);
   if (!brand) {
     return (
       <span className="grid size-4 shrink-0 place-items-center rounded-[5px] bg-muted text-[10px] font-medium text-muted-foreground">
@@ -246,7 +248,7 @@ function UsageOverview({
             variant="secondary"
             onClick={onClearModel}
           >
-            <UsageModelIcon model={selectedModel} />
+            <UsageModelIcon displayName={resolveModelLabel(selectedModel)} model={selectedModel} />
             <span className="max-w-44 truncate">{resolveModelLabel(selectedModel)}</span>
             <X aria-hidden className="size-3.5 text-muted-foreground" />
             <span className="sr-only">{t("settings.usage.clearModelFilter")}</span>
@@ -549,7 +551,7 @@ function UsageModelBreakdownCard({
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2">
-                      <UsageModelIcon model={item.model} />
+                      <UsageModelIcon displayName={resolveModelLabel(item.model)} model={item.model} />
                       <span className="truncate text-sm font-medium text-foreground">
                         {resolveModelLabel(item.model)}
                       </span>

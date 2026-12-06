@@ -111,11 +111,13 @@ test("buildModelChartData groups top 4 models and folds remaining into other", (
   assert.equal(chart.data[0].totalTokens, 1550);
 });
 
-test("buildDisplayNameByModel extracts model id from provider:model keys", () => {
+test("buildDisplayNameByModel extracts model id from provider:model and local_agent:provider:model keys", () => {
   const map = buildDisplayNameByModel({
-    "agy:gemini-4-neon": "Gemini 4 Neon",
+    "local_agent:antigravity:gemini-pro-orchestrator-neon": "Orchestrator (Neon)",
+    "ollama:qwen3:8b": "Qwen3 8B",
     "mimo:mimo-v2.5": "MiMo V2.5",
   });
-  assert.equal(map.get("gemini-4-neon"), "Gemini 4 Neon");
+  assert.equal(map.get("gemini-pro-orchestrator-neon"), "Orchestrator (Neon)");
+  assert.equal(map.get("qwen3:8b"), "Qwen3 8B");
   assert.equal(map.get("mimo-v2.5"), "MiMo V2.5");
 });
