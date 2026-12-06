@@ -92,7 +92,7 @@
 - 模型侧明确识别会话引用，选择引用本身不触发跨会话操作。
 
 开发联调通过 `PUDDING_CORE_DIR` 使用配套 Core 源码。
-合并时，`core.lock.json` 同步锁定到配套 Core PR #45 的合并提交；默认构建即可包含本功能。开发联调仍可使用上述本地源码覆盖。
+合并时，`core.lock.json` 同步锁定到已验证的配套 Core 提交，包含会话协作及后续回归修复；默认构建即可使用。开发联调仍可使用上述本地源码覆盖。
 
 ## 验证清单
 
@@ -116,15 +116,18 @@
 | `cd web && node --test test/tool-name-localization.test.ts` | 12 项通过，包含三种会话工具的八语言名称、说明和图标 |
 | Store v74 → v75 升级、fresh schema 与任务投影 SQL | SQLite 实际执行通过，旧记录默认回报，显式关闭值持久化 |
 | `node scripts/web-build.cjs` 的类型检查与 desktop 构建；`cd web && node node_modules/vite/bin/vite.js build --mode remote` | 均通过；使用与 lockfile 一致的直接依赖版本和配套 Core 开发契约 |
-| Core 全套 CI | [Core CI #477](https://github.com/teatak/pudding-core/actions/runs/47650558386) 全部通过：`make test`、文件安全回归、语言服务 race 检查、`make schema-check`、`make daemon`、真实 Go/TypeScript 语言服务集成及密钥扫描 |
-| 合并后的 Core 锁定与依赖检查 | `core.lock.json` 锁定到 Core PR #45 的合并提交，代码树与上述 CI 通过版本一致；`node --test electron/test/core-dependency.test.cjs` 16 项通过，覆盖锁定切换、发布校验、本地源码联调和契约快照 |
+| Core 全套 CI | [Core CI #480](https://github.com/teatak/pudding-core/actions/runs/47654228020) 全部通过：`make test`、文件安全回归、语言服务 race 检查、`make schema-check`、`make daemon`、真实 Go/TypeScript 语言服务集成及密钥扫描 |
+| 合并后的 Core 锁定与依赖检查 | `core.lock.json` 锁定到已验证的配套 Core 主干提交，代码树与上述 CI 通过的合并预览一致；`node --test electron/test/core-dependency.test.cjs` 16 项通过，覆盖锁定切换、发布校验、本地源码联调和契约快照 |
+
+归档取消回报已补充 API 回归：目标空闲但队首正在编辑时，归档能自动回报排队任务的取消状态；`collect_result: false` 仍不回报、不唤醒。该回归的两组用例已纳入上述完整 Core CI。
 
 原生 Electron 联调与真实模型跨会话操作尚未实测；以上交互验证使用现有 Vite/JSDOM 测试环境。
 
 ## 配套变更
 
 - [Core PR #45](https://github.com/teatak/pudding-core/pull/45)：会话工具、任务派发、结果回收与迁移。
+- [Core PR #46](https://github.com/teatak/pudding-core/pull/46)：补齐归档取消排队任务后的来源回报。
 - [Desktop PR #1](https://github.com/teatak/pudding-desktop/pull/1)：会话引用二级菜单、工具显示与本文档。
 
-两仓使用同名开发分支 `codex/session-interoperability-20261206`。
+初始实现使用同名开发分支 `codex/session-interoperability-20261206`；日常联调可使用上述已合并的主干版本。
 
