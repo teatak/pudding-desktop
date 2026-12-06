@@ -6,6 +6,13 @@ promotional images unless the owner explicitly requests a change.
 
 ## Routine release
 
+### Default release conventions (unless specified otherwise)
+
+- **Version**: Determined by the release agent using SemVer based on `desktop` and `core` changes since the last published release (patch for fixes or minor tweaks, minor for new features).
+- **Platforms**: Build and release both macOS and Windows Store stable channels by default.
+- **Changes and worktree**: Include all changes since the previous release; review, commit, and push existing worktree changes before starting the build unless told otherwise.
+- **Core pin**: Check `pudding-core` for newer changes (including pending worktree edits), commit and push them first, then update `core.lock.json` and run `npm run core:prepare`.
+
 After the version, core pin and release notes are committed and pushed:
 
 ```sh
