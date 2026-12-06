@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Broom, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, RotateCcw } from "@/components/icons";
+import { Broom, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, RotateCcw } from "@/components/icons";
 import { AppTooltip, AppTooltipProvider } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -40,9 +40,12 @@ import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
 import { useSessionModelSettings } from "@/hooks/useSessionModelSettings";
 import { formatModelLabel } from "@/lib/model";
+import { openExternalURL } from "@/lib/desktopBridge";
 import { cn } from "@/lib/utils";
 import { providerBrandForModel } from "@/provider/presets";
 import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
+
+const agyInstallURL = "https://antigravity.google/download/";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
 
 type ModelReasoningPickerProps = {
@@ -741,7 +744,19 @@ export function ModelReasoningPicker({
                   {showAgentPlaceholder ? (
                     <div role="status" className="space-y-2 p-2.5 text-xs text-muted-foreground">
                       <p>{t(agentStatus.isFetching ? "picker.agentLoading" : agentStatus.error ? "picker.agentUnavailable" : "picker.agentNotInstalled")}</p>
-                      {!agentStatus.isFetching && <p>{t("picker.agentSetup")}</p>}
+                      {!agentStatus.isFetching && (
+                        <>
+                          <p>{t("picker.agentSetup")}</p>
+                          <button
+                            type="button"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                            onClick={() => void openExternalURL(agyInstallURL)}
+                          >
+                            <span>{t("picker.agentInstall")}</span>
+                            <ExternalLink className="size-3 shrink-0 opacity-75" aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
                       {!agentStatus.isFetching && agentStatus.error && <p className="break-words text-destructive">{agentStatus.error.message}</p>}
                     </div>
                   ) : (!viewingCodex || viewedProfile.models.length > 0) && (

@@ -6,6 +6,8 @@ export default {
   "codex.addAccount": "계정 추가",
   "codex.billing": "Codex는 이 계정의 ChatGPT 요금제를 사용합니다.",
   "codex.manageUsage": "사용량 보기",
+  "codex.notInstalled": "Codex CLI를 찾을 수 없습니다.",
+  "codex.setup": "공식 Codex CLI를 설치한 다음 여기에서 새로 고치세요.",
   "codex.install": "Codex CLI 설치",
   "codex.waiting": "브라우저에서 승인하기를 기다리는 중…",
   "codex.connected": "ChatGPT 계정이 연결되었습니다",

@@ -194,7 +194,15 @@ export function ConversationFrame({ layout, update, summary, sessionKey, title, 
       {/* Keep the input mounted through all three modes, including uploads and voice. */}
       <section id={panelID} data-studio-conversation={enabled || undefined} data-attention={summary.attention || undefined}
         data-session-id={enabled && visible && !docked ? sessionKey || undefined : undefined} hidden={enabled && docked}
-        aria-label={t("studio.conversation.title")} className={enabled ? "studio-conversation-surface flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-popover shadow-lg" : "h-full w-full"}>
+        tabIndex={enabled && !inline && !docked ? -1 : undefined}
+        onPointerDown={(event) => {
+          if (!enabled || inline || layout.mode !== "compact") return;
+          const target = event.target as HTMLElement | null;
+          if (!target?.closest('button,a,input,textarea,select,[contenteditable="true"]')) {
+            event.currentTarget.focus({ preventScroll: true });
+          }
+        }}
+        aria-label={t("studio.conversation.title")} className={enabled ? "studio-conversation-surface flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-popover shadow-lg outline-none" : "h-full w-full"}>
         {enabled && (inline && headerTarget ? createPortal(header, headerTarget) : header)}
         {enabled && layout.mode === "compact" && summary.attention && <button type="button" data-studio-attention-open
           className="flex w-full shrink-0 items-center gap-2 px-3 py-2 text-left text-xs text-destructive hover:bg-muted"

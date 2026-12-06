@@ -6,6 +6,7 @@ export default {
   "picker.agentUnavailable": "Impossible de démarrer Antigravity.",
   "picker.agentNotInstalled": "Antigravity CLI est introuvable.",
   "picker.agentSetup": "Installez la CLI officielle agy et lancez agy dans un terminal pour vous connecter, puis actualisez ici.",
+  "picker.agentInstall": "Installer Antigravity CLI",
   "picker.viewQuota": "Voir le quota",
   "picker.quotaAccount": "Quota du compte",
   "picker.quotaRefresh": "Actualiser le quota",

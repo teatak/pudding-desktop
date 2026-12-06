@@ -331,6 +331,8 @@ export default {
   "transcript.codeDiff": "Differenz",
   "transcript.codeDirectory": "Verzeichnis",
   "transcript.codeDiagnostics": "{count} Diagnostik",
+  "transcript.codeDiagnosticsChecked": "Geprüfte Dateien",
+  "transcript.codeDiagnosticsSkipped": "Wegen des Dateityps übersprungen: {count}",
   "transcript.codeFailedTests": "{count} Test- oder Paketfehler",
   "transcript.codeSymbols": "Symbole {count}",
   "transcript.codeLocations": "{count} Standorte",

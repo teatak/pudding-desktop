@@ -6,6 +6,7 @@ export default {
   "picker.agentUnavailable": "無法啟動 Antigravity。",
   "picker.agentNotInstalled": "未找到 Antigravity CLI。",
   "picker.agentSetup": "安裝官方 agy CLI，並在終端執行 agy 完成登入，然後點擊重新整理。",
+  "picker.agentInstall": "安裝 Antigravity CLI",
   "picker.viewQuota": "查看額度",
   "picker.quotaAccount": "帳號額度",
   "picker.quotaRefresh": "重新整理額度",

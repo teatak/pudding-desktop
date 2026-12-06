@@ -78,9 +78,27 @@ export function CodexAccountStatus({ catalog: { account, active, models }, actio
       {brand && <BrandIcon name="openai" className="size-4" />}{label}
     </Button>
   );
+  const installLink = (
+    <button
+      type="button"
+      className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      onClick={() => void openExternalURL(installURL)}
+    >
+      <span>{t("codex.install")}</span>
+      <ExternalLink className="size-3 shrink-0 opacity-75" aria-hidden="true" />
+    </button>
+  );
   if (!state && account.isPending) return <Spinner className="m-2 size-4" />;
   if (!state || account.error) return <div role="status">{t("codex.unavailable")} {button(t("common.refresh"), () => void account.refetch())}</div>;
-  if (manageAccounts && !state.installed && !state.accounts.length) return <div className="p-2 text-sm">{button(t("codex.install"), () => void openExternalURL(installURL))}</div>;
+  if (manageAccounts && !state.installed && !state.accounts.length) {
+    return (
+      <div data-codex-account role="status" className="space-y-2 p-2.5 text-xs text-muted-foreground">
+        <p>{t("codex.notInstalled")}</p>
+        <p>{t("codex.setup")}</p>
+        <div>{installLink}</div>
+      </div>
+    );
+  }
   if (state.pending) {
     return <div data-codex-account className="flex flex-wrap items-center gap-1 px-2 py-1 text-xs text-muted-foreground">
       <Spinner className="size-3" /><span role="status">{t("codex.waiting")}</span>
@@ -99,10 +117,16 @@ export function CodexAccountStatus({ catalog: { account, active, models }, actio
   const needsLogin = state.installed && (!active?.planEnabled || modelError instanceof APIError && modelError.code === "codex_signed_out");
   return (
     <div data-codex-account className="grid min-w-0 gap-1 px-2 py-1 text-xs text-muted-foreground empty:hidden">
+      {!state.installed && (
+        <div role="status" className="space-y-1.5 py-1">
+          <p>{t("codex.notInstalled")}</p>
+          <p>{t("codex.setup")}</p>
+        </div>
+      )}
       {message && <p role="status">{t(message)}</p>}
       {active?.signedIn && !active.planEnabled && <p>{t("codex.planDisabled")}</p>}
       {(!state.installed || needsLogin || modelError) && <div className="flex flex-wrap items-center gap-1">
-        {!state.installed && button(t("codex.install"), () => void openExternalURL(installURL))}
+        {!state.installed && installLink}
         {needsLogin && button(t("codex.continue"), () => action.mutate({ name: "login", id: active?.id }), true)}
         {modelError && button(t("common.refresh"), () => void models.refetch())}
       </div>}

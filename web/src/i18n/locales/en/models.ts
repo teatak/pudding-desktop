@@ -6,6 +6,8 @@ export default {
   "codex.addAccount": "Add account",
   "codex.billing": "Codex uses this account’s ChatGPT plan.",
   "codex.manageUsage": "View usage",
+  "codex.notInstalled": "Codex CLI not found.",
+  "codex.setup": "Install the official Codex CLI, then refresh here.",
   "codex.install": "Install Codex CLI",
   "codex.waiting": "Waiting for browser authorization…",
   "codex.connected": "ChatGPT account connected",

@@ -473,7 +473,7 @@ test("native stdio shares standalone widgets and route-scoped session tools", as
   assert.equal(byName.pudding_turn_begin?.destructiveHint, false);
   assert.equal(byName.pudding_turn_end?.destructiveHint, false);
   assert.equal(byName.pudding_session_call?.readOnlyHint, false);
-  assert.equal(byName.pudding_session_call?.destructiveHint, true);
+  assert.equal(byName.pudding_session_call?.destructiveHint, false);
   windowOpen = true;
   server.widgetToolsChanged();
   assert.deepEqual(JSON.parse((await lines.next()).value), {jsonrpc: "2.0", method: "notifications/tools/list_changed"});

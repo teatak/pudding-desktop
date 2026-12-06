@@ -331,6 +331,8 @@ export default {
   "transcript.codeDiff": "Différence",
   "transcript.codeDirectory": "Répertoire",
   "transcript.codeDiagnostics": "{count} diagnostic",
+  "transcript.codeDiagnosticsChecked": "Fichiers vérifiés",
+  "transcript.codeDiagnosticsSkipped": "Fichiers ignorés pour format non pris en charge : {count}",
   "transcript.codeFailedTests": "{count} échecs de tests ou de paquets",
   "transcript.codeSymbols": "Les symboles {count}",
   "transcript.codeLocations": "{count} emplacements",

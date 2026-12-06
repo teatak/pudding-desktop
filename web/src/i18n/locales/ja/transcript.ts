@@ -331,6 +331,8 @@ export default {
   "transcript.codeDiff": "差異",
   "transcript.codeDirectory": "ディレクトリ",
   "transcript.codeDiagnostics": "{count} 診断",
+  "transcript.codeDiagnosticsChecked": "診断したファイル",
+  "transcript.codeDiagnosticsSkipped": "未対応のファイル {count} 件をスキップ",
   "transcript.codeFailedTests": "テストまたはパッケージの失敗 {count} 件",
   "transcript.codeSymbols": "{count} シンボル",
   "transcript.codeLocations": "{count} 場所",

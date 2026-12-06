@@ -331,6 +331,8 @@ export default {
   "transcript.codeDiff": "차이점",
   "transcript.codeDirectory": "디렉토리",
   "transcript.codeDiagnostics": "{count} 진단",
+  "transcript.codeDiagnosticsChecked": "검사한 파일",
+  "transcript.codeDiagnosticsSkipped": "지원하지 않는 파일 {count}개 건너뜀",
   "transcript.codeFailedTests": "테스트 또는 패키지 실패 {count}개",
   "transcript.codeSymbols": "{count} 기호",
   "transcript.codeLocations": "{count} 위치",

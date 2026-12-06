@@ -352,12 +352,9 @@ async function run() {
   assert.ok(Math.abs(costAlignment.inset - costAlignment.padding) < 1, "cost sits at the row's right padding");
   assert.equal(costAlignment.backInHeader, true);
   if (process.env.PUDDING_REASONING_SMOKE_OUTPUT) {
-    fs.mkdirSync(process.env.PUDDING_REASONING_SMOKE_OUTPUT, { recursive: true });
     for (const theme of ["light", "dark"]) {
       await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
-      await evaluate(`Promise.all(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity).map((animation) => animation.finished.catch(() => {})))`);
-      await frames();
-      fs.writeFileSync(path.join(process.env.PUDDING_REASONING_SMOKE_OUTPUT, `model-catalog-${theme}.png`), (await window.webContents.capturePage()).toPNG());
+      await saveScreenshot(`model-catalog-${theme}.png`);
     }
   }
   console.log("PASS aggregator rows show the model brands, with sync available for a single profile");
@@ -597,6 +594,14 @@ async function run() {
       await waitFor('Boolean(document.querySelector("[role=status]"))');
       assert.match(await evaluate('document.querySelector("[role=status]").textContent'), mode.endsWith("error") ? /Authentication required/ : /not found/);
       assert.equal(await evaluate('document.querySelectorAll("[data-model-option]").length'), 0);
+      if (mode === "local-agent-missing") {
+        await saveScreenshot("agy-not-installed.png");
+        await clickSelector('[data-model-source="local_agent:codex"]');
+        const missingCodex = await evaluate('import("/src/i18n/index.ts").then(({ translate }) => translate("codex.notInstalled"))');
+        await waitFor(`Array.from(document.querySelectorAll('[role="status"]')).some(el => el.textContent.includes(${JSON.stringify(missingCodex)}))`);
+        assert.equal(await evaluate('document.querySelectorAll("[data-model-option]").length'), 0);
+        await saveScreenshot("codex-not-installed.png");
+      }
     }
   }
   currentCheck = "Codex account catalog";
@@ -751,10 +756,7 @@ async function run() {
     assert.equal(triggerLabel.color, triggerLabel.expectedColor, `${theme}: the inline label follows the theme`);
     assert.equal(triggerLabel.borderWidth, "0px");
     assert.equal(triggerLabel.shadow, "none");
-    if (process.env.PUDDING_REASONING_SMOKE_OUTPUT) {
-      fs.mkdirSync(process.env.PUDDING_REASONING_SMOKE_OUTPUT, { recursive: true });
-      fs.writeFileSync(path.join(process.env.PUDDING_REASONING_SMOKE_OUTPUT, `effort-${theme}.png`), (await window.webContents.capturePage()).toPNG());
-    }
+    await saveScreenshot(`effort-${theme}.png`);
   }
   for (const [index, light] of appearances.light.entries()) {
     const dark = appearances.dark[index];
@@ -989,6 +991,15 @@ function evaluate(code) {
 
 function frames() {
   return evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+}
+
+async function saveScreenshot(filename) {
+  const dir = process.env.PUDDING_REASONING_SMOKE_OUTPUT;
+  if (!dir) return;
+  await evaluate(`Promise.all(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity).map((animation) => animation.finished.catch(() => {})))`);
+  await frames();
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, filename), (await window.webContents.capturePage()).toPNG());
 }
 
 async function waitFor(expression) {

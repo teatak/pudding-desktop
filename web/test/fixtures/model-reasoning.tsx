@@ -149,7 +149,7 @@ window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
   if (url.pathname === "/desktop/codex/account") {
     const hasAccounts = mode === "local-agent-codex";
-    return Response.json({ installed: true, active: hasAccounts ? activeCodexAccount : "", pending: false, accounts: hasAccounts ? codexAccounts : [] });
+    return Response.json({ installed: mode !== "local-agent-missing", active: hasAccounts ? activeCodexAccount : "", pending: false, accounts: hasAccounts ? codexAccounts : [] });
   }
   const isCodexLogin = url.pathname === "/desktop/codex/account/login";
   const isCodexSelect = url.pathname === "/desktop/codex/account/select";

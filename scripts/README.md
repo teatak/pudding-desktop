@@ -13,6 +13,7 @@ called directly unless debugging the pipeline itself.
 | Build the macOS Computer Use C0 helper | `make computer-use-helper-dev` |
 | Test the macOS Computer Use C0 helper | `make computer-use-helper-test` |
 | Run the native Computer Use fixture smoke | `make computer-use-fixture-smoke` |
+| Capture the macOS model picker, including the Antigravity and Codex CLI installation prompts | `PUDDING_REASONING_SMOKE_OUTPUT=/tmp/pudding-picker npm --prefix web run smoke:reasoning` |
 | Run the full Computer Use product smoke | `make computer-use-product-smoke` |
 | Run the real Calculator product smoke | `make computer-use-calculator-smoke` |
 | Verify an already-running Calculator is not session-owned | `make computer-use-calculator-existing-smoke` |

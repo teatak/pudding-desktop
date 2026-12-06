@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createTestViteServer } from "./vite-test-server.ts";
@@ -268,6 +269,24 @@ test("code diagnostics left-align clickable items, suppress default code noise, 
   assert.ok(!html.includes("range over int default"));
   assert.ok(!html.includes(t("transcript.codeDiagnostics").replace("{count}", "1")));
   assert.ok(!html.includes("text-warning"));
+});
+
+test("a clean diagnostic result identifies the files checked and the unsupported files skipped", () => {
+  const name = "builtin_code_diagnostics";
+  const result = {
+    ok: true, languageRoot: "/project", fresh: true, diagnosticCount: 0, diagnostics: [],
+    checkedPaths: ["/project/View.tsx"], unsupportedPaths: ["/project/styles.css"],
+  };
+  const skipped = t("transcript.codeDiagnosticsSkipped").replace("{count}", "1");
+  assert.equal(codeToolSummary(name, {}, result, t), [t("transcript.codeDiagnostics").replace("{count}", "0"), skipped].join(" · "));
+  const card = JSDOM.fragment(render(result, name));
+  assert.equal(card.querySelector(`ul[aria-label="${t("transcript.codeDiagnosticsChecked")}"]`)?.textContent, "View.tsx");
+  assert.equal(card.querySelector(`ul[aria-label="${t("transcript.codeErrorLanguageUnsupported")}"]`)?.textContent, "styles.css");
+
+  const unsupported = { ok: false, reason: "language_not_supported", unsupportedPaths: ["styles.css", "index.html"] };
+  const error = JSDOM.fragment(render(unsupported, name)).querySelector('[role="alert"]');
+  assert.deepEqual(Array.from(error?.querySelectorAll("li") ?? [], row => row.textContent), unsupported.unsupportedPaths);
+  assert.equal(codeToolSummary(name, {}, unsupported, t), t("transcript.codeDiagnosticsSkipped").replace("{count}", "2"));
 });
 
 test("file search matches left-align clickable rows and trim the authorized root prefix", () => {

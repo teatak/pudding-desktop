@@ -92,7 +92,9 @@ export function codeToolSummary(name: string, args: unknown, result: unknown, t:
     return countSummary(output, "resultCount", "transcript.codeSymbols", t);
   }
   if (name === "builtin_code_diagnostics") {
-    return countSummary(output, "diagnosticCount", "transcript.codeDiagnostics", t);
+    const count = countSummary(output, "diagnosticCount", "transcript.codeDiagnostics", t);
+    const skipped = readStringArray(output, "unsupportedPaths").length;
+    return [count, skipped ? replace(t("transcript.codeDiagnosticsSkipped"), { count: String(skipped) }) : ""].filter(Boolean).join(" · ");
   }
   if (name === "builtin_code_definition" || name === "builtin_code_references") {
     return countSummary(output, "locationCount", "transcript.codeLocations", t);
@@ -292,6 +294,7 @@ function LanguageCodeDetails({ callID, name, output, sessionID, t }: { callID?: 
   }
   if (name === "builtin_code_diagnostics") {
     const diagnostics = readRecordArray(output, "diagnostics");
+    const root = readString(output, "languageRoot");
     return (
       <div className="space-y-1">
         <FileResultMeta
@@ -301,9 +304,11 @@ function LanguageCodeDetails({ callID, name, output, sessionID, t }: { callID?: 
             readBoolean(output, "truncated") ? t("transcript.codePartialResults") : "",
           ]}
         />
+        <DiagnosticFilePaths label={t("transcript.codeDiagnosticsChecked")} paths={readStringArray(output, "checkedPaths")} root={root} />
         {diagnostics.length > 0
           ? <CommandDiagnosticList callID={callID} diagnostics={diagnostics} hideTitle sessionID={sessionID} t={t} />
           : <EmptyLine>{t("transcript.codeNoSemanticResults")}</EmptyLine>}
+        <DiagnosticFilePaths label={t("transcript.codeErrorLanguageUnsupported")} paths={readStringArray(output, "unsupportedPaths")} root={root} />
       </div>
     );
   }
@@ -323,6 +328,18 @@ function LanguageCodeDetails({ callID, name, output, sessionID, t }: { callID?: 
       {items.length > 0
         ? <LanguageCodeLocationList callID={callID} items={items} sessionID={sessionID} symbols={name === "builtin_code_symbols"} t={t} />
         : <EmptyLine>{t("transcript.codeNoSemanticResults")}</EmptyLine>}
+    </div>
+  );
+}
+
+function DiagnosticFilePaths({ label, paths, root }: { label?: string; paths: string[]; root?: string }) {
+  if (!paths.length) return null;
+  return (
+    <div className="min-w-0 text-[11px] text-muted-foreground">
+      {label && <DetailLabel>{label}</DetailLabel>}
+      <ul aria-label={label} className="max-h-32 overflow-y-auto">
+        {paths.map((path, index) => <li className="break-all font-mono" key={`${path}:${index}`} title={path}>{displayPathWithinRoot(path, root) || path}</li>)}
+      </ul>
     </div>
   );
 }
@@ -1242,6 +1259,7 @@ function ErrorDetail({ output, t }: { output: UnknownRecord; t: Translator }) {
         <span className="break-words">{friendlyDetail || detail || t("transcript.toolFailed")}</span>
       </div>
       {hint ? <div className="mt-1 break-words pl-5 text-muted-foreground">{hint}</div> : null}
+      <DiagnosticFilePaths paths={readStringArray(output, "unsupportedPaths")} />
     </div>
   );
 }
@@ -1393,6 +1411,11 @@ function readBoolean(record: UnknownRecord | null, key: string) {
 function readRecordArray(record: UnknownRecord | null, key: string) {
   const value = record?.[key];
   return Array.isArray(value) ? value.map(toRecord).filter((item): item is UnknownRecord => item != null) : [];
+}
+
+function readStringArray(record: UnknownRecord | null, key: string): string[] {
+  const value = record?.[key];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
 function preferredPath(record: UnknownRecord | null) {

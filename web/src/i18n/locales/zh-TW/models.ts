@@ -6,6 +6,8 @@ export default {
   "codex.addAccount": "新增帳號",
   "codex.billing": "Codex 使用此帳號的 ChatGPT 方案。",
   "codex.manageUsage": "查看用量",
+  "codex.notInstalled": "未找到 Codex CLI。",
+  "codex.setup": "安裝官方 Codex CLI 後點擊重新整理即可使用。",
   "codex.install": "安裝 Codex CLI",
   "codex.waiting": "等待在瀏覽器中授權…",
   "codex.connected": "已連結 ChatGPT 帳號",

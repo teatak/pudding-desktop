@@ -54,6 +54,7 @@ export function ExternalAgentComposerShell({ maskedStatus, micActive, onActivity
       {maskedStatus && (
         <button
           type="button"
+          data-external-agent-unlock
           aria-label={t("agent.inputInPudding")}
           aria-description={maskedStatus}
           className="absolute top-3.5 right-3 z-20 inline-flex h-7 cursor-default items-center rounded-full border border-border/70 bg-muted/50 px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

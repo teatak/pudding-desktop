@@ -328,6 +328,8 @@ export default {
   "transcript.codeDiff": "差异",
   "transcript.codeDirectory": "文件夹",
   "transcript.codeDiagnostics": "{count} 条诊断",
+  "transcript.codeDiagnosticsChecked": "已检查的文件",
+  "transcript.codeDiagnosticsSkipped": "已跳过 {count} 个不支持的文件",
   "transcript.codeFailedTests": "{count} 项测试或包失败",
   "transcript.codeSymbols": "{count} 个符号",
   "transcript.codeLocations": "{count} 个位置",
