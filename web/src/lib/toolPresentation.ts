@@ -161,6 +161,9 @@ export const toolDisplayMetadata: Record<string, ToolDisplayMetadata> = {
   builtin_assistant_memory: { icon: History, nameKey: "assistant.memory", descriptionKey: "tools.description.builtin_assistant_memory" },
   builtin_assistant_user_name: { icon: TextCursorInput, nameKey: "assistant.updateUserName", descriptionKey: "tools.description.builtin_assistant_user_name" },
   builtin_assistant_rename: { icon: TextCursorInput, nameKey: "assistant.rename", descriptionKey: "tools.description.builtin_assistant_rename" },
+  builtin_session_list: { icon: ListTree, nameKey: "transcript.toolSessionList", descriptionKey: "tools.description.builtin_session_list" },
+  builtin_session_read: { icon: MessageSquareText, nameKey: "transcript.toolSessionRead", descriptionKey: "tools.description.builtin_session_read" },
+  builtin_session_send: { icon: MessageSquarePlus, nameKey: "transcript.toolSessionSend", descriptionKey: "tools.description.builtin_session_send" },
   builtin_subagent_list: { icon: ListTree, nameKey: "transcript.toolCollaborationList", descriptionKey: "tools.description.builtin_subagent_list" },
   builtin_subagent_dispatch: { icon: BotMessageSquare, nameKey: "transcript.toolCollaborationDispatch", descriptionKey: "tools.description.builtin_subagent_dispatch" },
   builtin_subagent_send: { icon: MessageSquarePlus, nameKey: "transcript.toolCollaborationSend", descriptionKey: "tools.description.builtin_subagent_send" },
@@ -330,3 +333,4 @@ export function pluginToolPresentation(tool: PluginToolDisplayInput, t: Translat
     description: tool.kind === "mcp" ? tool.description : toolDisplayDescription(tool.name, t) || tool.description,
   };
 }
+

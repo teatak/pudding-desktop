@@ -4,7 +4,7 @@ import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
 const { buildComposerMentionReferences } = await server.ssrLoadModule("/src/components/composerMentionData.ts");
-const { filterComposerMentionReferences } = await server.ssrLoadModule("/src/components/composerMentionReferences.ts");
+const { buildSessionMentionReferences, filterComposerMentionReferences } = await server.ssrLoadModule("/src/components/composerMentionReferences.ts");
 const { pluginDisplayName, pluginDisplayDescription } = await server.ssrLoadModule("/src/components/PluginIdentity.tsx");
 const { pluginRegistryTitle, pluginRegistryDescription, normalizedPluginRegistryReleases } = await server.ssrLoadModule("/src/lib/pluginCatalog.ts");
 const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
@@ -21,6 +21,52 @@ const catalogPlugin = { id: "official/feishu", name: "feishu", package: "feishu/
 const unknown = { id: "custom", name: "My private plugin", source: "installed", description: "Custom description" };
 const references = (locale: string) => buildComposerMentionReferences({ plugins: [...builtins, feishu, unknown], skills: [],
   catalogPlugins: [catalogPlugin], locale, t: (key: string) => translate(key, locale), token: "" });
+
+test("session mentions exclude the current and archived conversations, prioritize the current project and keep stable target IDs", () => {
+  const refs = buildSessionMentionReferences({
+    sessions: [
+      { id: "current", title: "Current", projectID: "alpha", lastActivityAt: "2026-12-06T12:00:00Z" },
+      { id: "archived", title: "Archived", archivedAt: "2026-12-06T12:00:00Z", lastActivityAt: "2026-12-06T12:00:00Z" },
+      { id: "other", title: "Review", projectID: "beta", lastActivityAt: "2026-12-06T11:00:00Z" },
+      { id: "older", title: "Review\n notes", projectID: "alpha", lastActivityAt: "2026-12-04T10:00:00Z" },
+      { id: "recent", title: "Review", projectID: "alpha", lastActivityAt: "2026-12-05T10:00:00Z" },
+      { id: "unassigned", title: "", lastActivityAt: "2026-12-03T10:00:00Z" },
+    ],
+    projects: [{ id: "alpha", name: "Alpha" }, { id: "beta", name: "Beta" }],
+    currentSessionID: "current", currentProjectID: "alpha", noProjectLabel: "No project",
+  });
+  assert.deepEqual(refs.map(ref => ref.id), ["recent", "older", "other", "unassigned"]);
+  assert.equal(refs[1].insertText, "@session/older(Review notes)");
+  assert.equal(refs[2].insertText, "@session/other(Review)");
+  assert.deepEqual(refs.map(ref => ref.description), ["Alpha", "Alpha", "Beta", "No project"]);
+  assert.equal(refs[3].insertText, "@session/unassigned");
+  assert.deepEqual(filterComposerMentionReferences(refs, "Beta").map(ref => ref.id), ["other"]);
+  assert.deepEqual(filterComposerMentionReferences(refs, "session/recent").map(ref => ref.id), ["recent"]);
+  assert.deepEqual(filterComposerMentionReferences(refs, "Review").map(ref => ref.id), ["recent", "older", "other"]);
+  assert.deepEqual(buildSessionMentionReferences({ sessions: [{ id: "existing", title: "Existing", lastActivityAt: "2026-12-06T10:00:00Z" }], projects: [], noProjectLabel: "No project" }).map(ref => ref.id), ["existing"], "drafts can reference an existing session without creating one");
+  assert.deepEqual(buildSessionMentionReferences({ sessions: [
+    { id: "project", title: "Project conversation", projectID: "alpha", lastActivityAt: "2026-12-06T10:00:00Z" },
+    { id: "unassigned", title: "Unassigned conversation", lastActivityAt: "2026-12-01T10:00:00Z" },
+  ], projects: [], noProjectLabel: "No project" }).map(ref => ref.id), ["unassigned", "project"], "unassigned conversations share the current unassigned project");
+});
+
+test("all locales expose one conversation submenu, while callers without session access omit it", async () => {
+  for (const locale of ["en", "zh-CN", "zh-TW", "ja", "ko", "de", "es", "fr"]) {
+    const { default: messages } = await server.ssrLoadModule(`/src/i18n/locales/${locale}/composer.ts`);
+    for (const key of ["composer.mentionSessions", "composer.mentionSessionSearch", "composer.mentionBack", "composer.mentionSessionNoProject", "composer.mentionSessionsUnavailable"]) {
+      assert.equal(typeof messages[key], "string", `${locale}: ${key}`);
+      assert.ok(messages[key].trim());
+    }
+    const options = { plugins: [], skills: [], locale, token: "", t: (key: string) => translate(key, locale) };
+    const refs = buildComposerMentionReferences({ ...options, includeSessions: true });
+    const entries = refs.filter(ref => ref.kind === "session");
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].submenu, "sessions");
+    assert.equal(entries[0].label, messages["composer.mentionSessions"]);
+    assert.equal(entries[0].insertText, "", "entering a category never writes a target into the draft");
+    assert.equal(buildComposerMentionReferences(options).some(ref => ref.kind === "session"), false);
+  }
+});
 
 test("plugin mentions and installed names use the current locale and share catalog titles", () => {
   const expected = {
@@ -194,3 +240,4 @@ test("filterComposerMentionReferences supports page, note, doc aliases and names
   assert.deepEqual(filterComposerMentionReferences(list, "note/item"), [pageRef]);
   assert.deepEqual(filterComposerMentionReferences(list, "doc/item"), [pageRef]);
 });
+

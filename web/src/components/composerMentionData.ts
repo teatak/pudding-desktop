@@ -10,6 +10,7 @@ export function buildComposerMentionReferences({
   skills,
   catalogPlugins = [],
   studioItems = [],
+  includeSessions = false,
   locale,
   t,
   token,
@@ -18,6 +19,7 @@ export function buildComposerMentionReferences({
   skills: Skill[];
   catalogPlugins?: PluginRegistryItem[];
   studioItems?: StudioItem[];
+  includeSessions?: boolean;
   locale: string;
   t: (key: string) => string;
   token: string;
@@ -56,6 +58,14 @@ export function buildComposerMentionReferences({
       insertText: "",
       actionID: "photo",
     },
+    ...(includeSessions ? [{
+      kind: "session" as const,
+      id: "sessions",
+      label: t("composer.mentionSessions"),
+      description: t("composer.mentionSessionSearch"),
+      insertText: "",
+      submenu: "sessions" as const,
+    }] : []),
     ...plugins.map((plugin) => pluginToMentionReference(
       plugin,
       token,
@@ -117,3 +127,4 @@ function skillToMentionReference(skill: Skill, token: string): ComposerMentionRe
     iconURL: skillIconURL(token, skill),
   };
 }
+

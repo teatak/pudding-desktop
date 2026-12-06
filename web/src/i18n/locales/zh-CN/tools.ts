@@ -1,4 +1,7 @@
 export default {
+  "tools.description.builtin_session_list": "按标题或项目查找已有的主会话。",
+  "tools.description.builtin_session_read": "读取另一个主会话的近期消息。",
+  "tools.description.builtin_session_send": "向另一个主会话发送消息，或引导它正在进行的任务。",
   "tools.description.builtin_browser_drag": "在网页元素之间拖动。",
   "tools.description.builtin_browser_dialog": "查看并响应网页对话框。",
   "tools.description.builtin_browser_hover": "将指针悬停在网页元素上，不点击。",
@@ -106,3 +109,4 @@ export default {
   "tools.description.widget_inspect": "检查指定版本的画面、布局和运行情况。",
   "tools.description.widget_activate": "启用已构建并检查通过的小组件版本。"
 };
+

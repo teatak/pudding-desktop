@@ -1,4 +1,9 @@
 export default {
+  "composer.mentionSessions": "Unterhaltungen",
+  "composer.mentionSessionSearch": "Unterhaltungen suchen",
+  "composer.mentionBack": "Zurück zu Referenzen",
+  "composer.mentionSessionNoProject": "Kein Projekt",
+  "composer.mentionSessionsUnavailable": "Unterhaltungen konnten nicht geladen werden.",
   "composer.messagePlaceholder": "Nachricht",
   "composer.modeMessagePlaceholder": "Modus {mode} · Nachricht",
   "composer.addMenuTitle": "Hinzufügen",
@@ -119,3 +124,4 @@ export default {
   "composer.queueSteering": "Zusatzanweisungen werden gesendet",
   "composer.hideSeasonalDecor": "Dekoration ausblenden"
 };
+

@@ -1,4 +1,7 @@
 export default {
+  "transcript.toolSessionList": "查找会话",
+  "transcript.toolSessionRead": "读取会话",
+  "transcript.toolSessionSend": "向会话发消息",
   "transcript.modelSwitched": "模型已从 {from} 切换到 {to}。",
   "transcript.modelSwitchHint": "本轮使用新模型，之前的消息仍保留在这段对话中。",
   "transcript.mcpCallRecord": "MCP 调用记录",

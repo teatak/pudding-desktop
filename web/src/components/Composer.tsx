@@ -64,6 +64,7 @@ import {
 } from "@/components/ComposerAttachments";
 import { buildComposerMentionReferences } from "@/components/composerMentionData";
 import { usePluginCatalog } from "@/hooks/usePluginCatalog";
+import { useSessionMentionReferences } from "@/hooks/useSessionMentionReferences";
 import { ComposerTextArea, parseSlashSubmitCommand, type ComposerTextAreaHandle, type SlashCommand, type SlashSubmitCommand } from "@/components/ComposerTextArea";
 import { ComposerQueue } from "@/components/ComposerQueue";
 import { Button } from "@/components/ui/button";
@@ -382,9 +383,11 @@ export function Composer({
     enabled: capabilities.configuration && Boolean(token),
     staleTime: 30_000,
   });
+  const sessionMentionsEnabled = capabilities.sessionManagement && !parentSessionID && hasAPIAuthentication(token);
+  const sessionMentions = useSessionMentionReferences(token, sessionMentionsEnabled, sessionID, projectID);
   const mentionReferences = useMemo(
-    () => buildComposerMentionReferences({ plugins: pluginsQuery.data?.plugins ?? [], skills: skillsQuery.data?.skills ?? [], catalogPlugins: catalogQuery.data?.items, studioItems: studioItemsQuery.data?.items, locale, t, token }).filter(reference => capabilities.nativeActions || reference.actionID === "files"),
-    [pluginsQuery.data?.plugins, skillsQuery.data?.skills, catalogQuery.data?.items, studioItemsQuery.data?.items, locale, t, token, capabilities.nativeActions],
+    () => buildComposerMentionReferences({ plugins: pluginsQuery.data?.plugins ?? [], skills: skillsQuery.data?.skills ?? [], catalogPlugins: catalogQuery.data?.items, studioItems: studioItemsQuery.data?.items, includeSessions: sessionMentionsEnabled, locale, t, token }).filter(reference => capabilities.nativeActions || reference.actionID === "files"),
+    [pluginsQuery.data?.plugins, skillsQuery.data?.skills, catalogQuery.data?.items, studioItemsQuery.data?.items, sessionMentionsEnabled, locale, t, token, capabilities.nativeActions],
   );
   const audioInputSupported = resolvedModelDetails
     ? resolvedModelDetails.modelConfig?.capabilities?.audio === true
@@ -927,6 +930,7 @@ export function Composer({
       textField={textField}
       textAreaRef={textAreaRef}
       mentionReferences={mentionReferences}
+      sessionMentions={sessionMentionsEnabled ? sessionMentions : undefined}
       slashCommands={editingID || !capabilities.sessionManagement ? [] : availableSlashCommands}
       nextPrompt={!running && !compactRun && !editingID && !submitMutation.isPending ? suggestedPrompt : undefined}
       placeholder={
@@ -1188,3 +1192,4 @@ function summaryPrompt(hint: string, t: (key: string) => string) {
   }
   return t("composer.summaryPrompt");
 }
+

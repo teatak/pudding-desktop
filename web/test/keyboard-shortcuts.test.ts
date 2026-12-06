@@ -23,6 +23,7 @@ const { createRoot } = await import("react-dom/client");
 const server = await createTestViteServer();
 const { primaryShortcut, isPrimaryModifier } = await server.ssrLoadModule("/src/lib/keyboardShortcuts.ts");
 const { ComposerTextArea } = await server.ssrLoadModule("/src/components/ComposerTextArea.tsx");
+const { buildComposerMentionReferences } = await server.ssrLoadModule("/src/components/composerMentionData.ts");
 const { ComposerToolbar } = await server.ssrLoadModule("/src/components/ComposerToolbar.tsx");
 const { ComposerQueue } = await server.ssrLoadModule("/src/components/ComposerQueue.tsx");
 const { WorkspaceLibrary } = await server.ssrLoadModule("/src/components/workspace/WorkspaceLibrary.tsx");
@@ -35,6 +36,112 @@ const { ClientCapabilitiesContext, desktopCapabilities } = await server.ssrLoadM
 const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 after(() => dom.window.close());
 const noop = () => {};
+
+for (const portalMenus of [false, true]) test(`${portalMenus ? "Studio portal" : "inline"}: conversation mentions search and select without submitting, and Escape returns before closing`, async () => {
+  setLocale("en");
+  let submissions = 0;
+  const references = buildComposerMentionReferences({
+    plugins: [{ id: "fixture", name: "Fixture plugin", source: "installed" }], skills: [],
+    includeSessions: true, locale: "en", t: translate, token: "",
+  });
+  const sessionMentions = {
+    references: [
+      { kind: "session", id: "alpha-session", label: "Review", description: "Alpha", searchText: "Review Alpha", insertText: "@session/alpha-session(Review)" },
+      { kind: "session", id: "beta-session", label: "Review", description: "Beta", searchText: "Review Beta", insertText: "@session/beta-session(Review)" },
+    ], loading: false, error: false, refresh: noop,
+  };
+  function View() {
+    const form = useForm({ defaultValues: { text: "Compare @" } });
+    const textAreaRef = useRef<HTMLTextAreaElement>(null);
+    return h("form", { onSubmit: (event: { preventDefault(): void }) => { event.preventDefault(); submissions++; } }, h(ComposerTextArea, {
+      control: form.control, textField: form.register("text"), textAreaRef, mentionReferences: references, sessionMentions,
+      portalMenus, slashCommands: [], placeholder: "Message", sessionID: "mention-source",
+      hasAttachments: false, hasLocalFolders: false, hasProjectReferences: false, hasPendingAttachments: false,
+      hasFailedAttachments: false, uploadedAttachmentsCount: 0,
+      formSetValue: form.setValue, setSessionDraftText: noop, onCanSendChange: noop, onHasContentChange: noop,
+      onMentionMenuOpenChange: noop, onSlashMenuOpenChange: noop, onDraftSlashCommandChange: noop,
+      onAction: noop, onSlashCommandSelect: noop, onGuideQueueHead: noop,
+      onEnter: () => { submissions++; }, onPaste: noop, onClearError: noop,
+    }));
+  }
+  const ui = await mount(h(View));
+  const textarea = ui.container.querySelector("textarea")!;
+  const options = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+  const search = () => document.querySelector<HTMLInputElement>(`input[aria-label="${translate("composer.mentionSessionSearch")}"]`);
+  const key = async (element: HTMLElement, value: string, extra: KeyboardEventInit = {}) => {
+    const event = new dom.window.KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true, ...extra });
+    await act(async () => { element.dispatchEvent(event); });
+    return event;
+  };
+  const enterSessions = async () => {
+    const category = options().find(option => option.textContent === translate("composer.mentionSessions"));
+    assert.ok(category, "the first level contains one conversation entry");
+    if (portalMenus) {
+      for (let index = 0; index < options().indexOf(category); index++) await key(textarea, "ArrowDown");
+      await key(textarea, "Enter");
+    } else {
+      await act(async () => { category.click(); });
+    }
+    await waitFor(() => !!search() && document.activeElement === search(), "session search owns focus");
+    assert.equal(textarea.value, "Compare @", "opening a submenu does not edit the message");
+  };
+  const changeSearch = async (value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(search(), value);
+      search()!.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+  };
+  try {
+    await act(async () => { textarea.setSelectionRange(textarea.value.length, textarea.value.length); textarea.focus(); });
+    await waitFor(() => options().length > 0, "mention menu opens");
+    assert.equal(options().filter(option => option.textContent === translate("composer.mentionSessions")).length, 1);
+    assert.equal(options().some(option => option.textContent?.includes("Alpha")), false, "session rows stay out of the first level");
+    await enterSessions();
+    assert.deepEqual(options().map(option => option.textContent), ["ReviewAlpha", "ReviewBeta"]);
+    await key(search()!, "ArrowDown");
+    assert.equal(options()[1].getAttribute("aria-selected"), "true");
+    await key(search()!, "ArrowUp");
+    assert.equal(options()[0].getAttribute("aria-selected"), "true");
+    await changeSearch("missing");
+    assert.equal(options().length, 0);
+    assert.equal((await key(search()!, "Enter")).defaultPrevented, true);
+    assert.equal(submissions, 0, "an empty search never sends a message");
+    await key(search()!, "Escape");
+    await waitFor(() => !search() && document.activeElement === textarea && options().length > 0, "first Escape returns to the root and composer");
+    await key(textarea, "Escape");
+    assert.equal(options().length, 0, "second Escape closes the mention menu");
+    for (const value of ["Compare ", "Compare @"]) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+        textarea.setSelectionRange(value.length, value.length);
+        textarea.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+    }
+    await waitFor(() => options().length > 0, "typing a fresh mention reopens the menu");
+    await enterSessions();
+    await act(async () => { document.querySelector<HTMLButtonElement>(`button[aria-label="${translate("composer.mentionBack")}"]`)!.click(); });
+    await waitFor(() => !search() && document.activeElement === textarea && options().length > 0, "Back restores the root and textarea focus");
+    await enterSessions();
+    await changeSearch("Beta");
+    assert.deepEqual(options().map(option => option.textContent), ["ReviewBeta"]);
+    await key(search()!, "Enter", { isComposing: true });
+    assert.ok(search(), "IME confirmation does not choose a conversation");
+    await key(search()!, portalMenus ? "Tab" : "Enter");
+    await waitFor(() => !search() && document.activeElement === textarea, "selection restores the composer focus");
+    assert.equal(textarea.value, "Compare @session/beta-session(Review) ");
+    assert.equal(submissions, 0, "selection only inserts the exact target reference");
+    await act(async () => {
+      const value = textarea.value + "@";
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+      textarea.setSelectionRange(value.length, value.length);
+      textarea.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    await waitFor(() => options().some(option => option.textContent === "Fixture plugin"), "existing plugin mentions remain available");
+    await act(async () => { options().find(option => option.textContent === "Fixture plugin")!.click(); });
+    assert.equal(textarea.value, "Compare @session/beta-session(Review) @plugin/fixture(Fixture plugin) ");
+    assert.equal(submissions, 0, "existing mention selection still only inserts text");
+  } finally { await ui.cleanup(); }
+});
 const platforms = [
   { shell: "electron-windows", browser: "MacIntel", label: "Ctrl+", enterLabel: "Ctrl + Enter", aria: "Control", modifier: { ctrlKey: true }, other: { metaKey: true } },
   { shell: "electron-mac", browser: "Win32", label: "⌘", enterLabel: "⌘ Enter", aria: "Meta", modifier: { metaKey: true }, other: { ctrlKey: true } },
@@ -234,3 +341,4 @@ for (const p of platforms) {
     } finally { await ui.cleanup(); Reflect.deleteProperty(window, "puddingElectronBrowser"); }
   });
 }
+

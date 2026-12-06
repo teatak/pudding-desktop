@@ -13,6 +13,22 @@ const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 const { supportedLocales } = await server.ssrLoadModule("/src/i18n/locales.ts");
 const widgetTools = createWidgetSourceTools("", new QueryClient());
 
+test("main conversation tools have names, descriptions and specific icons in every locale", async () => {
+  for (const locale of supportedLocales) {
+    const t = (key: string) => translate(key, locale);
+    const { default: names } = await server.ssrLoadModule(`/src/i18n/locales/${locale}/transcript.ts`);
+    for (const action of ["list", "read", "send"]) {
+      const name = `builtin_session_${action}`;
+      const metadata = toolDisplayMetadata[name];
+      assert.ok(names[metadata.nameKey]?.trim(), `${locale}: ${name} display name`);
+      assert.ok(toolDescriptions[locale][metadata.descriptionKey]?.trim(), `${locale}: ${name} description`);
+      assert.equal(toolDisplayName(name, "missing", t), names[metadata.nameKey]);
+      assert.equal(toolDisplayDescription(name, t), toolDescriptions[locale][metadata.descriptionKey]);
+      assert.notEqual(toolIcon(name), toolIcon("unknown_tool"));
+    }
+  }
+});
+
 test("native ACP tools use localized actions without inheriting built-in descriptions", () => {
   for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko", "es", "de", "fr"]) {
     const t = (key: string) => translate(key, locale);

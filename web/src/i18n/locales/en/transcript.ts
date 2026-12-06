@@ -1,4 +1,7 @@
 export default {
+  "transcript.toolSessionList": "List conversations",
+  "transcript.toolSessionRead": "Read conversation",
+  "transcript.toolSessionSend": "Message conversation",
   "transcript.modelSwitched": "Model switched from {from} to {to}.",
   "transcript.modelSwitchHint": "This turn uses the new model. Earlier messages remain in this conversation.",
   "transcript.mcpCallRecord": "MCP call record",

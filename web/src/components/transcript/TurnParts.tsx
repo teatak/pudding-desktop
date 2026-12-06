@@ -2219,6 +2219,14 @@ function semanticToolSummary(
     return compact(readArg("location"));
   }
 
+  if (name === "builtin_session_read" || name === "builtin_session_send") {
+    return compact(readArg("session_id"));
+  }
+
+  if (name === "builtin_session_list") {
+    return compact([readArg("project_id"), readArg("query")].filter(Boolean).join(" · "));
+  }
+
   if (name === "builtin_plugin_save") {
     return compact([readArg("operation"), readArg("plugin_id")].filter(Boolean).join(" "));
   }

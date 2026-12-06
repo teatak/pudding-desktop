@@ -1,4 +1,7 @@
 export default {
+  "tools.description.builtin_session_list": "タイトルやプロジェクトで既存のメイン会話を検索します。",
+  "tools.description.builtin_session_read": "別のメイン会話の最近のメッセージを読みます。",
+  "tools.description.builtin_session_send": "別のメイン会話にメッセージを送信するか、進行中のタスクに指示を追加します。",
   "tools.description.builtin_browser_drag": "ウェブページの要素間でドラッグします。",
   "tools.description.builtin_browser_dialog": "ページのダイアログを確認して応答します。",
   "tools.description.builtin_browser_hover": "クリックせずにページの要素にポインターを合わせます。",
@@ -106,3 +109,4 @@ export default {
   "tools.description.widget_inspect": "widget バージョンの外観,レイアウト,実行時の動作をチェックする.",
   "tools.description.widget_activate": "作成して検査したウィジェットバージョンを有効にします."
 };
+

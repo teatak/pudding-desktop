@@ -6,6 +6,7 @@ import { ComposerMentionMenu } from "@/components/ComposerMentionMenu";
 import { composerSuggestionPanelClassName } from "@/components/composerControlStyles";
 import { useComposerMentions } from "@/components/useComposerMentions";
 import { useImeCompositionGuard } from "@/hooks/useImeCompositionGuard";
+import type { SessionMentionData } from "@/hooks/useSessionMentionReferences";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ type ComposerTextAreaProps = {
   textField: UseFormRegisterReturn<"text">;
   textAreaRef: RefObject<HTMLTextAreaElement | null>;
   mentionReferences: ComposerMentionReference[];
+  sessionMentions?: SessionMentionData;
   slashCommands: SlashCommand[];
   placeholder: string;
   nextPrompt?: string;
@@ -193,6 +195,7 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
     textField,
     textAreaRef,
     mentionReferences,
+    sessionMentions,
     slashCommands,
     placeholder,
     nextPrompt,
@@ -253,6 +256,7 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
 
   const mentions = useComposerMentions({
     references: mentionReferences,
+    sessionReferences: sessionMentions?.references,
     text: draftText,
     setText: setComposerText,
     textAreaRef,
@@ -323,7 +327,7 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
     // Electron may blur the textarea before pointerdown reaches the portal.
     // A pointer already over our menu owns this interaction; removing its
     // options here would make the subsequent click land on the canvas.
-    if (suggestionsRef.current?.contains(related) || suggestionsRef.current?.matches(":hover")) {
+    if (mentions.menuRef.current?.contains(related) || suggestionsRef.current?.contains(related) || suggestionsRef.current?.matches(":hover")) {
       return;
     }
     mentions.close();
@@ -459,6 +463,8 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
           selectedIndex={mentions.activeIndex}
           onHover={mentions.setActiveIndex}
           onSelect={mentions.select}
+          navigation={mentions}
+          sessionMentions={sessionMentions}
         />
       ) : slashMenuOpen ? (
         <SlashCommandMenu
@@ -484,11 +490,19 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
           className={cn(
             "gap-0 p-0 overflow-hidden",
             mentionMenuOpen ? "w-64" : "w-80",
-            "[&_[role=listbox]]:static [&_[role=listbox]]:w-full [&_[role=listbox]]:m-0 [&_[role=listbox]]:border-0 [&_[role=listbox]]:bg-transparent [&_[role=listbox]]:shadow-none [&_[role=listbox]]:rounded-none",
-            "[&_[role=listbox]]:max-h-[var(--radix-popover-content-available-height)] [&_[role=listbox]>div]:max-h-[min(20rem,var(--radix-popover-content-available-height))]"
+            "[&>[role=listbox]]:static [&>[role=listbox]]:w-full [&>[role=listbox]]:m-0 [&>[role=listbox]]:border-0 [&>[role=listbox]]:bg-transparent [&>[role=listbox]]:shadow-none [&>[role=listbox]]:rounded-none",
+            "[&_[data-composer-mention-menu]]:static [&_[data-composer-mention-menu]]:w-full [&_[data-composer-mention-menu]]:m-0 [&_[data-composer-mention-menu]]:border-0 [&_[data-composer-mention-menu]]:bg-transparent [&_[data-composer-mention-menu]]:shadow-none [&_[data-composer-mention-menu]]:rounded-none",
+            "[&_[data-composer-mention-menu]]:max-h-[var(--radix-popover-content-available-height)] [&>[role=listbox]]:max-h-[min(20rem,var(--radix-popover-content-available-height))]"
           )}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => {
+            if (mentions.submenu) {
+              event.preventDefault();
+              event.stopPropagation();
+              mentions.back();
+            }
+          }}
           onInteractOutside={(event) => {
             if (event.target === textAreaRef.current) event.preventDefault();
           }}
@@ -520,3 +534,4 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
     </>
   );
 });
+

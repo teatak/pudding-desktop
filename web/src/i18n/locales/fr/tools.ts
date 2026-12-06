@@ -1,4 +1,7 @@
 export default {
+  "tools.description.builtin_session_list": "Recherchez des conversations principales existantes par titre ou projet.",
+  "tools.description.builtin_session_read": "Lisez les messages récents d’une autre conversation principale.",
+  "tools.description.builtin_session_send": "Envoyez un message à une autre conversation principale ou guidez sa tâche en cours.",
   "tools.description.builtin_browser_drag": "Glisser entre les éléments de la page web.",
   "tools.description.builtin_browser_dialog": "Consulter un dialogue de la page ou y répondre.",
   "tools.description.builtin_browser_hover": "Survoler un élément de la page sans cliquer.",
@@ -106,3 +109,4 @@ export default {
   "tools.description.widget_inspect": "Inspectez l'apparence, la mise en page et le comportement d'une version de widget.",
   "tools.description.widget_activate": "Activez une version du widget qui a été construite et inspectée."
 };
+

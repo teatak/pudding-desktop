@@ -1,4 +1,9 @@
 export default {
+  "composer.mentionSessions": "会话",
+  "composer.mentionSessionSearch": "搜索会话",
+  "composer.mentionBack": "返回引用菜单",
+  "composer.mentionSessionNoProject": "未分配项目",
+  "composer.mentionSessionsUnavailable": "无法加载会话。",
   "composer.messagePlaceholder": "消息",
   "composer.modeMessagePlaceholder": "{mode}模式 · 输入消息",
   "composer.addMenuTitle": "添加",
@@ -119,3 +124,4 @@ export default {
   "composer.queueSteering": "正在引导",
   "composer.hideSeasonalDecor": "关闭装饰"
 };
+
