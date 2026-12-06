@@ -92,7 +92,7 @@
 - 模型侧明确识别会话引用，选择引用本身不触发跨会话操作。
 
 开发联调通过 `PUDDING_CORE_DIR` 使用配套 Core 源码。
-按用户已确认约定，`core.lock.json` 在正式发布时再同步，本次开发不更新锁定版本。
+合并时，`core.lock.json` 同步锁定到配套 Core PR #45 的合并提交；默认构建即可包含本功能。开发联调仍可使用上述本地源码覆盖。
 
 ## 验证清单
 
@@ -108,7 +108,7 @@
 
 ## 验证记录
 
-使用配套 Core 源码设置 `PUDDING_CORE_DIR`，先运行 `node scripts/core-dependency.cjs prepare` 生成开发契约，再执行验证；不修改 `core.lock.json`。
+实施阶段使用配套 Core 源码设置 `PUDDING_CORE_DIR`，先运行 `node scripts/core-dependency.cjs prepare` 生成开发契约，再执行验证。合并时同步 `core.lock.json`，并核对其锁定的 Core 代码树与通过 CI 的版本一致。
 
 | 检查 | 实际结果 |
 | --- | --- |
@@ -117,6 +117,7 @@
 | Store v74 → v75 升级、fresh schema 与任务投影 SQL | SQLite 实际执行通过，旧记录默认回报，显式关闭值持久化 |
 | `node scripts/web-build.cjs` 的类型检查与 desktop 构建；`cd web && node node_modules/vite/bin/vite.js build --mode remote` | 均通过；使用与 lockfile 一致的直接依赖版本和配套 Core 开发契约 |
 | Core 全套 CI | [Core CI #477](https://github.com/teatak/pudding-core/actions/runs/47650558386) 全部通过：`make test`、文件安全回归、语言服务 race 检查、`make schema-check`、`make daemon`、真实 Go/TypeScript 语言服务集成及密钥扫描 |
+| 合并后的 Core 锁定与依赖检查 | `core.lock.json` 锁定到 Core PR #45 的合并提交，代码树与上述 CI 通过版本一致；`node --test electron/test/core-dependency.test.cjs` 16 项通过，覆盖锁定切换、发布校验、本地源码联调和契约快照 |
 
 原生 Electron 联调与真实模型跨会话操作尚未实测；以上交互验证使用现有 Vite/JSDOM 测试环境。
 
