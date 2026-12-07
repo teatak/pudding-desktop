@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import type { ProjectReference, QueuedInput } from "@/api/client";
 import { studioReferenceKey, readStudioReferenceMessage, type StudioReference, type StudioReferenceInput } from "@/lib/studioReferences";
+import { readSessionCollaborationMessage } from "@/lib/sessionCollaborationMessage";
 import type { DraftAttachment } from "@/lib/attachmentUploads";
 import { newClientID } from "@/lib/id";
 import type { LocalFolderPath } from "@/lib/localFolders";
@@ -59,7 +60,8 @@ export const useSessionDraftStore = create<SessionDraftState>((set, get) => ({
   queueEdits: {},
   beginQueueEdit: (sessionID, input) => {
     const key = queuedDraftKey(sessionID, input.clientMessageID);
-    const parsed = readStudioReferenceMessage(input.text);
+    const collaboration = readSessionCollaborationMessage(input);
+    const parsed = readStudioReferenceMessage(collaboration?.prompt ?? input.text);
     const draft = newSessionDraft(parsed.text);
     draft.studioReferences = parsed.references;
     // The local edit has its own identity. If the queued item leaves, an

@@ -1,4 +1,5 @@
 export default {
+  "transcript.collaborationSource": "会話「{title}」から",
   "transcript.toolSessionList": "会話を検索",
   "transcript.toolSessionRead": "会話を読む",
   "transcript.toolSessionSend": "会話にメッセージを送信",

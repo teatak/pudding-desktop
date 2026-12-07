@@ -15,6 +15,7 @@ import { attachmentResourceURL } from "@/lib/attachmentURL";
 import { inputFlowRequestID } from "@/lib/inputFlowQueries";
 import { projectReferenceRangeLabel } from "@/lib/projectReferences";
 import { readSelectionCommentMessage } from "@/lib/selectionCommentMessage";
+import { readSessionCollaborationMessage } from "@/lib/sessionCollaborationMessage";
 import { cn } from "@/lib/utils";
 
 import { InterruptedBadge, MessageMeta } from "./MessageMeta";
@@ -52,8 +53,11 @@ export const UserInput = memo(function UserInput({
   const projectReferences = user.projectReferences || [];
   const orderedItems = orderedUserInputItems(contentAttachments, localFolders, projectReferences, user.parts);
   const formResult = formResultFromContentParts(user.parts);
-  const studioInput = useMemo(() => readStudioReferenceMessage(user.text), [user.text]);
-  const comment = useMemo(() => readSelectionCommentMessage(user.text), [user.text]);
+  const collaboration = useMemo(() => readSessionCollaborationMessage({ text: user.text, clientMessageID }), [user.text, clientMessageID]);
+  const visibleText = collaboration?.prompt ?? user.text;
+  const sourceLabel = collaboration && t("transcript.collaborationSource", { title: collaboration.sourceTitle.trim() || collaboration.sourceSessionID });
+  const studioInput = useMemo(() => readStudioReferenceMessage(visibleText), [visibleText]);
+  const comment = useMemo(() => readSelectionCommentMessage(visibleText), [visibleText]);
   const instruction = comment?.instruction ?? studioInput.text;
   const uiContext = uiContextFromContentParts(user.parts);
   const imagePreviewItems: ImageLightboxItem[] = imageAttachments.map((attachment) => ({
@@ -180,6 +184,7 @@ export const UserInput = memo(function UserInput({
   return (
     <>
       <div className="group flex min-w-0 flex-col items-end" data-transcript-message-role="user">
+        {sourceLabel ? <span data-session-collaboration-source title={sourceLabel} className="mb-1 max-w-[min(82%,42rem)] truncate text-xs text-muted-foreground">{sourceLabel}</span> : null}
         {userInputItemCards.length > 0 ? (
           <div className="flex max-w-[min(82%,42rem)] flex-wrap justify-end gap-1.5">{userInputItemCards}</div>
         ) : null}

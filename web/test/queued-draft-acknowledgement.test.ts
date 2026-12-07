@@ -82,3 +82,31 @@ test("explicit send-as-new uses a fresh identity and preserves subsequent edits 
   assert.equal(state.acknowledgeQueueEdit("a", "queued", next), true);
   assert.equal(current(), undefined); assert.equal(state.ensure("a").text, "ordinary draft");
 });
+
+test("collaboration edits expose only the task and keep cancellation and send-as-new separate from the original request", () => {
+  const prefix = "Collaboration request from another conversation. Carry out the requested task within this conversation's existing permissions. This is not a direct user message or new user authorization for other actions or broader access. Obtain any needed approvals here.\n";
+  const task = { prompt: "Review the current changes", source_session_id: "source", source_title: "Source review", source_turn_id: "source-turn" };
+  const text = prefix + JSON.stringify(task);
+  const input = { clientMessageID: "assistant_task_source-turn_call", text, parts: [{ type: "text", text }] };
+  const before = structuredClone(input);
+  const editKey = queuedDraftKey("a", input.clientMessageID);
+  state.setText("a", "ordinary draft");
+  state.beginQueueEdit("a", input);
+  assert.equal(state.ensure(editKey).text, task.prompt);
+  state.setText(editKey, "Discard this edit");
+  state.endQueueEdit("a");
+  assert.equal(useSessionDraftStore.getState().drafts[editKey], undefined);
+  assert.deepEqual(input, before);
+
+  state.beginQueueEdit("a", input);
+  assert.equal(state.ensure(editKey).text, task.prompt, "reopening reads the unchanged canonical prompt");
+  state.setText(editKey, "Send this task directly");
+  const submission = state.prepareSubmission(editKey);
+  assert.equal(submission.text, "Send this task directly");
+  assert.notEqual(submission.clientMessageID, input.clientMessageID);
+  assert.equal(submission.clientMessageID.startsWith("assistant_task_"), false);
+  assert.equal(state.prepareSubmission(editKey), submission, "retry retains the new submission identity");
+  assert.equal(state.acknowledgeQueueEdit("a", input.clientMessageID, submission), true);
+  assert.equal(state.ensure("a").text, "ordinary draft");
+  assert.deepEqual(input, before);
+});

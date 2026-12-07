@@ -5,6 +5,8 @@ const bindingPattern = /^agent_[0-9a-f]{48}$/;
 const bindingFilePattern = /^(?:agent_[0-9a-f]{48}|ext_[0-9a-f]{64})$/;
 const externalConversationIDPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/;
 const bindingFolder = home => path.join(home, "data", "mcp-session-bindings");
+const sessionLinkInstruction = "When linking to a Pudding conversation, use [title](session://SESSION_ID) with the exact Pudding session ID supplied by the user or tools. Never substitute a bindingID or turnID. Opening this link only navigates to that conversation; it does not send a message or start a task.";
+const sessionLinkGuide = { name: "Pudding session links", content: sessionLinkInstruction };
 
 function isValidExternalConversationID(value) {
   if (typeof value !== "string" || !externalConversationIDPattern.test(value)) return false;
@@ -176,7 +178,7 @@ function createSessionRouter(home, invoke, resolveApp) {
   return {
     tools,
     handlesTool: name => typeof name === "string" && name.startsWith("pudding_"),
-    instructions: "Redeem session invitations with pudding_connect (pass your host's stable conversationID when available so bindingID survives compaction). Reuse known tool schemas; look up tools with pudding_session_tools using bindingID only (never pass turnID). After context loss, call pudding_session_tools(refresh: true) to restore rules/guides and pudding_session_status(bindingID, optional turnID) to recover an active turnID. Begin one turn per user task, require turnID on pudding_session_call and pudding_turn_end, then end it with a concise summary so the Pudding conversation keeps the outcome. Top-level widget tools run independently.",
+    instructions: "Redeem session invitations with pudding_connect (pass your host's stable conversationID when available so bindingID survives compaction). Reuse known tool schemas; look up tools with pudding_session_tools using bindingID only (never pass turnID). After context loss, call pudding_session_tools(refresh: true) to restore rules/guides and pudding_session_status(bindingID, optional turnID) to recover an active turnID. Begin one turn per user task, require turnID on pudding_session_call and pudding_turn_end, then end it with a concise summary so the Pudding conversation keeps the outcome. Top-level widget tools run independently. " + sessionLinkInstruction,
     cancel(id) { pending.get(id)?.abort(); },
     close() { for (const controller of pending.values()) controller.abort(); },
     async call(message, clientInfo) {
@@ -296,7 +298,9 @@ function createSessionRouter(home, invoke, resolveApp) {
             }
           }
         }
-        for (const [source, guide] of Object.entries(instructions ?? {})) {
+        // Existing bindings also receive current link rules on their next normal
+        // request; the usual guide versions suppress repeats and support refresh.
+        for (const [source, guide] of Object.entries({ ...instructions, "pudding:session-links": sessionLinkGuide })) {
           const version = recordVersion(bindingID, source, guide, refresh);
           if (!version) continue;
           if (action === "call") output.content.push({ type: "text", text: JSON.stringify({ source, version, instructions: guide }) });

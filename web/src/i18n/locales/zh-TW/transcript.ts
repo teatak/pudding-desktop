@@ -1,4 +1,5 @@
 export default {
+  "transcript.collaborationSource": "來自對話：{title}",
   "transcript.toolSessionList": "尋找對話",
   "transcript.toolSessionRead": "讀取對話",
   "transcript.toolSessionSend": "向對話傳送訊息",

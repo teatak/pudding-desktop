@@ -1,4 +1,5 @@
 export default {
+  "transcript.collaborationSource": "Aus der Unterhaltung: {title}",
   "transcript.toolSessionList": "Unterhaltungen suchen",
   "transcript.toolSessionRead": "Unterhaltung lesen",
   "transcript.toolSessionSend": "Nachricht an Unterhaltung",
