@@ -1,8 +1,12 @@
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowDown,
+  ArrowUp,
+  Check,
   ChevronDown,
   ChevronRight,
+  CloudUpload,
   GitBranch,
   GitCommitHorizontal,
   Minus,
@@ -42,7 +46,7 @@ import {
   AppDropdownMenuItem,
 } from "@/components/AppMenu";
 import { ShellActionButton } from "@/components/ShellActionButton";
-import { AppTooltip } from "@/components/AppTooltip";
+import { AppTooltip, TruncatedTooltip } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import {
   AlertDialog,
@@ -59,6 +63,7 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +81,14 @@ type GitPathMutation = { paths: string[]; rootID: string };
 type GitDiscardRequest = { files: ProjectGitStatusFile[]; rootID: string };
 const remoteOperationLabels = { fetch: "project.gitFetch", pull: "project.gitPull", push: "project.gitPush", publish: "project.gitPublishBranch" } as const;
 const branchOperationLabels = { create: "project.gitCreateBranch", delete: "project.gitDeleteBranch", rename: "project.gitRenameBranch", switch: "project.gitSwitchBranch" } as const;
+const inlineButtonOperations = new Set<string>([
+  "project.gitFetch",
+  "project.gitPull",
+  "project.gitPush",
+  "project.gitPublishBranch",
+  "project.gitCommit",
+  "project.gitGenerateCommitMessage",
+]);
 type GitRemoteRequest = { rootID: string; operation: keyof typeof remoteOperationLabels; upstream?: string };
 
 function projectGitBranchStatusSuffix(status?: ProjectGitStatus): string {
@@ -125,6 +138,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   const setCommitMessages = (update: (current: Record<string, string>) => Record<string, string>) => onUIStateChange((current) => ({ ...current, commitMessages: update(current.commitMessages) }));
   const setSelectedRootID = (rootID: string) => onUIStateChange((current) => ({ ...current, selectedRootID: rootID }));
   const [openBranchPickerRootID, setOpenBranchPickerRootID] = useState<string>();
+  const [reposCollapsed, setReposCollapsed] = useState(false);
   const inputRefs = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const [discardRequest, setDiscardRequest] = useState<GitDiscardRequest>();
   const loading = repositories.length > 0 && repositories.every((repository) => repository.loading);
@@ -300,77 +314,52 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   return (
     <>
       <div data-project-git-list className="flex h-full min-h-0 flex-col overflow-hidden pt-1">
-        {/* 存储库索引列表：默认全部显示，不折叠 */}
+        {/* 多仓库时允许折叠，收起后仅保留当前仓库以把空间让给变更列表 */}
         <div data-project-git-repositories className="mb-1 max-h-[35%] shrink-0 overflow-y-auto border-b border-border/50 pb-1 [scrollbar-width:thin]">
           {repositories.length > 1 ? (
-            <div className="flex h-6 items-center justify-between px-2 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider select-none">
-              <span>{t("project.gitRepositories")}</span>
-              <span className="font-mono text-[10px] font-normal">{repositories.length}</span>
-            </div>
+            <button
+              type="button"
+              aria-expanded={!reposCollapsed}
+              onClick={() => setReposCollapsed((value) => !value)}
+              className="flex h-6 w-full items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
+            >
+              <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", !reposCollapsed && "rotate-90")} />
+              <span className="min-w-0 flex-1 truncate uppercase tracking-wider">{t("project.gitRepositories")}</span>
+              <span className="font-mono text-[10px] font-normal tabular-nums">{repositories.length}</span>
+            </button>
           ) : null}
-          <div className="p-1 space-y-0.5">
-            {repositories.map((repo) => {
+          <div className="space-y-0.5 p-1">
+            {(reposCollapsed && repositories.length > 1 && activeRepository ? [activeRepository] : repositories).map((repo) => {
               const isSelected = repo.root.id === activeRepository?.root.id;
               const status = repo.status;
-              const isDirty = Boolean(status && !status.clean);
-              const branchSuffix = projectGitBranchStatusSuffix(status);
               const repoPending = Boolean(generatingRootIDs[repo.root.id]) || pendingRoots.includes(repo.root.id);
               const check = remoteChecks[repo.root.id];
               const remoteChecked = Boolean(check?.checkedAt && !check.error && check.upstream === status?.upstream && !status?.upstreamMissing);
 
               return (
-                <div
+                <ProjectGitRepositoryRow
                   key={repo.root.id}
-                  className={cn(
-                    "group/repo relative flex h-7 cursor-default select-none items-center gap-1.5 rounded-md pl-2 pr-1 text-xs transition-colors",
-                    isSelected
-                      ? "bg-accent font-medium text-accent-foreground shadow-xs"
-                      : "text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                    onClick={() => setSelectedRootID(repo.root.id)}
-                  >
-                    <GitBranch className={cn("size-3.5 shrink-0", isSelected ? "text-foreground" : "text-muted-foreground")} />
-                    <span className={cn("min-w-0 flex-1 truncate", isSelected && "font-semibold text-foreground")}>
-                      {repo.root.name}
-                    </span>
-                  </button>
-                  {status?.available ? (
-                    <div className="pointer-events-none relative z-10 flex shrink-0 items-center gap-1">
-                      <div className="pointer-events-auto flex items-center">
-                          <ProjectGitBranchPicker
-                            branch={status.detached ? undefined : status.branch}
-                            head={status.head}
-                            dirty={isDirty}
-                            statusSuffix={branchSuffix}
-                            disabled={repoPending || !gitWrite}
-                            hasUnsavedChanges={dirtyRootIDs.has(repo.root.id)}
-                            open={openBranchPickerRootID === repo.root.id}
-                            onOpenChange={(next) => {
-                              if (next) {
-                                setOpenBranchPickerRootID(repo.root.id);
-                                setSelectedRootID(repo.root.id);
-                              } else {
-                                setOpenBranchPickerRootID((current) => (current === repo.root.id ? undefined : current));
-                              }
-                            }}
-                            rootID={repo.root.id}
-                            sessionID={sessionID}
-                            token={token}
-                            onStatus={applyStatus}
-                          />
-                      </div>
-                      {remoteChecked && status.ahead ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↑{status.ahead}</span> : null}
-                      {remoteChecked && status.behind ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↓{status.behind}</span> : null}
-                    </div>
-                  ) : repo.loading ? (
-                    <Spinner className="pointer-events-none mr-1 size-3 text-muted-foreground" />
-                  ) : null}
-                </div>
+                  branchPickerOpen={openBranchPickerRootID === repo.root.id}
+                  dirtyRoot={dirtyRootIDs.has(repo.root.id)}
+                  gitWrite={gitWrite}
+                  isSelected={isSelected}
+                  multiRepo={repositories.length > 1}
+                  pending={repoPending}
+                  remoteChecked={remoteChecked}
+                  repo={repo}
+                  sessionID={sessionID}
+                  token={token}
+                  onBranchPickerOpenChange={(next) => {
+                    if (next) {
+                      setOpenBranchPickerRootID(repo.root.id);
+                      setSelectedRootID(repo.root.id);
+                    } else {
+                      setOpenBranchPickerRootID((current) => (current === repo.root.id ? undefined : current));
+                    }
+                  }}
+                  onSelect={() => setSelectedRootID(repo.root.id)}
+                  onStatus={applyStatus}
+                />
               );
             })}
           </div>
@@ -425,6 +414,15 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           const remoteChecked = Boolean(remoteCheck?.checkedAt && !remoteCheck.error);
           const upstreamHint = status.upstreamMissing ? t("project.gitUpstreamMissing", { upstream: status.upstream! })
             : !status.upstream ? t("project.gitNoUpstream") : undefined;
+          const remoteCountsKnown = Boolean(remoteChecked && status.upstream && !status.upstreamMissing && !status.detached);
+          const checkedTime = remoteCheck?.checkedAt
+            ? new Date(remoteCheck.checkedAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+            : undefined;
+          const checkedLabel = checkedTime ? t("project.gitRemoteChecked", { time: checkedTime }) : undefined;
+          const fetching = operationLabel === "project.gitFetch";
+          const pulling = operationLabel === "project.gitPull";
+          const pushing = operationLabel === "project.gitPush" || operationLabel === "project.gitPublishBranch";
+          const isSyncedWithRemote = Boolean(remoteCountsKnown && status.ahead === 0 && status.behind === 0);
           const canCommit = Boolean(message.trim()) && Boolean(attempt || status.revision && status.fileCount > 0 && status.conflictedCount === 0) && !repositoryPending;
           const commit = (stageAll: boolean) => {
             if (gitWrite && canCommit) {
@@ -438,26 +436,79 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
             <div key={repository.root.id} className="flex min-h-0 flex-1 flex-col pb-1">
               <div data-project-git-actions className="shrink-0">
                 <div data-project-git-remote className="space-y-1.5 border-b border-border/50 px-2 py-2">
-                  <div className="flex flex-wrap gap-1">
-                    <Button className="h-7 flex-1 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "fetch", upstream: status.upstream })}>
-                      <RefreshCw className="size-3.5" />{t("project.gitFetch")}
+                  <div className="flex items-center gap-1">
+                    <Button
+                      aria-label={t("project.gitPull")}
+                      className={cn(
+                        "h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
+                        remoteCountsKnown && status.behind > 0 && "font-medium text-foreground ring-1 ring-border/70",
+                      )}
+                      variant="secondary"
+                      size="sm"
+                      type="button"
+                      disabled={repositoryPending || !gitWrite || !status.upstream || status.upstreamMissing || status.detached}
+                      title={upstreamHint}
+                      onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "pull" })}
+                    >
+                      {pulling ? <Spinner className="size-3.5" /> : <ArrowDown className="size-3.5 text-muted-foreground" />}
+                      <span className="truncate">{t("project.gitPull")}</span>
+                      {remoteCountsKnown && status.behind > 0 ? (
+                        <span className="rounded bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.behind}</span>
+                      ) : null}
                     </Button>
-                    <Button className="h-7 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite || !status.upstream || status.upstreamMissing || status.detached} title={upstreamHint} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "pull" })}>
-                      {t("project.gitPull")}
+                    <Button
+                      aria-label={t(status.upstream ? "project.gitPush" : "project.gitPublishBranch")}
+                      className={cn(
+                        "h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
+                        remoteCountsKnown && status.ahead > 0 && "font-medium text-foreground ring-1 ring-border/70",
+                      )}
+                      variant="secondary"
+                      size="sm"
+                      type="button"
+                      disabled={repositoryPending || !gitWrite || !status.head || status.detached}
+                      onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: status.upstream ? "push" : "publish" })}
+                    >
+                      {pushing ? <Spinner className="size-3.5" /> : status.upstream ? <ArrowUp className="size-3.5 text-muted-foreground" /> : <CloudUpload className="size-3.5 text-muted-foreground" />}
+                      <span className="truncate">{t(status.upstream ? "project.gitPush" : "project.gitPublishBranch")}</span>
+                      {remoteCountsKnown && status.ahead > 0 ? (
+                        <span className="rounded bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.ahead}</span>
+                      ) : null}
                     </Button>
-                    <Button className="h-7 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite || !status.head || status.detached} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: status.upstream ? "push" : "publish" })}>
-                      {t(status.upstream ? "project.gitPush" : "project.gitPublishBranch")}
-                    </Button>
+                    <AppTooltip content={checkedLabel ? `${t("project.gitFetch")} · ${checkedLabel}` : t("project.gitFetch")}>
+                      <Button
+                        aria-label={t("project.gitFetch")}
+                        className="h-7 w-7 shrink-0 px-0 text-muted-foreground hover:text-foreground"
+                        variant="secondary"
+                        size="icon-sm"
+                        type="button"
+                        disabled={repositoryPending || !gitWrite}
+                        onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "fetch", upstream: status.upstream })}
+                      >
+                        {fetching ? <Spinner className="size-3.5" /> : <RefreshCw className="size-3.5" />}
+                      </Button>
+                    </AppTooltip>
                   </div>
                   {remoteCheck?.error ? (
-                    <p role="alert" className="break-words text-[11px] text-destructive">{projectGitOperationError(remoteCheck.error, t)}</p>
-                  ) : <p className="text-[11px] text-muted-foreground">{remoteChecked
-                    ? t("project.gitRemoteChecked", { time: new Date(remoteCheck!.checkedAt!).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })
-                    : t("project.gitRemoteUnchecked")}</p>}
-                  {upstreamHint ? <p className="text-[11px] text-muted-foreground">{upstreamHint}</p>
-                    : remoteChecked ? <p className="text-[11px] text-muted-foreground">{t("project.gitRemoteCounts", { behind: status.behind, ahead: status.ahead })}</p> : null}
+                    <p role="alert" className="break-words text-[11px] leading-snug text-destructive">{projectGitOperationError(remoteCheck.error, t)}</p>
+                  ) : null}
+                  {upstreamHint ? (
+                    <p className="text-[11px] leading-snug text-muted-foreground">{upstreamHint}</p>
+                  ) : !remoteCheck?.error ? (
+                    remoteChecked ? (
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <span className="min-w-0 truncate">{t("project.gitRemoteCounts", { behind: status.behind, ahead: status.ahead })}</span>
+                        {checkedTime ? (
+                          <AppTooltip content={checkedLabel!}>
+                            <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/75">{checkedTime}</span>
+                          </AppTooltip>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">{t("project.gitRemoteUnchecked")}</p>
+                    )
+                  ) : null}
                 </div>
-                {operationLabel ? <div role="status" className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground"><Spinner className="size-3.5" />{t("project.gitOperationRunning", { operation: t(operationLabel) })}</div> : null}
+                {operationLabel && !inlineButtonOperations.has(operationLabel) ? <div role="status" className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground"><Spinner className="size-3.5" />{t("project.gitOperationRunning", { operation: t(operationLabel) })}</div> : null}
                 {dirtyRootIDs.has(repository.root.id) ? <p data-project-git-unsaved className="px-2 py-1.5 text-[11px] text-muted-foreground">{t("project.gitUnsavedNotCommitted")}</p> : null}
                 {gitWrite ? (
                   attempt || !status.clean ? (
@@ -472,10 +523,11 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                         <Textarea
                           ref={(el) => { inputRefs.current[repository.root.id] = el; }}
                           aria-label={t("project.gitCommitMessage")}
-                          className="min-h-7 max-h-32 resize-none px-2 py-1 pr-14 text-xs leading-5"
+                          aria-description={t("project.gitCommitShortcut", { shortcut: primaryShortcut("Enter").label })}
+                          className="min-h-8 max-h-32 resize-none px-2.5 py-1.5 pr-14 text-xs leading-5"
                           disabled={committing || isGenerating}
                           maxLength={16 * 1024}
-                          placeholder={t("project.gitCommitPlaceholder")}
+                          placeholder={`${t("project.gitCommitPlaceholder")} (${primaryShortcut("Enter").label})`}
                           rows={1}
                           value={message}
                           onCompositionStart={ime.onCompositionStart}
@@ -502,9 +554,8 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                           onGenerate={choice => handleGenerate(repository.root.id, choice)}
                         />
                       </div>
-                      <p className="text-[10px] text-muted-foreground">{t("project.gitCommitShortcut", { shortcut: primaryShortcut("Enter").label })}</p>
                       <ButtonGroup className="w-full">
-                        <AppTooltip content={commitLabel}>
+                        <AppTooltip content={<span className="flex items-center gap-1.5"><span>{commitLabel}</span><span className="opacity-70">{primaryShortcut("Enter").label}</span></span>}>
                           <Button
                             className="h-7 min-w-0 flex-1 border-r-0 text-xs"
                             disabled={!canCommit || !gitWrite}
@@ -520,8 +571,8 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                           <DropdownMenuTrigger asChild>
                             <Button
                               aria-label={t("project.gitMoreActions")}
-                              className="h-7 w-8 px-0"
-                              disabled={repositoryPending || !gitWrite || Boolean(attempt)}
+                              className="relative h-7 w-7 px-0 before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-primary-foreground/20"
+                              disabled={!canCommit || !gitWrite || Boolean(attempt)}
                               size="sm"
                               type="button"
                             >
@@ -541,11 +592,9 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                         </DropdownMenu>
                       </ButtonGroup>
                     </form>
-                  ) : (
-                    <p className="px-2 py-4 text-xs text-muted-foreground">{t("project.gitCleanTitle")}</p>
-                  )
+                  ) : null
                 ) : (
-                  <p className="px-3 py-2 text-xs text-muted-foreground">{t("remote.gitReadOnly")}</p>
+                  <p className="px-2.5 py-1.5 text-[11px] text-muted-foreground">{t("remote.gitReadOnly")}</p>
                 )}
               </div>
               <div data-project-git-changes className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin]">
@@ -588,6 +637,23 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       onUnstage={(paths) => unstageMutation.mutate({ paths, rootID: repository.root.id })}
                     />
                   </>
+                ) : !attempt ? (
+                  <div
+                    data-project-git-clean
+                    className="flex flex-col items-center px-4 py-10 text-center select-none"
+                  >
+                    <div className="flex size-11 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                      <Check className="size-5 stroke-[2.5]" />
+                    </div>
+                    <p className="mt-3 text-xs font-medium text-foreground">
+                      {t("project.gitCleanTitle")}
+                    </p>
+                    {isSyncedWithRemote ? (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {t("project.gitCleanSubtitle")}
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             </div>
@@ -655,83 +721,267 @@ function ProjectGitChangeGroup({ files, group, label, pending, rootID, onDiscard
           {staged ? <Minus /> : <Plus />}
         </ShellActionButton>
       </div>
-      {open ? files.map((file) => {
-        const isNewFile = file.kind === "untracked" || file.kind === "added" || (staged ? file.indexStatus === "A" : file.worktreeStatus === "A");
-        const handleOpen = (pinned: boolean) => {
-          if (!staged && isNewFile && onOpenFile) {
-            onOpenFile({ rootID, path: file.path }, pinned);
-          } else {
-            const selection: ProjectGitDiffSelection = {
-              rootID,
-              path: file.path,
-              originalPath: file.originalPath,
-              staged,
-              view: "git-diff",
-            };
-            onOpenDiff(selection, pinned);
-          }
-        };
-        return (
-          <ContextMenu key={`${group}:${file.path}`}>
-            <ContextMenuTrigger asChild>
-              <div className="group/git-file flex h-7 min-w-0 items-center hover:bg-accent hover:text-accent-foreground">
-                <button
-                  className="flex h-full min-w-0 flex-1 select-none items-center gap-1.5 pl-2 text-left text-xs"
-
-                  type="button"
-                  onClick={() => handleOpen(false)}
-                  onDoubleClick={() => handleOpen(true)}
-                >
-                  <ProjectFileTypeIcon className="size-3.5" path={file.path} />
-                  <span className="min-w-0 flex-1 truncate">{projectFileName(file.path)}</span>
-                  <span className="min-w-0 max-w-20 truncate text-[10px] text-muted-foreground">{file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : ""}</span>
-                </button>
-                <div className="hidden shrink-0 items-center group-hover/git-file:flex! group-focus-within/git-file:flex!">
-                  <ShellActionButton
-                    aria-label={staged ? t("project.gitUnstage") : t("project.gitStage")}
-                    className="size-6"
-                    disabled={pending || !gitWrite}
-                    size="icon-xs"
-                    onClick={() => staged ? onUnstage(projectGitMutationPaths([file])) : onStage(projectGitMutationPaths([file]))}
-                  >
-                    {staged ? <Minus /> : <Plus />}
-                  </ShellActionButton>
-                  {group === "working" ? (
-                    <ShellActionButton
-                      aria-label={t("project.gitDiscard")}
-                      className="size-6"
-                      disabled={pending || !gitWrite}
-                      size="icon-xs"
-                      onClick={() => onDiscard({ files: [file], rootID })}
-                    >
-                      <Undo2 />
-                    </ShellActionButton>
-                  ) : null}
-                </div>
-                <span className={cn("mr-2 w-3 shrink-0 text-center font-mono text-[11px] font-semibold", projectGitStatusTone(file))}>
-                  {projectGitStatusLabel(file, staged)}
-                </span>
-              </div>
-            </ContextMenuTrigger>
-            <AppContextMenuContent>
-              <AppContextMenuItem disabled={pending || !gitWrite} onSelect={() => staged ? onUnstage(projectGitMutationPaths([file])) : onStage(projectGitMutationPaths([file]))}>
-                {staged ? null : <Plus />}
-                {staged ? t("project.gitUnstage") : t("project.gitStage")}
-              </AppContextMenuItem>
-              {group === "working" ? (
-                <>
-                  <AppContextMenuSeparator />
-                  <AppContextMenuItem disabled={pending || !gitWrite} variant="destructive" onSelect={() => onDiscard({ files: [file], rootID })}>
-                    <Undo2 />
-                    {t("project.gitDiscard")}
-                  </AppContextMenuItem>
-                </>
-              ) : null}
-            </AppContextMenuContent>
-          </ContextMenu>
-        );
-      }) : null}
+      {open ? files.map((file) => (
+        <ProjectGitFileRow
+          key={`${group}:${file.path}`}
+          file={file}
+          gitWrite={gitWrite}
+          group={group}
+          pending={pending}
+          rootID={rootID}
+          staged={staged}
+          onDiscard={onDiscard}
+          onOpenDiff={onOpenDiff}
+          onOpenFile={onOpenFile}
+          onStage={onStage}
+          onUnstage={onUnstage}
+        />
+      )) : null}
     </div>
+  );
+}
+
+function ProjectGitRepositoryRow({
+  branchPickerOpen,
+  dirtyRoot,
+  gitWrite,
+  isSelected,
+  multiRepo,
+  pending,
+  remoteChecked,
+  repo,
+  sessionID,
+  token,
+  onBranchPickerOpenChange,
+  onSelect,
+  onStatus,
+}: {
+  branchPickerOpen: boolean;
+  dirtyRoot: boolean;
+  gitWrite: boolean;
+  isSelected: boolean;
+  multiRepo: boolean;
+  pending: boolean;
+  remoteChecked: boolean;
+  repo: ProjectGitRepositoryState;
+  sessionID: string;
+  token: string;
+  onBranchPickerOpenChange: (open: boolean) => void;
+  onSelect: () => void;
+  onStatus: (status: ProjectGitStatus, worktreeChanged?: boolean) => void;
+}) {
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const status = repo.status;
+  const isDirty = Boolean(status && !status.clean);
+  const branchSuffix = projectGitBranchStatusSuffix(status);
+
+  return (
+    <div
+      className={cn(
+        "group/repo relative flex h-7 cursor-default select-none items-center gap-1.5 rounded-md pl-2 pr-1 text-xs transition-colors",
+        isSelected
+          ? "bg-accent font-medium text-accent-foreground shadow-xs"
+          : "text-muted-foreground hover:bg-interactive-hover hover:text-foreground",
+      )}
+    >
+      <TruncatedTooltip content={repo.root.name} textRef={nameRef}>
+        <button
+          type="button"
+          aria-pressed={isSelected}
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          onClick={onSelect}
+        >
+          <GitBranch className={cn("size-3.5 shrink-0", isSelected ? "text-foreground" : "text-muted-foreground")} />
+          <span ref={nameRef} className={cn("min-w-0 flex-1 truncate", isSelected && "font-semibold text-foreground")}>
+            {repo.root.name}
+          </span>
+        </button>
+      </TruncatedTooltip>
+      {status?.available ? (
+        <div className="pointer-events-none relative z-10 flex shrink-0 items-center gap-1">
+          {status.fileCount > 0 ? (
+            <span
+              data-project-git-repo-count
+              className={cn(
+                "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[10px] font-medium tabular-nums",
+                isSelected
+                  ? "bg-foreground/10 text-foreground dark:bg-foreground/15"
+                  : "bg-foreground/6 text-muted-foreground dark:bg-foreground/10",
+              )}
+            >
+              {status.fileCount}
+            </span>
+          ) : null}
+          <div className="pointer-events-auto flex items-center">
+            <ProjectGitBranchPicker
+              branch={status.detached ? undefined : status.branch}
+              head={status.head}
+              dirty={isDirty}
+              statusSuffix={branchSuffix}
+              disabled={pending || !gitWrite}
+              hasUnsavedChanges={dirtyRoot}
+              open={branchPickerOpen}
+              revealChevronOnHover={!isSelected && multiRepo}
+              onOpenChange={onBranchPickerOpenChange}
+              rootID={repo.root.id}
+              sessionID={sessionID}
+              token={token}
+              onStatus={onStatus}
+            />
+          </div>
+          {remoteChecked && status.ahead ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↑{status.ahead}</span> : null}
+          {remoteChecked && status.behind ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↓{status.behind}</span> : null}
+        </div>
+      ) : repo.loading ? (
+        <Spinner className="pointer-events-none mr-1 size-3 text-muted-foreground" />
+      ) : null}
+    </div>
+  );
+}
+
+function ProjectGitFileRow({
+  file,
+  gitWrite,
+  group,
+  pending,
+  rootID,
+  staged,
+  onDiscard,
+  onOpenDiff,
+  onOpenFile,
+  onStage,
+  onUnstage,
+}: {
+  file: ProjectGitStatusFile;
+  gitWrite: boolean;
+  group: GitChangeGroup;
+  pending: boolean;
+  rootID: string;
+  staged: boolean;
+  onDiscard: (request: GitDiscardRequest) => void;
+  onOpenDiff: (selection: ProjectGitDiffSelection, pinned: boolean) => void;
+  onOpenFile?: (selection: ProjectSelection, pinned: boolean) => void;
+  onStage: (paths: string[]) => void;
+  onUnstage: (paths: string[]) => void;
+}) {
+  const { t } = useI18n();
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const dirRef = useRef<HTMLSpanElement>(null);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
+
+  const isTruncated = useCallback(() => {
+    if (file.originalPath) return true;
+    const nameEl = nameRef.current;
+    const dirEl = dirRef.current;
+    return Boolean(
+      (nameEl && nameEl.scrollWidth > nameEl.clientWidth)
+      || (dirEl && dirEl.scrollWidth > dirEl.clientWidth),
+    );
+  }, [file.originalPath]);
+
+  useEffect(() => {
+    if (!tooltipOpen) return;
+    const nameEl = nameRef.current;
+    const dirEl = dirRef.current;
+    if (!nameEl && !dirEl) return;
+    const observer = new ResizeObserver(() => {
+      if (!isTruncated()) setTooltipOpen(false);
+    });
+    if (nameEl) observer.observe(nameEl);
+    if (dirEl) observer.observe(dirEl);
+    return () => observer.disconnect();
+  }, [tooltipOpen, isTruncated, file.path]);
+
+  const isNewFile = file.kind === "untracked" || file.kind === "added" || (staged ? file.indexStatus === "A" : file.worktreeStatus === "A");
+  const handleOpen = (pinned: boolean) => {
+    if (!staged && isNewFile && onOpenFile) {
+      onOpenFile({ rootID, path: file.path }, pinned);
+    } else {
+      const selection: ProjectGitDiffSelection = {
+        rootID,
+        path: file.path,
+        originalPath: file.originalPath,
+        staged,
+        view: "git-diff",
+      };
+      onOpenDiff(selection, pinned);
+    }
+  };
+  const fileName = projectFileName(file.path);
+  const dir = file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
+  const tooltipText = file.originalPath ? `${file.originalPath} → ${file.path}` : file.path;
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div className="group/git-file flex h-7 min-w-0 items-center hover:bg-accent hover:text-accent-foreground">
+          <Tooltip open={tooltipOpen} onOpenChange={(next) => setTooltipOpen(Boolean(next && isTruncated()))}>
+            <TooltipTrigger asChild>
+              <button
+                className="flex h-full min-w-0 flex-1 select-none items-center gap-1.5 pl-2 pr-1 text-left text-xs"
+                type="button"
+                onClick={() => handleOpen(false)}
+                onDoubleClick={() => handleOpen(true)}
+              >
+                <ProjectFileTypeIcon className="size-3.5 shrink-0" path={file.path} />
+                <span ref={nameRef} className="min-w-0 shrink truncate text-foreground">{fileName}</span>
+                {dir ? (
+                  <span
+                    ref={dirRef}
+                    className="min-w-0 flex-1 truncate text-left text-[10px] text-muted-foreground/80 [direction:rtl]"
+                  >
+                    <bdi>{dir}</bdi>
+                  </span>
+                ) : null}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right" collisionPadding={8} className="max-w-[min(24rem,var(--radix-tooltip-content-available-width))] break-all">
+              {tooltipText}
+            </TooltipContent>
+          </Tooltip>
+          <div className="hidden shrink-0 items-center group-hover/git-file:flex! group-focus-within/git-file:flex!">
+            <ShellActionButton
+              aria-label={staged ? t("project.gitUnstage") : t("project.gitStage")}
+              className="size-6"
+              disabled={pending || !gitWrite}
+              size="icon-xs"
+              onClick={() => staged ? onUnstage(projectGitMutationPaths([file])) : onStage(projectGitMutationPaths([file]))}
+            >
+              {staged ? <Minus /> : <Plus />}
+            </ShellActionButton>
+            {group === "working" ? (
+              <ShellActionButton
+                aria-label={t("project.gitDiscard")}
+                className="size-6"
+                disabled={pending || !gitWrite}
+                size="icon-xs"
+                onClick={() => onDiscard({ files: [file], rootID })}
+              >
+                <Undo2 />
+              </ShellActionButton>
+            ) : null}
+          </div>
+          <span className={cn("mr-2 w-3 shrink-0 text-center font-mono text-[11px] font-semibold", projectGitStatusTone(file))}>
+            {projectGitStatusLabel(file, staged)}
+          </span>
+        </div>
+      </ContextMenuTrigger>
+      <AppContextMenuContent>
+        <AppContextMenuItem disabled={pending || !gitWrite} onSelect={() => staged ? onUnstage(projectGitMutationPaths([file])) : onStage(projectGitMutationPaths([file]))}>
+          {staged ? null : <Plus />}
+          {staged ? t("project.gitUnstage") : t("project.gitStage")}
+        </AppContextMenuItem>
+        {group === "working" ? (
+          <>
+            <AppContextMenuSeparator />
+            <AppContextMenuItem disabled={pending || !gitWrite} variant="destructive" onSelect={() => onDiscard({ files: [file], rootID })}>
+              <Undo2 />
+              {t("project.gitDiscard")}
+            </AppContextMenuItem>
+          </>
+        ) : null}
+      </AppContextMenuContent>
+    </ContextMenu>
   );
 }
 

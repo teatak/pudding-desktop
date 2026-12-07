@@ -59,6 +59,7 @@ export function ProjectGitBranchPicker({
   hasUnsavedChanges,
   open: openProp,
   onOpenChange: onOpenChangeProp,
+  revealChevronOnHover = false,
   rootID,
   sessionID,
   token,
@@ -72,6 +73,7 @@ export function ProjectGitBranchPicker({
   hasUnsavedChanges: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  revealChevronOnHover?: boolean;
   rootID: string;
   sessionID: string;
   token: string;
@@ -152,7 +154,14 @@ export function ProjectGitBranchPicker({
             size="xs"
           >
             <span className="truncate leading-none">{branch || `${t("project.gitDetached")}${head ? ` · ${head.slice(0, 7)}` : ""}`}{statusSuffix !== undefined ? statusSuffix : (dirty ? "*" : "")}</span>
-            <ChevronDown className="size-3 shrink-0 opacity-60" />
+            <ChevronDown
+              className={cn(
+                "size-3 shrink-0 transition-opacity",
+                revealChevronOnHover && !open
+                  ? "opacity-0 group-hover/repo:opacity-60 group-focus-within/repo:opacity-60"
+                  : "opacity-60",
+              )}
+            />
           </ShellActionButton>
         </PopoverTrigger>
         <AppPopoverContent align="end" className="w-64 gap-1 p-1.5" onCloseAutoFocus={(event) => event.preventDefault()}>

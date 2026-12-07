@@ -137,7 +137,7 @@ export function CommitMessageGenerator({ token, scope, disabled, generating, onG
       role="group"
       aria-label={t("project.gitCommitMessage")}
       className={cn(
-        "group/commit-gen absolute top-1 right-1 inline-flex items-center rounded-[6px] border border-transparent bg-muted/45 text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted/75",
+        "group/commit-gen absolute top-1.5 right-1.5 inline-flex items-center rounded-[6px] border border-transparent bg-muted/45 text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted/75",
         menu && "border-border/60 bg-muted/75",
       )}
     >

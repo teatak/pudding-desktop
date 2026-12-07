@@ -672,3 +672,107 @@ test('unsaved editor content is identified separately and survives Git commits a
   await ui.click('repo2');
   assert.equal(ui.container.querySelector('[data-project-git-unsaved]'), null, 'another repository does not inherit the warning');
 });
+
+test('clean worktree restores checkmark state and shows synced subtitle only after a clean remote match', async t => {
+  const localOnly = await setupSurface(t);
+  localOnly.statuses.root = { ...localOnly.statuses.root, clean: true, files: [], fileCount: 0, stagedCount: 0, unstagedCount: 0 };
+  localOnly.statuses.root2 = { ...localOnly.statuses.root2, clean: true, files: [], fileCount: 0, stagedCount: 0, unstagedCount: 0 };
+  await localOnly.refreshStatus();
+  await localOnly.git();
+  const cleanLocal = localOnly.container.querySelector('[data-project-git-clean]');
+  assert.ok(cleanLocal);
+  assert.ok(cleanLocal.textContent?.includes(translate('project.gitCleanTitle')));
+  assert.equal(cleanLocal.textContent?.includes(translate('project.gitCleanSubtitle')), false);
+
+  const synced = await setupSurface(t, { upstream: 'origin/main' });
+  synced.statuses.root = { ...synced.statuses.root, clean: true, files: [], fileCount: 0, stagedCount: 0, unstagedCount: 0 };
+  synced.statuses.root2 = { ...synced.statuses.root2, clean: true, files: [], fileCount: 0, stagedCount: 0, unstagedCount: 0 };
+  const pendingFetch = Promise.withResolvers<Response>();
+  synced.serve(async request => (
+    request.operation === 'fetch' ? pendingFetch.promise : Response.json(synced.statuses[request.rootID])
+  ));
+  await synced.refreshStatus();
+  await synced.git();
+  await waitFor(() => synced.calls.length === 1 && synced.button(translate('project.gitFetch'))!.disabled, 'automatic fetch is pending');
+  assert.equal(synced.container.querySelector('[role="status"]'), null, 'fetch button already shows spinner without a duplicate status banner');
+  await act(async () => pendingFetch.resolve(Response.json(synced.statuses.root)));
+  await waitFor(() => !synced.button(translate('project.gitFetch'))!.disabled, 'remote check finishes');
+  const cleanRemote = synced.container.querySelector('[data-project-git-clean]');
+  assert.ok(cleanRemote?.textContent?.includes(translate('project.gitCleanTitle')));
+  assert.ok(cleanRemote?.textContent?.includes(translate('project.gitCleanSubtitle')));
+
+  synced.statuses.root = { ...synced.statuses.root, ahead: 2 };
+  await synced.refreshStatus();
+  await waitFor(() => !synced.container.querySelector('[data-project-git-clean]')?.textContent?.includes(translate('project.gitCleanSubtitle')), 'unpushed commits omit synced subtitle');
+});
+
+test('split commit dropdown stays disabled while commit message is empty and enables together once entered', async t => {
+  const ui = await setupSurface(t);
+  await ui.git();
+  const submit = ui.container.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  const more = ui.container.querySelector<HTMLButtonElement>(`button[aria-label="${translate('project.gitMoreActions')}"]`)!;
+  assert.equal(submit.disabled, true);
+  assert.equal(more.disabled, true);
+
+  await ui.writeMessage('chore: compact remote bar');
+  assert.equal(submit.disabled, false);
+  assert.equal(more.disabled, false);
+});
+
+test('multi-repo list collapses with change badges and truncated file rows reveal full path tooltip', async t => {
+  const ui = await setupSurface(t);
+  ui.statuses.root = {
+    ...ui.statuses.root,
+    fileCount: 2,
+    unstagedCount: 2,
+    files: [
+      { path: 'new.ts', kind: 'modified', indexStatus: ' ', worktreeStatus: 'M' },
+      { path: 'web/src/components/project/git/ComposerTextArea.tsx', kind: 'modified', indexStatus: ' ', worktreeStatus: 'M' },
+    ],
+  };
+  ui.statuses.root2 = { ...ui.statuses.root2, clean: true, files: [], fileCount: 0, stagedCount: 0, unstagedCount: 0 };
+  await ui.refreshStatus();
+  await ui.git();
+
+  const repoButtons = () => [...ui.container.querySelectorAll<HTMLButtonElement>('[data-project-git-repositories] button[aria-pressed]')];
+  assert.equal(repoButtons().length, 2);
+  const badges = [...ui.container.querySelectorAll('[data-project-git-repo-count]')];
+  assert.equal(badges.length, 1);
+  assert.equal(badges[0].textContent, '2');
+
+  const toggle = ui.container.querySelector<HTMLButtonElement>('[data-project-git-repositories] button[aria-expanded]')!;
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  await act(async () => toggle.click());
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(repoButtons().map(btn => btn.textContent), ['repo']);
+  await act(async () => toggle.click());
+  assert.equal(repoButtons().length, 2);
+
+  const fileButtons = [...ui.container.querySelectorAll<HTMLButtonElement>('[data-project-git-changes] button')];
+  const shortButton = fileButtons.find(button => button.textContent === 'new.ts')!;
+  const nestedButton = fileButtons.find(button => button.textContent?.includes('ComposerTextArea.tsx'))!;
+  assert.ok(shortButton && nestedButton);
+
+  const shortSpans = shortButton.querySelectorAll('span');
+  Object.defineProperty(shortSpans[0], 'clientWidth', { configurable: true, value: 120 });
+  Object.defineProperty(shortSpans[0], 'scrollWidth', { configurable: true, value: 40 });
+
+  const nestedSpans = nestedButton.querySelectorAll('span');
+  Object.defineProperty(nestedSpans[0], 'clientWidth', { configurable: true, value: 100 });
+  Object.defineProperty(nestedSpans[0], 'scrollWidth', { configurable: true, value: 100 });
+  Object.defineProperty(nestedSpans[1], 'clientWidth', { configurable: true, value: 60 });
+  Object.defineProperty(nestedSpans[1], 'scrollWidth', { configurable: true, value: 160 });
+
+  await act(async () => {
+    nestedButton.focus();
+    await new Promise(done => setTimeout(done, 20));
+  });
+  assert.equal(document.querySelector('[role="tooltip"]')?.textContent, 'web/src/components/project/git/ComposerTextArea.tsx');
+
+  await act(async () => {
+    nestedButton.blur();
+    shortButton.focus();
+    await new Promise(done => setTimeout(done, 20));
+  });
+  assert.equal(document.querySelector('[role="tooltip"]'), null);
+});
