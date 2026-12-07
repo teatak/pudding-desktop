@@ -505,6 +505,18 @@ export function generateProjectGitCommitMessage(
   });
 }
 
+export function fetchProjectGit(token: string, sessionID: string, rootID: string): Promise<ProjectGitStatus> {
+  return mutateProjectGitRoot(token, sessionID, "fetch", rootID);
+}
+
+export function pullProjectGit(token: string, sessionID: string, rootID: string): Promise<ProjectGitStatus> {
+  return mutateProjectGitRoot(token, sessionID, "pull", rootID);
+}
+
+export function pushProjectGit(token: string, sessionID: string, rootID: string): Promise<ProjectGitStatus> {
+  return mutateProjectGitRoot(token, sessionID, "push", rootID);
+}
+
 export function syncProjectGit(token: string, sessionID: string, rootID: string): Promise<ProjectGitStatus> {
   return mutateProjectGitRoot(token, sessionID, "sync", rootID);
 }
@@ -516,7 +528,7 @@ export function publishProjectGit(token: string, sessionID: string, rootID: stri
 function mutateProjectGitRoot(
   token: string,
   sessionID: string,
-  operation: "publish" | "sync",
+  operation: "fetch" | "pull" | "push" | "publish" | "sync",
   rootID: string,
 ): Promise<ProjectGitStatus> {
   return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/${operation}`, projectGitStatus, {

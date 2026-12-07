@@ -19,6 +19,7 @@ Email 插件的新增预设需要配套 Core 协议 59 / Plugin API 1.3。支持
 | [Markdown：Milkdown Crepe](features/studio-crepe.md) | Studio Page 与项目 Markdown 共用编辑器、原文保真、项目文件保存／冲突、AI 范围保护和回归命令 |
 | [内容命名约定](content-naming.md) | 笔记／文档、插件、i18n key、Web 模块与兼容边界 |
 | [桌面 UI 设计与实现边界](design.md) | 当前主题、布局、状态和验证要求 |
+| [项目 Git 操作](project-git.md) | 检查更新、拉取、推送、提交草稿和状态反馈 |
 | [操作反馈与全局提醒](features/notifications.md) | 普通操作就地反馈、上方提醒、重复提示合并与归档撤销 |
 | [附件与多模态输入](attachments.md) | 附件事实源、图片／音频投递、队列编辑及清理边界 |
 | [Markdown 与本地文件链接](local-html-preview-and-links-design.md) | 文件定位、HTML 预览、浏览器复用和确认边界 |

@@ -1,5 +1,6 @@
 // Interactive native-IME acceptance: use OS keyboard input in the visible test
-// window. The harness observes trusted events and real Git; it synthesizes none.
+// window, then deliberately commit with Cmd/Ctrl+Enter. The harness observes
+// trusted events and real Git; it synthesizes none.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,11 +20,11 @@ module.exports = async ({ api, js, waitFor, check, window, projectRoot, sessionI
   await js(`import('/src/state/projectRevealStore.ts').then(m=>m.requestProjectFileReveal({sessionID:${q(sessionID)},rootPath:${q(projectRoot)},relativePath:'ime.txt'}))`);
   await js(`window.__gitImeEvents=[];for(const type of ['compositionstart','compositionupdate','compositionend','keydown','input']) document.addEventListener(type,e=>{
     if(!e.target.matches('[data-project-git-list] textarea'))return;
-    window.__gitImeEvents.push({type,key:e.key,keyCode:e.keyCode,data:e.data,trusted:e.isTrusted,composing:e.isComposing,value:e.target.value});
+    window.__gitImeEvents.push({type,key:e.key,keyCode:e.keyCode,meta:e.metaKey,ctrl:e.ctrlKey,data:e.data,trusted:e.isTrusted,composing:e.isComposing,value:e.target.value});
   },true);`);
   const requests = [];
   window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-    if (/\/project\/git\/(commit|stage|publish|sync)$/.test(new URL(details.url).pathname) && details.method === 'POST') requests.push({ url: details.url, method: details.method });
+    if (/\/project\/git\/(commit|stage|pull|push|publish|sync)$/.test(new URL(details.url).pathname) && details.method === 'POST') requests.push({ url: details.url, method: details.method });
     callback({});
   });
   window.setContentSize(1440, 920);
@@ -48,7 +49,7 @@ module.exports = async ({ api, js, waitFor, check, window, projectRoot, sessionI
       if (command.action === 'checkpoint') {
         const attempt = current.events.slice(checkpointEventCount);
         assert.equal(current.head, baseline, 'candidate Enter must not create a commit');
-        assert.equal(current.requests.filter(r => /\/(commit|publish|sync)$/.test(new URL(r.url).pathname)).length, 0, 'candidate Enter sends no commit or push request');
+        assert.equal(current.requests.filter(r => /\/(commit|pull|push|publish|sync)$/.test(new URL(r.url).pathname)).length, 0, 'candidate Enter sends no commit, pull or push request');
         assert.equal(current.staged, command.staged || '', 'candidate Enter leaves the index untouched');
         assert.equal(current.enabled, true, 'the real commit action is enabled');
         assert.ok(attempt.some(e => e.type === 'compositionstart' && e.trusted));
@@ -66,12 +67,13 @@ module.exports = async ({ api, js, waitFor, check, window, projectRoot, sessionI
         await js(`import('/src/main.tsx').then(({router})=>router.options.context.queryClient.invalidateQueries({queryKey:['session',${q(sessionID)},'project','git']}))`);
       } else if (command.action === 'finish') {
         assert.ok(snapshots.some(s => !s.staged) && snapshots.some(s => s.staged === 'ime.txt'), 'both unstaged and staged cases verified');
-        assert.notEqual(current.head, baseline, 'a subsequent deliberate Enter still commits');
+        assert.ok(current.events.slice(checkpointEventCount).some(e => e.type === 'keydown' && e.key === 'Enter' && e.trusted && (e.meta || e.ctrl) && !e.composing), 'a trusted Cmd/Ctrl+Enter deliberately submits');
+        assert.notEqual(current.head, baseline, 'a subsequent deliberate Cmd/Ctrl+Enter commits');
         assert.equal(current.requests.filter(r => new URL(r.url).pathname.endsWith('/commit')).length, 1, 'exactly one deliberate commit');
         assert.equal(git(['show', '--format=', '--name-only', 'HEAD']), 'ime.txt', 'only the staged file was committed');
         assert.match(current.status, /\?\? untracked.txt/, 'untracked work remains uncommitted');
         fs.writeFileSync(path.join(reportDir, 'final.json'), JSON.stringify(current, null, 2));
-        check('deliberate Enter commits once and leaves untracked work alone');
+        check('deliberate Cmd/Ctrl+Enter commits once and leaves untracked work alone');
         return true;
       }
       return false;

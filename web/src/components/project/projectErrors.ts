@@ -61,6 +61,23 @@ export function projectGitReadError(error: unknown, t: (key: string) => string) 
   return t("project.gitLoadFailed");
 }
 
+const gitOperationErrorKeys: Record<string, string> = {
+  git_no_upstream: "project.gitNoUpstreamError",
+  git_conflicts: "project.gitConflictsError",
+  git_remote_unavailable: "project.gitRemoteUnavailable",
+  timed_out: "project.gitTimedOut",
+  cancelled: "project.gitCancelled",
+  git_unavailable: "project.gitExecutableUnavailable",
+  git_fetch_failed: "project.gitRemoteCheckFailed",
+  git_pull_failed: "project.gitPullFailed",
+  git_push_failed: "project.gitPushFailed",
+  git_publish_failed: "project.gitPublishFailed",
+  git_sync_failed: "project.gitSyncFailed",
+  git_commit_failed: "project.gitCommitFailed",
+  git_commit_message_required: "project.gitCommitMessageRequired",
+  git_no_staged_changes: "project.gitNoStagedChanges",
+};
+
 export function projectGitOperationError(error: unknown, t: (key: string) => string) {
   if (error instanceof APIError && error.code === "workspace_busy") return t("project.workspaceBusy");
   if (error instanceof APIError && ["git_state_conflict", "git_receipt_failed", "git_request_conflict"].includes(error.code)) {
@@ -69,5 +86,11 @@ export function projectGitOperationError(error: unknown, t: (key: string) => str
   if (error instanceof APIError && error.code === "session_has_no_project") {
     return t("project.browserNoProject");
   }
-  return t("project.gitOperationFailed");
+  const key = error instanceof APIError && Object.hasOwn(gitOperationErrorKeys, error.code)
+    ? gitOperationErrorKeys[error.code]
+    : "project.gitOperationFailed";
+  const message = t(key);
+  // Core supplies the Git diagnostic with remote credentials removed.
+  const detail = error instanceof APIError ? error.detail?.trim() : undefined;
+  return detail && detail !== message ? `${message}\n${detail}` : message;
 }

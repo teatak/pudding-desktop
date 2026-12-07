@@ -1,23 +1,41 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { createTestViteServer } from './vite-test-server.ts';
 
 const dom = new JSDOM('<!doctype html><body></body>', { url: 'http://localhost', pretendToBeVisual: true });
-for (const name of ['window', 'document', 'localStorage', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'Event', 'Element', 'Node', 'NodeFilter', 'DocumentFragment', 'CustomEvent', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame'] as const) {
+for (const name of ['window', 'self', 'document', 'localStorage', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'Event', 'Element', 'Node', 'NodeFilter', 'DocumentFragment', 'DOMRect', 'CustomEvent', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame'] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
 dom.window.HTMLElement.prototype.scrollIntoView = () => {};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+Object.defineProperty(dom.window, 'ResizeObserver', { configurable: true, value: globalThis.ResizeObserver });
 const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
-const server = await createTestViteServer();
+const server = await createTestViteServer({ plugins: [{
+  name: 'git-surface-editor-boundary', enforce: 'pre',
+  // These tests exercise the real project surface, sidebar and Git controls.
+  // File content rendering (Monaco and previews) is outside their interaction.
+  load(id: string) {
+    if (id.endsWith('/components/project/ProjectFileViewer.tsx')) return 'export function ProjectFileViewer() { return null; }';
+  },
+}] });
 const { AppTooltipProvider } = await server.ssrLoadModule('/src/components/AppTooltip.tsx');
 const { ProjectGitSection } = await server.ssrLoadModule('/src/components/project/git/ProjectGitSection.tsx');
+const { emptyProjectGitUIState } = await server.ssrLoadModule('/src/components/project/git/types.ts');
 const { setLocale, translate } = await server.ssrLoadModule('/src/i18n/index.ts');
+const { ProjectBrowserSurface } = await server.ssrLoadModule('/src/components/project/ProjectBrowserSurface.tsx');
+const { ClientCapabilitiesContext, desktopCapabilities, remoteCapabilities } = await server.ssrLoadModule('/src/lib/clientCapabilities.tsx');
+const { queryKeys } = await server.ssrLoadModule('/src/api/queryKeys.ts');
+const fileDrafts = await server.ssrLoadModule('/src/state/projectFileDrafts.ts');
 after(() => dom.window.close());
 const status = { rootID: 'root', available: true, revision: 'a'.repeat(64), head: 'head', branch: 'main', detached: false, ahead: 0, behind: 0, clean: false, fileCount: 1, stagedCount: 0, unstagedCount: 1, untrackedCount: 0, conflictedCount: 0, files: [{ path: 'new.ts', kind: 'added', indexStatus: 'A', worktreeStatus: 'M' }] };
+
+function GitFixture(props: Record<string, unknown>) {
+  const [uiState, onUIStateChange] = useState(emptyProjectGitUIState);
+  return createElement(ProjectGitSection, { ...props, uiState, onUIStateChange });
+}
 
 test('temporary folders enter version control only when Git is present, without hiding inspection failures', async () => {
   const { showProjectGitRepository } = await server.ssrLoadModule('/src/components/project/git/gitStatus.ts');
@@ -42,7 +60,7 @@ async function setup(t: any, stagedCount = 0, repositoryCount = 1, projectID?: s
   client.setQueryData(['settings'], { settings: {} });
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
-  await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, { delayDuration: 0 }, createElement(ProjectGitSection, {
+  await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, { delayDuration: 0 }, createElement(GitFixture, {
     dirtyRootIDs: new Set(), projectID, sessionID, token: 'token',
     repositories: Array.from({ length: repositoryCount }, (_, index) => ({
       root: { id: index ? `root${index + 1}` : 'root', name: index ? `repo${index + 1}` : 'repo' },
@@ -62,8 +80,9 @@ async function setup(t: any, stagedCount = 0, repositoryCount = 1, projectID?: s
 
 for (const mode of ['native', 'legacy', 'composition', 'composition-end', 'shift', 'plain', 'control', 'meta']) {
   test(`commit keyboard handling: ${mode}`, async t => {
-    const { textarea, requests } = await setup(t);
-    const shouldCommit = ['plain', 'control', 'meta'].includes(mode);
+    const { textarea, requests, container } = await setup(t);
+    assert.equal(container.querySelector('button[type=submit]')?.textContent, translate('project.gitCommitAll'));
+    const shouldCommit = ['control', 'meta'].includes(mode);
     const event = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: mode === 'native', keyCode: mode === 'legacy' ? 229 : 13, shiftKey: mode === 'shift', ctrlKey: mode === 'control', metaKey: mode === 'meta' });
     await act(async () => {
       if (mode.startsWith('composition')) textarea.dispatchEvent(new dom.window.CompositionEvent('compositionstart', { bubbles: true }));
@@ -77,7 +96,8 @@ for (const mode of ['native', 'legacy', 'composition', 'composition-end', 'shift
 }
 
 test('staged additions open the index diff; working additions open the file', async t => {
-  const { container, opened } = await setup(t, 1);
+  const { container, opened, requests } = await setup(t, 1);
+  assert.equal(container.querySelector('button[type=submit]')?.textContent, translate('project.gitCommitStaged'));
   const files = [...container.querySelectorAll('button')].filter(button => button.textContent === 'new.ts');
   assert.equal(files.length, 2);
   await act(async () => files[0].click());
@@ -85,6 +105,8 @@ test('staged additions open the index diff; working additions open the file', as
   assert.equal(opened[0].selection.staged, true);
   await act(async () => files[1].click());
   assert.equal(opened[1].kind, 'file');
+  await act(async () => container.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+  assert.equal(requests[0].stageAll, false);
 });
 
 for (const operation of ['stage', 'commit']) test(`each repository stays locked until its own ${operation} finishes`, async t => {
@@ -339,4 +361,263 @@ test('commit model picker shows loading only while empty and searches available 
   assert.deepEqual(options().map(el => el.textContent), ['Flash']);
   await act(async () => search.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
   assert.deepEqual(requests, [{ rootID: 'root', provider: 'p2', model: 'engine-b', language: 'en' }]);
+});
+
+async function waitFor(check: () => boolean, message: string) {
+  const deadline = Date.now() + 5000;
+  while (!check() && Date.now() < deadline) await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
+  assert.ok(check(), message);
+}
+
+async function setupSurface(t: any, options: { upstream?: string; remote?: boolean; active?: boolean; detached?: boolean; width?: number } = {}) {
+  setLocale('en');
+  t.mock.getter(dom.window.HTMLElement.prototype, 'clientWidth', () => options.width ?? 900);
+  localStorage.removeItem('pudding.project.workspace.v1');
+  await act(async () => fileDrafts.clearProjectFileDrafts());
+  const roots = ['root', 'root2'].map((id, index) => ({ id, name: index ? 'repo2' : 'repo', path: `/workspace/${id}` }));
+  const statuses: Record<string, any> = Object.fromEntries(roots.map(root => [root.id, {
+    ...status, rootID: root.id, upstream: options.upstream,
+    ...(options.detached ? { detached: true, branch: undefined } : {}),
+  }]));
+  const calls: Array<{ operation: string; sessionID: string; rootID: string; [key: string]: unknown }> = [];
+  let serveOperation = async (request: typeof calls[number]) => {
+    if (request.operation === 'commit') statuses[request.rootID] = { ...statuses[request.rootID], clean: true, fileCount: 0, stagedCount: 0, unstagedCount: 0, files: [] };
+    return Response.json(statuses[request.rootID]);
+  };
+  t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+    const address = new URL(String(url), 'http://localhost');
+    const sessionID = decodeURIComponent(address.pathname.match(/\/sessions\/([^/]+)/)?.[1] || 'surface');
+    if (address.pathname.endsWith('/project/tree')) {
+      const rootID = address.searchParams.get('rootID');
+      return Response.json(rootID ? { rootID, path: address.searchParams.get('path') || '.', entries: [], truncated: false } : { projectID: 'project', roots });
+    }
+    if (address.pathname.endsWith('/project/git/status')) return Response.json(statuses[address.searchParams.get('rootID')!]);
+    if (address.pathname.endsWith('/project/git/branches') && !init?.method) return Response.json({ rootID: address.searchParams.get('rootID'), branches: [{ name: 'main', remote: false, current: false }, { name: 'origin/other', remote: true, current: false }] });
+    const operation = address.pathname.match(/\/project\/git\/(fetch|pull|push|publish|commit|stage|unstage|branches\/switch)$/)?.[1];
+    assert.ok(operation, `unexpected Git surface request ${url}`);
+    const request = { ...JSON.parse(String(init?.body)), operation, sessionID };
+    calls.push(request);
+    return serveOperation(request);
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  client.setQueryData(queryKeys.settings(), { settings: {} });
+  const seed = (sessionID: string) => {
+    client.setQueryData(queryKeys.projectBrowserRoots(sessionID), { projectID: 'project', roots });
+    roots.forEach(root => client.setQueryData(queryKeys.projectGitStatus(sessionID, root.id), statuses[root.id]));
+  };
+  seed('surface'); seed('other');
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  let current = { sessionID: 'surface', active: options.active ?? true };
+  const render = async (changes: Partial<typeof current> = {}) => {
+    current = { ...current, ...changes };
+    await act(async () => root.render(createElement(QueryClientProvider, { client },
+      createElement(ClientCapabilitiesContext.Provider, { value: options.remote ? remoteCapabilities : desktopCapabilities },
+        createElement(AppTooltipProvider, { delayDuration: 0 }, createElement(ProjectBrowserSurface, {
+          ...current, projectStateReady: true, token: 'token', previewTabs: [],
+          onActivatePreview() {}, onClosePreviews() {}, onDeactivatePreview() {},
+        }))))));
+  };
+  const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find(element => element.getAttribute('aria-label') === label || element.textContent === label);
+  const click = async (label: string) => {
+    const target = button(label);
+    assert.ok(target, `button ${label} is available`);
+    await act(async () => target.click());
+  };
+  const git = async () => {
+    await click(translate('project.git'));
+    await waitFor(() => Boolean(container.querySelector('[data-project-git-list]')), 'Git panel is visible');
+  };
+  const files = async () => {
+    await click(translate('project.browserFiles'));
+    await waitFor(() => !container.querySelector('[data-project-git-list]'), 'File view unmounts the Git panel');
+  };
+  const writeMessage = async (text: string) => {
+    const textarea = container.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${translate('project.gitCommitMessage')}"]`)!;
+    assert.ok(textarea);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, text);
+      textarea.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+  };
+  const refreshStatus = async () => {
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['session', current.sessionID, 'project', 'git', 'status'] });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+  };
+  t.after(async () => { await act(async () => { root.unmount(); fileDrafts.clearProjectFileDrafts(); }); client.clear(); localStorage.removeItem('pudding.project.workspace.v1'); container.remove(); });
+  await render();
+  return { container, client, calls, statuses, render, button, click, git, files, writeMessage, refreshStatus,
+    serve: (handler: typeof serveOperation) => { serveOperation = handler; } };
+}
+
+test('the project surface preserves commit drafts and repository selection across file views and isolates conversations', async t => {
+  const ui = await setupSurface(t);
+  await ui.git();
+  await ui.writeMessage('first repository draft');
+  await ui.click('repo2');
+  await ui.writeMessage('second repository draft');
+  await ui.files();
+  await ui.git();
+  assert.equal(ui.button('repo2')?.getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.container.querySelector('textarea')?.value, 'second repository draft');
+  await ui.render({ sessionID: 'other' });
+  await ui.git();
+  assert.equal(ui.button('repo')?.getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.container.querySelector('textarea')?.value, '');
+  await ui.writeMessage('other conversation draft');
+  await ui.render({ sessionID: 'surface' });
+  await ui.git();
+  assert.equal(ui.button('repo2')?.getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.container.querySelector('textarea')?.value, 'second repository draft');
+  await ui.click(translate('project.gitCommitAll'));
+  await waitFor(() => !ui.container.querySelector('textarea'), 'successful commit clears its draft and displays a clean worktree');
+  await ui.click('repo');
+  assert.equal(ui.container.querySelector('textarea')?.value, 'first repository draft');
+  await ui.render({ sessionID: 'other' });
+  await ui.git();
+  assert.equal(ui.container.querySelector('textarea')?.value, 'other conversation draft');
+});
+
+test('remote controls stay available with changes or zero counts and automatic checks only follow the selected visible repository', async t => {
+  const ui = await setupSurface(t, { upstream: 'origin/main' });
+  assert.equal(ui.calls.length, 0, 'the files view does not fetch remotes');
+  await ui.git();
+  await waitFor(() => ui.calls.length === 1 && !ui.button(translate('project.gitFetch'))!.disabled, 'selected repository finishes its first check');
+  assert.deepEqual(ui.calls.map(({ operation, rootID }) => [operation, rootID]), [['fetch', 'root']]);
+  for (const key of ['gitFetch', 'gitPull', 'gitPush']) assert.equal(ui.button(translate(`project.${key}`))?.disabled, false);
+  await ui.refreshStatus(); await ui.refreshStatus();
+  assert.equal(ui.calls.length, 1, 'local status refreshes do not repeat remote checks');
+  await ui.click('repo2');
+  await waitFor(() => ui.calls.length === 2 && !ui.button(translate('project.gitFetch'))!.disabled, 'only newly selected repository is checked');
+  assert.equal(ui.calls[1].rootID, 'root2');
+  ui.statuses.root2 = { ...ui.statuses.root2, clean: true, files: [], fileCount: 0, stagedCount: 0, unstagedCount: 0 };
+  await ui.refreshStatus();
+  await waitFor(() => Boolean(ui.container.textContent?.includes(translate('project.gitCleanTitle'))), 'local status refresh displays a clean worktree');
+  for (const key of ['gitFetch', 'gitPull', 'gitPush']) assert.equal(ui.button(translate(`project.${key}`))?.disabled, false, key);
+  await ui.click(translate('project.gitFetch'));
+  await waitFor(() => !ui.button(translate('project.gitPull'))!.disabled, 'manual fetch completes');
+  await ui.click(translate('project.gitPull'));
+  await waitFor(() => !ui.button(translate('project.gitPush'))!.disabled, 'pull completes');
+  await ui.click(translate('project.gitPush'));
+  await waitFor(() => !ui.button(translate('project.gitFetch'))!.disabled, 'push completes');
+  assert.deepEqual(ui.calls.slice(2).map(({ operation, rootID }) => [operation, rootID]), [['fetch', 'root2'], ['pull', 'root2'], ['push', 'root2']]);
+  await ui.files(); await ui.git();
+  await waitFor(() => ui.calls.length === 6, 're-entering the Git panel checks its retained selection once');
+  assert.equal(ui.calls.at(-1)?.rootID, 'root2');
+  await ui.render({ sessionID: 'other' });
+  assert.equal(ui.container.querySelector('[data-project-git-list]'), null, 'changing conversations returns to the file view');
+  assert.equal(ui.calls.length, 6, 'the new conversation does not check remotes before its Git panel is opened');
+});
+
+test('local repositories keep manual checking and publishing without an automatic remote request', async t => {
+  const ui = await setupSurface(t);
+  await ui.git();
+  assert.equal(ui.calls.length, 0);
+  assert.equal(ui.button(translate('project.gitPull'))?.disabled, true);
+  assert.equal(ui.button(translate('project.gitFetch'))?.disabled, false);
+  assert.equal(ui.button(translate('project.gitPublishBranch'))?.disabled, false);
+  assert.ok(ui.container.textContent?.includes(translate('project.gitNoUpstream')));
+  await ui.click(translate('project.gitFetch'));
+  await waitFor(() => !ui.button(translate('project.gitPublishBranch'))!.disabled, 'manual check without upstream completes');
+  await ui.click(translate('project.gitPublishBranch'));
+  await waitFor(() => ui.calls.length === 2, 'publish is a separate explicit operation');
+  assert.deepEqual(ui.calls.map(call => call.operation), ['fetch', 'publish']);
+});
+
+test('hidden workspaces and read-only clients do not start automatic remote operations', async t => {
+  const hidden = await setupSurface(t, { upstream: 'origin/main', active: false, width: 300 });
+  await hidden.git();
+  assert.equal(hidden.calls.length, 0);
+  await hidden.render({ active: true });
+  await waitFor(() => hidden.calls.length === 1 && !hidden.button(translate('project.gitFetch'))!.disabled, 'showing the selected Git panel starts one check');
+  await hidden.click('new.ts');
+  await hidden.render({ active: false });
+  await hidden.render({ active: true });
+  assert.equal(hidden.calls.length, 1, 'returning to a narrow file viewer does not check its hidden Git sidebar');
+
+  const remote = await setupSurface(t, { upstream: 'origin/main', remote: true });
+  await remote.git();
+  assert.equal(remote.calls.length, 0);
+  for (const key of ['gitFetch', 'gitPull', 'gitPush']) assert.equal(remote.button(translate(`project.${key}`))?.disabled, true);
+  assert.equal(remote.container.querySelector('button[type=submit]'), null);
+});
+
+test('failed checks never claim synchronization and a successful pull clears the error with freshly checked counts', async t => {
+  const ui = await setupSurface(t, { upstream: 'origin/main' });
+  ui.serve(async request => request.operation === 'fetch'
+    ? Response.json({ error: 'git_fetch_failed', detail: 'Authentication required' }, { status: 400 })
+    : Response.json({ ...ui.statuses[request.rootID], behind: 0, ahead: 0 }));
+  await ui.git();
+  await waitFor(() => Boolean(ui.container.querySelector('[role=alert]')), 'fetch failure remains visible beside the remote controls');
+  assert.ok(ui.container.querySelector('[role=alert]')?.textContent?.includes('Authentication required'));
+  assert.equal(ui.container.textContent?.includes(translate('project.gitCleanSubtitle')), false);
+  assert.equal(ui.container.textContent?.includes(translate('project.gitRemoteCounts', { ahead: 0, behind: 0 })), false);
+  await ui.click(translate('project.gitPull'));
+  await waitFor(() => !ui.container.querySelector('[role=alert]') && ui.container.textContent!.includes(translate('project.gitRemoteCounts', { ahead: 0, behind: 0 })), 'successful pull replaces the failed check with fresh remote counts');
+  assert.deepEqual(ui.calls.map(call => call.operation), ['fetch', 'pull']);
+});
+
+test('detached HEAD keeps branch selection and branch operations share the repository busy state', async t => {
+  const ui = await setupSurface(t, { detached: true });
+  await ui.git();
+  const trigger = [...ui.container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.startsWith(translate('project.gitDetached')))!;
+  assert.ok(trigger);
+  await act(async () => trigger.click());
+  await waitFor(() => [...document.querySelectorAll('button')].some(button => button.textContent === 'main'), 'local branches are available from detached HEAD');
+  const rename = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === translate('project.gitRenameBranch'))!;
+  assert.equal(rename.disabled, true);
+  const pending = Promise.withResolvers<Response>();
+  ui.serve(async request => {
+    if (request.operation === 'branches/switch') return pending.promise;
+    return Response.json(ui.statuses[request.rootID]);
+  });
+  const main = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'main')!;
+  await act(async () => main.click());
+  await waitFor(() => ui.button(translate('project.gitFetch'))?.disabled === true
+    && Boolean(ui.container.querySelector('[role=status]')?.textContent?.includes(translate('project.gitSwitchBranch'))),
+  'branch switching displays its operation and disables the repository controls');
+  assert.deepEqual(ui.calls.map(call => [call.operation, call.rootID]), [['branches/switch', 'root']], 'switch targets the selected repository');
+  ui.statuses.root = { ...ui.statuses.root, detached: false, branch: 'main', upstream: 'origin/main' };
+  await act(async () => pending.resolve(Response.json(ui.statuses.root)));
+  await waitFor(() => ui.calls.some(call => call.operation === 'fetch') && !ui.button(translate('project.gitFetch'))!.disabled, 'the newly tracked branch is checked after switching completes');
+  assert.deepEqual(ui.calls.map(call => [call.operation, call.rootID]), [['branches/switch', 'root'], ['fetch', 'root']]);
+});
+
+test('changing upstream invalidates the displayed check and checks the new target once', async t => {
+  const ui = await setupSurface(t, { upstream: 'origin/main' });
+  await ui.git();
+  await waitFor(() => ui.container.textContent!.includes(translate('project.gitRemoteCounts', { ahead: 0, behind: 0 })), 'first upstream is checked');
+  const pending = Promise.withResolvers<Response>();
+  ui.serve(async () => pending.promise);
+  ui.statuses.root = { ...ui.statuses.root, branch: 'other', upstream: 'elsewhere/other', ahead: 3, behind: 2 };
+  await ui.refreshStatus();
+  await waitFor(() => ui.calls.length === 2, 'changed upstream triggers its own check');
+  assert.ok(ui.container.textContent?.includes(translate('project.gitRemoteUnchecked')));
+  assert.equal(ui.container.textContent?.includes(translate('project.gitRemoteCounts', { ahead: 3, behind: 2 })), false);
+  await act(async () => pending.resolve(Response.json(ui.statuses.root)));
+  await waitFor(() => ui.container.textContent!.includes(translate('project.gitRemoteCounts', { ahead: 3, behind: 2 })), 'new counts appear after successful check');
+  await ui.refreshStatus();
+  assert.equal(ui.calls.length, 2);
+});
+
+test('unsaved editor content is identified separately and survives Git commits and pulls', async t => {
+  const ui = await setupSurface(t, { upstream: 'origin/main' });
+  const file = { rootID: 'root', path: 'new.ts' };
+  const draft = { baseContent: 'saved worktree', baseRevision: 'revision', content: 'unsaved editor text' };
+  await act(async () => fileDrafts.putProjectFileDraft('surface', file, draft));
+  await ui.git();
+  await waitFor(() => !ui.button(translate('project.gitFetch'))!.disabled, 'initial check completes');
+  assert.equal(ui.container.querySelector('[data-project-git-unsaved]')?.textContent, translate('project.gitUnsavedNotCommitted'));
+  await ui.writeMessage('commit the saved files');
+  await ui.click(translate('project.gitCommitAll'));
+  await waitFor(() => ui.calls.some(call => call.operation === 'commit') && !ui.button(translate('project.gitPull'))!.disabled, 'commit finishes');
+  assert.equal(fileDrafts.getProjectFileDraft('surface', file).content, draft.content);
+  await ui.click(translate('project.gitPull'));
+  await waitFor(() => ui.calls.some(call => call.operation === 'pull') && !ui.button(translate('project.gitPull'))!.disabled, 'pull finishes');
+  assert.equal(fileDrafts.getProjectFileDraft('surface', file).content, draft.content);
+  assert.deepEqual(ui.calls.map(call => call.operation), ['fetch', 'commit', 'pull']);
+  await ui.click('repo2');
+  assert.equal(ui.container.querySelector('[data-project-git-unsaved]'), null, 'another repository does not inherit the warning');
 });

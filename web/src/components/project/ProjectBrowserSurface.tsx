@@ -39,7 +39,7 @@ import { ProjectFileViewer } from "./ProjectFileViewer";
 import type { ProjectEditorSelection } from "./ProjectEditor";
 import { ProjectGitSection } from "./git/ProjectGitSection";
 import { projectGitFileKey, showProjectGitRepository } from "./git/gitStatus";
-import type { ProjectGitRepositoryState } from "./git/types";
+import { emptyProjectGitUIState, type ProjectGitRepositoryState, type ProjectGitUIState } from "./git/types";
 import { ProjectSidebar, type ProjectSidebarView } from "./ProjectSidebar";
 import { ProjectSearch } from "./ProjectSearch";
 import { ProjectTree } from "./ProjectTree";
@@ -106,7 +106,10 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
   const [resourceClipboard, setResourceClipboard] = useState<ResourceClipboard>();
   const feedback = useActionFeedback(sessionID);
   const [dragMoveRequest, setDragMoveRequest] = useState<{ destination: ProjectEntryTarget; source: ProjectEntryTarget }>();
-  const [sidebarView, setSidebarView] = useState<ProjectSidebarView>("files");
+  const [sidebar, setSidebar] = useState<{ sessionID: string; view: ProjectSidebarView }>({ sessionID, view: "files" });
+  const sidebarView = sidebar.sessionID === sessionID ? sidebar.view : "files";
+  const setSidebarView = (view: ProjectSidebarView) => setSidebar({ sessionID, view });
+  const [gitBySession, setGitBySession] = useState<Record<string, ProjectGitUIState>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [surfaceMode, setSurfaceMode] = useState<ProjectSurfaceMode>("wide");
   const surfaceModeRef = useRef(surfaceMode);
@@ -680,6 +683,9 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       git={gitRepositories.length > 0 ? (
         <ProjectGitSection
           key={sessionID}
+          active={active && treeVisible}
+          uiState={gitBySession[sessionID] || emptyProjectGitUIState}
+          onUIStateChange={(update) => setGitBySession((current) => ({ ...current, [sessionID]: update(current[sessionID] || emptyProjectGitUIState) }))}
           projectID={rootsQuery.data?.projectID}
           dirtyRootIDs={dirtyRootIDs}
           repositories={gitRepositories}
