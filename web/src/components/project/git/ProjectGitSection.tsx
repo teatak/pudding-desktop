@@ -328,7 +328,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
               <span className="font-mono text-[10px] font-normal tabular-nums">{repositories.length}</span>
             </button>
           ) : null}
-          <div className="space-y-0.5 p-1">
+          <div className="space-y-0.5 px-2 py-1">
             {(reposCollapsed && repositories.length > 1 && activeRepository ? [activeRepository] : repositories).map((repo) => {
               const isSelected = repo.root.id === activeRepository?.root.id;
               const status = repo.status;
@@ -352,7 +352,6 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                   onBranchPickerOpenChange={(next) => {
                     if (next) {
                       setOpenBranchPickerRootID(repo.root.id);
-                      setSelectedRootID(repo.root.id);
                     } else {
                       setOpenBranchPickerRootID((current) => (current === repo.root.id ? undefined : current));
                     }
@@ -442,7 +441,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       aria-label={t("project.gitPull")}
                       className={cn(
                         "h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
-                        remoteCountsKnown && status.behind > 0 && "font-medium text-foreground ring-1 ring-border/70",
+                        remoteCountsKnown && status.behind > 0 && "border-border/80 bg-background font-medium text-foreground shadow-2xs hover:bg-muted/60 dark:border-input dark:bg-input/35 dark:hover:bg-input/55",
                       )}
                       variant="secondary"
                       size="sm"
@@ -451,7 +450,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       title={upstreamHint}
                       onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "pull" })}
                     >
-                      {pulling ? <Spinner className="size-3.5" /> : <ArrowDown className="size-3.5 text-muted-foreground" />}
+                      {pulling ? <Spinner className="size-3.5" /> : <ArrowDown className={cn("size-3.5", remoteCountsKnown && status.behind > 0 ? "text-foreground" : "text-muted-foreground")} />}
                       <span className="truncate">{t("project.gitPull")}</span>
                       {remoteCountsKnown && status.behind > 0 ? (
                         <span className="rounded bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.behind}</span>
@@ -461,7 +460,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       aria-label={t(status.upstream ? "project.gitPush" : "project.gitPublishBranch")}
                       className={cn(
                         "h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
-                        remoteCountsKnown && status.ahead > 0 && "font-medium text-foreground ring-1 ring-border/70",
+                        remoteCountsKnown && status.ahead > 0 && "border-border/80 bg-background font-medium text-foreground shadow-2xs hover:bg-muted/60 dark:border-input dark:bg-input/35 dark:hover:bg-input/55",
                       )}
                       variant="secondary"
                       size="sm"
@@ -469,7 +468,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       disabled={repositoryPending || !gitWrite || !status.head || status.detached || nothingToPush}
                       onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: status.upstream ? "push" : "publish" })}
                     >
-                      {pushing ? <Spinner className="size-3.5" /> : status.upstream ? <ArrowUp className="size-3.5 text-muted-foreground" /> : <CloudUpload className="size-3.5 text-muted-foreground" />}
+                      {pushing ? <Spinner className="size-3.5" /> : status.upstream ? <ArrowUp className={cn("size-3.5", remoteCountsKnown && status.ahead > 0 ? "text-foreground" : "text-muted-foreground")} /> : <CloudUpload className="size-3.5 text-muted-foreground" />}
                       <span className="truncate">{t(status.upstream ? "project.gitPush" : "project.gitPublishBranch")}</span>
                       {remoteCountsKnown && status.ahead > 0 ? (
                         <span className="rounded bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.ahead}</span>
@@ -813,6 +812,8 @@ function ProjectGitRepositoryRow({
               {status.fileCount}
             </span>
           ) : null}
+          {remoteChecked && status.ahead ? <span className="font-mono text-[10px] tabular-nums text-muted-foreground">↑{status.ahead}</span> : null}
+          {remoteChecked && status.behind ? <span className="font-mono text-[10px] tabular-nums text-muted-foreground">↓{status.behind}</span> : null}
           <div className="pointer-events-auto flex items-center">
             <ProjectGitBranchPicker
               branch={status.detached ? undefined : status.branch}
@@ -830,8 +831,6 @@ function ProjectGitRepositoryRow({
               onStatus={onStatus}
             />
           </div>
-          {remoteChecked && status.ahead ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↑{status.ahead}</span> : null}
-          {remoteChecked && status.behind ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↓{status.behind}</span> : null}
         </div>
       ) : repo.loading ? (
         <Spinner className="pointer-events-none mr-1 size-3 text-muted-foreground" />

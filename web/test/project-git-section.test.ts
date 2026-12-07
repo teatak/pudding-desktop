@@ -591,30 +591,40 @@ test('a missing upstream is reported without zero counts and can be restored by 
   assert.deepEqual(ui.calls.map(call => [call.operation, call.rootID]), [['fetch', 'root'], ['push', 'root']], 'the existing configured remote is pushed rather than republished');
 });
 
-test('a branch menu can close while selecting its repository starts an automatic check', async t => {
+test('opening another repository branch menu keeps the active repository selected and closes cleanly while busy', async t => {
   const ui = await setupSurface(t, { upstream: 'origin/main' });
   ui.statuses.root2 = { ...ui.statuses.root2, branch: 'review-menu', clean: true, fileCount: 0, stagedCount: 0, unstagedCount: 0, files: [] };
   await ui.refreshStatus();
   await ui.git();
   await waitFor(() => ui.calls.length === 1 && !ui.button(translate('project.gitFetch'))!.disabled, 'the first repository finishes its automatic check');
-  const pending = Promise.withResolvers<Response>();
-  ui.serve(async request => request.operation === 'fetch' && request.rootID === 'root2'
-    ? pending.promise : Response.json(ui.statuses[request.rootID]));
   const trigger = ui.button('review-menu')!;
   assert.ok(trigger);
   await act(async () => trigger.click());
-  await waitFor(() => trigger.disabled && trigger.getAttribute('aria-expanded') === 'true', 'the second repository menu opens and its automatic check is pending');
-  assert.equal(ui.button('repo2')?.getAttribute('aria-pressed'), 'true');
-  const create = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === translate('project.gitCreateBranch'))!;
-  assert.equal(create.disabled, true, 'branch writes remain disabled during the check');
+  await waitFor(() => trigger.getAttribute('aria-expanded') === 'true', 'the second repository menu opens immediately');
+  assert.equal(ui.button('repo')?.getAttribute('aria-pressed'), 'true', 'opening another branch menu keeps the active repository selected');
+  assert.equal(ui.button('repo2')?.getAttribute('aria-pressed'), 'false');
+  assert.equal(ui.calls.length, 1, 'opening an unselected repository branch menu does not start an automatic check');
+  const create = () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === translate('project.gitCreateBranch'))!;
+  assert.equal(create().disabled, false, 'branch writes stay available without waiting for a remote fetch');
+
+  const pending = Promise.withResolvers<Response>();
+  ui.serve(async request => request.operation === 'branches/switch' && request.rootID === 'root2'
+    ? pending.promise : Response.json(ui.statuses[request.rootID]));
+  const main = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'main')!;
+  await act(async () => main.click());
+  await waitFor(() => trigger.disabled && trigger.getAttribute('aria-expanded') === 'true', 'the branch switch keeps its menu open until closed');
+  assert.equal(ui.button('repo')?.getAttribute('aria-pressed'), 'true');
+  assert.equal(create().disabled, true, 'branch writes remain disabled during the switch');
+  assert.ok(trigger.querySelector('[data-slot="spinner"]'), 'the busy branch button displays an inline spinner');
   await act(async () => document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
-  await waitFor(() => trigger.getAttribute('aria-expanded') === 'false', 'Escape closes the menu without waiting for the remote');
-  assert.equal(trigger.disabled, true, 'closing the menu does not end the pending check');
+  await waitFor(() => trigger.getAttribute('aria-expanded') === 'false', 'Escape closes the menu without waiting for the switch');
+  assert.equal(trigger.disabled, true, 'closing the menu does not end the pending switch');
   await act(async () => trigger.click());
   assert.equal(trigger.getAttribute('aria-expanded'), 'false', 'a busy repository cannot reopen its branch menu');
-  assert.deepEqual(ui.calls.map(call => [call.operation, call.rootID]), [['fetch', 'root'], ['fetch', 'root2']]);
+  assert.deepEqual(ui.calls.map(call => [call.operation, call.rootID]), [['fetch', 'root'], ['branches/switch', 'root2']]);
+  ui.statuses.root2 = { ...ui.statuses.root2, branch: 'main' };
   await act(async () => pending.resolve(Response.json(ui.statuses.root2)));
-  await waitFor(() => !trigger.disabled, 'the branch menu unlocks once the check finishes');
+  await waitFor(() => !trigger.disabled, 'the branch menu unlocks once the switch finishes');
   await act(async () => trigger.click());
   assert.equal(trigger.getAttribute('aria-expanded'), 'true');
 });
