@@ -1,10 +1,8 @@
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Check,
   ChevronDown,
   ChevronRight,
-  CloudUpload,
   GitBranch,
   GitCommitHorizontal,
   Minus,
@@ -16,16 +14,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commitGitOnce, forgetGitAttempt, gitCommitAttempt } from "@/lib/projectGitRequests";
 import { toast } from "@/lib/notifications";
 import { useImeCompositionGuard } from "@/hooks/useImeCompositionGuard";
+import { primaryShortcut } from "@/lib/keyboardShortcuts";
 
 import {
   APIError,
   discardProjectGit,
+  fetchProjectGit,
   generateProjectGitCommitMessage,
   getSettings,
   initializeProjectGit,
   publishProjectGit,
+  pullProjectGit,
+  pushProjectGit,
   stageProjectGit,
-  syncProjectGit,
   unstageProjectGit,
   type ProjectGitStatus,
   type ProjectGitStatusFile,
@@ -41,6 +42,7 @@ import {
   AppDropdownMenuItem,
 } from "@/components/AppMenu";
 import { ShellActionButton } from "@/components/ShellActionButton";
+import { AppTooltip } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import {
   AlertDialog,
@@ -67,11 +69,14 @@ import { projectGitOperationError, projectGitReadError } from "../projectErrors"
 import { isProjectGitStaged, isProjectGitWorking, projectGitStatusLabel, projectGitStatusTone } from "./gitStatus";
 import { CommitMessageGenerator, type CommitModel } from "./CommitMessageGenerator";
 import { ProjectGitBranchPicker } from "./ProjectGitBranchPicker";
-import type { ProjectGitRepositoryState } from "./types";
+import type { ProjectGitRepositoryState, ProjectGitUIState } from "./types";
 
 type GitChangeGroup = "conflicted" | "staged" | "working";
 type GitPathMutation = { paths: string[]; rootID: string };
 type GitDiscardRequest = { files: ProjectGitStatusFile[]; rootID: string };
+const remoteOperationLabels = { fetch: "project.gitFetch", pull: "project.gitPull", push: "project.gitPush", publish: "project.gitPublishBranch" } as const;
+const branchOperationLabels = { create: "project.gitCreateBranch", delete: "project.gitDeleteBranch", rename: "project.gitRenameBranch", switch: "project.gitSwitchBranch" } as const;
+type GitRemoteRequest = { rootID: string; operation: keyof typeof remoteOperationLabels; upstream?: string };
 
 function projectGitBranchStatusSuffix(status?: ProjectGitStatus): string {
   if (!status || status.clean) return "";
@@ -83,12 +88,15 @@ function projectGitBranchStatusSuffix(status?: ProjectGitStatus): string {
   return "*";
 }
 
-export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessionID, token, onOpenDiff, onOpenFile }: {
+export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repositories, sessionID, token, uiState, onUIStateChange, onOpenDiff, onOpenFile }: {
+  active?: boolean;
   dirtyRootIDs: ReadonlySet<string>;
   projectID?: string;
   repositories: ProjectGitRepositoryState[];
   sessionID: string;
   token: string;
+  uiState: ProjectGitUIState;
+  onUIStateChange: (update: (current: ProjectGitUIState) => ProjectGitUIState) => void;
   onOpenDiff: (selection: ProjectGitDiffSelection, pinned: boolean) => void;
   onOpenFile?: (selection: ProjectSelection, pinned: boolean) => void;
 }) {
@@ -100,8 +108,10 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
   const pendingOperations = useMutationState({
     filters: { mutationKey, status: "pending" },
     select: (mutation) => {
-      const request = mutation.state.variables as string | { rootID: string };
-      return { rootID: typeof request === "string" ? request : request.rootID, commit: typeof request !== "string" && "message" in request };
+      const request = mutation.state.variables as string | { rootID: string; operation?: keyof typeof remoteOperationLabels; mode?: keyof typeof branchOperationLabels };
+      const label = typeof request !== "string" && request.operation ? remoteOperationLabels[request.operation]
+        : typeof request !== "string" && request.mode ? branchOperationLabels[request.mode] : mutation.options.meta?.label as string | undefined;
+      return { rootID: typeof request === "string" ? request : request.rootID, commit: typeof request !== "string" && "message" in request, label };
     },
   });
   const pendingRoots = pendingOperations.map(operation => operation.rootID);
@@ -111,8 +121,9 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
     enabled: Boolean(token),
     staleTime: 60_000,
   });
-  const [commitMessages, setCommitMessages] = useState<Record<string, string>>({});
-  const [selectedRootID, setSelectedRootID] = useState<string>();
+  const { commitMessages, selectedRootID, remoteChecks } = uiState;
+  const setCommitMessages = (update: (current: Record<string, string>) => Record<string, string>) => onUIStateChange((current) => ({ ...current, commitMessages: update(current.commitMessages) }));
+  const setSelectedRootID = (rootID: string) => onUIStateChange((current) => ({ ...current, selectedRootID: rootID }));
   const [openBranchPickerRootID, setOpenBranchPickerRootID] = useState<string>();
   const inputRefs = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const [discardRequest, setDiscardRequest] = useState<GitDiscardRequest>();
@@ -146,6 +157,7 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
 
   const initializeMutation = useMutation({
     mutationKey,
+    meta: { label: "project.gitInitialize" },
     mutationFn: (rootID: string) => initializeProjectGit(token, sessionID, rootID),
     onSuccess: (status) => {
       applyStatus(status);
@@ -154,18 +166,21 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
   });
   const stageMutation = useMutation({
     mutationKey,
+    meta: { label: "project.gitStage" },
     mutationFn: (request: GitPathMutation) => runGitPathMutation(request.paths, (paths) => stageProjectGit(token, sessionID, request.rootID, paths)),
     onSuccess: (status) => applyStatus(status),
     onError: (error) => toast.error(projectGitOperationError(error, t)),
   });
   const unstageMutation = useMutation({
     mutationKey,
+    meta: { label: "project.gitUnstage" },
     mutationFn: (request: GitPathMutation) => runGitPathMutation(request.paths, (paths) => unstageProjectGit(token, sessionID, request.rootID, paths)),
     onSuccess: (status) => applyStatus(status),
     onError: (error) => toast.error(projectGitOperationError(error, t)),
   });
   const discardMutation = useMutation({
     mutationKey,
+    meta: { label: "project.gitDiscard" },
     mutationFn: (request: GitPathMutation) => runGitPathMutation(request.paths, (paths) => discardProjectGit(token, sessionID, request.rootID, paths)),
     onSuccess: (status) => {
       applyStatus(status, true);
@@ -175,6 +190,7 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
   });
   const commitMutation = useMutation({
     mutationKey,
+    meta: { label: "project.gitCommit" },
     mutationFn: ({ message, rootID, stageAll, expectedRevision }: { message: string; rootID: string; stageAll: boolean; expectedRevision: string }) => (
       commitGitOnce(queryClient, token, sessionID, rootID, { message, stageAll, expectedRevision })
     ),
@@ -185,27 +201,54 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
     onError: (error) => toast.error(projectGitOperationError(error, t)),
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
   });
-  const syncMutation = useMutation({
+  const remoteMutation = useMutation({
     mutationKey,
-    mutationFn: (rootID: string) => syncProjectGit(token, sessionID, rootID),
-    onSuccess: (status) => {
-      applyStatus(status, true);
+    mutationFn: ({ rootID, operation }: GitRemoteRequest) => {
+      const execute = { fetch: fetchProjectGit, pull: pullProjectGit, push: pushProjectGit, publish: publishProjectGit }[operation];
+      return execute(token, sessionID, rootID);
     },
-    onError: (error) => toast.error(projectGitOperationError(error, t)),
-    onSettled: () => {
+    onSuccess: (status, { operation }) => {
+      applyStatus(status, operation === "pull");
+      if (operation === "fetch" || operation === "pull") {
+        onUIStateChange((current) => ({ ...current, remoteChecks: { ...current.remoteChecks, [status.rootID]: { upstream: status.upstream, checkedAt: Date.now() } } }));
+      }
+    },
+    onError: (error, { rootID, operation, upstream }) => {
+      if (operation === "fetch") {
+        onUIStateChange((current) => ({ ...current, remoteChecks: { ...current.remoteChecks, [rootID]: { upstream, error } } }));
+      } else {
+        toast.error(projectGitOperationError(error, t));
+      }
+    },
+    onSettled: (_status, _error, { operation }) => {
       void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] });
-      void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "file"] });
-      void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "tree"] });
+      if (operation === "pull") {
+        void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "file"] });
+        void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "tree"] });
+      }
     },
   });
-  const publishMutation = useMutation({
-    mutationKey,
-    mutationFn: (rootID: string) => publishProjectGit(token, sessionID, rootID),
-    onSuccess: (status) => {
-      applyStatus(status);
-    },
-    onError: (error) => toast.error(projectGitOperationError(error, t)),
-  });
+  // Local status polling never contacts a remote. Check only the selected
+  // upstream repository when its visible panel is entered or selected.
+  const autoFetchRootID = active && gitWrite && activeRepository?.status?.available && activeRepository.status.upstream
+    ? activeRepository.root.id : undefined;
+  const autoFetchUpstream = activeRepository?.status?.upstream;
+  const autoFetchTarget = autoFetchRootID ? JSON.stringify([sessionID, autoFetchRootID, autoFetchUpstream]) : undefined;
+  const lastAutoFetchTarget = useRef<string | undefined>(undefined);
+  const autoFetchPending = Boolean(autoFetchRootID && pendingRoots.includes(autoFetchRootID));
+  const runRemoteOperation = remoteMutation.mutate;
+  useEffect(() => {
+    if (!autoFetchTarget) { lastAutoFetchTarget.current = undefined; return; }
+    if (!autoFetchRootID || autoFetchPending || lastAutoFetchTarget.current === autoFetchTarget) return;
+    const pending = queryClient.isMutating({ mutationKey: queryKeys.projectGitOperation(sessionID), predicate: (mutation) => {
+      const request = mutation.state.variables as string | { rootID: string };
+      return (typeof request === "string" ? request : request.rootID) === autoFetchRootID;
+    } });
+    if (!pending) {
+      lastAutoFetchTarget.current = autoFetchTarget;
+      runRemoteOperation({ rootID: autoFetchRootID, operation: "fetch", upstream: autoFetchUpstream });
+    }
+  }, [autoFetchTarget, autoFetchRootID, autoFetchUpstream, autoFetchPending, queryClient, runRemoteOperation, sessionID, token]);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -272,6 +315,8 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
               const isDirty = Boolean(status && !status.clean);
               const branchSuffix = projectGitBranchStatusSuffix(status);
               const repoPending = Boolean(generatingRootIDs[repo.root.id]) || pendingRoots.includes(repo.root.id);
+              const check = remoteChecks[repo.root.id];
+              const remoteChecked = Boolean(check?.checkedAt && !check.error && check.upstream === status?.upstream);
 
               return (
                 <div
@@ -296,14 +341,10 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
                   </button>
                   {status?.available ? (
                     <div className="pointer-events-none relative z-10 flex shrink-0 items-center gap-1">
-                      {status.detached || !status.branch ? (
-                        <span className="max-w-24 truncate pr-1 font-mono text-[10px] text-muted-foreground">
-                          {status.head || t("project.gitDetached")}{branchSuffix}
-                        </span>
-                      ) : (
-                        <div className="pointer-events-auto flex items-center">
+                      <div className="pointer-events-auto flex items-center">
                           <ProjectGitBranchPicker
-                            branch={status.branch}
+                            branch={status.detached ? undefined : status.branch}
+                            head={status.head}
                             dirty={isDirty}
                             statusSuffix={branchSuffix}
                             disabled={repoPending || !gitWrite}
@@ -322,10 +363,9 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
                             token={token}
                             onStatus={applyStatus}
                           />
-                        </div>
-                      )}
-                      {status.ahead ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↑{status.ahead}</span> : null}
-                      {status.behind ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↓{status.behind}</span> : null}
+                      </div>
+                      {remoteChecked && status.ahead ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↑{status.ahead}</span> : null}
+                      {remoteChecked && status.behind ? <span className="pr-0.5 font-mono text-[10px] text-muted-foreground">↓{status.behind}</span> : null}
                     </div>
                   ) : repo.loading ? (
                     <Spinner className="pointer-events-none mr-1 size-3 text-muted-foreground" />
@@ -343,6 +383,7 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
           const isGenerating = Boolean(generatingRootIDs[repository.root.id]);
           const repositoryPending = isGenerating || pendingRoots.includes(repository.root.id);
           const committing = pendingOperations.some(operation => operation.rootID === repository.root.id && operation.commit);
+          const operationLabel = isGenerating ? "project.gitGenerateCommitMessage" : pendingOperations.find(operation => operation.rootID === repository.root.id)?.label;
 
           if (repository.error) {
             return (
@@ -378,7 +419,10 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
           const working = status.files.filter((file) => file.kind !== "conflicted" && isProjectGitWorking(file));
           const attempt = gitCommitAttempt(queryClient, token, sessionID, repository.root.id);
           const message = commitMessages[repository.root.id] ?? attempt?.message ?? "";
-          const syncCount = status.ahead + status.behind;
+          const commitLabel = t(attempt ? "project.gitConfirmCommit" : status.stagedCount > 0 ? "project.gitCommitStaged" : "project.gitCommitAll");
+          const check = remoteChecks[repository.root.id];
+          const remoteCheck = check?.upstream === status.upstream ? check : undefined;
+          const remoteChecked = Boolean(remoteCheck?.checkedAt && !remoteCheck.error);
           const canCommit = Boolean(message.trim()) && Boolean(attempt || status.revision && status.fileCount > 0 && status.conflictedCount === 0) && !repositoryPending;
           const commit = (stageAll: boolean) => {
             if (gitWrite && canCommit) {
@@ -391,6 +435,28 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
           return (
             <div key={repository.root.id} className="flex min-h-0 flex-1 flex-col pb-1">
               <div data-project-git-actions className="shrink-0">
+                <div data-project-git-remote className="space-y-1.5 border-b border-border/50 px-2 py-2">
+                  <div className="flex flex-wrap gap-1">
+                    <Button className="h-7 flex-1 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "fetch", upstream: status.upstream })}>
+                      <RefreshCw className="size-3.5" />{t("project.gitFetch")}
+                    </Button>
+                    <Button className="h-7 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite || !status.upstream || status.detached} title={!status.upstream ? t("project.gitNoUpstream") : undefined} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "pull" })}>
+                      {t("project.gitPull")}
+                    </Button>
+                    <Button className="h-7 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite || !status.head || status.detached} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: status.upstream ? "push" : "publish" })}>
+                      {t(status.upstream ? "project.gitPush" : "project.gitPublishBranch")}
+                    </Button>
+                  </div>
+                  {remoteCheck?.error ? (
+                    <p role="alert" className="break-words text-[11px] text-destructive">{projectGitOperationError(remoteCheck.error, t)}</p>
+                  ) : <p className="text-[11px] text-muted-foreground">{remoteChecked
+                    ? t("project.gitRemoteChecked", { time: new Date(remoteCheck!.checkedAt!).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })
+                    : t("project.gitRemoteUnchecked")}</p>}
+                  {!status.upstream ? <p className="text-[11px] text-muted-foreground">{t("project.gitNoUpstream")}</p>
+                    : remoteChecked ? <p className="text-[11px] text-muted-foreground">{t("project.gitRemoteCounts", { behind: status.behind, ahead: status.ahead })}</p> : null}
+                </div>
+                {operationLabel ? <div role="status" className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground"><Spinner className="size-3.5" />{t("project.gitOperationRunning", { operation: t(operationLabel) })}</div> : null}
+                {dirtyRootIDs.has(repository.root.id) ? <p data-project-git-unsaved className="px-2 py-1.5 text-[11px] text-muted-foreground">{t("project.gitUnsavedNotCommitted")}</p> : null}
                 {gitWrite ? (
                   attempt || !status.clean ? (
                     <form
@@ -418,7 +484,7 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
                           }}
                           onKeyDown={(event) => {
                             if (ime.isComposing(event)) return;
-                            if (event.key === "Enter" && (event.metaKey || event.ctrlKey || !event.shiftKey)) {
+                            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                               event.preventDefault();
                               if (canCommit) {
                                 commit(status.stagedCount === 0);
@@ -434,16 +500,20 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
                           onGenerate={choice => handleGenerate(repository.root.id, choice)}
                         />
                       </div>
+                      <p className="text-[10px] text-muted-foreground">{t("project.gitCommitShortcut", { shortcut: primaryShortcut("Enter").label })}</p>
                       <ButtonGroup className="w-full">
-                        <Button
-                          className="h-7 flex-1 border-r-0 text-xs"
-                          disabled={!canCommit || !gitWrite}
-                          size="sm"
-                          type="submit"
-                        >
-                          {committing ? <Spinner /> : <GitCommitHorizontal />}
-                          {t(attempt ? "project.gitConfirmCommit" : "project.gitCommit")}
-                        </Button>
+                        <AppTooltip content={commitLabel}>
+                          <Button
+                            className="h-7 min-w-0 flex-1 border-r-0 text-xs"
+                            disabled={!canCommit || !gitWrite}
+                            size="sm"
+                            type="submit"
+                            aria-keyshortcuts={primaryShortcut("Enter").aria}
+                          >
+                            {committing ? <Spinner /> : <GitCommitHorizontal />}
+                            <span className="truncate">{commitLabel}</span>
+                          </Button>
+                        </AppTooltip>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
@@ -469,32 +539,8 @@ export function ProjectGitSection({ dirtyRootIDs, projectID, repositories, sessi
                         </DropdownMenu>
                       </ButtonGroup>
                     </form>
-                  ) : status.upstream && syncCount > 0 ? (
-                    <div className="px-2 py-1.5">
-                      <Button className="h-7 w-full text-xs" disabled={repositoryPending || !gitWrite} size="sm" type="button" onClick={() => syncMutation.mutate(repository.root.id)}>
-                        {syncMutation.isPending && syncMutation.variables === repository.root.id ? <Spinner /> : <RefreshCw />}
-                        {t("project.gitSyncCount").replace("{count}", String(syncCount))}
-                      </Button>
-                    </div>
-                  ) : !status.upstream && status.head ? (
-                    <div className="px-2 py-1.5">
-                      <Button className="h-7 w-full text-xs" disabled={repositoryPending || !gitWrite} size="sm" type="button" onClick={() => publishMutation.mutate(repository.root.id)}>
-                        {publishMutation.isPending && publishMutation.variables === repository.root.id ? <Spinner /> : <CloudUpload />}
-                        {t("project.gitPublishBranch")}
-                      </Button>
-                    </div>
                   ) : (
-                    <div className="flex flex-col items-center justify-center px-4 py-12 text-center select-none">
-                      <div className="flex size-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500 dark:bg-emerald-500/15">
-                        <Check className="size-6 stroke-[2.5]" />
-                      </div>
-                      <p className="mt-4 text-xs font-semibold text-foreground">
-                        {t("project.gitCleanTitle")}
-                      </p>
-                      <p className="mt-1 text-[11px] text-muted-foreground">
-                        {t("project.gitCleanSubtitle")}
-                      </p>
-                    </div>
+                    <p className="px-2 py-4 text-xs text-muted-foreground">{t("project.gitCleanTitle")}</p>
                   )
                 ) : (
                   <p className="px-3 py-2 text-xs text-muted-foreground">{t("remote.gitReadOnly")}</p>

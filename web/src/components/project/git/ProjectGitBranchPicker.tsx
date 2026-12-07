@@ -52,6 +52,7 @@ type BranchDialog = { mode: "create" | "rename"; name: string };
 
 export function ProjectGitBranchPicker({
   branch,
+  head,
   dirty = false,
   statusSuffix,
   disabled,
@@ -63,7 +64,8 @@ export function ProjectGitBranchPicker({
   token,
   onStatus,
 }: {
-  branch: string;
+  branch?: string;
+  head?: string;
   dirty?: boolean;
   statusSuffix?: string;
   disabled: boolean;
@@ -100,7 +102,8 @@ export function ProjectGitBranchPicker({
     staleTime: 5_000,
   });
   const mutation = useMutation({
-    mutationFn: async ({ mode, name }: { mode: "create" | "delete" | "rename" | "switch"; name: string }) => {
+    mutationKey: queryKeys.projectGitOperation(sessionID),
+    mutationFn: async ({ mode, name }: { mode: "create" | "delete" | "rename" | "switch"; name: string; rootID: string }) => {
       if (mode === "create") {
         const status = queryClient.getQueryData<ProjectGitStatus>(queryKeys.projectGitStatus(sessionID, rootID));
         if (!status?.revision) throw new Error("Git status is unavailable");
@@ -133,7 +136,7 @@ export function ProjectGitBranchPicker({
       setOpen(false);
       return;
     }
-    mutation.mutate({ mode: "switch", name });
+    mutation.mutate({ mode: "switch", name, rootID });
   };
 
   return (
@@ -148,7 +151,7 @@ export function ProjectGitBranchPicker({
             disabled={disabled || mutation.isPending}
             size="xs"
           >
-            <span className="truncate leading-none">{branch}{statusSuffix !== undefined ? statusSuffix : (dirty ? "*" : "")}</span>
+            <span className="truncate leading-none">{branch || `${t("project.gitDetached")}${head ? ` · ${head.slice(0, 7)}` : ""}`}{statusSuffix !== undefined ? statusSuffix : (dirty ? "*" : "")}</span>
             <ChevronDown className="size-3 shrink-0 opacity-60" />
           </ShellActionButton>
         </PopoverTrigger>
@@ -167,22 +170,22 @@ export function ProjectGitBranchPicker({
               <div className="px-2 py-3 text-xs text-muted-foreground">{projectGitReadError(branchesQuery.error, t)}</div>
             ) : (
               <>
-                <BranchGroup label={t("project.gitLocalBranches")} branches={local} pending={mutation.isPending} onDelete={setDeleteBranch} onSwitch={requestSwitch} />
-                <BranchGroup label={t("project.gitRemoteBranches")} branches={remote} pending={mutation.isPending} onDelete={setDeleteBranch} onSwitch={requestSwitch} />
+                <BranchGroup label={t("project.gitLocalBranches")} branches={local} pending={disabled || mutation.isPending} onDelete={setDeleteBranch} onSwitch={requestSwitch} />
+                <BranchGroup label={t("project.gitRemoteBranches")} branches={remote} pending={disabled || mutation.isPending} onDelete={setDeleteBranch} onSwitch={requestSwitch} />
               </>
             )}
           </div>
           <div className="mt-1 border-t pt-1">
-            <button className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs", appPopoverItemStateClassName)} type="button" onClick={() => setDialog({ mode: "create", name: "" })}>
+            <button className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs", appPopoverItemStateClassName)} disabled={disabled || mutation.isPending} type="button" onClick={() => setDialog({ mode: "create", name: "" })}>
               <Plus className="size-3.5" />{t("project.gitCreateBranch")}
             </button>
-            <button className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs", appPopoverItemStateClassName)} type="button" onClick={() => setDialog({ mode: "rename", name: branch })}>
+            <button className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs", appPopoverItemStateClassName)} disabled={!branch || disabled || mutation.isPending} type="button" onClick={() => branch && setDialog({ mode: "rename", name: branch })}>
               {t("project.gitRenameBranch")}
             </button>
           </div>
         </AppPopoverContent>
       </Popover>
-      <BranchNameDialog dialog={dialog} pending={mutation.isPending} onCancel={() => { forgetGitAttempt(queryClient, token, sessionID, rootID, "branch"); setDialog(undefined); }} onSubmit={(name) => dialog && mutation.mutate({ mode: dialog.mode, name })} />
+      <BranchNameDialog dialog={dialog} pending={mutation.isPending} onCancel={() => { forgetGitAttempt(queryClient, token, sessionID, rootID, "branch"); setDialog(undefined); }} onSubmit={(name) => dialog && mutation.mutate({ mode: dialog.mode, name, rootID })} />
       <AlertDialog open={Boolean(deleteBranch)} onOpenChange={(next) => !next && !mutation.isPending && setDeleteBranch(undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -191,7 +194,7 @@ export function ProjectGitBranchPicker({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={mutation.isPending}>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={mutation.isPending} variant="destructive" onClick={() => deleteBranch && mutation.mutate({ mode: "delete", name: deleteBranch })}>
+            <AlertDialogAction disabled={mutation.isPending} variant="destructive" onClick={() => deleteBranch && mutation.mutate({ mode: "delete", name: deleteBranch, rootID })}>
               {mutation.isPending ? <Spinner /> : null}{t("project.gitDeleteBranch")}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -205,7 +208,7 @@ export function ProjectGitBranchPicker({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={mutation.isPending}>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={mutation.isPending} onClick={() => switchBranch && mutation.mutate({ mode: "switch", name: switchBranch })}>
+            <AlertDialogAction disabled={mutation.isPending} onClick={() => switchBranch && mutation.mutate({ mode: "switch", name: switchBranch, rootID })}>
               {mutation.isPending ? <Spinner /> : null}{t("project.gitSwitchBranchUnsavedConfirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
