@@ -73,13 +73,35 @@ type ComposerTextAreaProps = {
   onClearError: () => void;
 };
 
-export function parseSlashSubmitCommand(text: string): SlashSubmitCommand | null {
+/** Filter composer slash commands by conversation type and provider capabilities. */
+export function filterSlashCommands(
+  commands: SlashCommand[],
+  options: { assistantConversation?: boolean; localAgentSession?: boolean } = {},
+): SlashCommand[] {
+  return commands.filter((command) => {
+    if (options.assistantConversation && (command.id === "clear" || command.id === "rename")) {
+      return false;
+    }
+    if (options.localAgentSession && command.id === "compact") {
+      return false;
+    }
+    return true;
+  });
+}
+
+/** Parse a slash submission command, skipping /compact when the active provider manages compaction itself. */
+export function parseSlashSubmitCommand(
+  text: string,
+  options?: { allowCompact?: boolean },
+): SlashSubmitCommand | null {
   if (text === "/clear") {
     return { id: "clear" };
   }
-  const compactMatch = text.match(/^\/compact(?:\s+([\s\S]*))?$/);
-  if (compactMatch) {
-    return { id: "compact", hint: (compactMatch[1] || "").trim() };
+  if (options?.allowCompact !== false) {
+    const compactMatch = text.match(/^\/compact(?:\s+([\s\S]*))?$/);
+    if (compactMatch) {
+      return { id: "compact", hint: (compactMatch[1] || "").trim() };
+    }
   }
   const renameMatch = text.match(/^\/rename(?:\s+([\s\S]*))?$/);
   if (renameMatch) {
@@ -237,7 +259,8 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
   const hasContent = Boolean(trimmedDraftText || hasNonTextContent);
   const visibleNextPrompt = !draftText && !hasContent ? nextPrompt : undefined;
   const canSend = Boolean(trimmedDraftText || uploadedAttachmentsCount || hasLocalFolders || hasProjectReferences || hasStudioReferences) && !hasPendingAttachments && !hasFailedAttachments;
-  const draftSlashCommand = hasNonTextContent ? null : parseSlashSubmitCommand(trimmedDraftText);
+  const allowCompact = slashCommands.some((command) => command.id === "compact");
+  const draftSlashCommand = hasNonTextContent ? null : parseSlashSubmitCommand(trimmedDraftText, { allowCompact });
   const slashQuery = slashCommandQuery(trimmedDraftText, slashCommands);
   const visibleSlashCommands =
     !disabled && textFocused && slashQuery !== null
@@ -449,7 +472,7 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
         return;
       }
       const currentCanSend = Boolean(currentText || uploadedAttachmentsCount || hasLocalFolders || hasProjectReferences || hasStudioReferences) && !hasPendingAttachments && !hasFailedAttachments;
-      const currentSlashCommand = hasNonTextContent ? null : parseSlashSubmitCommand(currentText);
+      const currentSlashCommand = hasNonTextContent ? null : parseSlashSubmitCommand(currentText, { allowCompact });
 
       onEnter({
         canSend: currentCanSend,

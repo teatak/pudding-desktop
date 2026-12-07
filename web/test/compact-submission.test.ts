@@ -15,6 +15,7 @@ const server = await createTestViteServer();
 const { toast } = await server.ssrLoadModule("/src/lib/notifications.ts");
 const { useCompactSession } = await server.ssrLoadModule("/src/hooks/useCompactSession.ts");
 const { CompactRunMarker } = await server.ssrLoadModule("/src/components/transcript/AssistantOutput.tsx");
+const { filterSlashCommands, parseSlashSubmitCommand } = await server.ssrLoadModule("/src/components/ComposerTextArea.tsx");
 const { useSessionDraftStore: drafts } = await server.ssrLoadModule("/src/state/sessionDraftStore.ts");
 const { useOverlayStore: overlays } = await server.ssrLoadModule("/src/state/overlayStore.ts");
 const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
@@ -312,4 +313,46 @@ test("a bare compact command clears immediately and retries with an empty hint",
       { clientMessageID: `compact:${submitted.clientMessageID}`, hint: "" },
     ]);
   } finally { await ui.cleanup(); }
+});
+
+test("local-agent sessions hide and skip the /compact slash command", () => {
+  const commands = (["clear", "compact", "rename", "summary"] as const).map((id) => ({
+    id,
+    command: `/${id}`,
+    label: id,
+    description: id,
+    hasArgs: id !== "clear",
+    icon: (() => null) as never,
+  }));
+
+  assert.deepEqual(filterSlashCommands(commands, {}).map((c: { id: string }) => c.id), [
+    "clear",
+    "compact",
+    "rename",
+    "summary",
+  ]);
+  assert.deepEqual(
+    filterSlashCommands(commands, { localAgentSession: true }).map((c: { id: string }) => c.id),
+    ["clear", "rename", "summary"],
+  );
+  assert.deepEqual(
+    filterSlashCommands(commands, { assistantConversation: true, localAgentSession: true }).map((c: { id: string }) => c.id),
+    ["summary"],
+  );
+
+  assert.deepEqual(parseSlashSubmitCommand("/compact keep notes"), {
+    id: "compact",
+    hint: "keep notes",
+  });
+  assert.equal(parseSlashSubmitCommand("/compact keep notes", { allowCompact: false }), null);
+  assert.equal(parseSlashSubmitCommand("/compact", { allowCompact: false }), null);
+  assert.deepEqual(parseSlashSubmitCommand("/clear", { allowCompact: false }), { id: "clear" });
+  assert.deepEqual(parseSlashSubmitCommand("/rename New title", { allowCompact: false }), {
+    id: "rename",
+    title: "New title",
+  });
+  assert.deepEqual(parseSlashSubmitCommand("/summary focus tests", { allowCompact: false }), {
+    id: "summary",
+    hint: "focus tests",
+  });
 });

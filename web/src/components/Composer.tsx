@@ -65,7 +65,7 @@ import {
 import { buildComposerMentionReferences } from "@/components/composerMentionData";
 import { usePluginCatalog } from "@/hooks/usePluginCatalog";
 import { useSessionMentionReferences } from "@/hooks/useSessionMentionReferences";
-import { ComposerTextArea, parseSlashSubmitCommand, type ComposerTextAreaHandle, type SlashCommand, type SlashSubmitCommand } from "@/components/ComposerTextArea";
+import { ComposerTextArea, filterSlashCommands, parseSlashSubmitCommand, type ComposerTextAreaHandle, type SlashCommand, type SlashSubmitCommand } from "@/components/ComposerTextArea";
 import { ComposerQueue } from "@/components/ComposerQueue";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/Spinner";
@@ -253,6 +253,7 @@ export function Composer({
     return { provider: session.provider, model: session.model };
   }, [session.model, session.provider]);
   const resolvedModelDetails = useResolvedModelSelection(token, session);
+  const localAgentSession = (session.provider || resolvedModelDetails?.provider || "").startsWith("local_agent:");
   const [attachmentPreviewIndex, setAttachmentPreviewIndex] = useState<number | null>(null);
   const [capturingPhoto, setCapturingPhoto] = useState(false);
   const [capturingScreenshot, setCapturingScreenshot] = useState(false);
@@ -362,9 +363,10 @@ export function Composer({
       label: t("composer.commandSummary"),
     },
   ];
-  const availableSlashCommands = assistantConversation
-    ? slashCommands.filter(command => command.id !== "clear" && command.id !== "rename")
-    : slashCommands;
+  const availableSlashCommands = filterSlashCommands(slashCommands, {
+    assistantConversation,
+    localAgentSession,
+  });
   const pluginsQuery = useQuery({
     queryKey: queryKeys.plugins(),
     queryFn: () => listPlugins(token),
@@ -424,7 +426,6 @@ export function Composer({
     setSessionReasoningEffort(resolvedModelDetails, effectiveReasoningEffort);
   }, [sessionID, resolvedModelKey, reasoningEffort, effectiveReasoningEffort, resolvedModelDetails, modelSettingsPending, setSessionReasoningEffort]);
 
-  const localAgentSession = session.provider.startsWith("local_agent:");
   const ensureSessionReasoning = useCallback(async () => {
     // Core checks ACP options on the actual session before accepting input.
     if (localAgentSession) return;
@@ -824,7 +825,7 @@ export function Composer({
     }
     const slashCommand =
       !editingID && attachmentsToSubmit.length === 0 && localFoldersToSubmit.length === 0 && projectReferencesToSubmit.length === 0 && studioReferences.length === 0
-        ? parseSlashSubmitCommand(text)
+        ? parseSlashSubmitCommand(text, { allowCompact: !localAgentSession })
         : null;
     if (assistantConversation && (slashCommand?.id === "clear" || slashCommand?.id === "rename")) {
       showSubmitError(t("assistant.conversationCommandUnavailable"));
