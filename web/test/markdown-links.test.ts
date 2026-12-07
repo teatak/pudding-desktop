@@ -6,6 +6,20 @@ const source = "/work/front/docs/README.md";
 const documentBase = { kind: "file" as const, path: source };
 const file = (absolutePath: string, anchor?: string) => ({ kind: "file", absolutePath, anchor });
 
+test("session links preserve the exact conversation ID for application navigation", () => {
+  for (const href of ["session://sess_qp3761syjmgv", " SESSION://sess_Mixed-Case_1 "]) {
+    const sessionID = href.trim().slice("session://".length);
+    assert.deepEqual(resolveMarkdownLink(href), { kind: "session", sessionID });
+    assert.deepEqual(resolveMarkdownLink(href, documentBase), { kind: "session", sessionID });
+    assert.equal(markdownLinkHref(href), undefined, "internal links never launch an operating-system protocol handler");
+    assert.equal(extractFilePathFromHref(href), undefined);
+  }
+  for (const href of ["session://", "session:sess_id", "session:///sess_id", "session://sess_id/extra", "session://sess_id?x=1", "session://sess_id#part", "session://user@sess_id", "session://sess id", "session://sess_%2Fid", "conversation://sess_id"]) {
+    assert.equal(resolveMarkdownLink(href, documentBase).kind, "invalid", href);
+    assert.equal(markdownLinkHref(href), undefined, href);
+  }
+});
+
 test("source-relative and native absolute paths identify a single file", () => {
   for (const [href, path] of [
     ["guide.md", "/work/front/docs/guide.md"],

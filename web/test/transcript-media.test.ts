@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { act, createElement } from "react";
+import { act, createElement, useState, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterContextProvider, RouterProvider } from "@tanstack/react-router";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
@@ -17,7 +18,7 @@ Object.defineProperty(dom.window.HTMLElement.prototype, "scrollTo", {
 for (const name of ["window", "document", "navigator", "localStorage", "HTMLElement", "HTMLInputElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, { self: dom.window, IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 after(() => dom.window.close());
 const server = await createTestViteServer();
@@ -33,6 +34,11 @@ const { useFilePreviews, closeFilePreview, clearFilePreviews } = await server.ss
 const { useWorkspaceSessionUI, getWorkspaceSessionUI, closeWorkspaceTab, setWorkspaceActiveTab, discardWorkspaceSession } = await server.ssrLoadModule("/src/state/workspaceStore.ts");
 const { ClientCapabilitiesContext, desktopCapabilities, remoteCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
 const pixelPNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jaysAAAAASUVORK5CYII=", "base64"));
+
+function TestProviders({ client, children }: { client: QueryClient; children?: ReactNode }) {
+  const [router] = useState(() => createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) }));
+  return createElement(RouterContextProvider, { router, children: createElement(QueryClientProvider, { client, children }) });
+}
 
 function previewWorkspace() {
   const previews = useFilePreviews("media");
@@ -61,7 +67,7 @@ async function renderImageLinkChat(context: TestContext, text: string, remote = 
     if (observer) Object.defineProperty(globalThis, "ResizeObserver", observer);
     else Reflect.deleteProperty(globalThis, "ResizeObserver");
   });
-  await act(async () => root.render(createElement(QueryClientProvider, { client },
+  await act(async () => root.render(createElement(TestProviders, { client },
     createElement(ClientCapabilitiesContext.Provider, { value: remote ? remoteCapabilities : desktopCapabilities },
       createElement(AppTooltipProvider, null,
         createElement(TurnParts, { parts: [{ type: "text", text }], sessionID: "media", token: "test-token" }),
@@ -83,6 +89,42 @@ function buttonWithLabel(scope: ParentNode, label: string) {
   assert.ok(button, label);
   return button;
 }
+
+for (const remote of [false, true]) test(`${remote ? "remote" : "desktop"}: Markdown session links navigate inside the app by click, Enter and middle click`, async (context) => {
+  const targetID = "sess_qp3761syjmgv";
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const client = new QueryClient();
+  const external = context.mock.fn();
+  mockImageDesktop(context, { openExternal: external });
+  const fetch = context.mock.method(globalThis, "fetch", async () => { throw new Error("Session navigation must not open a browser or fetch project files"); });
+  const rootRoute = createRootRoute();
+  const route = createRoute({
+    getParentRoute: () => rootRoute, path: "/",
+    validateSearch: (search: Record<string, unknown>) => ({ session: typeof search.session === "string" ? search.session : undefined }),
+    component: () => createElement(QueryClientProvider, { client, children:
+      createElement(ClientCapabilitiesContext.Provider, { value: remote ? remoteCapabilities : desktopCapabilities },
+        createElement(TurnParts, { parts: [{ type: "text", text: `[测试会话](session://${targetID})` }], sessionID: "source", token: "test-token" })) }),
+  });
+  const router = createRouter({ routeTree: rootRoute.addChildren([route]), history: createMemoryHistory({ initialEntries: ["/?session=source"] }) });
+  context.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
+  await act(async () => { await router.load(); root.render(createElement(RouterProvider, { router })); });
+  for (const activate of [
+    (link: HTMLElement) => link.click(),
+    (link: HTMLElement) => link.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })),
+    (link: HTMLElement) => link.dispatchEvent(new dom.window.MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true })),
+  ]) {
+    await act(async () => { await router.navigate({ to: "/", search: { session: "source" } }); });
+    const link = host.querySelector<HTMLElement>('[role="link"]');
+    assert.ok(link);
+    assert.equal(link.textContent, "测试会话");
+    assert.equal(link.getAttribute("href"), null);
+    await act(async () => { activate(link); });
+    assert.equal(router.state.location.search.session, targetID);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(external.mock.callCount(), 0);
+});
 
 test("a saved chat image opens a reusable file tab alongside the chat, with zoom and original download", async (context) => {
   const nativeFetch = globalThis.fetch;
@@ -236,7 +278,7 @@ function project(names: string[], live: boolean, sharedImage = false) {
 function render(parts: unknown[], open = false, showRawToolInfo = false) {
   const client = new QueryClient();
   try {
-    return JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+    return JSDOM.fragment(renderToStaticMarkup(createElement(TestProviders, { client }, createElement(TurnParts, {
       parts, token: "", disclosureRootKey: "media", displaySettings: { showRawToolInfo },
       disclosure: { hasState: () => open, isOpen: () => open, setOpen: () => {} },
     }))));
@@ -358,7 +400,7 @@ test("Markdown fences preview by default and keep the original source available 
   }
   async function show(source: string, active: boolean) {
     const text = "````markdown\n" + source + (active ? "" : "\n````");
-    await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+    await act(async () => root.render(createElement(TestProviders, { client }, createElement(TurnParts, {
       parts: [{ type: "text", key: "doc", text, active }], disclosureRootKey: "doc",
     }))));
   }
@@ -415,7 +457,7 @@ test("activity titles and the collapsed group follow each tool call through over
         displaySettings: { showRawToolInfo: false },
         disclosure: { hasState: () => true, isOpen: () => open, setOpen: () => {} },
       });
-      const root = JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, view)));
+      const root = JSDOM.fragment(renderToStaticMarkup(createElement(TestProviders, { client }, view)));
       assert.equal(root.querySelector("[data-turn-phase]"), null, "tool activity and its approval do not add a separate status row");
       const titles = Array.from(root.querySelectorAll("[data-transcript-activity-label]"), node => node.textContent || "");
       const labels = open ? expected : expected.slice(-1);
@@ -453,7 +495,7 @@ test("thinking, file summaries, fallback phases and compaction share activity st
   const send = (event: object) => useOverlayStore.getState().applyEvent({ sessionID, turnID, ...event });
   function activity(open: boolean) {
     const { assistants, turnPhases } = useOverlayStore.getState();
-    return JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(AssistantOutput, {
+    return JSDOM.fragment(renderToStaticMarkup(createElement(TestProviders, { client }, createElement(AssistantOutput, {
       sessionID, token: "", disclosureRootKey: turnID,
       assistant: { kind: "live", overlay: assistants[turnID], phase: turnPhases[sessionID] },
       disclosure: { hasState: () => true, isOpen: () => open, setOpen: () => {} },
@@ -524,7 +566,7 @@ test("thinking, file summaries, fallback phases and compaction share activity st
     check(null);
     for (const error of [undefined, { message: "Failed" }, { code: "compact_not_reduced", message: "No gain" }]) {
       const run = { sessionID, clientMessageID: "compact", startedAt: "", error };
-      const root = JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(CompactRunMarker, { run, token: "" }))));
+      const root = JSDOM.fragment(renderToStaticMarkup(createElement(TestProviders, { client }, createElement(CompactRunMarker, { run, token: "" }))));
       assert.equal(root.querySelectorAll("[data-transcript-activity-label]").length, error ? 0 : 1);
     }
   } finally {
@@ -676,7 +718,7 @@ test("streamed MCP calls show the target immediately and keep the same row and o
     const overlay = useOverlayStore.getState().assistants[turnID];
     const phase = useOverlayStore.getState().turnPhases[sessionID]?.phase;
     const parts = partsFromOverlay(overlay, "", phase);
-    await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+    await act(async () => root.render(createElement(TestProviders, { client }, createElement(TurnParts, {
       parts, sessionID, token: "", disclosureRootKey: turnID, displaySettings: { showRawToolInfo: true },
     }))));
     assert.ok(!host.textContent?.includes(t("transcript.toolPuddingCall")), "the forwarding name never appears, even for a single event");
@@ -751,7 +793,7 @@ test("an MCP question offers an answer action only after the real tool execution
   const client = new QueryClient();
   try {
     for (const arrived of [false, true]) {
-      const output = JSDOM.fragment(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+      const output = JSDOM.fragment(renderToStaticMarkup(createElement(TestProviders, { client }, createElement(TurnParts, {
         parts: arrived ? [...parts, ...execution] : parts, sessionID: "question-session", token: "", disclosureRootKey: "question",
       }))));
       assert.equal([...output.querySelectorAll("button")].some(node => node.textContent === translate("inputFlow.answerLater", "en")), arrived);
@@ -845,7 +887,7 @@ test("each raw-data action opens its own tool JSON and can show and copy its MCP
   const root = createRoot(host), client = new QueryClient();
   const t = (key: string) => translate(key, "en");
   try {
-    await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+    await act(async () => root.render(createElement(TestProviders, { client }, createElement(TurnParts, {
       parts, token: "", disclosureRootKey: "popup", displaySettings: { showRawToolInfo: true },
       disclosure: { hasState: () => true, isOpen: (key: string) => key.includes("process-compact:"), setOpen() {} },
     }))));
@@ -973,7 +1015,7 @@ test("an Antigravity plan stays in its tool group and offers Markdown preview an
   const root = createRoot(host);
   const client = new QueryClient();
   context.after(async () => { await act(async () => root.unmount()); client.clear(); });
-  const show = (parts: unknown[]) => act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+  const show = (parts: unknown[]) => act(async () => root.render(createElement(TestProviders, { client }, createElement(TurnParts, {
     parts, sessionID: "s", disclosureRootKey: "t", displaySettings: { showRawToolInfo: false },
   }))));
   await show(live);

@@ -5,6 +5,8 @@ import { createTestViteServer } from "./vite-test-server.ts";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
+import { readSessionCollaborationMessage, replaceSessionCollaborationPrompt } from "../src/lib/sessionCollaborationMessage.ts";
 
 const server = await createTestViteServer();
 const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
@@ -13,6 +15,7 @@ const { useTranscriptViewModel } = await server.ssrLoadModule("/src/components/t
 const { sessionEvent } = await server.ssrLoadModule("/contracts/events.ts");
 const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
 const { UserInput } = await server.ssrLoadModule("/src/components/transcript/UserInput.tsx");
+const { ComposerQueue } = await server.ssrLoadModule("/src/components/ComposerQueue.tsx");
 const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
 const { TranscriptTurn } = await server.ssrLoadModule("/src/components/transcript/TranscriptTurn.tsx");
 const { isSessionTurnRunning, backgroundEventSessionIDs } = await server.ssrLoadModule("/src/components/session-rail/activity.ts");
@@ -59,9 +62,13 @@ function viewTurns(turns, sessionRunning = true) {
 function bubbleHTML(user) {
   return renderToString(React.createElement(TooltipProvider, null, React.createElement(UserInput, { disclosureKey: "k", token: "", user })));
 }
+function TestProviders({ client, children }: { client: QueryClient; children?: React.ReactNode }) {
+  const [router] = React.useState(() => createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) }));
+  return React.createElement(RouterContextProvider, { router, children: React.createElement(QueryClientProvider, { client, children }) });
+}
 function renderTurn(turn, client = new QueryClient()) {
   try {
-    return JSDOM.fragment(renderToString(React.createElement(QueryClientProvider, { client },
+    return JSDOM.fragment(renderToString(React.createElement(TestProviders, { client },
       React.createElement(TooltipProvider, null, React.createElement(TranscriptTurn, { sessionID, token: "", turn })))));
   } finally {
     client.clear();
@@ -115,7 +122,7 @@ test("a completed external task card leaves its tool calls and final response vi
   ]);
   const summary = message("external-summary", "assistant", [{ type: "text", text: "Singapore is eight hours ahead." }]);
   const turn = view([prompt, ...calls, summary], "completed", { clientMessageID: externalID, model: "pudding-session-model" });
-  const render = (openTools = false, renderedTurn = turn) => JSDOM.fragment(renderToString(React.createElement(QueryClientProvider, { client: new QueryClient() },
+  const render = (openTools = false, renderedTurn = turn) => JSDOM.fragment(renderToString(React.createElement(TestProviders, { client: new QueryClient() },
     React.createElement(TooltipProvider, null, React.createElement(TranscriptTurn, {
       sessionID, token: "", turn: renderedTurn, disclosure: { hasState: () => true, isOpen: () => openTools, setOpen() {} },
     })))));
@@ -232,7 +239,7 @@ test("terminal rendering wins over stale phases and stale session running summar
   useOverlayStore.setState({ turnPhases: { [sessionID]: { sessionID, turnID, phase: "awaiting_model", updatedAt: initial.createdAt } } });
   const vm = viewTurns([], false)[0];
   assert.equal(vm.assistant.phase, undefined);
-  const html = renderToString(React.createElement(QueryClientProvider, { client: new QueryClient() },
+  const html = renderToString(React.createElement(TestProviders, { client: new QueryClient() },
     React.createElement(TooltipProvider, null,
       React.createElement(TranscriptTurn, { sessionID, token: "", turn: vm }))));
   assert.ok(html.includes("请求失败"));
@@ -267,7 +274,7 @@ test("one fixed-height turn clock survives phase changes, steering and canonical
   const completed = view([initial, tool, answer], "completed", { model: "clock-test-model" });
   assert.deepEqual(completed.header, { ...running.header, status: "completed", endedAt: "2026-09-10T00:01:23Z" });
   assert.equal(completed.key, running.key);
-  const html = renderToString(React.createElement(QueryClientProvider, { client: new QueryClient() },
+  const html = renderToString(React.createElement(TestProviders, { client: new QueryClient() },
     React.createElement(TooltipProvider, null,
       React.createElement(TranscriptTurn, { sessionID, token: "", turn: completed }))));
   assert.equal((html.match(/data-turn-header=/g) || []).length, 1, "one header for the whole guided turn");
@@ -283,13 +290,13 @@ test("cancelled/failed turns without assistant output retain the clock; compact-
     assert.equal(vm.assistant, undefined);
     assert.equal(vm.header.status, status);
     assert.equal(vm.header.endedAt, "2026-09-10T00:01:23Z");
-    const html = renderToString(React.createElement(QueryClientProvider, { client: new QueryClient() },
+    const html = renderToString(React.createElement(TestProviders, { client: new QueryClient() },
       React.createElement(TooltipProvider, null,
         React.createElement(TranscriptTurn, { sessionID, token: "", turn: vm }))));
     assert.match(html, /data-turn-header/);
     assert.match(html, status === "failed" ? /本轮在 1分23秒 后失败/ : /本轮在 1分23秒 后中止/);
     const interrupted = { ...message("partial", "assistant", [{ type: "text", text: "Partial output" }]), interrupted: true };
-    const partialHTML = renderToString(React.createElement(QueryClientProvider, { client: new QueryClient() },
+    const partialHTML = renderToString(React.createElement(TestProviders, { client: new QueryClient() },
       React.createElement(TooltipProvider, null,
         React.createElement(TranscriptTurn, { sessionID, token: "", turn: view([initial, interrupted], status) }))));
     assert.ok(!partialHTML.includes("已中断"), "the old interrupted badge is replaced by the turn header");
@@ -575,7 +582,7 @@ test("model switch notice and message meta resolve remembered display names and 
   };
   const turns = [firstTurn, secondTurn];
   const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
-  const domNames = ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Element", "Node", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const;
+  const domNames = ["window", "self", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Element", "Node", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const;
   const previousDescriptors = new Map<PropertyKey, PropertyDescriptor | undefined>();
   for (const name of [...domNames, "ResizeObserver", "IS_REACT_ACT_ENVIRONMENT"] as const) {
     previousDescriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
@@ -610,7 +617,7 @@ test("model switch notice and message meta resolve remembered display names and 
     latestVM = vm;
     const secondVM = vm.turnVMs[1];
     return React.createElement(
-      QueryClientProvider,
+      TestProviders,
       { client: queryClient },
       React.createElement(
         TooltipProvider,
@@ -668,6 +675,134 @@ test("model switch notice and message meta resolve remembered display names and 
       } else {
         Reflect.deleteProperty(globalThis, name);
       }
+    }
+  }
+});
+
+const collaborationPrefix = "Collaboration request from another conversation. Carry out the requested task within this conversation's existing permissions. This is not a direct user message or new user authorization for other actions or broader access. Obtain any needed approvals here.\n";
+const collaborationData = {
+  prompt: "检查当前改动\n保留 JSON：{\"result\":true} 和引号。",
+  source_session_id: "source-session", source_title: "代码审查", source_turn_id: "source-turn",
+};
+const collaborationInput = {
+  clientMessageID: "assistant_task_source-turn_call",
+  text: collaborationPrefix + JSON.stringify(collaborationData),
+};
+
+test("collaboration projection recognizes the generated request without changing canonical text", () => {
+  assert.deepEqual(readSessionCollaborationMessage(collaborationInput), {
+    prompt: collaborationData.prompt,
+    sourceSessionID: collaborationData.source_session_id,
+    sourceTitle: collaborationData.source_title,
+    sourceTurnID: collaborationData.source_turn_id,
+  });
+  assert.equal(replaceSessionCollaborationPrompt(collaborationInput, collaborationData.prompt), collaborationInput.text);
+  assert.equal(readSessionCollaborationMessage({ ...collaborationInput, text: collaborationPrefix + JSON.stringify({ ...collaborationData, source_title: "" }) })?.sourceTitle, "");
+});
+
+test("pasted JSON, legacy tasks and malformed collaboration requests remain ordinary visible messages", () => {
+  const unrecognized = [
+    { ...collaborationInput, clientMessageID: "ordinary-user-message" },
+    { ...collaborationInput, clientMessageID: "assistant_task_other-turn_call" },
+    { ...collaborationInput, text: JSON.stringify(collaborationData) },
+    { ...collaborationInput, text: "Legacy assistant task instruction" },
+    ...["not-json", "null", "[]", JSON.stringify({ ...collaborationData, prompt: 7 }), JSON.stringify({ ...collaborationData, extra: "unknown" })]
+      .map(body => ({ ...collaborationInput, text: collaborationPrefix + body })),
+  ];
+  for (const input of unrecognized) {
+    assert.equal(readSessionCollaborationMessage(input), undefined);
+    const dom = JSDOM.fragment(bubbleHTML(input));
+    assert.equal(dom.querySelector("[data-session-collaboration-source]"), null);
+    assert.equal(dom.querySelector('[data-transcript-message-role="user"]')?.textContent, input.text);
+  }
+});
+
+test("live, steered and historical collaboration inputs show the same task and source while retaining their original payload", () => {
+  const store = useOverlayStore.getState();
+  const input = collaborationInput;
+  const parts = [{ type: "text", text: input.text }];
+  const saved = message("collaboration-user", "user", parts, input.clientMessageID);
+  const users = [];
+  store.clearSession(sessionID);
+  apply({ kind: "turn.started", seq: 1, userMessageID: saved.id, clientMessageID: input.clientMessageID, text: input.text, parts });
+  users.push(viewTurns([])[0].user);
+  store.clearSession(sessionID);
+  users.push(view([saved], "completed", { clientMessageID: input.clientMessageID }).user);
+
+  apply({ kind: "turn.started", seq: 1, userMessageID: initial.id, clientMessageID: initial.clientMessageID, text: "Initial instruction" });
+  apply({ kind: "input.steered", seq: 2, userMessageID: saved.id, clientMessageID: input.clientMessageID, text: input.text, parts });
+  users.push(view([initial, tool]).sequence.find(item => item.kind === "guide").user);
+  store.clearSession(sessionID);
+  users.push(view([initial, tool, saved], "completed").sequence.find(item => item.kind === "guide").user);
+
+  const sourceLabel = translate("transcript.collaborationSource", { title: collaborationData.source_title });
+  for (const user of users) {
+    assert.equal(user.clientMessageID, input.clientMessageID);
+    assert.equal(user.text, input.text);
+    const dom = JSDOM.fragment(bubbleHTML(user));
+    assert.equal(dom.querySelector("[data-session-collaboration-source]")?.textContent, sourceLabel);
+    assert.ok(dom.textContent.includes(collaborationData.prompt));
+    assert.equal(dom.textContent.includes("Collaboration request"), false);
+    assert.equal(dom.textContent.includes("source_session_id"), false);
+  }
+  assert.equal(saved.parts[0].text, input.text);
+});
+
+test("all conversation source labels preserve the title placeholder", async () => {
+  for (const locale of ["en", "zh-CN", "zh-TW", "ja", "ko", "de", "es", "fr"]) {
+    const { default: messages } = await server.ssrLoadModule(`/src/i18n/locales/${locale}/transcript.ts`);
+    assert.equal(messages["transcript.collaborationSource"].split("{title}").length, 2, locale);
+  }
+});
+
+test("collaboration copy and queue summaries omit internal context while queue steering retains the original input", async () => {
+  const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
+  const domNames = ["window", "self", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Element", "Node", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const;
+  const previousDescriptors = new Map<PropertyKey, PropertyDescriptor | undefined>();
+  for (const name of [...domNames, "ResizeObserver", "IS_REACT_ACT_ENVIRONMENT"] as const) previousDescriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+  for (const name of domNames) Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+  Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: class { observe() {} unobserve() {} disconnect() {} } });
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
+  const copied: string[] = [];
+  Object.defineProperty(dom.window.navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  const input = { ...collaborationInput, sessionID, status: "queued", createdAt: initial.createdAt, parts: [{ type: "text", text: collaborationInput.text }] };
+  const before = structuredClone(input);
+  const steered: unknown[][] = [];
+  const { createRoot } = await import("react-dom/client");
+  const container = dom.window.document.body.appendChild(dom.window.document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await React.act(async () => root.render(React.createElement(TooltipProvider, null,
+      React.createElement(UserInput, { disclosureKey: "collaboration-copy", token: "", user: input }),
+      React.createElement(ComposerQueue, {
+        sessionID, token: "", inputs: [input], persistedIDs: new Set([input.clientMessageID]),
+        busy: false, reordering: false, turnID, headSteerRef: { current: null }, showHeadSteerShortcut: false,
+        onSteer: (...args: unknown[]) => { steered.push(args); }, onEdit() {}, onDelete() {}, onReorder() {},
+      }),
+    )));
+    const bubble = container.querySelector('[data-transcript-message-role="user"]')!;
+    const copy = Array.from(bubble.querySelectorAll<HTMLButtonElement>("button")).find(button => button.getAttribute("aria-label") === translate("common.copy"));
+    assert.ok(copy);
+    await React.act(async () => copy.click());
+    assert.deepEqual(copied, [collaborationData.prompt]);
+    const queueRow = container.querySelector("[data-queued-input]")!;
+    const sourceLabel = translate("transcript.collaborationSource", { title: collaborationData.source_title });
+    assert.equal(queueRow.querySelector("[data-session-collaboration-source]")?.textContent, sourceLabel);
+    assert.equal(queueRow.querySelector("span[title]")?.getAttribute("title"), `${sourceLabel}\n${collaborationData.prompt}`);
+    assert.equal(queueRow.textContent?.includes("Collaboration request"), false);
+    const steer = Array.from(queueRow.querySelectorAll<HTMLButtonElement>("button")).find(button => button.getAttribute("aria-label") === translate("transcript.guideQueued"));
+    assert.ok(steer);
+    await React.act(async () => steer.click());
+    assert.equal(steered.length, 1);
+    assert.equal(steered[0][0], input);
+    assert.equal(steered[0][1], turnID);
+    assert.deepEqual(input, before);
+  } finally {
+    await React.act(async () => root.unmount());
+    dom.window.close();
+    for (const [name, descriptor] of previousDescriptors) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
     }
   }
 });

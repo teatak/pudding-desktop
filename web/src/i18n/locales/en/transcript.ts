@@ -1,4 +1,5 @@
 export default {
+  "transcript.collaborationSource": "From conversation: {title}",
   "transcript.toolSessionList": "List conversations",
   "transcript.toolSessionRead": "Read conversation",
   "transcript.toolSessionSend": "Message conversation",

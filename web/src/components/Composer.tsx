@@ -93,6 +93,7 @@ import {
   type LocalFolderPath,
 } from "@/lib/localFolders";
 import { routeForNewChat, type AppSearch } from "@/lib/route";
+import { replaceSessionCollaborationPrompt } from "@/lib/sessionCollaborationMessage";
 import { getSubmitFailure } from "@/lib/submitFailure";
 import { buildDraftSubmitParts, type DraftPartOrderItem } from "@/lib/submitParts";
 import { cn } from "@/lib/utils";
@@ -803,7 +804,7 @@ export function Composer({
         clearSubmitError();
         submitPreparationRef.current = true;
         try {
-          const savedText = await prepareDraftText(snapshot, prepareSubmission);
+          const savedText = replaceSessionCollaborationPrompt(editingInput, await prepareDraftText(snapshot, prepareSubmission));
           const parts = buildDraftSubmitParts(savedText, snapshot.attachments, snapshot.localFolders, snapshot.partOrder, snapshot.projectReferences);
           // Preserve the context captured when this queued input was created.
           parts.push(...(editingInput.parts || []).filter((part) => part.type !== "text" && part.type !== "attachment" && part.type !== "local_folder" && part.type !== "project_reference"));
