@@ -91,6 +91,7 @@ export default {
   "project.gitRemoteCheckFailed": "远端检查失败",
   "project.gitRemoteCounts": "待拉取 {behind} · 待推送 {ahead}",
   "project.gitNoUpstream": "尚未设置上游分支",
+  "project.gitUpstreamMissing": "未找到上游分支 {upstream}，请检查远端或切换分支。",
   "project.gitUnsavedNotCommitted": "此仓库有未保存的文件，这些编辑不会包含在本次提交中。",
   "project.gitCommitShortcut": "{shortcut} 提交",
   "project.gitOperationRunning": "正在执行：{operation}",
