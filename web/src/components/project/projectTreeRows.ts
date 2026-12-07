@@ -16,9 +16,16 @@ export function hasDirectoryRows(listing?: DirectoryListing) {
   return Boolean(listing?.error || listing?.data?.entries.length || listing?.data?.truncated);
 }
 
+export function singleChildDirectory(listing?: DirectoryListing): ProjectTreeEntry | null {
+  if (listing?.error || listing?.data?.truncated) return null;
+  const entries = listing?.data?.entries;
+  if (!entries || entries.length !== 1 || entries[0].type !== "dir") return null;
+  return entries[0];
+}
+
 type RowBase = { key: string; depth: number; guides: number[] };
 export type ProjectTreeRow = RowBase & (
-  | { kind: "entry"; root: ProjectBrowserRoot; entry: ProjectTreeEntry }
+  | { kind: "entry"; root: ProjectBrowserRoot; entry: ProjectTreeEntry; displayName?: string; compactPaths?: string[] }
   | { kind: "error"; error: unknown }
   | { kind: "truncated" }
 );
@@ -58,9 +65,34 @@ export function projectTreeRows(roots: ProjectBrowserRoot[], expanded: ReadonlyS
       return;
     }
     for (const entry of listing?.data?.entries || []) {
-      const entryKey = `${root.id}:${entry.path}`;
-      rows.push({ kind: "entry", key: entryKey, entry, root, depth, guides });
-      if (entry.type === "dir" && expanded.has(entryKey)) children(root, entry.path, depth + 1, [...guides, depth]);
+      if (entry.type !== "dir") {
+        rows.push({ kind: "entry", key: `${root.id}:${entry.path}`, entry, root, depth, guides });
+        continue;
+      }
+      let currentEntry = entry;
+      let currentKey = `${root.id}:${currentEntry.path}`;
+      const segments = [currentEntry.name];
+      const compactPaths = [currentEntry.path];
+      while (expanded.has(currentKey)) {
+        const onlyChild = singleChildDirectory(listings.get(currentKey));
+        if (!onlyChild) break;
+        currentEntry = onlyChild;
+        currentKey = `${root.id}:${currentEntry.path}`;
+        segments.push(currentEntry.name);
+        compactPaths.push(currentEntry.path);
+      }
+      const compacted = segments.length > 1;
+      rows.push({
+        kind: "entry",
+        key: currentKey,
+        entry: currentEntry,
+        displayName: compacted ? segments.join("/") : undefined,
+        compactPaths: compacted ? compactPaths : undefined,
+        root,
+        depth,
+        guides,
+      });
+      if (expanded.has(currentKey)) children(root, currentEntry.path, depth + 1, [...guides, depth]);
     }
     if (listing?.data?.truncated) rows.push({ kind: "truncated", key: `${key}:truncated`, depth, guides });
   };

@@ -143,3 +143,50 @@ test('empty temporary roots stay hidden and reappear when files arrive, includin
   listings.set('tmp:.', { data: { entries: [], truncated: true } });
   assert.deepEqual(keys(), ['r:.', 'tmp:.', 'tmp:.:truncated'], 'incomplete results are not treated as empty');
 });
+
+test('project tree compacts single-child directory chains like Java packages', async () => {
+  const { projectTreeRows } = await server.ssrLoadModule('/src/components/project/projectTreeRows.ts');
+  const roots = [{ id: 'r', path: '/repo', name: 'repo' }];
+  const entry = (path: string, type = 'file') => ({ name: path.split('/').at(-1), path, type });
+  const expanded = new Set([
+    'r:.',
+    'r:src',
+    'r:src/main',
+    'r:src/main/java',
+    'r:src/main/java/com',
+    'r:src/main/java/com/app',
+  ]);
+  const listings = new Map([
+    ['r:.', { data: { entries: [entry('src', 'dir'), entry('pom.xml')] } }],
+    ['r:src', { data: { entries: [entry('src/main', 'dir')] } }],
+    ['r:src/main', { data: { entries: [entry('src/main/java', 'dir')] } }],
+    ['r:src/main/java', { data: { entries: [entry('src/main/java/com', 'dir')] } }],
+    ['r:src/main/java/com', { data: { entries: [entry('src/main/java/com/app', 'dir')] } }],
+    ['r:src/main/java/com/app', { data: { entries: [entry('src/main/java/com/app/App.java')] } }],
+  ]);
+
+  const rows = projectTreeRows(roots, expanded, listings);
+  assert.deepEqual(
+    rows.map((row: any) => [row.key, row.displayName ?? row.entry?.name, row.depth]),
+    [
+      ['r:.', 'repo', 0],
+      ['r:src/main/java/com/app', 'src/main/java/com/app', 1],
+      ['r:src/main/java/com/app/App.java', 'App.java', 2],
+      ['r:pom.xml', 'pom.xml', 1],
+    ],
+  );
+  assert.equal(rows[1].entry.name, 'app');
+  assert.deepEqual(rows[1].compactPaths, ['src', 'src/main', 'src/main/java', 'src/main/java/com', 'src/main/java/com/app']);
+
+  // Collapsing the tail keeps the compacted folder row visible without its children.
+  expanded.delete('r:src/main/java/com/app');
+  const collapsed = projectTreeRows(roots, expanded, listings);
+  assert.deepEqual(
+    collapsed.map((row: any) => [row.key, row.displayName ?? row.entry?.name, row.depth]),
+    [
+      ['r:.', 'repo', 0],
+      ['r:src/main/java/com/app', 'src/main/java/com/app', 1],
+      ['r:pom.xml', 'pom.xml', 1],
+    ],
+  );
+});

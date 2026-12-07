@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, File } from "@/components/icons";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type {
   ProjectBrowserRoot,
@@ -23,7 +23,7 @@ import { projectGitFileKey, projectGitStatusLabel, projectGitStatusTone } from "
 import { projectBrowserError } from "./projectErrors";
 import { projectAbsolutePath, projectParentPath } from "./projectPaths";
 import { projectTreeFolderLabelInset, projectTreeGuideInset, projectTreeNodeInset } from "./projectTreeLayout";
-import { projectDirectoryQuery, projectTreeDirectories, projectTreeRows } from "./projectTreeRows";
+import { projectDirectoryQuery, projectTreeDirectories, projectTreeRows, singleChildDirectory } from "./projectTreeRows";
 import type { ProjectEntryTarget, ProjectSelection, ProjectTreeReveal } from "./types";
 
 type TreeRevealProps = {
@@ -81,6 +81,7 @@ export function ProjectTree({
   const { t } = useI18n();
   const expandedKeySet = useMemo(() => new Set(expandedKeys), [expandedKeys]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const autoExpandingRef = useRef<Set<string>>(new Set());
   const directories = useMemo(() => projectTreeDirectories(roots, expandedKeySet), [roots, expandedKeySet]);
   // Keep expanded-directory queries above the virtual rows: scrolling a row out
   // of view must not stop watching its children or discard their loading state.
@@ -90,9 +91,51 @@ export function ProjectTree({
       enabled: active,
     })),
   });
-  const listings = new Map(directories.map(({ root, path }, index) => [
-    `${root.id}:${path}`, { data: queries[index].data, error: queries[index].error },
-  ]));
+  const listings = useMemo(
+    () =>
+      new Map(directories.map(({ root, path }, index) => [
+        `${root.id}:${path}`, { data: queries[index].data, error: queries[index].error },
+      ])),
+    [directories, queries],
+  );
+  const handleToggle = useCallback(
+    (rootID: string, path: string) => {
+      const key = `${rootID}:${path}`;
+      if (path !== "." && !expandedKeySet.has(key)) {
+        autoExpandingRef.current.add(key);
+      } else {
+        autoExpandingRef.current.delete(key);
+      }
+      onToggle(rootID, path);
+    },
+    [expandedKeySet, onToggle],
+  );
+  useEffect(() => {
+    if (autoExpandingRef.current.size === 0) return;
+    const toExpand: Array<{ rootID: string; path: string }> = [];
+    for (const key of Array.from(autoExpandingRef.current)) {
+      if (!expandedKeySet.has(key)) {
+        autoExpandingRef.current.delete(key);
+        continue;
+      }
+      const listing = listings.get(key);
+      if (!listing || (!listing.data && !listing.error)) continue;
+      autoExpandingRef.current.delete(key);
+      const onlyChild = singleChildDirectory(listing);
+      if (!onlyChild) continue;
+      const sep = key.indexOf(":");
+      if (sep < 0) continue;
+      const rootID = key.slice(0, sep);
+      const childKey = `${rootID}:${onlyChild.path}`;
+      if (!expandedKeySet.has(childKey)) {
+        autoExpandingRef.current.add(childKey);
+        toExpand.push({ rootID, path: onlyChild.path });
+      }
+    }
+    for (const item of toExpand) {
+      onToggle(item.rootID, item.path);
+    }
+  }, [expandedKeySet, listings, onToggle]);
   const rows = projectTreeRows(roots, expandedKeySet, listings);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -103,7 +146,13 @@ export function ProjectTree({
     useAnimationFrameWithResizeObserver: true,
   });
   const currentReveal = active && reveal?.sessionID === sessionID ? reveal : undefined;
-  const revealIndex = currentReveal ? rows.findIndex(row => row.kind === "entry" && row.root.id === currentReveal.rootID && row.entry.path === currentReveal.path) : -1;
+  const revealIndex = currentReveal
+    ? rows.findIndex(row =>
+        row.kind === "entry" &&
+        row.root.id === currentReveal.rootID &&
+        (row.entry.path === currentReveal.path || Boolean(row.compactPaths?.includes(currentReveal.path))),
+      )
+    : -1;
   useEffect(() => {
     if (revealIndex >= 0) virtualizer.scrollToIndex(revealIndex, { align: "auto" });
   }, [revealIndex, currentReveal, virtualizer]);
@@ -119,21 +168,28 @@ export function ProjectTree({
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map(item => {
             const row = rows[item.index];
-            const rowReveal = row.kind === "entry" && currentReveal?.rootID === row.root.id && currentReveal.path === row.entry.path ? currentReveal : undefined;
+            const rowReveal =
+              row.kind === "entry" &&
+              currentReveal?.rootID === row.root.id &&
+              (currentReveal.path === row.entry.path || Boolean(row.compactPaths?.includes(currentReveal.path)))
+                ? currentReveal
+                : undefined;
             return (
               <div key={item.key} className="absolute left-0 top-0 h-6 w-full" style={{ transform: `translateY(${item.start}px)` }}>
                 {row.guides.map(depth => <span key={depth} aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-foreground/10" style={{ left: projectTreeGuideInset(depth) }} />)}
                 {row.kind === "entry" ? row.entry.type === "dir" ? (
                   <ProjectDirectoryNode
                     {...actions}
+                    compactPaths={row.compactPaths}
                     depth={row.depth}
+                    displayName={row.displayName}
                     expanded={expandedKeySet.has(row.key)}
                     isRoot={row.entry.path === "."}
                     label={row.entry.name}
                     path={row.entry.path}
                     root={row.root}
                     reveal={rowReveal}
-                    onToggle={onToggle}
+                    onToggle={handleToggle}
                     onRevealed={onRevealed}
                   />
                 ) : (
@@ -165,7 +221,9 @@ export function ProjectTree({
 }
 
 function ProjectDirectoryNode({
+  compactPaths,
   depth,
+  displayName,
   expanded,
   isRoot,
   label,
@@ -176,7 +234,9 @@ function ProjectDirectoryNode({
   onRevealed,
   ...actions
 }: TreeActions & TreeRevealProps & {
+  compactPaths?: string[];
   depth: number;
+  displayName?: string;
   expanded: boolean;
   isRoot: boolean;
   label: string;
@@ -188,14 +248,17 @@ function ProjectDirectoryNode({
   const directoryRef = useRef<HTMLButtonElement>(null);
   const sources = root.sources?.filter(source => !root.temporary || source !== "scratch") ?? [];
   useEffect(() => {
-    if (!reveal || reveal.rootID !== root.id || reveal.path !== path) return;
+    if (!reveal || reveal.rootID !== root.id) return;
+    if (reveal.path !== path && !compactPaths?.includes(reveal.path)) return;
     directoryRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
     directoryRef.current?.focus({ preventScroll: true });
     if (!expanded) onToggle(root.id, path);
     onRevealed(reveal);
-  }, [reveal, root.id, path, expanded, onToggle, onRevealed]);
+  }, [reveal, root.id, path, compactPaths, expanded, onToggle, onRevealed]);
   const [dropActive, setDropActive] = useState(false);
   const target: ProjectEntryTarget = { rootID: root.id, path, name: label, type: "dir" };
+  const visibleLabel = displayName || label;
+  const compactSegments = displayName ? displayName.split("/") : null;
   return (
     <ProjectEntryContextMenu {...actions} isRoot={isRoot} target={target}>
         <button
@@ -249,7 +312,16 @@ function ProjectDirectoryNode({
           <span className="inline-flex size-4 shrink-0 items-center justify-center">
             <ChevronRight className={cn("size-3.5 transition-transform", expanded && "rotate-90")} />
           </span>
-          <span className={cn("min-w-0 flex-1 truncate", isRoot && "font-medium")}>{label}</span>
+          <span className={cn("min-w-0 flex-1 truncate", isRoot && "font-medium")} title={displayName}>
+            {compactSegments
+              ? compactSegments.map((segment, index) => (
+                  <Fragment key={`${index}:${segment}`}>
+                    {index > 0 ? <span className="text-muted-foreground/55">/</span> : null}
+                    <span>{segment}</span>
+                  </Fragment>
+                ))
+              : visibleLabel}
+          </span>
           {isRoot && sources.length ? <span className="max-w-1/2 truncate text-[10px] font-normal text-muted-foreground">{sources.map(source => t(`project.directorySource.${source}`)).join(" · ")}</span> : null}
         </button>
     </ProjectEntryContextMenu>
