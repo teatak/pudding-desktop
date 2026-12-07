@@ -47,7 +47,9 @@ test("bridge files live in their own directory and replace the old root layout",
     return { session: "Existing conversation" };
   });
   const status = await router.call({id: 1, params: {name: "pudding_session_status", arguments: {bindingID: handle}}});
-  assert.deepEqual(JSON.parse(status.result.content[0].text), { session: "Existing conversation" });
+  const {instructions, ...current} = JSON.parse(status.result.content[0].text);
+  assert.deepEqual(current, { session: "Existing conversation" });
+  assert.match(instructions["pudding:session-links"].content, /session:\/\/SESSION_ID/);
   for (const name of ["widget-mcp-client.cjs","widget-mcp.json"]) {
     await assert.rejects(fs.stat(path.join(home,name)),{code:"ENOENT"});
     assert.ok((await fs.stat(path.join(home,"mcp",name))).isFile());
@@ -461,6 +463,8 @@ test("native stdio shares standalone widgets and route-scoped session tools", as
   const initialized = await rpc("initialize", { protocolVersion: "2025-11-25", clientInfo, capabilities: {} });
   assert.equal(initialized.protocolVersion, "2025-11-25");
   assert.equal(initialized.capabilities.tools.listChanged, true);
+  assert.match(initialized.instructions, /\[title\]\(session:\/\/SESSION_ID\)/);
+  assert.match(initialized.instructions, /does not send a message or start a task/);
   const initialTools = (await rpc("tools/list", {})).tools;
   const initialNames = initialTools.map(tool => tool.name);
   assert.ok(initialNames.includes("pudding_connect") && !initialNames.includes("widget_targets"));
@@ -545,7 +549,7 @@ test("session discovery, reads and repeated turns share instruction versions per
   const inventory = {session: "Review", mode: "code", tools: ["builtin_browser_open"]};
   const pluginKey = "plugin_skill:browser";
   const skillKey = "skill:notes";
-  const router = createSessionRouter(home, async (action, input) => {
+  const invoke = async (action, input) => {
     if (action === "connect") return {credential: "private"};
     if (action === "tools") {
       if (input.namesOnly) return inventory;
@@ -561,7 +565,8 @@ test("session discovery, reads and repeated turns share instruction versions per
     }
     return {content: [{type: "text", text: "business result"}], projectInstructions: rules,
       instructions: {[pluginKey]: browser, [skillKey]: notes}};
-  });
+  };
+  const router = createSessionRouter(home, invoke);
   let id = 0;
   const run = async (name, args) => {
     const {result} = await router.call({id: ++id, params: {name, arguments: args}}, {name: "Test"});
@@ -572,7 +577,12 @@ test("session discovery, reads and repeated turns share instruction versions per
   const {bindingID} = connection;
   assert.deepEqual(connection, {...inventory, bindingID, nextStep: connection.nextStep});
   const lookup = {bindingID, query: "builtin_browser_open"};
-  assert.deepEqual((await run("pudding_session_tools", lookup)).instructions, {[pluginKey]: browser});
+  const firstDiscovery = await run("pudding_session_tools", lookup);
+  const linkGuide = firstDiscovery.instructions["pudding:session-links"];
+  assert.match(linkGuide.content, /\[title\]\(session:\/\/SESSION_ID\)/);
+  assert.match(linkGuide.content, /does not send a message or start a task/);
+  const linkInstructions = {"pudding:session-links": linkGuide};
+  assert.deepEqual(firstDiscovery.instructions, {[pluginKey]: browser, ...linkInstructions});
   assert.equal((await run("pudding_session_tools", lookup)).instructions, undefined);
   const begin = {bindingID, task: "Read notes"};
   const {turnID, projectInstructions} = await run("pudding_turn_begin", begin);
@@ -595,14 +605,26 @@ test("session discovery, reads and repeated turns share instruction versions per
   assert.deepEqual(JSON.parse((await execute("builtin_request_capability"))[1].text), {projectInstructions: rules});
   await run("pudding_turn_end", {bindingID, turnID});
   assert.equal((await run("pudding_turn_begin", begin)).projectInstructions, undefined);
-  assert.deepEqual((await run("pudding_session_tools", {...lookup, refresh: true})).instructions, {[pluginKey]: browser});
+  assert.deepEqual((await run("pudding_session_tools", {...lookup, refresh: true})).instructions, {[pluginKey]: browser, ...linkInstructions});
   notes.content = "Revised notes";
   const restored = await run("pudding_session_tools", {bindingID, refresh: true});
-  assert.deepEqual(restored.instructions, {[pluginKey]: browser, [skillKey]: notes});
+  assert.deepEqual(restored.instructions, {[pluginKey]: browser, [skillKey]: notes, ...linkInstructions});
   assert.equal(restored.projectInstructions, rules);
   assert.equal((await execute("builtin_browser_open")).length, 1);
   const second = await run("pudding_connect", {invite: "second"});
   assert.deepEqual((await run("pudding_session_tools", {bindingID: second.bindingID})).instructions, restored.instructions);
+  // A saved binding can resume with an ordinary tool call, without initializing
+  // or connecting again. It still receives the current navigation-only rule.
+  const resumed = createSessionRouter(home, invoke);
+  const resumedCall = () => resumed.call({id: ++id, params: {name: "pudding_session_call", arguments: {
+    bindingID, turnID, tool: "builtin_browser_open",
+  }}}, {name: "Test"});
+  const resumedResult = (await resumedCall()).result;
+  assert.deepEqual(resumedResult.content[0], {type: "text", text: "business result"});
+  const currentLinks = resumedResult.content.slice(1).map(block => JSON.parse(block.text))
+    .find(block => block.source === "pudding:session-links");
+  assert.deepEqual(currentLinks.instructions, linkGuide);
+  assert.equal((await resumedCall()).result.content.length, 1);
 });
 
 test("browser calls omit inline tab icons and preserve page data and screenshot blocks", async t => {
@@ -636,7 +658,14 @@ test("browser calls omit inline tab icons and preserve page data and screenshot 
     const reply = await call("pudding_session_call", {bindingID, turnID: "turn", tool});
     assert.ok(!reply.isError);
     assert.deepEqual(JSON.parse(reply.content[0].text), expected);
-    assert.deepEqual(reply.content.slice(1), tool === "builtin_browser_screenshot" ? [image] : []);
+    if (tool === "builtin_browser_status") {
+      assert.equal(reply.content.length, 2);
+      const guidance = JSON.parse(reply.content[1].text);
+      assert.equal(guidance.source, "pudding:session-links");
+      assert.match(guidance.instructions.content, /session:\/\/SESSION_ID/);
+    } else {
+      assert.deepEqual(reply.content.slice(1), tool === "builtin_browser_screenshot" ? [image] : []);
+    }
   }
 });
 
@@ -737,7 +766,10 @@ test("external stable conversationIDs bind without leaking filenames, preserve b
   assert.deepEqual((await fs.readdir(folder)).sort(), [expectedFile(antigravityID), expectedFile(geminiID)].sort());
 
   const initialTools = await run("pudding_session_tools", {bindingID: antigravityID, query: "builtin_browser_open"});
-  assert.deepEqual(initialTools.instructions, {[pluginKey]: guide});
+  const linkGuide = initialTools.instructions["pudding:session-links"];
+  assert.match(linkGuide.content, /session:\/\/SESSION_ID/);
+  const expectedGuides = {[pluginKey]: guide, "pudding:session-links": linkGuide};
+  assert.deepEqual(initialTools.instructions, expectedGuides);
   const {turnID} = await run("pudding_turn_begin", {bindingID: antigravityID, task: "Use browser"});
   const callReply = await call("pudding_session_call", {bindingID: antigravityID, turnID, tool: "builtin_browser_open"});
   assert.equal(callReply.result.content.length, 1);
@@ -753,7 +785,7 @@ test("external stable conversationIDs bind without leaking filenames, preserve b
   assert.deepEqual(disconnectedCredentials, ["cred-uuid-1"]);
   assert.deepEqual((await fs.readdir(folder)).sort(), [expectedFile(antigravityID), expectedFile(geminiID)].sort());
   const reboundTools = await run("pudding_session_tools", {bindingID: antigravityID, query: "builtin_browser_open"});
-  assert.deepEqual(reboundTools.instructions, {[pluginKey]: guide});
+  assert.deepEqual(reboundTools.instructions, expectedGuides);
   assert.equal(seenCredentials.at(-1).credential, "cred-uuid-2");
 
   const sameSessionRebind = await run("pudding_connect", {invite: "invite-uuid-3", conversationID: antigravityID});
@@ -763,6 +795,6 @@ test("external stable conversationIDs bind without leaking filenames, preserve b
   assert.equal(seenCredentials.at(-1).credential, "cred-uuid-3");
 
   const geminiTools = await run("pudding_session_tools", {bindingID: geminiID, query: "builtin_browser_open"});
-  assert.deepEqual(geminiTools.instructions, {[pluginKey]: guide});
+  assert.deepEqual(geminiTools.instructions, expectedGuides);
   assert.equal(seenCredentials.at(-1).credential, "cred-gemini");
 });

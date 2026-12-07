@@ -1,5 +1,6 @@
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { toast } from "@/lib/notifications";
 
@@ -25,10 +26,15 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
   const capabilities = useClientCapabilities();
   const { t } = useI18n();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const browser = useOpenBrowserTab(token);
   return useCallback((href: string) => {
     const open = async () => {
       const initial = resolveMarkdownLink(href);
+      if (initial.kind === "session") {
+        await navigate({ to: "/", search: { session: initial.sessionID } });
+        return;
+      }
       if (!capabilities.workspace) {
         if (initial.kind === "external" || initial.kind === "web") await openExternalURL(initial.url);
         else toast.warning(t("remote.filePathUnavailable"));
@@ -133,5 +139,5 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
     };
     void open().catch(error => toast.warning(projectBrowserError(error, t)));
     return true;
-  }, [capabilities.workspace, capabilities.nativeActions, browser.isPending, browser.mutate, current, previewSessionImages, queryClient, roots, sessionID, t, token]);
+  }, [capabilities.workspace, capabilities.nativeActions, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, roots, sessionID, t, token]);
 }

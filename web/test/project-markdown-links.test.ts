@@ -10,6 +10,14 @@ const roots = [{ id: "project", name: "Project", path: "/work/project" }];
 const resolve = (href: string) => resolveProjectMarkdownLink(href, current, roots);
 const file = (path: string, anchor?: string) => ({ kind: "file", selection: { rootID: "project", path }, anchor });
 
+test("session links bypass project paths and image previews", () => {
+  const href = "session://sess_qp3761syjmgv";
+  const expected = { kind: "session", sessionID: "sess_qp3761syjmgv" };
+  assert.deepEqual(resolve(href), expected);
+  assert.deepEqual(resolveProjectMarkdownLink(href, undefined, [], true), expected);
+  assert.equal(chatImageLinkPath(href), undefined);
+});
+
 test("Markdown links resolve from their document directory and preserve fragments", () => {
   assert.deepEqual(resolve("README.zh-CN.md"), file("docs/README.zh-CN.md"));
   assert.deepEqual(resolve("../src/./main.ts#L12"), file("src/main.ts", "L12"));

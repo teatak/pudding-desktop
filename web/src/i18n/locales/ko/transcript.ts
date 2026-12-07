@@ -1,4 +1,5 @@
 export default {
+  "transcript.collaborationSource": "보낸 대화: {title}",
   "transcript.toolSessionList": "대화 찾기",
   "transcript.toolSessionRead": "대화 읽기",
   "transcript.toolSessionSend": "대화에 메시지 보내기",

@@ -1,5 +1,6 @@
 import { MessageDeliveryFailure } from "@/components/MessageDeliveryFailure";
 import { readStudioReferenceMessage } from "@/lib/studioReferences";
+import { readSessionCollaborationMessage } from "@/lib/sessionCollaborationMessage";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type Modifier } from "@dnd-kit/core";
 import { SortableContext, arrayMove, defaultAnimateLayoutChanges, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy, type AnimateLayoutChanges } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -93,7 +94,9 @@ function QueueRow({ input, sortable, ...props }: Props & { input: PendingUserMes
   const isHead = input === props.inputs[0];
   const canSteer = !locked && input.status === "queued";
   const attachments = (input.parts || []).filter((part) => part.type === "attachment");
-  const studioInput = readStudioReferenceMessage(input.text);
+  const collaboration = readSessionCollaborationMessage(input);
+  const sourceLabel = collaboration && t("transcript.collaborationSource", { title: collaboration.sourceTitle.trim() || collaboration.sourceSessionID });
+  const studioInput = readStudioReferenceMessage(collaboration?.prompt ?? input.text);
   const title = [studioInput.text, ...studioInput.references.map((r) => r.name)].filter(Boolean).join(" · ") || attachments.map((part) => part.name).join(", ") || (input.parts || []).flatMap((part) => part.type === "local_folder" || part.type === "project_reference" ? [part.path] : []).join(", ");
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("relative flex min-w-0 items-center gap-1 rounded-lg px-1 transition-colors hover:bg-muted/50", isDragging && "z-10 bg-muted shadow-md", props.editingID === id && "bg-accent")} data-queued-input={id}>
@@ -103,7 +106,10 @@ function QueueRow({ input, sortable, ...props }: Props & { input: PendingUserMes
       </button>
       {attachments.slice(0, 2).map((part) => part.mime.startsWith("image/") ? <img key={part.id} alt={part.name} src={attachmentResourceURL(part, props.token)} className="size-6 shrink-0 rounded border border-border object-cover" /> : <FileText key={part.id} aria-label={part.name} className="size-4 shrink-0 text-muted-foreground" />)}
       {attachments.length > 2 ? <span className="text-xs text-muted-foreground">+{attachments.length - 2}</span> : null}
-      <span className="min-w-0 flex-1 truncate px-1 text-sm" title={title}>{title}</span>
+      <span className="min-w-0 flex-1 px-1" title={sourceLabel ? `${sourceLabel}\n${title}` : title}>
+        <span className="block truncate text-sm">{title}</span>
+        {sourceLabel ? <span data-session-collaboration-source className="block truncate text-xs text-muted-foreground">{sourceLabel}</span> : null}
+      </span>
       {input.failure ? <MessageDeliveryFailure token={props.token} input={input} /> : input.status === "steering" ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Spinner className="size-3.5" />{t("composer.queueSteering")}</span> : input.status === "editing" ? <span className="text-xs text-muted-foreground">{t("composer.queueEditing")}</span> : null}
       {!input.failure && props.turnID ? <QueueAction
         buttonRef={isHead ? props.headSteerRef : undefined}

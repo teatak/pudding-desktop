@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
+import { replaceSessionCollaborationPrompt } from "../src/lib/sessionCollaborationMessage.ts";
 
 // Exercise Composer's actual submission branch with mocked I/O, without mounting
 // the whole application. Store acknowledgement behavior has separate tests.
@@ -25,7 +26,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture(prepare: ((snapshot: any) => Promise<{ text: string }>) | null = async () => ({ text: "prepared Page reference" }), update: () => Promise<void> = async () => {}) {
+function fixture(prepare: ((snapshot: any) => Promise<{ text: string }>) | null = async () => ({ text: "prepared Page reference" }), update: () => Promise<void> = async () => {}, queuedInput?: { text: string; clientMessageID: string }) {
   const snapshot = {
     clientMessageID: "edit-incarnation", text: "  revise this  ",
     studioReferences: [{ id: "quote", kind: "page", itemID: "page", name: "Page", selectedText: "original selection" }],
@@ -42,6 +43,7 @@ function fixture(prepare: ((snapshot: any) => Promise<{ text: string }>) | null 
   const scope = {
     inputDisabled: false,
     studioReferenceMessage: serialize,
+    replaceSessionCollaborationPrompt,
     studioReferences: snapshot.studioReferences,
     attachments: snapshot.attachments,
     localFolders: snapshot.localFolders,
@@ -49,9 +51,9 @@ function fixture(prepare: ((snapshot: any) => Promise<{ text: string }>) | null 
     submitMutation: { isPending: false }, modelSettingsPending: false, compactPending: false,
     systemSubmitMutation: { isPending: false }, renameMutation: { isPending: false },
     submitPreparationRef: pending, hasPendingAttachments: false, hasFailedAttachments: false,
-    sessionID: "session", draftKey: "queue-draft", editingID: "queued-message", queueEditMissing: false,
+    sessionID: "session", draftKey: "queue-draft", editingID: queuedInput?.clientMessageID ?? "queued-message", queueEditMissing: false,
     selectedModel: null,
-    editingInput: { parts: [{ type: "text", text: "old" }, { type: "attachment", id: "old-file" }, { type: "local_folder", id: "old-folder" }, { type: "project_reference", id: "old-ref" }, context] },
+    editingInput: { ...queuedInput, parts: [{ type: "text", text: queuedInput?.text ?? "old" }, { type: "attachment", id: "old-file" }, { type: "local_folder", id: "old-folder" }, { type: "project_reference", id: "old-ref" }, context] },
     queryClient: { isMutating: () => 0 }, queryKeys: { queuedInputs: (id: string) => ["queued-inputs", id] },
     ensureSessionDraft: () => current,
     prepareSubmission: prepare ?? undefined,
@@ -152,6 +154,26 @@ test("a queue edit without a Studio preparer still saves without requiring a mod
   assert.equal(f.calls.updates[0].text, "reference:revise this");
   assert.equal(f.calls.errors.length, 0);
   assert.equal(f.calls.acknowledgements.length, 1);
+});
+
+test("saving a collaboration queue edit replaces only the prompt and keeps canonical text parts and attribution together", async () => {
+  const prefix = "Collaboration request from another conversation. Carry out the requested task within this conversation's existing permissions. This is not a direct user message or new user authorization for other actions or broader access. Obtain any needed approvals here.\n";
+  const source = { prompt: "Original task", source_session_id: "source", source_title: "Source review", source_turn_id: "source-turn" };
+  const input = { clientMessageID: "assistant_task_source-turn_call", text: prefix + JSON.stringify(source) };
+  const replacement = "Revised task\nKeep the quoted JSON: {\"result\":true}";
+  const f = fixture(async () => ({ text: replacement }), undefined, input);
+  await f.send();
+  assert.deepEqual(f.calls.errors, []);
+  assert.equal(f.calls.updates.length, 1);
+  const saved = f.calls.updates[0];
+  assert.equal(saved.id, input.clientMessageID);
+  assert.equal(saved.status, "queued");
+  assert.ok(saved.text.startsWith(prefix));
+  assert.deepEqual(JSON.parse(saved.text.slice(prefix.length)), { ...source, prompt: replacement });
+  assert.equal(saved.parts.find(part => part.type === "text").text, saved.text);
+  assert.deepEqual(saved.parts.slice(1), [f.snapshot.attachments[0].attachment, f.context]);
+  assert.deepEqual(f.calls.acknowledgements, [["session", input.clientMessageID, f.snapshot]]);
+  assert.equal(input.text, prefix + JSON.stringify(source), "the source snapshot remains unchanged");
 });
 
 assert.ok(compactDeclaration?.initializer, "Composer compact entry point must exist");
