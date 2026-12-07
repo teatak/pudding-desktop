@@ -423,6 +423,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           const pulling = operationLabel === "project.gitPull";
           const pushing = operationLabel === "project.gitPush" || operationLabel === "project.gitPublishBranch";
           const isSyncedWithRemote = Boolean(remoteCountsKnown && status.ahead === 0 && status.behind === 0);
+          const nothingToPush = Boolean(status.upstream && !status.upstreamMissing && status.ahead === 0);
           const canCommit = Boolean(message.trim()) && Boolean(attempt || status.revision && status.fileCount > 0 && status.conflictedCount === 0) && !repositoryPending;
           const commit = (stageAll: boolean) => {
             if (gitWrite && canCommit) {
@@ -465,7 +466,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       variant="secondary"
                       size="sm"
                       type="button"
-                      disabled={repositoryPending || !gitWrite || !status.head || status.detached}
+                      disabled={repositoryPending || !gitWrite || !status.head || status.detached || nothingToPush}
                       onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: status.upstream ? "push" : "publish" })}
                     >
                       {pushing ? <Spinner className="size-3.5" /> : status.upstream ? <ArrowUp className="size-3.5 text-muted-foreground" /> : <CloudUpload className="size-3.5 text-muted-foreground" />}

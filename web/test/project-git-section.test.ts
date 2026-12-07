@@ -480,13 +480,14 @@ test('the project surface preserves commit drafts and repository selection acros
   assert.equal(ui.container.querySelector('textarea')?.value, 'other conversation draft');
 });
 
-test('remote controls stay available with changes or zero counts and automatic checks only follow the selected visible repository', async t => {
+test('remote controls keep fetch/pull available and disable push only when tracking a present upstream at ahead 0', async t => {
   const ui = await setupSurface(t, { upstream: 'origin/main' });
   assert.equal(ui.calls.length, 0, 'the files view does not fetch remotes');
   await ui.git();
   await waitFor(() => ui.calls.length === 1 && !ui.button(translate('project.gitFetch'))!.disabled, 'selected repository finishes its first check');
   assert.deepEqual(ui.calls.map(({ operation, rootID }) => [operation, rootID]), [['fetch', 'root']]);
-  for (const key of ['gitFetch', 'gitPull', 'gitPush']) assert.equal(ui.button(translate(`project.${key}`))?.disabled, false);
+  for (const key of ['gitFetch', 'gitPull']) assert.equal(ui.button(translate(`project.${key}`))?.disabled, false);
+  assert.equal(ui.button(translate('project.gitPush'))?.disabled, true);
   await ui.refreshStatus(); await ui.refreshStatus();
   assert.equal(ui.calls.length, 1, 'local status refreshes do not repeat remote checks');
   await ui.click('repo2');
@@ -495,13 +496,21 @@ test('remote controls stay available with changes or zero counts and automatic c
   ui.statuses.root2 = { ...ui.statuses.root2, clean: true, files: [], fileCount: 0, stagedCount: 0, unstagedCount: 0 };
   await ui.refreshStatus();
   await waitFor(() => Boolean(ui.container.textContent?.includes(translate('project.gitCleanTitle'))), 'local status refresh displays a clean worktree');
-  for (const key of ['gitFetch', 'gitPull', 'gitPush']) assert.equal(ui.button(translate(`project.${key}`))?.disabled, false, key);
+  for (const key of ['gitFetch', 'gitPull']) assert.equal(ui.button(translate(`project.${key}`))?.disabled, false, key);
+  assert.equal(ui.button(translate('project.gitPush'))?.disabled, true);
   await ui.click(translate('project.gitFetch'));
   await waitFor(() => !ui.button(translate('project.gitPull'))!.disabled, 'manual fetch completes');
   await ui.click(translate('project.gitPull'));
-  await waitFor(() => !ui.button(translate('project.gitPush'))!.disabled, 'pull completes');
+  await waitFor(() => !ui.button(translate('project.gitFetch'))!.disabled, 'pull completes');
+  ui.statuses.root2 = { ...ui.statuses.root2, ahead: 1 };
+  await ui.refreshStatus();
+  await waitFor(() => !ui.button(translate('project.gitPush'))!.disabled, 'unpushed commits enable push');
+  ui.serve(async request => {
+    if (request.operation === 'push') ui.statuses[request.rootID] = { ...ui.statuses[request.rootID], ahead: 0 };
+    return Response.json(ui.statuses[request.rootID]);
+  });
   await ui.click(translate('project.gitPush'));
-  await waitFor(() => !ui.button(translate('project.gitFetch'))!.disabled, 'push completes');
+  await waitFor(() => ui.button(translate('project.gitPush'))!.disabled && !ui.button(translate('project.gitFetch'))!.disabled, 'push completes and disables push again at ahead 0');
   assert.deepEqual(ui.calls.slice(2).map(({ operation, rootID }) => [operation, rootID]), [['fetch', 'root2'], ['pull', 'root2'], ['push', 'root2']]);
   await ui.files(); await ui.git();
   await waitFor(() => ui.calls.length === 6, 're-entering the Git panel checks its retained selection once');
@@ -577,7 +586,7 @@ test('a missing upstream is reported without zero counts and can be restored by 
     return Response.json(ui.statuses[request.rootID]);
   });
   await ui.click(translate('project.gitPush'));
-  await waitFor(() => ui.container.textContent!.includes(counts) && !ui.button(translate('project.gitPull'))!.disabled, 'pushing restores the upstream and normal status');
+  await waitFor(() => ui.container.textContent!.includes(counts) && !ui.button(translate('project.gitPull'))!.disabled && ui.button(translate('project.gitPush'))!.disabled, 'pushing restores the upstream and disables push at ahead 0');
   assert.equal(ui.container.textContent?.includes(missing), false);
   assert.deepEqual(ui.calls.map(call => [call.operation, call.rootID]), [['fetch', 'root'], ['push', 'root']], 'the existing configured remote is pushed rather than republished');
 });
