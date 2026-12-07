@@ -205,7 +205,9 @@ test("a draft can use its selected Agent while the API model list is loading", a
 test("desktop draft retains configured model label, reasoning control, audio and project approval", async () => {
   const html = await draftHTML(false);
   assert.match(html, /Configured desktop model/);
-  assert.match(html, /pudding-composer-reasoning-detail[^>]*data-effort-level="high"[^>]*>.*High<\/span>/);
+  const reasoningControl = html.match(/<span\b[^>]*data-effort-level="high"[^>]*>High<\/span>/)?.[0];
+  assert.ok(reasoningControl);
+  assert.match(reasoningControl, /\bpudding-composer-reasoning-detail\b/);
   assert.match(html, /title="Configured desktop model · High"/);
   assert.match(html, /pudding-composer-approval-control/);
   assert.match(html, /voice/i);
