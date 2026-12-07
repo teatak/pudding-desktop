@@ -82,11 +82,11 @@ export function ComposerToolbar({
   const inactiveToolbarClassName = inputDisabled ? "pointer-events-none select-none opacity-40" : undefined;
 
   return (
-    <div data-composer-toolbar className="relative flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
+    <div data-composer-toolbar className="relative flex min-w-0 items-center gap-0.5 px-1.5 pb-1.5">
       <div
         data-composer-toolbar-leading
         inert={inputDisabled || undefined}
-        className={cn("flex min-w-0 flex-1 items-center gap-1", inactiveToolbarClassName)}
+        className={cn("flex min-w-0 flex-1 items-center gap-0.5", inactiveToolbarClassName)}
       >
         <ComposerAddButton
           active={mentionMenuOpen}
@@ -116,7 +116,7 @@ export function ComposerToolbar({
       <div data-composer-toolbar-actions className="contents">
       <div
         inert={inputDisabled || undefined}
-        className={cn("ml-auto flex min-w-0 items-center gap-1", inactiveToolbarClassName)}
+        className={cn("ml-auto flex min-w-0 items-center gap-0.5", inactiveToolbarClassName)}
       >
         <ContextUsageRing token={token} sessionID={session.id} />
         {capabilities.modelSettings ? <ModelReasoningPicker

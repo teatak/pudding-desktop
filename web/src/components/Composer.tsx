@@ -300,6 +300,7 @@ export function Composer({
   }, [draftKey, draftText, ensureSessionDraft, form]);
   const [canSend, setCanSend] = useState(false);
   const [hasInput, setHasInput] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [mentionMenuOpen, setMentionMenuOpen] = useState(false);
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
   const [draftSlashCommand, setDraftSlashCommand] = useState<SlashSubmitCommand | null>(null);
@@ -953,6 +954,7 @@ export function Composer({
       sessionID={sessionID}
       onCanSendChange={setCanSend}
       onHasContentChange={setHasInput}
+      onAddMenuOpenChange={setAddMenuOpen}
       onMentionMenuOpenChange={setMentionMenuOpen}
       onSlashMenuOpenChange={setSlashMenuOpen}
       onDraftSlashCommandChange={setDraftSlashCommand}
@@ -1144,7 +1146,7 @@ export function Composer({
               compacting={compactPending}
               context={visibleUIContext}
               inputDisabled={inputDisabled}
-              mentionMenuOpen={mentionMenuOpen}
+              mentionMenuOpen={addMenuOpen}
               inheritsApprovalMode={Boolean(parentSessionID)}
               reasoningEffort={reasoningEffort}
               sendEnabled={sendEnabled}

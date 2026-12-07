@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Broom, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, RotateCcw } from "@/components/icons";
+import { Broom, ChevronDown, ChevronRight, ExternalLink, RefreshCw, RotateCcw } from "@/components/icons";
 import { AppTooltip, AppTooltipProvider } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "@/lib/notifications";
 
 import {
@@ -77,23 +78,70 @@ export function ModelReasoningPicker({
   const capabilities = useClientCapabilities();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [popoverMode, setPopoverMode] = useState<"catalog" | "effort">("catalog");
   const interactedOutsideRef = useRef(false);
   const triggerButtonRef = useRef<HTMLButtonElement>(null);
-  const [displayAsSliderView, setDisplayAsSliderView] = useState(false);
-  const [preservedWidth, setPreservedWidth] = useState<number | null>(null);
-  const sliderViewTimerRef = useRef<number | null>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  const flyoutOpenTimerRef = useRef<number | null>(null);
+  const flyoutCloseTimerRef = useRef<number | null>(null);
+  const [hoveredFlyout, setHoveredFlyout] = useState<HoveredModelEffortFlyout | null>(null);
   const { sync: syncProfile, syncingIDs } = useProviderModelSync(token);
   const lastSyncedRef = useRef<Record<string, number>>({});
   const { update: updateModelSettings, pending: modelSettingsPending } = useSessionModelSettings(token, session?.id);
 
-  const clearSliderViewTimer = useCallback(() => {
-    if (sliderViewTimerRef.current !== null) {
-      window.clearTimeout(sliderViewTimerRef.current);
-      sliderViewTimerRef.current = null;
+  const clearFlyoutTimers = useCallback(() => {
+    if (flyoutOpenTimerRef.current !== null) {
+      window.clearTimeout(flyoutOpenTimerRef.current);
+      flyoutOpenTimerRef.current = null;
+    }
+    if (flyoutCloseTimerRef.current !== null) {
+      window.clearTimeout(flyoutCloseTimerRef.current);
+      flyoutCloseTimerRef.current = null;
     }
   }, []);
 
-  useEffect(() => clearSliderViewTimer, [clearSliderViewTimer]);
+  const closeFlyoutNow = useCallback(() => {
+    clearFlyoutTimers();
+    setHoveredFlyout(null);
+  }, [clearFlyoutTimers]);
+
+  const scheduleFlyoutClose = useCallback(() => {
+    if (flyoutOpenTimerRef.current !== null) {
+      window.clearTimeout(flyoutOpenTimerRef.current);
+      flyoutOpenTimerRef.current = null;
+    }
+    if (flyoutCloseTimerRef.current !== null) {
+      window.clearTimeout(flyoutCloseTimerRef.current);
+    }
+    flyoutCloseTimerRef.current = window.setTimeout(() => {
+      flyoutCloseTimerRef.current = null;
+      setHoveredFlyout(null);
+    }, 140);
+  }, []);
+
+  const openFlyoutForModel = useCallback(
+    (next: HoveredModelEffortFlyout) => {
+      if (flyoutCloseTimerRef.current !== null) {
+        window.clearTimeout(flyoutCloseTimerRef.current);
+        flyoutCloseTimerRef.current = null;
+      }
+      if (flyoutOpenTimerRef.current !== null) {
+        window.clearTimeout(flyoutOpenTimerRef.current);
+        flyoutOpenTimerRef.current = null;
+      }
+      if (hoveredFlyout) {
+        setHoveredFlyout(next);
+        return;
+      }
+      flyoutOpenTimerRef.current = window.setTimeout(() => {
+        flyoutOpenTimerRef.current = null;
+        setHoveredFlyout(next);
+      }, 70);
+    },
+    [hoveredFlyout],
+  );
+
+  useEffect(() => clearFlyoutTimers, [clearFlyoutTimers]);
 
   const providersQuery = useModelCatalog(token, allowLocalAgents, open);
   const codexAction = useCodexAction(token);
@@ -129,35 +177,24 @@ export function ModelReasoningPicker({
   const effectiveReasoning = resolveReasoningEffortForSelection(resolvedSelection, reasoningValue);
   const [selectedReasoning, setSelectedReasoning] = useState<string | null>(null);
 
-  const [view, setView] = useState<"slider" | "catalog">("slider");
   const [viewedProfileID, setViewedProfileID] = useState(selectedProvider);
   const pendingProfileIDRef = useRef<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const previousHeightRef = useRef<{ height: number; duration: number } | null>(null);
   const heightAnimationRef = useRef<Animation | null>(null);
 
-  const changeView = useCallback((next: "slider" | "catalog") => {
-    if (next === view) return;
-    // Capture the visible height before replacing the panel, including an
-    // interrupted transition. The new panel supplies its own natural height.
-    previousHeightRef.current = contentRef.current
-      ? { height: contentRef.current.getBoundingClientRect().height, duration: 120 }
-      : null;
-    pendingProfileIDRef.current = null;
-    setView(next);
-  }, [view]);
-
   const handleProfileMenuClose = useCallback(() => {
     const next = pendingProfileIDRef.current;
     pendingProfileIDRef.current = null;
-    if (!open || view !== "catalog" || !next || next === viewedProfileID || !selectableProfiles.some(profile => profile.id === next)) return;
+    if (!open || !next || next === viewedProfileID || !selectableProfiles.some(profile => profile.id === next)) return;
     // Radix calls this after the menu's exit animation and unmount. Keep the
     // old list and anchor in place until then, before resizing the outer panel.
     previousHeightRef.current = contentRef.current
       ? { height: contentRef.current.getBoundingClientRect().height, duration: 120 }
       : null;
+    closeFlyoutNow();
     setViewedProfileID(next);
-  }, [open, view, viewedProfileID, selectableProfiles]);
+  }, [closeFlyoutNow, open, viewedProfileID, selectableProfiles]);
 
   useLayoutEffect(() => {
     const previousHeight = previousHeightRef.current;
@@ -174,7 +211,7 @@ export function ModelReasoningPicker({
       { height: [`${previousHeight.height}px`, `${nextHeight}px`] },
       { duration: previousHeight.duration, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     );
-  }, [open, view, viewedProfileID]);
+  }, [open, viewedProfileID]);
 
   useEffect(() => () => heightAnimationRef.current?.cancel(), []);
 
@@ -195,36 +232,6 @@ export function ModelReasoningPicker({
   const waitingForModels = waitingForRemoteModels ||
     (providersQuery.isLoading && !selectableProfiles.some(profile => profile.models.length > 0));
   const showAgentPlaceholder = !remoteAgents && viewingAntigravity && agentStatus.data?.status !== "ready";
-
-  const isSliderViewActive = open && view === "slider" && reasoningOptions.length > 0;
-
-  useEffect(() => {
-    // Switching accounts can remove the current model. Keep the catalog open
-    // when a later switch makes that model's effort controls available again.
-    if (open && view === "slider" && reasoningOptions.length === 0) setView("catalog");
-  }, [open, view, reasoningOptions.length]);
-
-  useEffect(() => {
-    if (isSliderViewActive) {
-      clearSliderViewTimer();
-      if (triggerButtonRef.current && preservedWidth === null) {
-        setPreservedWidth(triggerButtonRef.current.getBoundingClientRect().width);
-      }
-      setDisplayAsSliderView(true);
-    } else if (displayAsSliderView) {
-      if (!open) {
-        sliderViewTimerRef.current = window.setTimeout(() => {
-          setDisplayAsSliderView(false);
-          setPreservedWidth(null);
-          sliderViewTimerRef.current = null;
-        }, 150);
-      } else {
-        clearSliderViewTimer();
-        setDisplayAsSliderView(false);
-        setPreservedWidth(null);
-      }
-    }
-  }, [isSliderViewActive, open, displayAsSliderView, preservedWidth, clearSliderViewTimer]);
 
   const activeReasoning = selectedReasoning ?? effectiveReasoning;
   const sliderOptions = reasoningOptions.length > 0 && !recommendedReasoning ? ["", ...reasoningOptions] : reasoningOptions;
@@ -250,9 +257,13 @@ export function ModelReasoningPicker({
     ? getEffortColor(activeReasoningIndex, sliderOptions.length)
     : null;
   const modelLabel = localAgentSelected ? `${activeProfile?.displayName} · ${label}` : label;
-  const triggerLabel = reasoningLabel ? `${modelLabel} · ${reasoningLabel}` : modelLabel;
-  const isSliderMode = displayAsSliderView;
-  const triggerText = isSliderMode ? t("provider.reasoningEffort.selectEffort") : triggerLabel;
+  const triggerText = reasoningLabel ? `${modelLabel} · ${reasoningLabel}` : modelLabel;
+
+  useEffect(() => {
+    if (open && popoverMode === "effort" && reasoningOptions.length === 0) {
+      setPopoverMode("catalog");
+    }
+  }, [open, popoverMode, reasoningOptions.length]);
 
   const handleReasoningSelect = useCallback(
     (next: string) => {
@@ -266,16 +277,19 @@ export function ModelReasoningPicker({
   );
 
   const handleModelPick = useCallback(
-    async (profile: ModelCatalogProfile, model: string) => {
+    async (profile: ModelCatalogProfile, model: string, explicitReasoning?: string) => {
       setSelectedReasoning(null);
+      closeFlyoutNow();
       const nextSelection = resolveSelection(profile.id, model);
       if (!nextSelection) {
         return;
       }
       const nextModelKey = modelSelectionKey(nextSelection);
-      const preferredReasoning = resolvedSelection && modelSelectionKey(resolvedSelection) === nextModelKey
-        ? reasoningValue
-        : useReasoningEffortPreferenceStore.getState().byModel[nextModelKey] || "";
+      const preferredReasoning = explicitReasoning !== undefined
+        ? explicitReasoning
+        : resolvedSelection && modelSelectionKey(resolvedSelection) === nextModelKey
+          ? reasoningValue
+          : useReasoningEffortPreferenceStore.getState().byModel[nextModelKey] || "";
       const nextReasoning = resolveReasoningEffortForSelection(nextSelection, preferredReasoning);
       if (session && capabilities.modelSettings) {
         try { await updateModelSettings({ provider: profile.id, model, reasoningEffort: nextReasoning }); }
@@ -284,13 +298,9 @@ export function ModelReasoningPicker({
         onChange?.({ provider: profile.id, model });
         onReasoningChange(nextSelection, nextReasoning);
       }
-      if (reasoningEffortOptionsForSelection(nextSelection).length > 0) {
-        changeView("slider");
-      } else {
-        setOpen(false);
-      }
+      setOpen(false);
     },
-    [capabilities.modelSettings, changeView, onChange, onReasoningChange, reasoningValue, resolvedSelection, resolveSelection, session, updateModelSettings],
+    [capabilities.modelSettings, closeFlyoutNow, onChange, onReasoningChange, reasoningValue, resolvedSelection, resolveSelection, session, updateModelSettings],
   );
 
   const handleSyncProfile = useCallback(
@@ -346,24 +356,6 @@ export function ModelReasoningPicker({
       <AppTooltipProvider delayDuration={200}>
         <div data-model-profile-header className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border/40 px-1.5 text-xs text-muted-foreground">
           <div className={cn("flex min-w-0 items-center gap-0.5", showCodexAccount && "flex-1")}>
-            {reasoningOptions.length > 0 ? (
-              <>
-                <AppTooltip content={t("common.back")}>
-                  <button
-                    type="button"
-                    aria-label={t("common.back")}
-                    className={cn(
-                      "flex size-6 shrink-0 items-center justify-center rounded cursor-default hover:text-foreground",
-                      appPopoverItemStateClassName,
-                    )}
-                    onClick={() => changeView("slider")}
-                  >
-                    <ChevronLeft aria-hidden className="size-3.5" />
-                  </button>
-                </AppTooltip>
-                <span aria-hidden className="mx-1 h-3.5 w-px shrink-0 bg-border/60" />
-              </>
-            ) : null}
             {selectableProfiles.length > 1 && (
               <DropdownMenu modal={false} onOpenChange={(next) => {
                 if (next) {
@@ -505,7 +497,7 @@ export function ModelReasoningPicker({
     <Popover
       open={open}
       onOpenChange={(next) => {
-        clearSliderViewTimer();
+        closeFlyoutNow();
         pendingProfileIDRef.current = null;
         if (next) {
           if (codex.account.isEnabled) void codex.account.refetch({ cancelRefetch: false });
@@ -514,15 +506,8 @@ export function ModelReasoningPicker({
             if (codexModels.isEnabled && !codexModels.isFetching && codexModels.isStale) void codexModels.refetch({ cancelRefetch: false });
           }
           interactedOutsideRef.current = false;
-          const isSlider = reasoningOptions.length > 0;
-          setView(isSlider ? "slider" : "catalog");
+          setPopoverMode("catalog");
           setViewedProfileID(selectedProvider);
-          if (triggerButtonRef.current) {
-            setPreservedWidth(triggerButtonRef.current.getBoundingClientRect().width);
-          }
-          if (isSlider) {
-            setDisplayAsSliderView(true);
-          }
         }
         setOpen(next);
       }}
@@ -532,15 +517,6 @@ export function ModelReasoningPicker({
           ref={triggerButtonRef}
           disabled={Boolean(session && !capabilities.modelSettings)}
           aria-busy={modelSettingsPending}
-          style={
-            !iconOnly && isSliderMode && preservedWidth
-              ? {
-                  width: `${preservedWidth}px`,
-                  minWidth: `${preservedWidth}px`,
-                  maxWidth: `${preservedWidth}px`,
-                }
-              : undefined
-          }
           aria-label={`${t("session.model")}: ${triggerText}`}
           title={open ? undefined : triggerText}
           className={cn(
@@ -548,8 +524,8 @@ export function ModelReasoningPicker({
             iconOnly
               ? "w-8 max-w-8 flex-none justify-center p-0"
               : cn(
-                  "min-w-0 gap-1.5 pr-1.5",
-                  isSliderMode || reasoningLabel
+                  "min-w-0 gap-1 pr-1.5",
+                  reasoningLabel
                     ? "max-w-[14rem] sm:max-w-[16rem]"
                     : "max-w-[11.5rem] sm:max-w-[13rem]",
                 ),
@@ -558,26 +534,63 @@ export function ModelReasoningPicker({
           )}
           size="sm"
           variant="ghost"
+          onClick={(event) => {
+            if (open && popoverMode === "effort") {
+              event.preventDefault();
+              closeFlyoutNow();
+              setPopoverMode("catalog");
+              setViewedProfileID(selectedProvider);
+            }
+          }}
         >
           {visibleModel ? (
             activeBrand
               ? <PickerBrandIcon name={activeBrand} sizeClassName="size-4" />
               : <span className="grid size-4 shrink-0 place-items-center rounded-[5px] bg-background/60 text-[10px] text-foreground">{(activeProfile?.displayName || selectedProvider).slice(0, 1).toUpperCase()}</span>
           ) : null}
-          {iconOnly ? null : isSliderMode ? (
-            <span className="flex h-5 min-w-0 flex-1 items-center gap-1 overflow-hidden">
-              <span className="pudding-composer-model-label min-w-0 flex-1 truncate">
-                {t("provider.reasoningEffort.selectEffort")}
-              </span>
-              <ChevronDown className={cn("size-3 shrink-0", visibleModel ? "text-muted-foreground" : "text-current")} />
-            </span>
-          ) : (
-            <span className={cn("flex h-5 min-w-0 flex-1 items-center gap-1 overflow-hidden", !visibleModel && "text-warning")}>
+          {iconOnly ? null : (
+            <span className={cn("flex h-5 min-w-0 flex-1 items-center gap-0.5 overflow-hidden", !visibleModel && "text-warning")}>
               <span className="pudding-composer-model-label min-w-0 flex-1 truncate">{label}</span>
               {reasoningLabel ? (
                 <span
-                  className="pudding-composer-reasoning-detail shrink-0 text-muted-foreground/65"
+                  role="button"
+                  tabIndex={0}
+                  data-effort-trigger
                   data-effort-level={activeReasoning}
+                  title={t("provider.reasoningEffort")}
+                  className={cn(
+                    "pudding-composer-reasoning-detail shrink-0 rounded px-1 py-0.5 text-muted-foreground/70 transition-colors hover:bg-foreground/10 hover:text-foreground",
+                    open && popoverMode === "effort" && "bg-foreground/10 text-foreground",
+                  )}
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                  }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    event.preventDefault();
+                    closeFlyoutNow();
+                    if (open && popoverMode === "effort") {
+                      setOpen(false);
+                    } else {
+                      interactedOutsideRef.current = false;
+                      setPopoverMode("effort");
+                      setOpen(true);
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.stopPropagation();
+                      event.preventDefault();
+                      closeFlyoutNow();
+                      if (open && popoverMode === "effort") {
+                        setOpen(false);
+                      } else {
+                        interactedOutsideRef.current = false;
+                        setPopoverMode("effort");
+                        setOpen(true);
+                      }
+                    }
+                  }}
                 >
                   {reasoningLabel}
                 </span>
@@ -590,22 +603,30 @@ export function ModelReasoningPicker({
       <PopoverContent
         ref={contentRef}
         align="center"
-        className={cn("max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0", !(view === "slider" && reasoningOptions.length > 0) && "sm:w-80")}
+        className={cn(
+          "max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0",
+          !(popoverMode === "effort" && reasoningOptions.length > 0) && "sm:w-80",
+        )}
         collisionPadding={8}
         side="top"
         sideOffset={8}
         onOpenAutoFocus={(event) => {
-          if (isSliderViewActive) return;
           event.preventDefault();
           contentRef.current?.focus({ preventScroll: true });
         }}
         onPointerDownOutside={(event) => {
-          if (triggerButtonRef.current?.contains(event.target as Node)) {
+          const target = event.target as Node;
+          if (triggerButtonRef.current?.contains(target) || flyoutRef.current?.contains(target)) {
             event.preventDefault();
           }
         }}
         onInteractOutside={(event) => {
-          if (!triggerButtonRef.current?.contains(event.target as Node)) {
+          const target = event.target as Node;
+          if (flyoutRef.current?.contains(target)) {
+            event.preventDefault();
+            return;
+          }
+          if (!triggerButtonRef.current?.contains(target)) {
             interactedOutsideRef.current = true;
           }
         }}
@@ -618,37 +639,15 @@ export function ModelReasoningPicker({
           }
         }}
       >
-        {view === "slider" && reasoningOptions.length > 0 ? (
+        {popoverMode === "effort" && reasoningOptions.length > 0 ? (
           <div className="w-full p-2.5">
-            {/* 单行 Header：展示 Logo、模型名 · 档位高亮、紧随其后的下钻箭头（hover不位移）、重置按钮 */}
-            <div className="flex h-8 items-center justify-between gap-1.5 border-b border-border/60 pb-1.5">
-              <button
-                type="button"
-                className={cn(
-                  "flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors cursor-default",
-                  appPopoverItemStateClassName,
-                )}
-                data-model-catalog-open
-                onClick={() => changeView("catalog")}
-              >
+            <div className="flex h-7 items-center justify-between gap-1.5 border-b border-border/60 pb-1.5">
+              <div className="flex min-w-0 items-center gap-1.5 px-1">
                 {activeBrand ? <PickerBrandIcon name={activeBrand} sizeClassName="size-4" /> : null}
                 <span className="min-w-0 truncate text-xs font-medium text-foreground">
                   {label}
                 </span>
-                {resolvedSelection?.modelConfig?.costMultiplier !== undefined ? (
-                  <span
-                    className={cn(
-                      "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none tracking-wide select-none",
-                      resolvedSelection.modelConfig.costMultiplier === 0
-                        ? "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {formatModelCostMultiplier(resolvedSelection.modelConfig.costMultiplier, t("models.cost_free"))}
-                  </span>
-                ) : null}
-                <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-              </button>
+              </div>
               <div className="flex shrink-0 items-center gap-1">
                 <span
                   className={cn(
@@ -665,7 +664,7 @@ export function ModelReasoningPicker({
                     aria-label={t("provider.reasoningEffort.reset")}
                     disabled={modelSettingsPending || activeReasoning === recommendedReasoning}
                     className={cn(
-                      "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors cursor-default",
+                      "flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors cursor-default",
                       activeReasoning !== recommendedReasoning
                         ? "hover:bg-interactive-hover hover:text-foreground"
                         : "opacity-35",
@@ -677,8 +676,6 @@ export function ModelReasoningPicker({
                 </AppTooltip>
               </div>
             </div>
-
-            {/* 分段滑块 */}
             <div className="pt-2.5 px-0.5">
               <SteppedSlider
                 options={sliderOptions}
@@ -693,7 +690,7 @@ export function ModelReasoningPicker({
             </div>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {waitingForModels ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
                 <div role="status" className="px-2.5 py-1.5 text-xs text-muted-foreground">{t("common.loading")}</div>
@@ -708,9 +705,9 @@ export function ModelReasoningPicker({
                   role="group"
                   aria-label={t("picker.sources")}
                   contentKey={selectableProfiles.length}
-                  className="hidden w-12 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/40 p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex"
+                  className="hidden w-10 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/40 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex"
                 >
-                  {selectableProfiles.map((profile, index) => <div key={profile.id} className={profile.localAgent && index > 0 && !selectableProfiles[index - 1].localAgent ? "mt-0.5 border-t border-border/50 pt-1" : undefined}>
+                  {selectableProfiles.map((profile, index) => <div key={profile.id} className={profile.localAgent && index > 0 && !selectableProfiles[index - 1].localAgent ? "mt-0.5 border-t border-border/50 pt-0.5" : undefined}>
                     <AppTooltip content={profile.displayName} side="right">
                       <button
                         type="button"
@@ -718,12 +715,13 @@ export function ModelReasoningPicker({
                         aria-pressed={viewedProfile.id === profile.id}
                         data-model-source={profile.id}
                         className={cn(
-                          "relative flex h-8 w-full items-center justify-center rounded-md transition-opacity",
+                          "relative flex h-7 w-full items-center justify-center rounded-md transition-opacity",
                           appPopoverItemStateClassName,
                           viewedProfile.id === profile.id ? cn(appPopoverSelectedItemStateClassName, "opacity-100") : "opacity-70 hover:opacity-100",
                         )}
                         onClick={() => {
                           if (profile.id === viewedProfile.id) return;
+                          closeFlyoutNow();
                           previousHeightRef.current = contentRef.current ? { height: contentRef.current.getBoundingClientRect().height, duration: 120 } : null;
                           setViewedProfileID(profile.id);
                         }}
@@ -739,6 +737,7 @@ export function ModelReasoningPicker({
                   key={viewedProfile.id}
                   contentKey={`${viewedProfile.models.length}:${viewingCodex ? codexModels.fetchStatus : agentStatus.fetchStatus}`}
                   className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  onScroll={closeFlyoutNow}
                 >
                   {showCodexAccount && <CodexAccountStatus catalog={codex} action={codexAction} manageAccounts={capabilities.configuration} />}
                   {showAgentPlaceholder ? (
@@ -762,10 +761,16 @@ export function ModelReasoningPicker({
                   ) : (!viewingCodex || viewedProfile.models.length > 0) && (
                     <>
                       <ProfileModels
+                        activeModelKey={resolvedSelection ? modelSelectionKey(resolvedSelection) : ""}
+                        activeReasoning={activeReasoning}
                         currentModel={currentModelAvailable && selectedProvider === viewedProfile.id ? selectedModel : ""}
+                        disabled={modelSettingsPending}
+                        hoveredModelID={hoveredFlyout?.profile.id === viewedProfile.id ? hoveredFlyout.modelID : null}
                         isCurrentProfile={currentModelAvailable && selectedProvider === viewedProfile.id}
                         profile={viewedProfile}
-                        disabled={modelSettingsPending}
+                        resolveSelection={resolveSelection}
+                        onHoverLeave={scheduleFlyoutClose}
+                        onHoverModel={openFlyoutForModel}
                         onPick={(model) => void handleModelPick(viewedProfile, model)}
                       />
                       {viewingAntigravity && agentStatus.isRefetchError && !agentStatus.isFetching && (
@@ -782,6 +787,23 @@ export function ModelReasoningPicker({
           </div>
         )}
       </PopoverContent>
+      {open && popoverMode === "catalog" && hoveredFlyout ? (
+        <ModelEffortFlyout
+          key={`${hoveredFlyout.profile.id}:${hoveredFlyout.modelID}`}
+          flyout={hoveredFlyout}
+          flyoutRef={flyoutRef}
+          popoverRect={contentRef.current?.getBoundingClientRect() ?? null}
+          disabled={modelSettingsPending}
+          onPick={(option) => void handleModelPick(hoveredFlyout.profile, hoveredFlyout.modelID, option)}
+          onPointerEnter={() => {
+            if (flyoutCloseTimerRef.current !== null) {
+              window.clearTimeout(flyoutCloseTimerRef.current);
+              flyoutCloseTimerRef.current = null;
+            }
+          }}
+          onPointerLeave={scheduleFlyoutClose}
+        />
+      ) : null}
     </Popover>
   );
 }
@@ -791,12 +813,14 @@ function ScrollFadeArea({
   children,
   className,
   contentKey,
+  onScroll,
   role,
 }: {
   "aria-label"?: string;
   children: ReactNode;
   className?: string;
   contentKey?: string | number;
+  onScroll?: () => void;
   role?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -838,7 +862,10 @@ function ScrollFadeArea({
       aria-label={ariaLabel}
       className={className}
       style={maskStyle}
-      onScroll={updateScrollState}
+      onScroll={() => {
+        updateScrollState();
+        onScroll?.();
+      }}
     >
       {children}
     </div>
@@ -899,20 +926,123 @@ function formatModelCostMultiplier(costMultiplier: number | undefined | null, fr
   return `${formatted}x`;
 }
 
-function ProfileModels({
-  profile,
-  disabled,
-  currentModel,
-  isCurrentProfile,
-  onPick,
-}: {
+type HoveredModelEffortFlyout = {
+  activeEffort: string;
+  anchorRect: { bottom: number; left: number; right: number; top: number };
+  modelID: string;
+  options: string[];
   profile: ModelCatalogProfile;
+  selection: ResolvedModelSelection;
+};
+
+function effortOptionsForSelection(selection: ResolvedModelSelection | null): string[] {
+  const options = reasoningEffortOptionsForSelection(selection);
+  if (options.length === 0) return [];
+  const recommended = recommendedReasoningEffortForSelection(selection);
+  return !recommended ? ["", ...options] : options;
+}
+
+function ModelEffortFlyout({
+  disabled,
+  flyout,
+  flyoutRef,
+  onPick,
+  onPointerEnter,
+  onPointerLeave,
+  popoverRect,
+}: {
   disabled: boolean;
-  currentModel: string;
-  isCurrentProfile: boolean;
-  onPick: (model: string) => void;
+  flyout: HoveredModelEffortFlyout;
+  flyoutRef: React.RefObject<HTMLDivElement | null>;
+  onPick: (option: string) => void;
+  onPointerEnter: () => void;
+  onPointerLeave: () => void;
+  popoverRect: DOMRect | null;
 }) {
   const { t } = useI18n();
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  const flyoutWidth = 112;
+  const estimatedHeight = flyout.options.length * 30 + 10;
+  const rightEdge = popoverRect ? popoverRect.right : flyout.anchorRect.right;
+  const leftEdge = popoverRect ? popoverRect.left : flyout.anchorRect.left;
+  const fitsRight = rightEdge + 6 + flyoutWidth <= window.innerWidth - 8;
+  const left = fitsRight
+    ? rightEdge + 6
+    : Math.max(8, leftEdge - flyoutWidth - 6);
+  const top = Math.max(8, Math.min(flyout.anchorRect.top - 4, window.innerHeight - estimatedHeight - 8));
+
+  return createPortal(
+    <div
+      ref={flyoutRef}
+      role="menu"
+      aria-label={t("provider.reasoningEffort")}
+      data-model-effort-flyout={`${flyout.profile.id}:${flyout.modelID}`}
+      style={{ left: `${left}px`, top: `${top}px`, width: `${flyoutWidth}px` }}
+      className="fixed z-50 rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg"
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+    >
+      <div className="grid gap-0.5">
+        {flyout.options.map((option, index) => {
+          const selected = option === flyout.activeEffort;
+          const effortColor = getEffortColor(index, flyout.options.length);
+          const optionLabel = reasoningOptionLabel(option, flyout.selection, t);
+          return (
+            <button
+              key={option || "auto"}
+              type="button"
+              role="menuitemradio"
+              aria-checked={selected}
+              disabled={disabled}
+              data-model-effort-option={`${flyout.profile.id}:${flyout.modelID}:${option}`}
+              className={cn(
+                "flex h-[28px] w-full items-center gap-2 rounded-md px-2 text-left text-xs cursor-default",
+                appPopoverItemStateClassName,
+                selected && cn(appPopoverSelectedItemStateClassName, effortColor.text),
+              )}
+              onClick={() => onPick(option)}
+            >
+              <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", effortColor.bg)} />
+              <span className="min-w-0 flex-1 truncate">{optionLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function ProfileModels({
+  activeModelKey,
+  activeReasoning,
+  currentModel,
+  disabled,
+  hoveredModelID,
+  isCurrentProfile,
+  onHoverLeave,
+  onHoverModel,
+  onPick,
+  profile,
+  resolveSelection,
+}: {
+  activeModelKey: string;
+  activeReasoning: string;
+  currentModel: string;
+  disabled: boolean;
+  hoveredModelID: string | null;
+  isCurrentProfile: boolean;
+  onHoverLeave: () => void;
+  onHoverModel: (flyout: HoveredModelEffortFlyout) => void;
+  onPick: (model: string) => void;
+  profile: ModelCatalogProfile;
+  resolveSelection: (provider: string, model: string) => ResolvedModelSelection | null;
+}) {
+  const { t } = useI18n();
+  const preferredByModel = useReasoningEffortPreferenceStore((state) => state.byModel);
   const models = profile.models.filter((model) => Boolean(model.id));
   if (models.length === 0) {
     return <div className="px-2.5 py-1 text-xs text-muted-foreground">{t("picker.noModels")}</div>;
@@ -926,6 +1056,18 @@ function ProfileModels({
         const unavailable = Boolean(configuration?.unavailable);
         const label = formatModelLabel(model.id, model.displayName);
         const costBadge = formatModelCostMultiplier(configuration?.costMultiplier, t("models.cost_free"));
+        const selection = unavailable ? null : resolveSelection(profile.id, model.id);
+        const options = effortOptionsForSelection(selection);
+        const hasEffortFlyout = Boolean(selection && options.length > 0);
+        const rowModelKey = selection ? modelSelectionKey(selection) : "";
+        const rowPreferred = rowModelKey && rowModelKey === activeModelKey
+          ? activeReasoning
+          : (rowModelKey ? preferredByModel[rowModelKey] || "" : "");
+        const rowActiveEffort = selection ? resolveReasoningEffortForSelection(selection, rowPreferred) : "";
+        const rowEffortLabel = hasEffortFlyout ? reasoningOptionLabel(rowActiveEffort, selection, t) : "";
+        const rowEffortIndex = hasEffortFlyout ? Math.max(0, options.indexOf(rowActiveEffort)) : -1;
+        const rowEffortColor = hasEffortFlyout ? getEffortColor(rowEffortIndex, options.length) : null;
+        const flyoutOpen = hoveredModelID === model.id;
 
         return (
           <button
@@ -933,37 +1075,79 @@ function ProfileModels({
             data-model-option={`${profile.id}:${model.id}`}
             aria-current={selected ? "true" : undefined}
             className={cn(
-              "flex h-[30px] w-full min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 text-left text-[13px] cursor-default",
+              "group/model-row flex h-[30px] w-full min-w-0 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-[13px] cursor-default",
               appPopoverItemStateClassName,
               selected && cn(appPopoverSelectedItemStateClassName, "text-foreground font-medium"),
+              flyoutOpen && !selected && "bg-interactive-hover",
               unavailable && "opacity-50 hover:bg-transparent cursor-not-allowed",
             )}
             type="button"
             disabled={disabled || unavailable}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "touch") return;
+              if (!hasEffortFlyout || !selection) {
+                onHoverLeave();
+                return;
+              }
+              const rect = event.currentTarget.getBoundingClientRect();
+              onHoverModel({
+                activeEffort: rowActiveEffort,
+                anchorRect: { bottom: rect.bottom, left: rect.left, right: rect.right, top: rect.top },
+                modelID: model.id,
+                options,
+                profile,
+                selection,
+              });
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType === "touch") return;
+              onHoverLeave();
+            }}
             onClick={() => !unavailable && onPick(model.id)}
           >
             <span aria-hidden className="flex shrink-0">
               <PickerBrandIcon name={modelBrandKey(model.id, model.displayName, profile)} sizeClassName="size-4" />
             </span>
             <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-              <span className={cn("block min-w-0 flex-1 truncate", unavailable && "line-through text-muted-foreground")}>
+              <span className={cn("min-w-0 truncate", unavailable && "line-through text-muted-foreground")}>
                 {label}
               </span>
+              {unavailable ? (
+                <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none tracking-wide select-none bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+                  {t("models.unavailable")}
+                </span>
+              ) : costBadge ? (
+                <span
+                  className={cn(
+                    "shrink-0 rounded py-0.5 text-[10px] font-medium leading-none tabular-nums select-none",
+                    configuration?.costMultiplier === 0
+                      ? "bg-emerald-500/15 px-1.5 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
+                      : "text-muted-foreground/75",
+                  )}
+                >
+                  {costBadge}
+                </span>
+              ) : null}
             </span>
-            {unavailable ? (
-              <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none tracking-wide select-none bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
-                {t("models.unavailable")}
-              </span>
-            ) : costBadge ? (
-              <span
-                className={cn(
-                  "shrink-0 rounded py-0.5 text-[10px] font-medium leading-none tabular-nums select-none",
-                  configuration?.costMultiplier === 0
-                    ? "bg-emerald-500/15 px-1.5 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
-                    : "text-muted-foreground",
-                )}
-              >
-                {costBadge}
+            {hasEffortFlyout ? (
+              <span className="flex shrink-0 items-center gap-0.5 text-[11px] leading-none">
+                <span
+                  className={cn(
+                    "min-w-[1.75rem] text-right select-none",
+                    selected || flyoutOpen
+                      ? rowEffortColor?.text
+                      : "text-muted-foreground/75",
+                  )}
+                >
+                  {rowEffortLabel}
+                </span>
+                <ChevronRight
+                  aria-hidden
+                  className={cn(
+                    "size-3 shrink-0 transition-colors",
+                    flyoutOpen ? "text-foreground" : "text-muted-foreground/45 group-hover/model-row:text-muted-foreground",
+                  )}
+                />
               </span>
             ) : null}
           </button>

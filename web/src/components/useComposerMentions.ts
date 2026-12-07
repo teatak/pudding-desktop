@@ -10,6 +10,7 @@ import {
 
 export type ComposerMentionState = {
   open: boolean;
+  manualOpen: boolean;
   filtered: ComposerMentionReference[];
   activeIndex: number;
   query: string;
@@ -103,8 +104,15 @@ export function useComposerMentions({
       userClosedRef.current = true;
       return;
     }
-    if (!findComposerMentionTrigger(newValue, nextCursor)) {
+    const nextTrigger = findComposerMentionTrigger(newValue, nextCursor);
+    if (!nextTrigger) {
       userClosedRef.current = false;
+      setOpen(false);
+      return;
+    }
+    if (!userClosedRef.current) {
+      setOpen(true);
+      setActiveIndex(0);
     }
   };
 
@@ -218,6 +226,7 @@ export function useComposerMentions({
 
   return {
     open,
+    manualOpen: Boolean(manualTrigger) && open,
     filtered,
     activeIndex,
     query: trigger?.query ?? "",

@@ -135,7 +135,6 @@ module.exports = async ({ api, js, waitFor, check, screenshot, window, token, ho
   const savedDraft = await draftSnapshot();
   await show('full');
   await open(`${shell} .pudding-composer-model-picker`);
-  await click('[data-model-catalog-open]');
   await waitFor(() => js(`!!document.querySelector('[data-model-profile-trigger]')`), 'model catalog');
   await click('[data-model-profile-trigger]');
   await waitFor(() => js(`!!document.querySelector('.pudding-model-profile-menu[data-state="open"]')`), 'nested provider menu');

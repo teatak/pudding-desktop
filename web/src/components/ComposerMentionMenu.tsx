@@ -64,7 +64,7 @@ export function ComposerMentionMenu({
       ref={navigation?.menuRef}
       data-composer-mention-menu
       className={cn(
-        "absolute bottom-full z-40 w-[min(16rem,calc(100%-2rem))] text-sm",
+        "absolute bottom-full z-40 w-[min(16rem,calc(100%-2rem))] text-[13px]",
         composerSuggestionPanelClassName,
       )}
       onBlur={navigation?.onMenuBlur}
@@ -73,18 +73,31 @@ export function ComposerMentionMenu({
     >
       {navigation?.submenu === "sessions" ? (
         <div className="border-b border-border/60 p-1">
-          <button type="button" className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-interactive-hover"
-            aria-label={t("composer.mentionBack")} onClick={navigation.back}>
-            <ChevronLeft className="size-3.5" aria-hidden="true" />{t("composer.mentionSessions")}
-          </button>
-          <input autoFocus type="search" aria-label={t("composer.mentionSessionSearch")} placeholder={t("composer.mentionSessionSearch")}
-            className="h-8 w-full rounded-md bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
-            value={navigation.searchQuery} onChange={event => navigation.setSearchQuery(event.currentTarget.value)}
-            onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd}
-            onKeyDown={event => {
-              if ((event.key === "Enter" || event.key === "Tab") && ime.isComposing(event)) return;
-              navigation.onKeyDown(event);
-            }} />
+          <div className="flex h-8 items-center gap-1">
+            <button
+              type="button"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
+              aria-label={t("composer.mentionBack")}
+              onClick={navigation.back}
+            >
+              <ChevronLeft className="size-3.5" aria-hidden="true" />
+            </button>
+            <input
+              autoFocus
+              type="search"
+              aria-label={t("composer.mentionSessionSearch")}
+              placeholder={t("composer.mentionSessionSearch")}
+              className="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1 text-[13px] outline-none placeholder:text-muted-foreground"
+              value={navigation.searchQuery}
+              onChange={(event) => navigation.setSearchQuery(event.currentTarget.value)}
+              onCompositionStart={ime.onCompositionStart}
+              onCompositionEnd={ime.onCompositionEnd}
+              onKeyDown={(event) => {
+                if ((event.key === "Enter" || event.key === "Tab") && ime.isComposing(event)) return;
+                navigation.onKeyDown(event);
+              }}
+            />
+          </div>
           {sessionMentions?.loading ? <p role="status" className="px-2 py-1 text-xs text-muted-foreground">{t("common.loading")}</p> : null}
           {sessionMentions?.error ? <div className="px-2 py-1 text-xs text-muted-foreground">
             <p role="alert">{t("composer.mentionSessionsUnavailable")}</p>
@@ -99,13 +112,18 @@ export function ComposerMentionMenu({
           ref={listRef}
           role="listbox"
           aria-label={navigation?.submenu === "sessions" ? t("composer.mentionSessions") : t("composer.addMenuTitle")}
-          className={cn("grid max-h-[20.25rem] gap-1 overflow-y-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            navigation?.submenu && "max-h-[min(20.25rem,calc(var(--radix-popover-content-available-height,28rem)-5rem))]")}
+          className={cn("grid max-h-[20.25rem] gap-0.5 overflow-y-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            navigation?.submenu && "max-h-[min(20.25rem,calc(var(--radix-popover-content-available-height,28rem)-3rem))]")}
         >
-          {sections.map((section) => (
+          {sections.map((section, sectionIndex) => (
             <div key={section.id} className="contents">
               {section.label ? (
-                <div className="flex h-9 items-center rounded-md px-2 text-[11px] font-medium text-muted-foreground">
+                <div
+                  className={cn(
+                    "flex h-6 items-center px-2 text-[11px] font-medium text-muted-foreground",
+                    sectionIndex > 0 && "mt-1 border-t border-border/50 pt-1",
+                  )}
+                >
                   {section.label}
                 </div>
               ) : null}
@@ -115,8 +133,7 @@ export function ComposerMentionMenu({
                   ref={index === selectedIndex ? selectedRef : undefined}
                   aria-selected={index === selectedIndex}
                   className={cn(
-                    "flex w-full min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-interactive-hover active:bg-interactive-pressed",
-                    reference.kind === "session" && !reference.submenu ? "h-12" : "h-9",
+                    "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left hover:bg-interactive-hover active:bg-interactive-pressed",
                     index === selectedIndex &&
                       "bg-interactive-selected text-foreground hover:bg-interactive-selected",
                   )}
@@ -139,10 +156,12 @@ export function ComposerMentionMenu({
                   }}
                 >
                   <MentionIcon reference={reference} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{reference.label}</span>
-                    {reference.kind === "session" && !reference.submenu ? <span className="block truncate text-[11px] leading-4 text-muted-foreground">{reference.description}</span> : null}
-                  </span>
+                  <span className="min-w-0 flex-1 truncate">{reference.label}</span>
+                  {reference.kind === "session" && !reference.submenu && reference.description ? (
+                    <span className="max-w-[5.5rem] shrink-0 truncate text-[11px] text-muted-foreground/75">
+                      {reference.description}
+                    </span>
+                  ) : null}
                   {reference.submenu ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> : null}
                 </button>
               ))}
@@ -204,7 +223,7 @@ function ColoredMentionIcon({ icon, tone }: { icon: ReactNode; tone: "amber" | "
   const toneClass = {
     amber: "bg-amber-600 text-white",
     emerald: "bg-emerald-600 text-white",
-    info: "bg-info text-info-foreground",
+    info: "bg-blue-600 text-white",
     sky: "bg-sky-600 text-white",
   }[tone];
   return <span className={cn("grid size-5 shrink-0 place-items-center rounded", toneClass)}>{icon}</span>;

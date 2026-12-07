@@ -1299,7 +1299,7 @@ function DraftComposer({
             </div>
             <div className="relative flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
               <ComposerAddButton
-                active={mentionMenuOpen}
+                active={textFocused && mentions.manualOpen}
                 busy={capturingPhoto || capturingScreenshot || pickingAttachment || pickingLocalFolder}
                 label={t("composer.addMenuTitle")}
                 onClick={openMentionMenuFromButton}

@@ -55,6 +55,7 @@ type ComposerTextAreaProps = {
   sessionID: string;
   onCanSendChange: (canSend: boolean) => void;
   onHasContentChange: (hasContent: boolean) => void;
+  onAddMenuOpenChange?: (open: boolean) => void;
   onMentionMenuOpenChange: (open: boolean) => void;
   onSlashMenuOpenChange: (open: boolean) => void;
   onDraftSlashCommandChange: (command: SlashSubmitCommand | null) => void;
@@ -211,6 +212,7 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
     sessionID,
     onCanSendChange,
     onHasContentChange,
+    onAddMenuOpenChange,
     onMentionMenuOpenChange,
     onSlashMenuOpenChange,
     onDraftSlashCommandChange,
@@ -264,6 +266,7 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
   });
 
   const mentionMenuOpen = !disabled && textFocused && mentions.open && !slashMenuOpen;
+  const addMenuOpen = !disabled && textFocused && mentions.manualOpen && !slashMenuOpen;
 
   const ime = useImeCompositionGuard();
 
@@ -290,6 +293,14 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
       onMentionMenuOpenChange(mentionMenuOpen);
     }
   }, [mentionMenuOpen, onMentionMenuOpenChange]);
+
+  const prevAddMenuOpenRef = useRef(addMenuOpen);
+  useEffect(() => {
+    if (prevAddMenuOpenRef.current !== addMenuOpen) {
+      prevAddMenuOpenRef.current = addMenuOpen;
+      onAddMenuOpenChange?.(addMenuOpen);
+    }
+  }, [addMenuOpen, onAddMenuOpenChange]);
 
   const prevSlashMenuOpenRef = useRef(slashMenuOpen);
   useEffect(() => {

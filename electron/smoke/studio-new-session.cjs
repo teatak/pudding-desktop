@@ -42,16 +42,15 @@ module.exports = async ({ api, js, waitFor, check, screenshot, window, shell, cl
   check('New conversation directly creates and focuses the remembered model/effort; repeated clicks create once');
 
   await click(`${shell} .pudding-composer-model-picker`);
-  await waitFor(() => js(`!!document.querySelector('[data-model-catalog-open]')`), 'model menu ready');
-  await click('[data-model-catalog-open]');
   await waitFor(() => js(`!!document.querySelector('[data-model-option="${profile.id}:changed"]')`), 'model catalog ready');
   await click(`[data-model-option="${profile.id}:changed"]`);
   await waitFor(async () => (await api(`/sessions/${created.id}`)).model === 'changed', 'model changed in the regular menu');
-  await waitFor(() => js(`!!document.querySelector('.pudding-effort-slider')`), 'effort menu ready');
   await waitFor(() => js(`import('/src/main.tsx').then(m=>m.router.options.context.queryClient.isMutating()===0)`), 'model change settled');
+  await click(`${shell} .pudding-composer-model-picker [data-effort-trigger]`);
+  await waitFor(() => js(`!!document.querySelector('.pudding-effort-slider')`), 'effort menu ready');
   await click(`.pudding-effort-slider button${ui.aria.high}`);
   await waitFor(async () => (await api(`/sessions/${created.id}`)).reasoningEffort === 'high', 'effort changed');
-  await click(`${shell} .pudding-composer-model-picker`); await settled();
+  await click(`${shell} .pudding-composer-model-picker [data-effort-trigger]`); await settled();
   await openPicker(); await click(create);
   created = await chosen(rememberedID);
   assert.equal(created.model, 'changed'); assert.equal(created.reasoningEffort, 'high');
