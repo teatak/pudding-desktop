@@ -316,7 +316,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
               const branchSuffix = projectGitBranchStatusSuffix(status);
               const repoPending = Boolean(generatingRootIDs[repo.root.id]) || pendingRoots.includes(repo.root.id);
               const check = remoteChecks[repo.root.id];
-              const remoteChecked = Boolean(check?.checkedAt && !check.error && check.upstream === status?.upstream);
+              const remoteChecked = Boolean(check?.checkedAt && !check.error && check.upstream === status?.upstream && !status?.upstreamMissing);
 
               return (
                 <div
@@ -423,6 +423,8 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           const check = remoteChecks[repository.root.id];
           const remoteCheck = check?.upstream === status.upstream ? check : undefined;
           const remoteChecked = Boolean(remoteCheck?.checkedAt && !remoteCheck.error);
+          const upstreamHint = status.upstreamMissing ? t("project.gitUpstreamMissing", { upstream: status.upstream! })
+            : !status.upstream ? t("project.gitNoUpstream") : undefined;
           const canCommit = Boolean(message.trim()) && Boolean(attempt || status.revision && status.fileCount > 0 && status.conflictedCount === 0) && !repositoryPending;
           const commit = (stageAll: boolean) => {
             if (gitWrite && canCommit) {
@@ -440,7 +442,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                     <Button className="h-7 flex-1 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "fetch", upstream: status.upstream })}>
                       <RefreshCw className="size-3.5" />{t("project.gitFetch")}
                     </Button>
-                    <Button className="h-7 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite || !status.upstream || status.detached} title={!status.upstream ? t("project.gitNoUpstream") : undefined} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "pull" })}>
+                    <Button className="h-7 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite || !status.upstream || status.upstreamMissing || status.detached} title={upstreamHint} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: "pull" })}>
                       {t("project.gitPull")}
                     </Button>
                     <Button className="h-7 px-2 text-xs" variant="outline" size="sm" type="button" disabled={repositoryPending || !gitWrite || !status.head || status.detached} onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: status.upstream ? "push" : "publish" })}>
@@ -452,7 +454,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                   ) : <p className="text-[11px] text-muted-foreground">{remoteChecked
                     ? t("project.gitRemoteChecked", { time: new Date(remoteCheck!.checkedAt!).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) })
                     : t("project.gitRemoteUnchecked")}</p>}
-                  {!status.upstream ? <p className="text-[11px] text-muted-foreground">{t("project.gitNoUpstream")}</p>
+                  {upstreamHint ? <p className="text-[11px] text-muted-foreground">{upstreamHint}</p>
                     : remoteChecked ? <p className="text-[11px] text-muted-foreground">{t("project.gitRemoteCounts", { behind: status.behind, ahead: status.ahead })}</p> : null}
                 </div>
                 {operationLabel ? <div role="status" className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground"><Spinner className="size-3.5" />{t("project.gitOperationRunning", { operation: t(operationLabel) })}</div> : null}

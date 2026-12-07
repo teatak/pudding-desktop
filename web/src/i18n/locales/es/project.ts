@@ -91,6 +91,7 @@ export default {
   "project.gitRemoteCheckFailed": "Falló la comprobación del remoto",
   "project.gitRemoteCounts": "Por traer: {behind} · Por enviar: {ahead}",
   "project.gitNoUpstream": "Sin rama de seguimiento configurada",
+  "project.gitUpstreamMissing": "La rama de seguimiento {upstream} no está disponible. Comprueba el remoto o cambia de rama.",
   "project.gitUnsavedNotCommitted": "Este repositorio tiene archivos sin guardar. Esas ediciones no se incluirán en este commit.",
   "project.gitCommitShortcut": "{shortcut} para hacer commit",
   "project.gitOperationRunning": "En curso: {operation}",

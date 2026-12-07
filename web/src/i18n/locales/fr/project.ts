@@ -91,6 +91,7 @@ export default {
   "project.gitRemoteCheckFailed": "Échec de la vérification du dépôt distant",
   "project.gitRemoteCounts": "À récupérer : {behind} · À envoyer : {ahead}",
   "project.gitNoUpstream": "Aucune branche de suivi définie",
+  "project.gitUpstreamMissing": "La branche de suivi {upstream} est indisponible. Vérifiez le dépôt distant ou changez de branche.",
   "project.gitUnsavedNotCommitted": "Ce dépôt contient des fichiers non enregistrés. Ces modifications ne seront pas incluses dans ce commit.",
   "project.gitCommitShortcut": "{shortcut} pour créer un commit",
   "project.gitOperationRunning": "En cours : {operation}",

@@ -91,6 +91,7 @@ export default {
   "project.gitRemoteCheckFailed": "リモートの確認に失敗",
   "project.gitRemoteCounts": "プル待ち {behind} · プッシュ待ち {ahead}",
   "project.gitNoUpstream": "上流ブランチが未設定",
+  "project.gitUpstreamMissing": "上流ブランチ {upstream} が見つかりません。リモートを確認するか、ブランチを切り替えてください。",
   "project.gitUnsavedNotCommitted": "このリポジトリには未保存のファイルがあります。その編集内容は今回のコミットに含まれません。",
   "project.gitCommitShortcut": "{shortcut} でコミット",
   "project.gitOperationRunning": "実行中：{operation}",

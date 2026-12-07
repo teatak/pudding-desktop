@@ -26,6 +26,7 @@
 - 成功检查后显示待拉取、待推送数量和最近检查时间；这些信息描述最近一次检查的结果。
 - 检查失败时显示失败状态，保留已有信息，不把错误转换成“零个更新”。
 - 未设置上游和分离 HEAD 使用对应提示。
+- 已配置的上游无法找到时，显示具体上游名称，隐藏无效的零计数并禁用拉取；检查更新和推送仍可用。推送保留原配置的远端，不改走发布分支。
 
 检查记录关联当前上游，切到另一个上游不沿用旧结果。成功拉取也会更新检查时间、清除上次检查失败；单独推送不假装执行过新的远端检查。
 
@@ -47,13 +48,15 @@
 
 操作沿用现有每仓库忙碌状态，分支操作使用同一状态，显示正在执行的操作。失败消息按稳定错误码说明操作和已知原因，并展示服务端提供的 Git 详情。Core 在返回详情前遮盖 URL 凭据。
 
+打开另一仓库的分支菜单会检查该仓库。检查期间仍可按 Esc 或点击外部关闭菜单，写操作继续等待检查完成。
+
 ## 实现边界
 
-Core 新增 `POST /sessions/:id/project/git/fetch`、`pull`、`push`，复用现有 `{rootID}` 请求和 `ProjectGitStatus` 响应。`sync`、`publish` 保留兼容。无需新建任务队列、锁系统或升级数据结构。
+Core 新增 `POST /sessions/:id/project/git/fetch`、`pull`、`push`，复用现有 `{rootID}` 请求和 `ProjectGitStatus` 响应。`sync`、`publish` 保留兼容。状态中的可选 `upstreamMissing` 表示已配置的上游在本地无法解析，例如检查时清理了已删除的远端分支；原 `upstream` 保留。无需新建任务队列、锁系统或修改数据库。
 
-Desktop 复用现有 Query 缓存、项目面板状态、组件和八种语言文案。跨仓开发继续使用 `PUDDING_CORE_DIR`；`core.lock.json` 指向 [Core PR #48](https://github.com/teatak/pudding-core/pull/48) 的已验证提交 `b9a79bc8ab5812ec25127573f22a34662ff125d4`。
+Desktop 复用现有 Query 缓存、项目面板状态、组件和八种语言文案。跨仓开发继续使用 `PUDDING_CORE_DIR`；`core.lock.json` 指向 [Core PR #49](https://github.com/teatak/pudding-core/pull/49) 的配套提交 `a92840dae4894c4aeba8d13951019724f08f461d`。
 
-## 验证记录
+## 初次实现验证
 
 | 检查 | 实际结果 |
 | --- | --- |
@@ -65,6 +68,14 @@ Desktop 复用现有 Query 缓存、项目面板状态、组件和八种语言�
 | Core 完整 CI | [Core CI #487](https://github.com/teatak/pudding-core/actions/runs/47771878088) 全部通过，包含 API 测试、schema 检查、daemon 构建和语言服务集成 |
 | 原生 IME 回归脚本 | 已更新为 ⌘／Ctrl＋Enter 显式提交，`node --check` 通过 |
 
-CI 实际测试的合并预览为 `919ff2c90e66255c035dbe7a74ee3b13dc7332ed`，代码树 `fbd8c735316d065713bd856b2a2aa2b0c95de308` 与上述锁定提交一致。
+首次实现的 CI 实际测试合并预览为 `919ff2c90e66255c035dbe7a74ee3b13dc7332ed`，代码树 `fbd8c735316d065713bd856b2a2aa2b0c95de308` 与当时锁定的 `b9a79bc8ab5812ec25127573f22a34662ff125d4` 一致。
 
 Web 交互测试使用现有 Vite／JSDOM 环境；文件内容编辑器被隔离，Git 面板、父层状态、页签和 Query／API 调用使用生产实现。本轮没有运行原生 Electron 窗口、真实系统输入法或用户远程仓库的端到端操作；原生验收脚本保留供相应环境执行。
+
+## 合并后复查
+
+发现并修复两处实际问题：远端分支删除后误显示零计数；打开另一仓库的分支菜单时，自动检查期间无法关闭。上游缺失通过临时裸仓复现，菜单回归在旧实现上失败、修复后通过。
+
+- Git 面板交互 27 项通过，包含上游缺失、推送恢复原上游和检查期间关闭分支菜单。
+- Git 请求、错误和多语言 11 项通过；Web 类型检查通过。
+- Core 本地项目 Git 测试通过；已有 API 用例同步扩展了上游缺失与恢复，完整 CI 记录见 [Core PR #49](https://github.com/teatak/pudding-core/pull/49)。
