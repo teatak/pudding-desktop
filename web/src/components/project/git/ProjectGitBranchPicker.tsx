@@ -142,7 +142,7 @@ export function ProjectGitBranchPicker({
   return (
     <>
       <Popover open={open} onOpenChange={(next) => {
-        if (!disabled && !mutation.isPending) setOpen(next);
+        if (!next || (!disabled && !mutation.isPending)) setOpen(next);
         if (!next) setSearch("");
       }}>
         <PopoverTrigger asChild>

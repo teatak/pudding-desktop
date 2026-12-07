@@ -91,6 +91,7 @@ export default {
   "project.gitRemoteCheckFailed": "Remote-Prüfung fehlgeschlagen",
   "project.gitRemoteCounts": "Abzurufen: {behind} · Hochzuladen: {ahead}",
   "project.gitNoUpstream": "Kein Upstream-Branch eingerichtet",
+  "project.gitUpstreamMissing": "Der Upstream-Branch {upstream} ist nicht verfügbar. Prüfe das Remote-Repository oder wechsle den Branch.",
   "project.gitUnsavedNotCommitted": "Dieses Repository enthält ungespeicherte Dateien. Diese Änderungen werden nicht in diesen Commit aufgenommen.",
   "project.gitCommitShortcut": "{shortcut} zum Committen",
   "project.gitOperationRunning": "Wird ausgeführt: {operation}",
