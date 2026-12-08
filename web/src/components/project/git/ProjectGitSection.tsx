@@ -444,7 +444,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
               type="button"
               aria-expanded={!reposCollapsed}
               onClick={() => setReposCollapsed((value) => !value)}
-              className="flex h-6 w-full shrink-0 items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
+              className="flex h-6 w-full shrink-0 items-center gap-1 pl-2 pr-3 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
             >
               <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", !reposCollapsed && "rotate-90")} />
               <span className="shrink-0 uppercase tracking-wider">{t("project.gitRepositories")}</span>
@@ -1370,7 +1370,7 @@ function ProjectGitRecentCommits({
         type="button"
         aria-expanded={!collapsed}
         onClick={onToggleCollapsed}
-        className="flex h-6 w-full shrink-0 items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
+        className="flex h-6 w-full shrink-0 items-center gap-1 pl-2 pr-3 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
       >
         <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", !collapsed && "rotate-90")} />
         <span className="min-w-0 flex-1 truncate uppercase tracking-wider">{t("project.gitRecentCommits")}</span>
