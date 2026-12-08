@@ -12,7 +12,7 @@
 :is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) :is(h4,h5,h6) { font-size: 1em; }
 :is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) p { line-height: 1.65; padding: 0; margin: 0 0 8px; }
 :is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) > :first-child { margin-top: 0; }
-:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote { position: relative; box-sizing: border-box; margin: 6px 0 12px; padding: 8px 12px 8px 14px; border: 0; border-left: 3px solid color-mix(in oklch, var(--markdown-link, #2563eb) 60%, transparent); border-radius: 0 6px 6px 0; background: var(--markdown-blockquote-bg, #f7f7f7); color: var(--muted-foreground, #737373); }
+:is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote { position: relative; box-sizing: border-box; margin: 6px 0 12px; padding: 8px 12px 8px 14px; border: 0; border-left: 3px solid color-mix(in oklch, var(--muted-foreground, #737373) 45%, transparent); border-radius: 0 6px 6px 0; background: var(--markdown-blockquote-bg, #f7f7f7); color: var(--muted-foreground, #737373); }
 :is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote::before { content: none; display: none; }
 :is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote > :first-child { margin-top: 0; }
 :is(.pudding-crepe-root .milkdown .ProseMirror, .pudding-page-typography) blockquote > :last-child { margin-bottom: 0; }

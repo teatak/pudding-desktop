@@ -660,7 +660,45 @@ test("puddingHostToolKind recognizes 12-char Base32 and legacy 16-hex host tool 
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_7k3m9p2q4r8x_run_tool"), "call");
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_e40da5cc3d9d00dc_run_tool"), "call");
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_demo_run_tool"), undefined);
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: "discover_tools" }), "tools");
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", JSON.stringify({ ServerName: "pudding_host_e40da5cc3d9d00dc", ToolName: "run_tool", Arguments: { tool: "builtin_file_list" } })), "call");
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding_host_demo", ToolName: "run_tool" }), undefined);
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "github", ToolName: "run_tool" }), undefined);
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: "other" }), undefined);
+  assert.equal(puddingHostToolKind("antigravity.run_command", { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: "run_tool" }), undefined);
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", "{bad"), undefined);
 });
+
+for (const live of [false, true]) {
+  test(`${live ? "live" : "canonical"} lazy call_mcp_tool host gateways merge and format like direct host tools while keeping third-party MCP calls`, () => {
+    const serverName = "pudding_host_7k3m9p2q4r8x";
+    const calls = [
+      { id: "acp:catalog", name: "antigravity.call_mcp_tool", ok: true, args: { ServerName: serverName, ToolName: "discover_tools", Arguments: { query: "builtin_file_read" } } },
+      { id: "acp:wrapper", name: "antigravity.call_mcp_tool", ok: true, args: { ServerName: serverName, ToolName: "run_tool", Arguments: { tool: "builtin_file_read", arguments: { path: "a.ts" } } } },
+      { id: "file-read", name: "builtin_file_read", ok: true, args: { path: "a.ts" } },
+      { id: "acp:third-party", name: "antigravity.call_mcp_tool", ok: true, args: { ServerName: "github", ToolName: "get_issue", Arguments: { issue: 42 } } },
+    ];
+    const parts = live ? partsFromOverlay({ sessionID: "lazy-mcp", turnID: "turn", status: "completed", text: "", parts: calls.map(call => ({
+      type: "tool", callID: call.id, name: call.name, phase: "ok", resultOk: true, argsText: JSON.stringify(call.args), resultContent: "{}",
+    })) }, "") : partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: calls.flatMap(call => [
+      { type: "tool_use", id: call.id, name: call.name, args: call.args },
+      { type: "tool_result", id: call.id, name: call.name, ok: true, content: "{}" },
+    ]) }]);
+    const t = (key: string) => translate(key, "en");
+    const compact = render(parts).querySelector("summary")!;
+    assert.ok(compact.textContent?.includes(t("transcript.toolFileRead")));
+    assert.ok(compact.textContent?.includes(t("transcript.toolPluginMCP")));
+    assert.ok(!compact.textContent?.includes(t("transcript.toolPuddingCatalog")));
+    assert.ok(!compact.textContent?.includes(t("transcript.toolPuddingCall")));
+    const opened = render(parts, true, true);
+    assert.ok(opened.textContent?.includes(t("transcript.toolPuddingCatalog")));
+    assert.ok(opened.textContent?.includes(t("transcript.toolFileRead")));
+    assert.ok(opened.textContent?.includes(t("transcript.toolPluginMCP")));
+    assert.ok(!opened.textContent?.includes(t("transcript.toolPuddingCall")));
+    assert.equal(detailButtons(opened, "transcript.mcpCallRecord").length, 1);
+    assert.equal(detailButtons(opened, "transcript.codeRawData").length, 2);
+  });
+}
 
 for (const live of [false, true]) for (const raw of [false, true]) {
   test(`${live ? "live" : "canonical"} catalog-only greeting renders a normal tool even with raw info ${raw}`, () => {

@@ -627,6 +627,44 @@ test("session discovery, reads and repeated turns share instruction versions per
   assert.equal((await resumedCall()).result.content.length, 1);
 });
 
+test("session call merges instructions and projectInstructions into JSON object results as a single text block", async t => {
+  const { createSessionRouter } = require("../session-mcp.cjs");
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "pudding-mcp-merge-"));
+  t.after(() => fs.rm(home, {recursive: true, force: true}));
+  const guide = {name: "Browser", content: "Use observe first"};
+  const rules = "Keep changes scoped";
+  const invoke = async (action) => {
+    if (action === "connect") return {credential: "private"};
+    if (action === "call") {
+      return {
+        content: [
+          {type: "text", text: JSON.stringify({ok: true, url: "https://example.test"})},
+          {type: "image", mimeType: "image/png", data: "AAAA"},
+        ],
+        instructions: {"plugin_skill:browser": guide},
+        projectInstructions: rules,
+      };
+    }
+    return {ok: true};
+  };
+  const router = createSessionRouter(home, invoke);
+  const connected = await router.call({id: 1, params: {name: "pudding_connect", arguments: {invite: "inv"}}}, {name: "Test"});
+  const {bindingID} = JSON.parse(connected.result.content[0].text);
+  const called = await router.call({
+    id: 2,
+    params: {name: "pudding_session_call", arguments: {bindingID, turnID: "turn", tool: "builtin_browser_observe"}},
+  }, {name: "Test"});
+  const textBlocks = called.result.content.filter(block => block.type === "text");
+  assert.equal(textBlocks.length, 1, "JSON tool results must remain a single text block");
+  assert.equal(called.result.content.filter(block => block.type === "image").length, 1);
+  const parsed = JSON.parse(textBlocks.map(block => block.text).join("\n"));
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.url, "https://example.test");
+  assert.equal(parsed.projectInstructions, rules);
+  assert.deepEqual(parsed.instructions["plugin_skill:browser"], guide);
+  assert.ok(parsed.instructions["pudding:session-links"]);
+});
+
 test("browser calls omit inline tab icons and preserve page data and screenshot blocks", async t => {
   const { createSessionRouter } = require("../session-mcp.cjs");
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "pudding-mcp-tabs-"));
@@ -657,13 +695,14 @@ test("browser calls omit inline tab icons and preserve page data and screenshot 
     if (tool === "builtin_browser_screenshot") content.push(image);
     const reply = await call("pudding_session_call", {bindingID, turnID: "turn", tool});
     assert.ok(!reply.isError);
-    assert.deepEqual(JSON.parse(reply.content[0].text), expected);
+    const parsed = JSON.parse(reply.content[0].text);
     if (tool === "builtin_browser_status") {
-      assert.equal(reply.content.length, 2);
-      const guidance = JSON.parse(reply.content[1].text);
-      assert.equal(guidance.source, "pudding:session-links");
-      assert.match(guidance.instructions.content, /session:\/\/SESSION_ID/);
+      assert.equal(reply.content.length, 1);
+      const { instructions: guidance, ...payload } = parsed;
+      assert.deepEqual(payload, expected);
+      assert.match(guidance["pudding:session-links"].content, /session:\/\/SESSION_ID/);
     } else {
+      assert.deepEqual(parsed, expected);
       assert.deepEqual(reply.content.slice(1), tool === "builtin_browser_screenshot" ? [image] : []);
     }
   }

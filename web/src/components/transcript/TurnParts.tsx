@@ -69,7 +69,7 @@ import { AntigravityOutputError, antigravityOutputRetries } from "./TurnErrorRow
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
-import { currentDisplayToolName, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
+import { currentDisplayToolName, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
 import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
@@ -301,8 +301,14 @@ function isProcessPart(part: TurnPartVM) {
   return part.type === "thought" || part.type === "tool_use";
 }
 
+function partHostToolKind(part: TurnPartVM): "tools" | "call" | undefined {
+  return part.type === "tool_use"
+    ? puddingHostToolKind(part.name || part.resultName, part.argsText || part.args)
+    : undefined;
+}
+
 function isHostForwardingPart(part: TurnPartVM): boolean {
-  return part.type === "tool_use" && puddingHostToolKind(part.name || part.resultName) === "call";
+  return partHostToolKind(part) === "call";
 }
 
 // Presentation only: show the target as soon as its forwarding input arrives,
@@ -320,13 +326,13 @@ export function mergeHostToolParts(parts: TurnPartVM[]): TurnPartVM[] {
     return JSON.stringify([turnID, name, stable(args)]);
   }
   parts.forEach((part, index) => {
-    if (part.type !== "tool_use" || part.mcpCall || puddingHostToolKind(part.name || part.resultName)) return;
+    if (part.type !== "tool_use" || part.mcpCall || partHostToolKind(part)) return;
     const key = callKey(part.name || part.resultName, normalizeRawToolValue(part.argsText || part.args), part.turnID);
     if (key) executions.set(key, [...(executions.get(key) || []), index]);
   });
   parts.forEach((part, index) => {
     if (part.type !== "tool_use" || part.mcpCall || !isHostForwardingPart(part)) return;
-    const args = normalizeRawToolValue(part.argsText || part.args) as Record<string, unknown> | null;
+    const args = puddingHostToolArgs(part.name || part.resultName, normalizeRawToolValue(part.argsText || part.args));
     const target = typeof args?.tool === "string" ? args.tool.trim() || undefined : undefined;
     const key = callKey(target, args?.arguments, part.turnID);
     const executionIndex = key ? executions.get(key)?.shift() : undefined;
@@ -423,7 +429,7 @@ function DesktopAppActivityIcon({ appID }: { appID: string }) {
 }
 
 function toolPartIcon(part: Extract<TurnPartVM, { type: "tool_use" }>): TranscriptIcon {
-  return toolIcon(part.name || part.resultName);
+  return toolIcon(part.name || part.resultName, part.argsText || part.args);
 }
 
 const computerTargetToolNames = new Set([
@@ -981,8 +987,8 @@ function ProcessCompactPart({
   const { locale, t } = useI18n();
   const { handleSummaryClick, handleSummaryKeyDown, handleToggle, open } = useLocalDisclosure(defaultOpen, onOpenChange);
   const mainParts = hiddenParts;
-  const hasBusinessTools = mainParts.some((part) => part.type === "tool_use" && !puddingHostToolKind(part.name || part.resultName));
-  const summaryParts = hasBusinessTools ? mainParts.filter((part) => part.type !== "tool_use" || puddingHostToolKind(part.name || part.resultName) !== "tools" || part.resultOk !== true)
+  const hasBusinessTools = mainParts.some((part) => part.type === "tool_use" && !partHostToolKind(part));
+  const summaryParts = hasBusinessTools ? mainParts.filter((part) => part.type !== "tool_use" || partHostToolKind(part) !== "tools" || part.resultOk !== true)
     : mainParts.some((part) => part.type === "tool_use") ? mainParts : hiddenParts;
   const activePart = currentProcessPart(hiddenParts);
   const activeTool = activePart?.type === "tool_use" ? activePart : undefined;
@@ -1038,7 +1044,7 @@ function processCompactTitle(
   }
   if (activePart?.type === "tool_use") {
     const result = formatToolResult(activePart.resultContent);
-    const baseTitle = toolDisplayName(activePart.name || activePart.resultName || "", t("transcript.tool"), t);
+    const baseTitle = toolDisplayName(activePart.name || activePart.resultName || "", t("transcript.tool"), t, activePart.argsText || activePart.args);
     const title = toolTitle(activePart, result, baseTitle, elapsed, t);
     return { active: true, failed: false, ...title };
   }
@@ -1196,7 +1202,7 @@ type ProcessToolGroup = {
 
 function processToolGroup(tool: Extract<TurnPartVM, { type: "tool_use" }>, t: (key: string) => string): ProcessToolGroup {
   const name = tool.name || tool.resultName || "";
-  const fallbackName = toolDisplayName(name, t("transcript.tool"), t);
+  const fallbackName = toolDisplayName(name, t("transcript.tool"), t, tool.argsText || tool.args);
   const known: Record<string, string> = {
     builtin_browser_back: "transcript.processToolBrowser",
     builtin_browser_click: "transcript.processToolBrowser",
@@ -1261,8 +1267,8 @@ function ToolUsePart({
   const plan = toolName === ANTIGRAVITY_EXIT_PLAN_MODE
     ? antigravityPlanMarkdown(normalizeRawToolValue(part.argsText || part.args), result?.value)
     : undefined;
-  const mcpCall = part.mcpCall ?? (puddingHostToolKind(toolName) ? part : undefined);
-  const baseTitle = toolDisplayName(toolName, t("transcript.tool"), t);
+  const mcpCall = part.mcpCall ?? (partHostToolKind(part) ? part : undefined);
+  const baseTitle = toolDisplayName(toolName, t("transcript.tool"), t, part.argsText || part.args);
   const codeTool = isCodeToolName(toolName);
   const hasMediaPreview = toolAttachmentsRenderInside(toolName) && Boolean(part.attachments?.length);
   const screenshotTool = isInspectionScreenshotTool(toolName);
@@ -2098,9 +2104,9 @@ function toolTitle(
     const codeSummary = codeToolSummary(part.name || part.resultName || "", part.argsText || part.args, result?.value, t);
     return { label: baseTitle, summary: capabilitySummary || codeSummary || semanticSummary || t("transcript.toolFailed") };
   }
-  const hostTool = puddingHostToolKind(part.name || part.resultName);
+  const hostTool = partHostToolKind(part);
   if (hostTool) {
-    const args = normalizeRawToolValue(part.argsText || part.args) as Record<string, unknown> | null;
+    const args = puddingHostToolArgs(part.name || part.resultName, normalizeRawToolValue(part.argsText || part.args));
     const target = args?.[hostTool === "tools" ? "query" : "tool"];
     // ACP rawOutput contains protocol fields; their count is not a tool result.
     return { label: baseTitle, summary: typeof target === "string" ? toolDisplayName(target, "", t) : "" };

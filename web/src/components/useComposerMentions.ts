@@ -131,7 +131,13 @@ export function useComposerMentions({
     userClosedRef.current = false;
   };
 
+  const visibleOpen = open && (Boolean(submenu) || filtered.length > 0);
+
   const openManual = () => {
+    if (visibleOpen) {
+      close();
+      return;
+    }
     const textArea = textAreaRef.current;
     const position = Math.max(0, Math.min(textArea?.selectionStart ?? cursor, text.length));
     setCursor(position);
@@ -181,7 +187,7 @@ export function useComposerMentions({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (!open) {
+    if (!visibleOpen) {
       return false;
     }
     if ((event.key === "Enter" || event.key === "Tab") && event.nativeEvent.isComposing) return true;
@@ -225,8 +231,8 @@ export function useComposerMentions({
   };
 
   return {
-    open,
-    manualOpen: Boolean(manualTrigger) && open,
+    open: visibleOpen,
+    manualOpen: Boolean(manualTrigger) && visibleOpen,
     filtered,
     activeIndex,
     query: trigger?.query ?? "",

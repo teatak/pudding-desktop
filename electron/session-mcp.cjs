@@ -300,15 +300,55 @@ function createSessionRouter(home, invoke, resolveApp) {
         }
         // Existing bindings also receive current link rules on their next normal
         // request; the usual guide versions suppress repeats and support refresh.
+        const addedInstructions = [];
         for (const [source, guide] of Object.entries({ ...instructions, "pudding:session-links": sessionLinkGuide })) {
           const version = recordVersion(bindingID, source, guide, refresh);
           if (!version) continue;
-          if (action === "call") output.content.push({ type: "text", text: JSON.stringify({ source, version, instructions: guide }) });
-          else (output.instructions ??= {})[source] = guide;
+          addedInstructions.push([source, version, guide]);
         }
-        if (projectInstructions !== undefined && recordVersion(bindingID, "projectInstructions", projectInstructions, refresh)) {
-          if (action === "call") output.content.push({ type: "text", text: JSON.stringify({ projectInstructions }) });
-          else output.projectInstructions = projectInstructions;
+        const includeProjectInstructions = projectInstructions !== undefined
+          && recordVersion(bindingID, "projectInstructions", projectInstructions, refresh);
+        if (action === "call") {
+          if (addedInstructions.length > 0 || includeProjectInstructions) {
+            const first = Array.isArray(output.content) ? output.content[0] : null;
+            let merged = false;
+            if (first?.type === "text" && typeof first.text === "string") {
+              try {
+                const parsed = JSON.parse(first.text);
+                if (
+                  parsed && typeof parsed === "object" && !Array.isArray(parsed)
+                  && (addedInstructions.length === 0 || !Object.hasOwn(parsed, "instructions"))
+                  && (!includeProjectInstructions || !Object.hasOwn(parsed, "projectInstructions"))
+                ) {
+                  if (addedInstructions.length > 0) {
+                    parsed.instructions = Object.fromEntries(addedInstructions.map(([source, , guide]) => [source, guide]));
+                  }
+                  if (includeProjectInstructions) {
+                    parsed.projectInstructions = projectInstructions;
+                  }
+                  first.text = JSON.stringify(parsed);
+                  merged = true;
+                }
+              } catch {
+                // Non-JSON text output; fall back to appending separate text blocks.
+              }
+            }
+            if (!merged) {
+              for (const [source, version, guide] of addedInstructions) {
+                output.content.push({ type: "text", text: JSON.stringify({ source, version, instructions: guide }) });
+              }
+              if (includeProjectInstructions) {
+                output.content.push({ type: "text", text: JSON.stringify({ projectInstructions }) });
+              }
+            }
+          }
+        } else {
+          for (const [source, , guide] of addedInstructions) {
+            (output.instructions ??= {})[source] = guide;
+          }
+          if (includeProjectInstructions) {
+            output.projectInstructions = projectInstructions;
+          }
         }
         return response(action === "call" ? output : asText(output));
       } catch (error) {

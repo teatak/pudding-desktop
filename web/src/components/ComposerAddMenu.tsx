@@ -22,6 +22,7 @@ export function ComposerAddButton({
       size="icon"
       type="button"
       variant="ghost"
+      onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
     >
       {busy ? <Spinner className="size-4" /> : <Plus className="size-4" />}

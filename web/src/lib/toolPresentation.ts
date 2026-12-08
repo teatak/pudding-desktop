@@ -270,16 +270,45 @@ function metadataFor(name: string | undefined) {
   return current ? toolDisplayMetadata[current] : undefined;
 }
 
-// Presentation only: this identifies transport records, never grants permission
-// or associates an ACP call with a particular business tool invocation.
-export function puddingHostToolKind(name: string | undefined): "tools" | "call" | undefined {
-  const tool = name?.match(/^(?:codex\.|antigravity\.mcp_pudding_host_(?:[0-9a-f]{16}|[0-9a-hjkmnp-tv-z]{12})_)(\w+)$/)?.[1];
+const puddingHostServerPattern = /^pudding_host_(?:[0-9a-f]{16}|[0-9a-hjkmnp-tv-z]{12})$/;
+const puddingHostToolNamePattern = /^(?:codex\.|antigravity\.mcp_pudding_host_(?:[0-9a-f]{16}|[0-9a-hjkmnp-tv-z]{12})_)(\w+)$/;
+
+function recordArg(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+function hostToolKindForToolName(tool: unknown): "tools" | "call" | undefined {
   if (tool === "discover_tools" || tool === "pudding_tools") return "tools";
   if (tool === "run_tool" || tool === "pudding_call") return "call";
 }
 
-export function toolIcon(name: string | undefined): LucideIcon | typeof PluginIcon {
-  const hostTool = puddingHostToolKind(name);
+// Presentation only: this identifies transport records, never grants permission
+// or associates an ACP call with a particular business tool invocation.
+export function puddingHostToolKind(name: string | undefined, args?: unknown): "tools" | "call" | undefined {
+  const direct = hostToolKindForToolName(name?.match(puddingHostToolNamePattern)?.[1]);
+  if (direct) return direct;
+  if (name !== "antigravity.call_mcp_tool") return undefined;
+  const input = recordArg(args);
+  if (typeof input?.ServerName !== "string" || !puddingHostServerPattern.test(input.ServerName)) return undefined;
+  return hostToolKindForToolName(input.ToolName);
+}
+
+export function puddingHostToolArgs(name: string | undefined, args: unknown): Record<string, unknown> | undefined {
+  const input = recordArg(args);
+  if (!input) return undefined;
+  return name === "antigravity.call_mcp_tool" ? recordArg(input.Arguments) : input;
+}
+
+export function toolIcon(name: string | undefined, args?: unknown): LucideIcon | typeof PluginIcon {
+  const hostTool = puddingHostToolKind(name, args);
   if (hostTool === "tools") return BookOpen;
   if (hostTool === "call") return Plug;
   const metadata = metadataFor(name);
@@ -292,9 +321,9 @@ export function toolIcon(name: string | undefined): LucideIcon | typeof PluginIc
   return Wrench;
 }
 
-export function toolDisplayName(name: string | undefined, fallback: string, t: Translate) {
+export function toolDisplayName(name: string | undefined, fallback: string, t: Translate, args?: unknown) {
   if (!name) return fallback;
-  const hostTool = puddingHostToolKind(name);
+  const hostTool = puddingHostToolKind(name, args);
   if (hostTool) return t(hostTool === "tools" ? "transcript.toolPuddingCatalog" : "transcript.toolPuddingCall");
   if (name.startsWith("plugin_mcp__") || name.startsWith("app_mcp__")) return t("transcript.toolPluginMCP");
   const metadata = metadataFor(name);
