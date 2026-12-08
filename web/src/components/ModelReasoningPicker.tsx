@@ -967,11 +967,7 @@ function ModelEffortFlyout({
   const flyoutWidth = 112;
   const estimatedHeight = flyout.options.length * 30 + 10;
   const rightEdge = popoverRect ? popoverRect.right : flyout.anchorRect.right;
-  const leftEdge = popoverRect ? popoverRect.left : flyout.anchorRect.left;
-  const fitsRight = rightEdge + 6 + flyoutWidth <= window.innerWidth - 8;
-  const left = fitsRight
-    ? rightEdge + 6
-    : Math.max(8, leftEdge - flyoutWidth - 6);
+  const left = Math.max(8, Math.min(rightEdge + 6, window.innerWidth - flyoutWidth - 8));
   const top = Math.max(8, Math.min(flyout.anchorRect.top - 4, window.innerHeight - estimatedHeight - 8));
 
   return createPortal(

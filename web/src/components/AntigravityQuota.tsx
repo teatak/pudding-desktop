@@ -55,6 +55,7 @@ function QuotaPanel({ token, remote }: { token: string; remote: boolean }) {
   const quota = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => fetchLocalAgentQuota(token, { remote, signal }),
+    networkMode: "always",
     staleTime: 60_000,
     gcTime: Infinity,
     retry: false,
@@ -81,6 +82,9 @@ function QuotaPanel({ token, remote }: { token: string; remote: boolean }) {
       </div>
       {loading && !quota.data ? <p role="status" className="py-2 text-muted-foreground">{t("common.loading")}</p> : null}
       {error ? <p role="alert" className="py-2 text-muted-foreground">{t(quotaErrorKey(error))}</p> : null}
+      {!loading && !error && !quota.data?.groups.length ? (
+        <p role="status" className="py-2 text-muted-foreground">{t("picker.quotaUnavailable")}</p>
+      ) : null}
       {quota.data?.groups.map((group) => (
         <section key={group.name} className="border-t border-border/50 py-2">
           <h4 className="mb-1.5 font-medium text-foreground">{group.name}</h4>
