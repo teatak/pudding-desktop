@@ -63,10 +63,6 @@ import {
   projectGitPathsRequest,
   projectGitResolveConflictsRequest,
   projectGitRootRequest,
-  projectGitStashApplyRequest,
-  projectGitStashCreateRequest,
-  projectGitStashDropRequest,
-  projectGitStashes,
   projectGitStatus,
   projectSearchResponse,
   projectTreeResponse,
@@ -174,7 +170,6 @@ import {
   type ProjectGitCommitDiff,
   type ProjectGitCommitLog,
   type ProjectGitCommitLogEntry,
-  type ProjectGitStashEntry,
   type ProjectGitStatus,
   type ProjectGitStatusFile,
   type ProjectSearchMatch,
@@ -257,7 +252,6 @@ export type {
   ProjectGitCommitDiff,
   ProjectGitCommitLog,
   ProjectGitCommitLogEntry,
-  ProjectGitStashEntry,
   ProjectGitStatus,
   ProjectGitStatusFile,
   ProjectSearchMatch,
@@ -641,49 +635,6 @@ export function resolveProjectGitConflicts(
   return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/conflicts/resolve`, projectGitStatus, {
     method: "POST",
     body: JSON.stringify(projectGitResolveConflictsRequest.parse({ paths, rootID, strategy })),
-  });
-}
-
-export function listProjectGitStashes(token: string, sessionID: string, rootID: string) {
-  const params = new URLSearchParams({ rootID });
-  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/stashes?${params.toString()}`, projectGitStashes);
-}
-
-export function createProjectGitStash(
-  token: string,
-  sessionID: string,
-  rootID: string,
-  message?: string,
-  includeUntracked = true,
-): Promise<ProjectGitStatus> {
-  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/stashes`, projectGitStatus, {
-    method: "POST",
-    body: JSON.stringify(projectGitStashCreateRequest.parse({ rootID, ...(message ? { message } : {}), includeUntracked })),
-  });
-}
-
-export function applyProjectGitStash(
-  token: string,
-  sessionID: string,
-  rootID: string,
-  ref: string,
-  pop = false,
-): Promise<ProjectGitStatus> {
-  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/stashes/apply`, projectGitStatus, {
-    method: "POST",
-    body: JSON.stringify(projectGitStashApplyRequest.parse({ rootID, ref, ...(pop ? { pop: true } : {}) })),
-  });
-}
-
-export function dropProjectGitStash(
-  token: string,
-  sessionID: string,
-  rootID: string,
-  ref: string,
-): Promise<ProjectGitStatus> {
-  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/stashes/drop`, projectGitStatus, {
-    method: "POST",
-    body: JSON.stringify(projectGitStashDropRequest.parse({ rootID, ref })),
   });
 }
 
