@@ -309,7 +309,7 @@ export function BrowserToolbar({
         pending={openMutation.isPending}
       />
       {activeTab && /^https?:\/\//.test(activeTab.url || "") ? <LibraryFavoriteButton token={token} sessionID={sessionID} target={{kind:"web", url:activeTab.url!, title:activeTab.title}} /> : null}
-      <BrowserDownloads key={sessionID} active={active} sessionID={sessionID} />
+      <BrowserDownloads active={active} />
       <BrowserOptionsMenu
         active={active}
         activeTab={activeTab}

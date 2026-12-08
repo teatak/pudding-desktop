@@ -141,10 +141,12 @@ type ElectronDesktopBridge = {
     clear: (origin: string) => Promise<{origin: string}>;
   };
   browserDownloads?: {
-    list: (request:{sessionID:string}) => Promise<BrowserDownloadList>;
-    cancel: (request:{sessionID:string;downloadID:string}) => Promise<unknown>;
-    reveal: (request:{sessionID:string;downloadID:string}) => Promise<void>;
-    onChanged: (listener:(change:{sessionID:string})=>void) => () => void;
+    list: () => Promise<BrowserDownloadList>;
+    cancel: (request:{downloadID:string}) => Promise<unknown>;
+    reveal: (request:{downloadID:string}) => Promise<void>;
+    remove: (request:{downloadID:string}) => Promise<{removed:number}>;
+    clear: () => Promise<{removed:number}>;
+    onChanged: (listener:(change?:{sessionID?:string})=>void) => () => void;
   };
   browserPermissions?: {
     list: () => Promise<BrowserPermission[]>;

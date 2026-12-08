@@ -22,11 +22,13 @@ function readDownloadHistory(file) {
        !Number.isFinite(row.receivedBytes) || row.receivedBytes<0 || !Number.isFinite(row.totalBytes) || row.totalBytes<0 ||
        !Number.isFinite(Date.parse(row.startedAt))) throw new Error('invalid download history record');
     if(row.savePath!==undefined && (typeof row.savePath!=='string' || !path.isAbsolute(row.savePath) ||
-       path.basename(row.savePath)!==row.filename || !path.basename(path.dirname(row.savePath)).startsWith(`download-${row.id}-`))) throw new Error('invalid download history path');
+       path.basename(row.savePath)!==row.filename)) throw new Error('invalid download history path');
     if(row.state==='completed' && !row.savePath) throw new Error('completed download has no saved path');
     ids.add(row.id);
+    const parent=row.savePath?path.dirname(row.savePath):undefined;
+    const legacyDir=parent && path.basename(parent).startsWith(`download-${row.id}-`) ? parent : undefined;
     return {...Object.fromEntries(fields.filter(key=>row[key]!==undefined).map(key=>[key,row[key]])),
-      path:row.savePath,directory:row.savePath?path.dirname(row.savePath):undefined,item:null,contents:null};
+      path:row.savePath,directory:legacyDir,item:null,contents:null};
   });
 }
 function writeDownloadHistory(file, records) {

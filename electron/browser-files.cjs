@@ -110,7 +110,7 @@ class BrowserDownloads {
         if(record.state==='progressing') {
           record.state='failed';record.error='download interrupted when the application stopped';record.errorCode='interrupted_on_restart';record.finishedAt=new Date().toISOString();
         }
-        if(record.state!=='completed' && record.directory) this.removeRecoveredPartial(record);
+        if(record.state!=='completed' && (record.directory || record.path)) this.removeRecoveredPartial(record);
       }
       this.historyReadable=true;this.historyError=null;this.trimHistory();this.dirty=true;this.flush();
     } catch(error) {this.historyReadable=false;this.historyError={operation:'read',message:error.message};}
@@ -145,9 +145,10 @@ class BrowserDownloads {
     try {
       const root=this.directory();
       fs.mkdirSync(root,{recursive:true});
-      // Unique directory protects existing files even for identical filenames.
-      record.directory=fs.mkdtempSync(path.join(fs.realpathSync(root),`download-${id}-`));
-      record.path=path.join(record.directory,filename);
+      const realRoot=fs.realpathSync(root);
+      const uniqueFilename=this.allocateFilename(realRoot,filename);
+      record.filename=uniqueFilename;
+      record.path=path.join(realRoot,uniqueFilename);
       item.setSavePath(record.path);
     } catch (error) {
       record.state='failed';record.error=error.message;record.errorCode='save_failed';
@@ -180,9 +181,27 @@ class BrowserDownloads {
     });
     this.changed(record,true);
   }
+  allocateFilename(root, filename) {
+    const activePaths=new Set([...this.records.values()].map(item=>item.path).filter(Boolean));
+    const ext=path.extname(filename);
+    const stem=ext ? filename.slice(0,-ext.length) : filename;
+    for(let index=0;index<10000;index++) {
+      const candidate=index===0 ? filename : `${stem} (${index})${ext}`;
+      const fullPath=path.join(root,candidate);
+      if(!activePaths.has(fullPath) && !fs.existsSync(fullPath) && !fs.existsSync(fullPath+'.crdownload')) {
+        return candidate;
+      }
+    }
+    return `${stem}-${crypto.randomUUID().slice(0,8)}${ext}`;
+  }
   removePartial(record) {
     try {
-      if (record.directory) fs.rmSync(record.directory,{recursive:true,force:true});
+      if (record.directory) {
+        fs.rmSync(record.directory,{recursive:true,force:true});
+      } else if (record.path) {
+        fs.rmSync(record.path,{force:true});
+        fs.rmSync(record.path+'.crdownload',{force:true});
+      }
     } catch (error) {
       record.error=[record.error,`partial download cleanup failed: ${error.message}`].filter(Boolean).join('; ');
       return;
@@ -218,12 +237,18 @@ class BrowserDownloads {
   }
   removeRecoveredPartial(record) {
     // Recovery never recursively deletes a path taken from history. Only the
-    // two known file names in this download's own directory may be removed.
+    // two known file names inside the managed downloads root may be removed.
     try {
       const root=fs.realpathSync(this.directory());
-      if(path.dirname(record.directory)!==root || !fs.lstatSync(record.directory).isDirectory()) throw new Error('partial download directory is outside the managed location');
-      fs.rmSync(record.path,{force:true});fs.rmSync(record.path+'.crdownload',{force:true});
-      fs.rmdirSync(record.directory);record.path=undefined;
+      if(record.directory) {
+        if(path.dirname(record.directory)!==root || !fs.lstatSync(record.directory).isDirectory()) throw new Error('partial download directory is outside the managed location');
+        fs.rmSync(record.path,{force:true});fs.rmSync(record.path+'.crdownload',{force:true});
+        fs.rmdirSync(record.directory);record.path=undefined;
+      } else if(record.path) {
+        if(path.dirname(record.path)!==root) throw new Error('partial download directory is outside the managed location');
+        fs.rmSync(record.path,{force:true});fs.rmSync(record.path+'.crdownload',{force:true});
+        record.path=undefined;
+      }
     } catch(error) {
       if(error.code==='ENOENT') {record.path=undefined;return;}
       record.error=[record.error,`partial download cleanup failed: ${error.message}`].filter(Boolean).join('; ');
@@ -234,21 +259,45 @@ class BrowserDownloads {
     try {return fs.statSync(record.path).isFile() ? 'available' : 'unavailable';}
     catch(error) {return ['ENOENT','ENOTDIR'].includes(error.code)?'missing':'unavailable';}
   }
-  listForUI(sessionID) {
-    if(typeof sessionID!=='string' || !sessionID.trim()) throw new Error('download sessionID required');
+  listForUI() {
     if(!this.historyReadable) this.restoreHistory();
     this.flush();
-    const downloads=[...this.records.values()].filter(record=>record.sessionID===sessionID)
+    const downloads=[...this.records.values()]
       .sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))
       .map(record=>({...this.snapshot(record),fileStatus:this.fileStatus(record)}));
     return {downloads,historyError:this.historyError,historyLimit};
   }
-  reveal(sessionID, downloadID) {
+  cancelForUI(downloadID) {
     const record=this.records.get(downloadID);
-    if(!record || record.sessionID!==sessionID) throw new Error('browser download not found');
+    if(!record) throw new Error('browser download not found');
+    this.cancel(record);
+    return {download:this.snapshot(record)};
+  }
+  reveal(downloadID) {
+    const record=this.records.get(downloadID);
+    if(!record) throw new Error('browser download not found');
     const status=this.fileStatus(record);
     if(status!=='available') throw new Error(status==='missing'?'download file was moved or deleted':'download file is unavailable');
     this.revealFile(record.path);
+  }
+  remove(downloadID) {
+    const record=this.records.get(downloadID);
+    if(!record) throw new Error('browser download not found');
+    if(record.state==='progressing' || record.item) throw new Error('cannot remove active download');
+    this.records.delete(downloadID);
+    this.dirty=true;this.flush();this.onChanged({sessionID:record.sessionID});
+    return {removed:1};
+  }
+  clear() {
+    let removed=0;
+    for(const [id,record] of [...this.records.entries()]) {
+      if(record.state!=='progressing' && !record.item) {
+        this.records.delete(id);
+        removed++;
+      }
+    }
+    if(removed>0) {this.dirty=true;this.flush();this.onChanged({});}
+    return {removed};
   }
   snapshot(record) {
     const {item,contents,directory,path:savePath,...publicRecord}=record;

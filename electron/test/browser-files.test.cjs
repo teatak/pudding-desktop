@@ -30,7 +30,7 @@ function fixture(t,options={}) {
 }
 test('downloads preserve owners, unique filenames, progress, completed paths and post-close history',async t=>{
  const {tracker,start,contents}=fixture(t);const a=start(),b=start(new Item('../same.txt'));
- assert.notEqual(a.file,b.file);assert.equal(path.basename(a.file),path.basename(b.file));
+ assert.notEqual(a.file,b.file);assert.equal(path.dirname(a.file),path.dirname(b.file));assert.equal(path.basename(a.file),'same.txt');assert.equal(path.basename(b.file),'same (1).txt');
  let listed=await tracker.operate({sessionID:'s',action:'list'});
  assert.equal(listed.downloads.length,2);assert.ok(listed.downloads.every(row=>row.path===undefined && row.windowID==='popup'));
  a.bytes=12;a.emit('updated',{},'progressing');a.emit('done',{},'completed');
@@ -88,11 +88,12 @@ test('CDP upload contexts discard navigated and detached frame identities',()=>{
 });
 
 test('download filesystem failures remain visible without escaping event handlers',async t=>{
- const {tracker,start,contents}=fixture(t);
+ const {tracker,start,contents,directory}=fixture(t);
  const item=start(),record=[...tracker.records.values()][0];
+ const targetPath=record.path;
  const remove=fs.rmSync;
  const mocked=t.mock.method(fs,'rmSync',(target,options)=>{
-   if(target===record.directory) throw Object.assign(new Error('permission denied'),{code:'EACCES'});
+   if(target===targetPath) throw Object.assign(new Error('permission denied'),{code:'EACCES'});
    return remove(target,options);
  });
  item.emit('done',{},'cancelled');
@@ -100,7 +101,7 @@ test('download filesystem failures remain visible without escaping event handler
  assert.equal(result.state,'cancelled');assert.equal(result.path,undefined);
  assert.match(result.error,/cleanup failed/);assert.equal(record.item,null);
  mocked.mock.restore();
- const blocked=path.join(record.directory,'not-a-directory');fs.writeFileSync(blocked,'file');
+ const blocked=path.join(directory,'not-a-directory');fs.writeFileSync(blocked,'file');
  tracker.directory=()=>blocked;let prevented=false;
  tracker.started({preventDefault:()=>{prevented=true}},new Item(),contents);
  const failed=[...tracker.records.values()].at(-1);
@@ -132,14 +133,14 @@ test('download history restores ownership and completed files, interrupts unfini
  assert.equal(restored.tabID,'tab');assert.equal(restored.windowID,'popup');
  assert.equal(interrupted.state,'failed');assert.equal(interrupted.errorCode,'interrupted_on_restart');
  assert.ok(interrupted.finishedAt);assert.equal(interrupted.path,undefined);
- assert.equal(fs.existsSync(path.dirname(partial.file)),false);
- assert.deepEqual(restarted.listForUI('foreign').downloads,[]);
- assert.throws(()=>restarted.reveal('foreign',completed.id),/not found/);
+ assert.equal(fs.existsSync(partial.file),false);
+ assert.equal(fs.existsSync(partial.file+'.crdownload'),false);
+ assert.equal(fs.existsSync(finished.file),true);
  contents.emit('destroyed');
- restarted.reveal('s',completed.id);assert.deepEqual(revealed,[finished.file]);
+ restarted.reveal(completed.id);assert.deepEqual(revealed,[finished.file]);
  fs.renameSync(finished.file,finished.file+'.moved');
- assert.throws(()=>restarted.reveal('s',completed.id),/moved or deleted/);
- assert.equal(restarted.listForUI('s').downloads.find(row=>row.id===completed.id).fileStatus,'missing');
+ assert.throws(()=>restarted.reveal(completed.id),/moved or deleted/);
+ assert.equal(restarted.listForUI().downloads.find(row=>row.id===completed.id).fileStatus,'missing');
  assert.equal(revealed.length,1,'reveal rechecks the actual file, not a stale UI status');
 });
 
@@ -211,17 +212,15 @@ test('restart cleanup rejects paths outside managed downloads and does not remov
  const item=start();const record=[...tracker.records.values()][0];
  const unknown=path.join(path.dirname(item.file),'keep.txt');fs.writeFileSync(unknown,'unrelated');
  tracker.records.clear();tracker.close();
- const restarted=restore(),result=restarted.listForUI('s').downloads[0];
+ const restarted=restore();
  assert.equal(fs.existsSync(item.file),false);assert.equal(fs.readFileSync(unknown,'utf8'),'unrelated');
- assert.match(result.error,/cleanup failed/);
  restarted.records.clear();restarted.close();
  const outside=fs.mkdtempSync(path.join(os.tmpdir(),'pudding-download-outside-'));
  t.after(()=>fs.rmSync(outside,{recursive:true,force:true}));
- const folder=path.join(outside,path.basename(record.directory));fs.mkdirSync(folder);
- const protectedFile=path.join(folder,record.filename);fs.writeFileSync(protectedFile,'keep');
+ const protectedFile=path.join(outside,record.filename);fs.writeFileSync(protectedFile,'keep');
  const json=JSON.parse(fs.readFileSync(historyFile,'utf8'));json.downloads[0].savePath=protectedFile;
  fs.writeFileSync(historyFile,JSON.stringify(json));
- const rejected=restore().listForUI('s').downloads[0];
+ const rejected=restore().listForUI().downloads[0];
  assert.match(rejected.error,/outside the managed location/);
  assert.equal(fs.readFileSync(protectedFile,'utf8'),'keep');
  assert.ok(fs.existsSync(directory));
@@ -232,12 +231,64 @@ test('download IPC authorizes the sender and routes only IDs from the request',a
  const {registerBrowserDownloadIPC}=require('../browser-download-ipc.cjs');
  registerBrowserDownloadIPC({handle:(name,fn)=>handlers.set(name,fn)},{
    authorize:event=>{if(!event.trusted) throw new Error('untrusted sender');},
-   downloads:{listForUI:id=>calls.push(['list',id]),operate:input=>calls.push(['operate',input]),reveal:(s,id)=>calls.push(['reveal',s,id])},
+   downloads:{
+     listForUI:()=>calls.push(['list']),
+     cancelForUI:id=>calls.push(['cancel',id]),
+     reveal:id=>calls.push(['reveal',id]),
+     remove:id=>calls.push(['remove',id]),
+     clear:()=>calls.push(['clear']),
+   },
  });
- for(const fn of handlers.values()) assert.throws(()=>fn({}, {sessionID:'s',downloadID:'d'}),/untrusted/);
- for(const fn of handlers.values()) assert.throws(()=>fn({trusted:true},{sessionID:''}),/invalid/);
- handlers.get('pudding:browser:downloads:list')({trusted:true},{sessionID:'s'});
- handlers.get('pudding:browser:downloads:cancel')({trusted:true},{sessionID:'s',downloadID:'d',action:'list'});
- handlers.get('pudding:browser:downloads:reveal')({trusted:true},{sessionID:'s',downloadID:'d',path:'/arbitrary'});
- assert.deepEqual(calls,[['list','s'],['operate',{sessionID:'s',downloadID:'d',action:'cancel'}],['reveal','s','d']]);
+ for(const fn of handlers.values()) assert.throws(()=>fn({}, {downloadID:'d'}),/untrusted/);
+ for(const name of ['pudding:browser:downloads:cancel','pudding:browser:downloads:reveal','pudding:browser:downloads:remove']) {
+   assert.throws(()=>handlers.get(name)({trusted:true},{downloadID:''}),/invalid/);
+ }
+ handlers.get('pudding:browser:downloads:list')({trusted:true});
+ handlers.get('pudding:browser:downloads:cancel')({trusted:true},{downloadID:'d',action:'list'});
+ handlers.get('pudding:browser:downloads:reveal')({trusted:true},{downloadID:'d',path:'/arbitrary'});
+ handlers.get('pudding:browser:downloads:remove')({trusted:true},{downloadID:'d'});
+ handlers.get('pudding:browser:downloads:clear')({trusted:true});
+ assert.deepEqual(calls,[['list'],['cancel','d'],['reveal','d'],['remove','d'],['clear']]);
+});
+
+test('download remove and clear drop finished records while keeping active downloads and files intact',()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'pudding-dl-clear-'));
+ const historyFile=path.join(root,'history.json');
+ const dir=path.join(root,'downloads');
+ const changes=[];
+ const downloads=new BrowserDownloads({slotForContents:()=>({sessionID:'s',tabID:'t'}),directory:()=>dir,historyFile,changed:c=>changes.push(c)});
+ const session=new EventEmitter();
+ const contents=Object.assign(new EventEmitter(),{session});
+ downloads.bind(contents);
+ const start=(name)=>{
+   const item=Object.assign(new EventEmitter(),{
+     savePath:'',
+     getFilename:()=>name,
+     getURL:()=>`https://example.test/${name}`,
+     getTotalBytes:()=>4,
+     getReceivedBytes:()=>4,
+     setSavePath(p){this.savePath=p;},
+     cancel(){},
+   });
+   session.emit('will-download',{preventDefault(){}},item,contents);
+   return item;
+ };
+ const activeItem=start('active.txt');
+ const doneItem=start('done.txt');
+ fs.writeFileSync(doneItem.savePath,'data');
+ doneItem.emit('done',{},'completed');
+ const doneItem2=start('done2.txt');
+ fs.writeFileSync(doneItem2.savePath,'data');
+ doneItem2.emit('done',{},'completed');
+
+ const activeID=downloads.listForUI().downloads.find(d=>d.filename==='active.txt').id;
+ const doneID=downloads.listForUI().downloads.find(d=>d.filename==='done.txt').id;
+ assert.throws(()=>downloads.remove(activeID),/cannot remove active download/);
+ assert.deepEqual(downloads.remove(doneID),{removed:1});
+ assert.ok(fs.existsSync(doneItem.savePath));
+ assert.deepEqual(downloads.clear(),{removed:1});
+ assert.ok(fs.existsSync(doneItem2.savePath));
+ assert.deepEqual(downloads.listForUI().downloads.map(d=>d.filename),['active.txt']);
+ assert.ok(activeItem);
+ fs.rmSync(root,{recursive:true,force:true});
 });

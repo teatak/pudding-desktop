@@ -112,7 +112,6 @@ export default {
   "project.gitFetch": "업데이트 확인",
   "project.gitPull": "풀",
   "project.gitPush": "푸시",
-  "project.gitRemoteUnchecked": "아직 원격 저장소를 확인하지 않음",
   "project.gitRemoteChecked": "마지막 확인: {time}",
   "project.gitRemoteCheckFailed": "원격 저장소 확인 실패",
   "project.gitRemoteCounts": "풀 대기 {behind} · 푸시 대기 {ahead}",

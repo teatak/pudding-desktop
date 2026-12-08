@@ -112,7 +112,6 @@ export default {
   "project.gitFetch": "更新を確認",
   "project.gitPull": "プル",
   "project.gitPush": "プッシュ",
-  "project.gitRemoteUnchecked": "リモートは未確認",
   "project.gitRemoteChecked": "最終確認：{time}",
   "project.gitRemoteCheckFailed": "リモートの確認に失敗",
   "project.gitRemoteCounts": "プル待ち {behind} · プッシュ待ち {ahead}",

@@ -4,6 +4,8 @@ function bridge() {
   if(!value) throw new Error("Browser downloads require the desktop app");
   return value;
 }
-export const listBrowserDownloads=(sessionID:string)=>bridge().list({sessionID});
-export const cancelBrowserDownload=(sessionID:string,downloadID:string)=>bridge().cancel({sessionID,downloadID});
-export const revealBrowserDownload=(sessionID:string,downloadID:string)=>bridge().reveal({sessionID,downloadID});
+export const listBrowserDownloads=()=>bridge().list();
+export const cancelBrowserDownload=(downloadID:string)=>bridge().cancel({downloadID});
+export const revealBrowserDownload=(downloadID:string)=>bridge().reveal({downloadID});
+export const removeBrowserDownload=(downloadID:string)=>bridge().remove({downloadID});
+export const clearBrowserDownloads=()=>bridge().clear();

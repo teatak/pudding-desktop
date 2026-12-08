@@ -664,7 +664,7 @@ test('changing upstream invalidates the displayed check and checks the new targe
   ui.statuses.root = { ...ui.statuses.root, branch: 'other', upstream: 'elsewhere/other', ahead: 3, behind: 2 };
   await ui.refreshStatus();
   await waitFor(() => ui.calls.length === 2, 'changed upstream triggers its own check');
-  assert.ok(ui.container.textContent?.includes(translate('project.gitRemoteUnchecked')));
+  assert.equal(ui.container.textContent?.includes(translate('project.gitRemoteCounts', { ahead: 0, behind: 0 })), false);
   assert.equal(ui.container.textContent?.includes(translate('project.gitRemoteCounts', { ahead: 3, behind: 2 })), false);
   await act(async () => pending.resolve(Response.json(ui.statuses.root)));
   await waitFor(() => ui.container.textContent!.includes(translate('project.gitRemoteCounts', { ahead: 3, behind: 2 })), 'new counts appear after successful check');

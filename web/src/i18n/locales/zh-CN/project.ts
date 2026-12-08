@@ -112,7 +112,6 @@ export default {
   "project.gitFetch": "检查更新",
   "project.gitPull": "拉取",
   "project.gitPush": "推送",
-  "project.gitRemoteUnchecked": "尚未检查远端",
   "project.gitRemoteChecked": "上次检查：{time}",
   "project.gitRemoteCheckFailed": "远端检查失败",
   "project.gitRemoteCounts": "待拉取 {behind} · 待推送 {ahead}",

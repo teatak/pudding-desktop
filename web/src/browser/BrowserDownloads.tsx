@@ -1,57 +1,134 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
-import {Download, FolderOpen, RefreshCw, X} from "@/components/icons";
-import {cancelBrowserDownload, listBrowserDownloads, revealBrowserDownload} from "@/api/browserDownloads";
+import {Download, FolderClosed, RefreshCw, Trash2, X} from "@/components/icons";
+import {cancelBrowserDownload, clearBrowserDownloads, listBrowserDownloads, removeBrowserDownload, revealBrowserDownload} from "@/api/browserDownloads";
 import {queryKeys} from "@/api/queryKeys";
 import {desktopBridge, type BrowserDownload} from "@/lib/desktopBridge";
 import {formatBytes} from "@/lib/fileSize";
+import {cn} from "@/lib/utils";
 import {useI18n} from "@/i18n";
 import {ShellActionButton} from "@/components/ShellActionButton";
 import {Button} from "@/components/ui/button";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Spinner} from "@/components/Spinner";
 
-export function BrowserDownloads({sessionID, active}:{sessionID:string; active:boolean}) {
+const progressRingCircumference = 2 * Math.PI * 10;
+
+export function BrowserDownloads({active}:{active:boolean}) {
   const {t}=useI18n();
+  const client=useQueryClient();
+  const bridge=desktopBridge()?.browserDownloads;
   const [open,setOpen]=useState(false);
-  useEffect(()=>{setOpen(false);},[active,sessionID]);
-  if(!desktopBridge()?.browserDownloads) return null;
+  const [hasUnseen,setHasUnseen]=useState(false);
+  const openRef=useRef(open);
+  openRef.current=open;
+  useEffect(()=>{if(!active) setOpen(false);},[active]);
+  useEffect(()=>{if(open) setHasUnseen(false);},[open]);
+  useEffect(()=>{
+    if(!bridge || !active) return;
+    return bridge.onChanged(()=>{
+      void client.invalidateQueries({queryKey:queryKeys.browserDownloads()});
+      if(!openRef.current) setHasUnseen(true);
+    });
+  },[active,bridge,client]);
+  const downloads=useQuery({
+    enabled:active && Boolean(bridge),
+    queryKey:queryKeys.browserDownloads(),
+    queryFn:()=>listBrowserDownloads(),
+    refetchInterval:(query)=>((query.state.data?.downloads || []).some(record=>record.state==='progressing') ? 1500 : false),
+  });
+  if(!bridge) return null;
+  const records=downloads.data?.downloads || [];
+  const activeRecords=records.filter(record=>record.state==='progressing');
+  const isDownloading=activeRecords.length>0;
+  const totalBytes=activeRecords.reduce((sum,item)=>sum+(item.totalBytes>0?item.totalBytes:0),0);
+  const receivedBytes=activeRecords.reduce((sum,item)=>sum+(item.totalBytes>0?Math.min(item.receivedBytes,item.totalBytes):0),0);
+  const progress=totalBytes>0?Math.min(1,receivedBytes/totalBytes):null;
+  const showBadge=!isDownloading && hasUnseen && records.length>0;
   return <Popover open={active && open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <ShellActionButton aria-label={t("browser.downloadsTitle")} disabled={!active} size="icon-sm" className="h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground">
+      <ShellActionButton
+        aria-label={isDownloading ? `${t("browser.downloadsTitle")} (${activeRecords.length})` : t("browser.downloadsTitle")}
+        data-download-indicator={isDownloading ? "progressing" : showBadge ? "unseen" : "idle"}
+        disabled={!active}
+        size="icon-sm"
+        className={cn(
+          "relative h-7 w-7 shrink-0 rounded-md transition-colors",
+          isDownloading ? "text-primary hover:text-primary" : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        {isDownloading ? (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className={cn("pointer-events-none absolute inset-0.5 size-6 -rotate-90", progress===null && "animate-spin")}
+          >
+            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" className="opacity-20" />
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeDasharray={progressRingCircumference}
+              strokeDashoffset={progress===null ? progressRingCircumference*0.7 : progressRingCircumference*(1-progress)}
+            />
+          </svg>
+        ) : null}
         <Download className="size-3.5" />
+        {showBadge ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-emerald-500 ring-2 ring-background"
+          />
+        ) : null}
       </ShellActionButton>
     </PopoverTrigger>
     <PopoverContent align="end" className="w-80 max-w-[var(--radix-popover-content-available-width)] p-0" aria-label={t("browser.downloadsTitle")}>
-      <BrowserDownloadList key={sessionID} sessionID={sessionID} />
+      <BrowserDownloadList />
     </PopoverContent>
   </Popover>;
 }
 
-export function BrowserDownloadList({sessionID}:{sessionID:string}) {
+export function BrowserDownloadList() {
   const {t,locale}=useI18n();
   const client=useQueryClient();
   const [limit,setLimit]=useState(20);
   const [actionError,setActionError]=useState<string | null>(null);
-  const downloads=useQuery({queryKey:queryKeys.browserDownloads(sessionID),queryFn:()=>listBrowserDownloads(sessionID),refetchInterval:2000});
+  const downloads=useQuery({queryKey:queryKeys.browserDownloads(),queryFn:()=>listBrowserDownloads(),refetchInterval:2000});
   const bridge=desktopBridge()?.browserDownloads;
-  useEffect(()=>bridge?.onChanged(change=>{
-    if(change.sessionID===sessionID) void client.invalidateQueries({queryKey:queryKeys.browserDownloads(sessionID)});
-  }),[bridge,client,sessionID]);
-  const refresh=()=>client.invalidateQueries({queryKey:queryKeys.browserDownloads(sessionID)});
+  useEffect(()=>bridge?.onChanged(()=>{
+    void client.invalidateQueries({queryKey:queryKeys.browserDownloads()});
+  }),[bridge,client]);
+  const refresh=()=>client.invalidateQueries({queryKey:queryKeys.browserDownloads()});
   const action=useMutation({
-    mutationFn:({id,type}:{id:string;type:"cancel" | "reveal"})=>type==='cancel'?cancelBrowserDownload(sessionID,id):revealBrowserDownload(sessionID,id),
+    mutationFn:({id,type}:{id?:string;type:"cancel" | "reveal" | "remove" | "clear"})=>{
+      if(type==='cancel') return cancelBrowserDownload(id!);
+      if(type==='reveal') return revealBrowserDownload(id!);
+      if(type==='remove') return removeBrowserDownload(id!);
+      return clearBrowserDownloads();
+    },
     onMutate:()=>setActionError(null),
     onSuccess:refresh,
     onError:(_error,variables)=>{setActionError(variables.type);void refresh();},
   });
-  const records=(downloads.data?.downloads || []).filter(record=>record.sessionID===sessionID);
+  const records=downloads.data?.downloads || [];
+  const clearableCount=records.filter(record=>record.state!=='progressing').length;
   return <section className="min-w-0">
     <header className="flex items-center justify-between border-b px-3 py-1.5">
       <h2 className="font-medium">{t("browser.downloadsTitle")}</h2>
-      <Button variant="ghost" size="icon-sm" aria-label={t("browser.downloadsRefresh")} onClick={()=>void downloads.refetch()} disabled={downloads.isFetching}>
-        {downloads.isFetching?<Spinner />:<RefreshCw className="size-4" />}
-      </Button>
+      <div className="flex items-center gap-0.5">
+        {clearableCount>0 ? (
+          <Button variant="ghost" size="icon-sm" data-download-action="clear" aria-label={t("browser.downloadsClear")} title={t("browser.downloadsClear")} onClick={()=>action.mutate({type:'clear'})} disabled={action.isPending}>
+            <Trash2 className="size-3.5" />
+          </Button>
+        ) : null}
+        <Button variant="ghost" size="icon-sm" aria-label={t("browser.downloadsRefresh")} onClick={()=>void downloads.refetch()} disabled={downloads.isFetching}>
+          {downloads.isFetching?<Spinner />:<RefreshCw className="size-3.5" />}
+        </Button>
+      </div>
     </header>
     {downloads.data?.historyError && <p role="alert" className="border-b px-3 py-2 text-xs text-destructive">{t(`browser.downloadsHistory_${downloads.data.historyError.operation}`)}</p>}
     {actionError && <p role="alert" className="border-b px-3 py-2 text-xs text-destructive">{t(`browser.downloadsAction_${actionError}`)}</p>}
@@ -68,8 +145,12 @@ export function BrowserDownloadList({sessionID}:{sessionID:string}) {
           return <li key={record.id} data-download-id={record.id} className="grid min-w-0 gap-1 px-3 py-2">
             <div className="flex min-w-0 items-start justify-between gap-2">
               <div className="min-w-0 break-words font-medium">{record.filename}</div>
-              {running?<Button variant="ghost" size="icon-sm" data-download-action="cancel" aria-label={`${t("browser.downloadsCancel")} ${record.filename}`} disabled={action.isPending} onClick={()=>action.mutate({id:record.id,type:'cancel'})}><X className="size-4" /></Button>:
-                record.state==='completed'?<Button variant="ghost" size="icon-sm" data-download-action="reveal" aria-label={`${t("browser.downloadsReveal")} ${record.filename}`} disabled={action.isPending || record.fileStatus!=='available'} onClick={()=>action.mutate({id:record.id,type:'reveal'})}><FolderOpen className="size-4" /></Button>:null}
+              <div className="flex shrink-0 items-center gap-0.5">
+                {running?<Button variant="ghost" size="icon-sm" data-download-action="cancel" aria-label={`${t("browser.downloadsCancel")} ${record.filename}`} disabled={action.isPending} onClick={()=>action.mutate({id:record.id,type:'cancel'})}><X className="size-4" /></Button>:<>
+                  {record.state==='completed'?<Button variant="ghost" size="icon-sm" data-download-action="reveal" aria-label={`${t("browser.downloadsReveal")} ${record.filename}`} disabled={action.isPending || record.fileStatus!=='available'} onClick={()=>action.mutate({id:record.id,type:'reveal'})}><FolderClosed className="size-3.5" /></Button>:null}
+                  <Button variant="ghost" size="icon-sm" data-download-action="remove" aria-label={`${t("browser.downloadsRemove")} ${record.filename}`} title={t("browser.downloadsRemove")} disabled={action.isPending} onClick={()=>action.mutate({id:record.id,type:'remove'})}><X className="size-3.5 text-muted-foreground" /></Button>
+                </>}
+              </div>
             </div>
             <div className="truncate text-xs text-muted-foreground" title={sourceLabel(record)}>{t(record.windowID?"browser.downloadsPopup":"browser.downloadsTab")} · {sourceLabel(record)}</div>
             <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">

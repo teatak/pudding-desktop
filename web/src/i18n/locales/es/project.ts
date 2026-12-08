@@ -112,7 +112,6 @@ export default {
   "project.gitFetch": "Buscar actualizaciones",
   "project.gitPull": "Traer cambios",
   "project.gitPush": "Enviar cambios",
-  "project.gitRemoteUnchecked": "Remoto aún sin comprobar",
   "project.gitRemoteChecked": "Última comprobación: {time}",
   "project.gitRemoteCheckFailed": "Falló la comprobación del remoto",
   "project.gitRemoteCounts": "Por traer: {behind} · Por enviar: {ahead}",

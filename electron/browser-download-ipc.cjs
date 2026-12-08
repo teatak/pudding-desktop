@@ -1,12 +1,13 @@
 function registerBrowserDownloadIPC(ipc, {downloads, authorize}) {
   const request=(event,input,withID=false)=>{
     authorize(event);
-    if(!input || typeof input.sessionID!=='string' || !input.sessionID.trim() ||
-       (withID && (typeof input.downloadID!=='string' || !input.downloadID))) throw new Error('invalid download request');
-    return {sessionID:input.sessionID,downloadID:input.downloadID};
+    if(withID && (!input || typeof input.downloadID!=='string' || !input.downloadID.trim())) throw new Error('invalid download request');
+    return {downloadID:input?.downloadID};
   };
-  ipc.handle('pudding:browser:downloads:list',(event,input)=>downloads.listForUI(request(event,input).sessionID));
-  ipc.handle('pudding:browser:downloads:cancel',(event,input)=>downloads.operate({...request(event,input,true),action:'cancel'}));
-  ipc.handle('pudding:browser:downloads:reveal',(event,input)=>{const {sessionID,downloadID}=request(event,input,true);return downloads.reveal(sessionID,downloadID);});
+  ipc.handle('pudding:browser:downloads:list',(event,input)=>{request(event,input);return downloads.listForUI();});
+  ipc.handle('pudding:browser:downloads:cancel',(event,input)=>downloads.cancelForUI(request(event,input,true).downloadID));
+  ipc.handle('pudding:browser:downloads:reveal',(event,input)=>downloads.reveal(request(event,input,true).downloadID));
+  ipc.handle('pudding:browser:downloads:remove',(event,input)=>downloads.remove(request(event,input,true).downloadID));
+  ipc.handle('pudding:browser:downloads:clear',(event,input)=>{request(event,input);return downloads.clear();});
 }
 module.exports={registerBrowserDownloadIPC};

@@ -107,6 +107,8 @@ contextBridge.exposeInMainWorld("puddingElectronDesktop", {
     list: request => ipcRenderer.invoke('pudding:browser:downloads:list',request),
     cancel: request => ipcRenderer.invoke('pudding:browser:downloads:cancel',request),
     reveal: request => ipcRenderer.invoke('pudding:browser:downloads:reveal',request),
+    remove: request => ipcRenderer.invoke('pudding:browser:downloads:remove',request),
+    clear: request => ipcRenderer.invoke('pudding:browser:downloads:clear',request),
     onChanged: listener => {
       const wrapped = (_event,change) => listener(change);
       ipcRenderer.on('pudding:browser:downloads-changed',wrapped);

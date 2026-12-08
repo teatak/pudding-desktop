@@ -112,7 +112,6 @@ export default {
   "project.gitFetch": "Rechercher des mises à jour",
   "project.gitPull": "Récupérer les changements",
   "project.gitPush": "Envoyer les changements",
-  "project.gitRemoteUnchecked": "Dépôt distant pas encore vérifié",
   "project.gitRemoteChecked": "Dernière vérification : {time}",
   "project.gitRemoteCheckFailed": "Échec de la vérification du dépôt distant",
   "project.gitRemoteCounts": "À récupérer : {behind} · À envoyer : {ahead}",

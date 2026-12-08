@@ -637,21 +637,15 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                   ) : null}
                   {upstreamHint ? (
                     <p className="text-[11px] leading-snug text-muted-foreground">{upstreamHint}</p>
-                  ) : !remoteCheck?.error ? (
-                    remoteChecked ? (
-                      !status.clean || status.behind > 0 || status.ahead > 0 ? (
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                          <span className="min-w-0 truncate">{t("project.gitRemoteCounts", { behind: status.behind, ahead: status.ahead })}</span>
-                          {checkedTime ? (
-                            <AppTooltip content={checkedLabel!}>
-                              <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/75">{checkedTime}</span>
-                            </AppTooltip>
-                          ) : null}
-                        </div>
-                      ) : null
-                    ) : (
-                      <p className="text-[11px] text-muted-foreground">{t("project.gitRemoteUnchecked")}</p>
-                    )
+                  ) : !remoteCheck?.error && remoteChecked && (!status.clean || status.behind > 0 || status.ahead > 0) ? (
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span className="min-w-0 truncate">{t("project.gitRemoteCounts", { behind: status.behind, ahead: status.ahead })}</span>
+                      {checkedTime ? (
+                        <AppTooltip content={checkedLabel!}>
+                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/75">{checkedTime}</span>
+                        </AppTooltip>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
                 {operationLabel && !inlineButtonOperations.has(operationLabel) ? <div role="status" className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground"><Spinner className="size-3.5" />{t("project.gitOperationRunning", { operation: t(operationLabel) })}</div> : null}
