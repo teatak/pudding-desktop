@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getProjectGitDiff } from "@/api/client";
+import { APIError, getProjectGitDiff } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
+import { Check } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { DiffViewer, DiffViewToggle } from "@/components/diff/DiffViewer";
 import { useI18n } from "@/i18n";
@@ -27,6 +28,13 @@ export function ProjectGitDiffViewer({ active, selection, sessionID, token }: {
     staleTime: 0,
   });
   const diff = diffQuery.data;
+  const noLongerChanged = diffQuery.error instanceof APIError
+    && diffQuery.error.code === "path_not_authorized"
+    && (
+      diffQuery.error.detail === "Git change is no longer available"
+      || diffQuery.error.detail === "File has no staged changes"
+      || diffQuery.error.detail === "File has no unstaged changes"
+    );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[var(--workspace-file-editor-background)]">
@@ -41,6 +49,13 @@ export function ProjectGitDiffViewer({ active, selection, sessionID, token }: {
       <div className="relative min-h-0 flex-1 bg-[var(--workspace-file-editor-background)]">
         {diffQuery.isLoading ? (
           <ProjectGitDiffStatus><Spinner className="size-6" />{t("common.loading")}</ProjectGitDiffStatus>
+        ) : noLongerChanged ? (
+          <ProjectGitDiffStatus>
+            <div className="flex size-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+              <Check className="size-4" />
+            </div>
+            <span>{t(selection.staged ? "project.gitDiffNoStagedChanges" : "project.gitDiffNoUnstagedChanges")}</span>
+          </ProjectGitDiffStatus>
         ) : diffQuery.isError ? (
           <ProjectGitDiffStatus>{projectGitReadError(diffQuery.error, t)}</ProjectGitDiffStatus>
         ) : diff?.binary ? (

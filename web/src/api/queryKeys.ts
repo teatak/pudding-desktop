@@ -24,7 +24,11 @@ export const queryKeys = {
   projectGitStatus: (sessionID: string, rootID: string) => ["session", sessionID, "project", "git", "status", rootID] as const,
   projectGitOperation: (sessionID: string) => ["session", sessionID, "project", "git", "operation"] as const,
   projectGitBranches: (sessionID: string, rootID: string) => ["session", sessionID, "project", "git", "branches", rootID] as const,
-  projectGitLog: (sessionID: string, rootID: string) => ["session", sessionID, "project", "git", "log", rootID] as const,
+  projectGitLog: (sessionID: string, rootID: string, limit?: number) => (
+    limit === undefined
+      ? ["session", sessionID, "project", "git", "log", rootID] as const
+      : ["session", sessionID, "project", "git", "log", rootID, limit] as const
+  ),
   projectGitCommitDiff: (sessionID: string, rootID: string, hash: string) => ["session", sessionID, "project", "git", "commit-diff", rootID, hash] as const,
   projectGitCommitFileDiff: (sessionID: string, rootID: string, hash: string, path: string) => ["session", sessionID, "project", "git", "commit-file-diff", rootID, hash, path] as const,
   projectGitDiff: (sessionID: string, rootID: string, path: string, staged: boolean) => ["session", sessionID, "project", "git", "diff", rootID, path, staged] as const,

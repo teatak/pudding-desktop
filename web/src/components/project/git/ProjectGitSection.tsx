@@ -310,10 +310,15 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
   });
   const activeLogRootID = active && activeRepository?.status?.available ? activeRepository.root.id : undefined;
+  const [commitLimit, setCommitLimit] = useState(10);
+  useEffect(() => {
+    setCommitLimit(10);
+  }, [activeLogRootID]);
   const logQuery = useQuery({
-    queryKey: queryKeys.projectGitLog(sessionID, activeLogRootID ?? ""),
-    queryFn: () => getProjectGitLog(token, sessionID, activeLogRootID!, 10),
+    queryKey: queryKeys.projectGitLog(sessionID, activeLogRootID ?? "", commitLimit),
+    queryFn: () => getProjectGitLog(token, sessionID, activeLogRootID!, commitLimit),
     enabled: Boolean(activeLogRootID),
+    placeholderData: (previous) => previous,
     staleTime: 15_000,
   });
   const remoteMutation = useMutation({
@@ -634,14 +639,16 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                     <p className="text-[11px] leading-snug text-muted-foreground">{upstreamHint}</p>
                   ) : !remoteCheck?.error ? (
                     remoteChecked ? (
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                        <span className="min-w-0 truncate">{t("project.gitRemoteCounts", { behind: status.behind, ahead: status.ahead })}</span>
-                        {checkedTime ? (
-                          <AppTooltip content={checkedLabel!}>
-                            <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/75">{checkedTime}</span>
-                          </AppTooltip>
-                        ) : null}
-                      </div>
+                      !status.clean || status.behind > 0 || status.ahead > 0 ? (
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <span className="min-w-0 truncate">{t("project.gitRemoteCounts", { behind: status.behind, ahead: status.ahead })}</span>
+                          {checkedTime ? (
+                            <AppTooltip content={checkedLabel!}>
+                              <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/75">{checkedTime}</span>
+                            </AppTooltip>
+                          ) : null}
+                        </div>
+                      ) : null
                     ) : (
                       <p className="text-[11px] text-muted-foreground">{t("project.gitRemoteUnchecked")}</p>
                     )
@@ -855,12 +862,15 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                 />
               ) : null}
               <ProjectGitRecentCommits
+                canLoadMore={(logQuery.data?.commits.length ?? 0) >= commitLimit && commitLimit < 50}
                 collapsed={commitsCollapsed}
                 commits={logQuery.data?.commits}
                 gitWrite={gitWrite}
                 height={commitsHeight}
                 loading={logQuery.isLoading}
+                loadingMore={logQuery.isFetching && !logQuery.isLoading}
                 pending={repositoryPending}
+                onLoadMore={() => setCommitLimit((current) => Math.min(50, current + 20))}
                 onToggleCollapsed={() => setCommitsCollapsed((value) => !value)}
                 onSelectCommit={(commit, pinned) => {
                   onOpenCommit?.({
@@ -1307,24 +1317,30 @@ function GitDiscardDialog({ pending, request, onCancel, onConfirm }: {
 }
 
 function ProjectGitRecentCommits({
+  canLoadMore,
   collapsed,
   commits,
   gitWrite,
   height,
   loading,
+  loadingMore,
   pending,
   onAmend,
+  onLoadMore,
   onSelectCommit,
   onToggleCollapsed,
   onUndo,
 }: {
+  canLoadMore: boolean;
   collapsed: boolean;
   commits?: ProjectGitCommitLogEntry[];
   gitWrite: boolean;
   height: number;
   loading: boolean;
+  loadingMore: boolean;
   pending: boolean;
   onAmend: (commit: ProjectGitCommitLogEntry) => void;
+  onLoadMore: () => void;
   onSelectCommit: (commit: ProjectGitCommitLogEntry, pinned: boolean) => void;
   onToggleCollapsed: () => void;
   onUndo: (commit: ProjectGitCommitLogEntry) => void;
@@ -1388,6 +1404,7 @@ function ProjectGitRecentCommits({
                   >
                     <button
                       type="button"
+                      title={`${commit.subject}\n${commit.shortHash} · ${commit.author}`}
                       className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                       onClick={() => onSelectCommit(commit, false)}
                       onDoubleClick={() => onSelectCommit(commit, true)}
@@ -1430,9 +1447,6 @@ function ProjectGitRecentCommits({
                           </AppTooltip>
                         </div>
                       ) : null}
-                      <span className={cn("font-mono text-[10px] tabular-nums text-muted-foreground/75", canRewrite && "group-hover/commit:hidden group-focus-within/commit:hidden")}>
-                        {commit.shortHash}
-                      </span>
                       <span className={cn("text-[10px] tabular-nums text-muted-foreground/65", canRewrite && "group-hover/commit:hidden group-focus-within/commit:hidden")}>
                         {formatRelativeTime(commit.authoredAt)}
                       </span>
@@ -1440,6 +1454,17 @@ function ProjectGitRecentCommits({
                   </div>
                 );
               })}
+              {canLoadMore ? (
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={onLoadMore}
+                  className="mt-1 flex h-6 w-full items-center justify-center gap-1.5 rounded-md text-[11px] text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground disabled:opacity-50"
+                >
+                  {loadingMore ? <Spinner className="size-3" /> : null}
+                  {t("project.gitLoadMoreCommits")}
+                </button>
+              ) : null}
             </div>
           )}
         </div>
