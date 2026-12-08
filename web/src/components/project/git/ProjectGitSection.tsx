@@ -10,9 +10,11 @@ import {
   GitBranch,
   GitCommitHorizontal,
   Minus,
+  Pencil,
   Plus,
   RefreshCw,
   Undo2,
+  X,
 } from "@/components/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commitGitOnce, forgetGitAttempt, gitCommitAttempt } from "@/lib/projectGitRequests";
@@ -25,13 +27,16 @@ import {
   discardProjectGit,
   fetchProjectGit,
   generateProjectGitCommitMessage,
+  getProjectGitLog,
   getSettings,
   initializeProjectGit,
   publishProjectGit,
   pullProjectGit,
   pushProjectGit,
   stageProjectGit,
+  undoProjectGitCommit,
   unstageProjectGit,
+  type ProjectGitCommitLogEntry,
   type ProjectGitStatus,
   type ProjectGitStatusFile,
 } from "@/api/client";
@@ -69,7 +74,7 @@ import { cn } from "@/lib/utils";
 
 import { projectFileName } from "../projectPaths";
 import { ProjectFileTypeIcon } from "../ProjectFileTypeIcon";
-import type { ProjectGitDiffSelection, ProjectSelection } from "../types";
+import type { ProjectGitCommitSelection, ProjectGitDiffSelection, ProjectSelection } from "../types";
 import { projectGitOperationError, projectGitReadError } from "../projectErrors";
 import { isProjectGitStaged, isProjectGitWorking, projectGitStatusLabel, projectGitStatusTone } from "./gitStatus";
 import { CommitMessageGenerator, type CommitModel } from "./CommitMessageGenerator";
@@ -101,7 +106,7 @@ function projectGitBranchStatusSuffix(status?: ProjectGitStatus): string {
   return "*";
 }
 
-export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repositories, sessionID, token, uiState, onUIStateChange, onOpenDiff, onOpenFile }: {
+export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repositories, sessionID, token, uiState, onUIStateChange, onOpenCommit, onOpenDiff, onOpenFile }: {
   active?: boolean;
   dirtyRootIDs: ReadonlySet<string>;
   projectID?: string;
@@ -110,6 +115,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   token: string;
   uiState: ProjectGitUIState;
   onUIStateChange: (update: (current: ProjectGitUIState) => ProjectGitUIState) => void;
+  onOpenCommit?: (selection: ProjectGitCommitSelection, pinned: boolean) => void;
   onOpenDiff: (selection: ProjectGitDiffSelection, pinned: boolean) => void;
   onOpenFile?: (selection: ProjectSelection, pinned: boolean) => void;
 }) {
@@ -139,6 +145,8 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   const setSelectedRootID = (rootID: string) => onUIStateChange((current) => ({ ...current, selectedRootID: rootID }));
   const [openBranchPickerRootID, setOpenBranchPickerRootID] = useState<string>();
   const [reposCollapsed, setReposCollapsed] = useState(false);
+  const [commitsCollapsed, setCommitsCollapsed] = useState(false);
+  const [amendRootIDs, setAmendRootIDs] = useState<Record<string, boolean>>({});
   const inputRefs = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const [discardRequest, setDiscardRequest] = useState<GitDiscardRequest>();
   const loading = repositories.length > 0 && repositories.every((repository) => repository.loading);
@@ -163,6 +171,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   const applyStatus = (status: ProjectGitStatus, worktreeChanged = false) => {
     queryClient.setQueryData(queryKeys.projectGitStatus(sessionID, status.rootID), status);
     void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git", "diff", status.rootID] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.projectGitLog(sessionID, status.rootID) });
     if (worktreeChanged) {
       void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "file"] });
       void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "tree"] });
@@ -205,15 +214,54 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   const commitMutation = useMutation({
     mutationKey,
     meta: { label: "project.gitCommit" },
-    mutationFn: ({ message, rootID, stageAll, expectedRevision }: { message: string; rootID: string; stageAll: boolean; expectedRevision: string }) => (
-      commitGitOnce(queryClient, token, sessionID, rootID, { message, stageAll, expectedRevision })
+    mutationFn: ({ message, rootID, stageAll, amend, expectedRevision }: { message: string; rootID: string; stageAll: boolean; amend?: boolean; expectedRevision: string }) => (
+      commitGitOnce(queryClient, token, sessionID, rootID, { message, stageAll, amend, expectedRevision })
     ),
     onSuccess: (status) => {
       applyStatus(status);
       setCommitMessages((current) => ({ ...current, [status.rootID]: "" }));
+      setAmendRootIDs((current) => {
+        if (!current[status.rootID]) return current;
+        const next = { ...current };
+        delete next[status.rootID];
+        return next;
+      });
     },
     onError: (error) => toast.error(projectGitOperationError(error, t)),
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
+  });
+  const undoCommitMutation = useMutation({
+    mutationKey,
+    meta: { label: "project.gitUndoCommit" },
+    mutationFn: ({ rootID, expectedRevision }: { rootID: string; expectedRevision?: string; subject?: string }) =>
+      undoProjectGitCommit(
+        token,
+        sessionID,
+        rootID,
+        expectedRevision ? { clientRequestID: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, expectedRevision } : undefined,
+      ),
+    onSuccess: (status, { subject }) => {
+      applyStatus(status);
+      setAmendRootIDs((current) => {
+        if (!current[status.rootID]) return current;
+        const next = { ...current };
+        delete next[status.rootID];
+        return next;
+      });
+      if (subject) {
+        setCommitMessages((current) => (current[status.rootID]?.trim() ? current : { ...current, [status.rootID]: subject }));
+      }
+      toast.success(t("project.gitCommitUndone"));
+    },
+    onError: (error) => toast.error(projectGitOperationError(error, t)),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
+  });
+  const activeLogRootID = active && activeRepository?.status?.available ? activeRepository.root.id : undefined;
+  const logQuery = useQuery({
+    queryKey: queryKeys.projectGitLog(sessionID, activeLogRootID ?? ""),
+    queryFn: () => getProjectGitLog(token, sessionID, activeLogRootID!, 10),
+    enabled: Boolean(activeLogRootID),
+    staleTime: 15_000,
   });
   const remoteMutation = useMutation({
     mutationKey,
@@ -331,10 +379,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           <div className="space-y-0.5 px-2 py-1">
             {(reposCollapsed && repositories.length > 1 && activeRepository ? [activeRepository] : repositories).map((repo) => {
               const isSelected = repo.root.id === activeRepository?.root.id;
-              const status = repo.status;
               const repoPending = Boolean(generatingRootIDs[repo.root.id]) || pendingRoots.includes(repo.root.id);
-              const check = remoteChecks[repo.root.id];
-              const remoteChecked = Boolean(check?.checkedAt && !check.error && check.upstream === status?.upstream && !status?.upstreamMissing);
 
               return (
                 <ProjectGitRepositoryRow
@@ -345,7 +390,6 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                   isSelected={isSelected}
                   multiRepo={repositories.length > 1}
                   pending={repoPending}
-                  remoteChecked={remoteChecked}
                   repo={repo}
                   sessionID={sessionID}
                   token={token}
@@ -423,12 +467,14 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           const pushing = operationLabel === "project.gitPush" || operationLabel === "project.gitPublishBranch";
           const isSyncedWithRemote = Boolean(remoteCountsKnown && status.ahead === 0 && status.behind === 0);
           const nothingToPush = Boolean(status.upstream && !status.upstreamMissing && status.ahead === 0);
-          const canCommit = Boolean(message.trim()) && Boolean(attempt || status.revision && status.fileCount > 0 && status.conflictedCount === 0) && !repositoryPending;
+          const isAmend = Boolean(amendRootIDs[repository.root.id]);
+          const effectiveCommitLabel = isAmend ? t("project.gitAmendCommit") : commitLabel;
+          const canCommit = Boolean(message.trim()) && Boolean(attempt || (status.revision && status.conflictedCount === 0 && (isAmend || status.fileCount > 0))) && !repositoryPending;
           const commit = (stageAll: boolean) => {
             if (gitWrite && canCommit) {
               setSelectedRootID(repository.root.id);
               setCommitMessages((current) => ({ ...current, [repository.root.id]: message }));
-              commitMutation.mutate({ message: message.trim(), rootID: repository.root.id, stageAll, expectedRevision: status.revision! });
+              commitMutation.mutate({ message: message.trim(), rootID: repository.root.id, stageAll, amend: isAmend, expectedRevision: status.revision! });
             }
           };
 
@@ -511,14 +557,34 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                 {operationLabel && !inlineButtonOperations.has(operationLabel) ? <div role="status" className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground"><Spinner className="size-3.5" />{t("project.gitOperationRunning", { operation: t(operationLabel) })}</div> : null}
                 {dirtyRootIDs.has(repository.root.id) ? <p data-project-git-unsaved className="px-2 py-1.5 text-[11px] text-muted-foreground">{t("project.gitUnsavedNotCommitted")}</p> : null}
                 {gitWrite ? (
-                  attempt || !status.clean ? (
+                  attempt || !status.clean || isAmend ? (
                     <form
                       className="space-y-1.5 px-2 py-1.5"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        commit(status.stagedCount === 0);
+                        commit(status.stagedCount === 0 && status.fileCount > 0);
                       }}
                     >
+                      {isAmend ? (
+                        <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                          <span className="font-medium text-foreground">{t("project.gitAmendCommit")}</span>
+                          <button
+                            type="button"
+                            aria-label={t("project.gitCancelAmend")}
+                            title={t("project.gitCancelAmend")}
+                            className="inline-flex size-5 items-center justify-center rounded hover:bg-interactive-hover hover:text-foreground"
+                            onClick={() => {
+                              setAmendRootIDs((current) => {
+                                const next = { ...current };
+                                delete next[repository.root.id];
+                                return next;
+                              });
+                            }}
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </div>
+                      ) : null}
                       <div className="relative">
                         <Textarea
                           ref={(el) => { inputRefs.current[repository.root.id] = el; }}
@@ -541,7 +607,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                               event.preventDefault();
                               if (canCommit) {
-                                commit(status.stagedCount === 0);
+                                commit(status.stagedCount === 0 && status.fileCount > 0);
                               }
                             }
                           }}
@@ -555,7 +621,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                         />
                       </div>
                       <ButtonGroup className="w-full">
-                        <AppTooltip content={<span className="flex items-center gap-1.5"><span>{commitLabel}</span><span className="opacity-70">{primaryShortcut("Enter").label}</span></span>}>
+                        <AppTooltip content={<span className="flex items-center gap-1.5"><span>{effectiveCommitLabel}</span><span className="opacity-70">{primaryShortcut("Enter").label}</span></span>}>
                           <Button
                             className="h-7 min-w-0 flex-1 border-r-0 text-xs"
                             disabled={!canCommit || !gitWrite}
@@ -564,7 +630,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                             aria-keyshortcuts={primaryShortcut("Enter").aria}
                           >
                             {committing ? <Spinner /> : <GitCommitHorizontal />}
-                            <span className="truncate">{commitLabel}</span>
+                            <span className="truncate">{effectiveCommitLabel}</span>
                           </Button>
                         </AppTooltip>
                         <DropdownMenu>
@@ -640,12 +706,12 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                 ) : !attempt ? (
                   <div
                     data-project-git-clean
-                    className="flex flex-col items-center px-4 py-10 text-center select-none"
+                    className="flex flex-col items-center px-4 py-6 text-center select-none"
                   >
-                    <div className="flex size-11 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
-                      <Check className="size-5 stroke-[2.5]" />
+                    <div className="flex size-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                      <Check className="size-4.5 stroke-[2.5]" />
                     </div>
-                    <p className="mt-3 text-xs font-medium text-foreground">
+                    <p className="mt-2.5 text-xs font-medium text-foreground">
                       {t("project.gitCleanTitle")}
                     </p>
                     {isSyncedWithRemote ? (
@@ -656,6 +722,36 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                   </div>
                 ) : null}
               </div>
+              <ProjectGitRecentCommits
+                collapsed={commitsCollapsed}
+                commits={logQuery.data?.commits}
+                gitWrite={gitWrite}
+                loading={logQuery.isLoading}
+                pending={repositoryPending}
+                onToggleCollapsed={() => setCommitsCollapsed((value) => !value)}
+                onSelectCommit={(commit, pinned) => {
+                  onOpenCommit?.({
+                    rootID: repository.root.id,
+                    path: commit.hash,
+                    hash: commit.hash,
+                    shortHash: commit.shortHash,
+                    subject: commit.subject,
+                    view: "git-commit",
+                  }, pinned);
+                }}
+                onAmend={(commit) => {
+                  setAmendRootIDs((current) => ({ ...current, [repository.root.id]: true }));
+                  setCommitMessages((current) => ({ ...current, [repository.root.id]: commit.subject }));
+                  window.setTimeout(() => inputRefs.current[repository.root.id]?.focus(), 0);
+                }}
+                onUndo={(commit) => {
+                  undoCommitMutation.mutate({
+                    rootID: repository.root.id,
+                    expectedRevision: status.revision,
+                    subject: commit.subject,
+                  });
+                }}
+              />
             </div>
           );
         })() : null}
@@ -748,7 +844,6 @@ function ProjectGitRepositoryRow({
   isSelected,
   multiRepo,
   pending,
-  remoteChecked,
   repo,
   sessionID,
   token,
@@ -762,7 +857,6 @@ function ProjectGitRepositoryRow({
   isSelected: boolean;
   multiRepo: boolean;
   pending: boolean;
-  remoteChecked: boolean;
   repo: ProjectGitRepositoryState;
   sessionID: string;
   token: string;
@@ -812,8 +906,22 @@ function ProjectGitRepositoryRow({
               {status.fileCount}
             </span>
           ) : null}
-          {remoteChecked && status.ahead ? <span className="font-mono text-[10px] tabular-nums text-muted-foreground">↑{status.ahead}</span> : null}
-          {remoteChecked && status.behind ? <span className="font-mono text-[10px] tabular-nums text-muted-foreground">↓{status.behind}</span> : null}
+          {status.behind > 0 ? (
+            <span
+              data-project-git-repo-behind
+              className="inline-flex h-4 items-center rounded-full bg-sky-500/10 px-1 font-mono text-[10px] font-medium tabular-nums text-sky-600 dark:bg-sky-500/15 dark:text-sky-400"
+            >
+              ↓{status.behind}
+            </span>
+          ) : null}
+          {status.ahead > 0 ? (
+            <span
+              data-project-git-repo-ahead
+              className="inline-flex h-4 items-center rounded-full bg-emerald-500/10 px-1 font-mono text-[10px] font-medium tabular-nums text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400"
+            >
+              ↑{status.ahead}
+            </span>
+          ) : null}
           <div className="pointer-events-auto flex items-center">
             <ProjectGitBranchPicker
               branch={status.detached ? undefined : status.branch}
@@ -1021,6 +1129,139 @@ function GitDiscardDialog({ pending, request, onCancel, onConfirm }: {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+function ProjectGitRecentCommits({
+  collapsed,
+  commits,
+  gitWrite,
+  loading,
+  pending,
+  onAmend,
+  onSelectCommit,
+  onToggleCollapsed,
+  onUndo,
+}: {
+  collapsed: boolean;
+  commits?: ProjectGitCommitLogEntry[];
+  gitWrite: boolean;
+  loading: boolean;
+  pending: boolean;
+  onAmend: (commit: ProjectGitCommitLogEntry) => void;
+  onSelectCommit: (commit: ProjectGitCommitLogEntry, pinned: boolean) => void;
+  onToggleCollapsed: () => void;
+  onUndo: (commit: ProjectGitCommitLogEntry) => void;
+}) {
+  const { locale, t } = useI18n();
+  const list = commits ?? [];
+  const formatRelativeTime = (iso: string) => {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return "";
+    const diffSec = Math.round((ms - Date.now()) / 1000);
+    const abs = Math.abs(diffSec);
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" });
+    if (abs < 60) return rtf.format(diffSec, "second");
+    const diffMin = Math.round(diffSec / 60);
+    if (Math.abs(diffMin) < 60) return rtf.format(diffMin, "minute");
+    const diffHour = Math.round(diffMin / 60);
+    if (Math.abs(diffHour) < 24) return rtf.format(diffHour, "hour");
+    const diffDay = Math.round(diffHour / 24);
+    if (Math.abs(diffDay) < 30) return rtf.format(diffDay, "day");
+    return new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }).format(ms);
+  };
+
+  return (
+    <div data-project-git-recent-commits className="shrink-0 border-t border-border/50 pt-1">
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        onClick={onToggleCollapsed}
+        className="flex h-6 w-full items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
+      >
+        <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", !collapsed && "rotate-90")} />
+        <span className="min-w-0 flex-1 truncate uppercase tracking-wider">{t("project.gitRecentCommits")}</span>
+        {list.length > 0 ? (
+          <span className="font-mono text-[10px] font-normal tabular-nums">{list.length}</span>
+        ) : null}
+      </button>
+      {!collapsed ? (
+        <div className="max-h-56 overflow-y-auto overscroll-contain px-1.5 py-1 [scrollbar-width:thin]">
+          {loading && list.length === 0 ? (
+            <div className="flex items-center gap-1.5 px-2 py-2 text-[11px] text-muted-foreground">
+              <Spinner className="size-3" />
+              <span>{t("common.loading")}</span>
+            </div>
+          ) : list.length === 0 ? (
+            <p className="px-2 py-2 text-[11px] text-muted-foreground">{t("project.gitNoCommits")}</p>
+          ) : (
+            <div className="space-y-0.5">
+              {list.map((commit, index) => {
+                const canRewrite = index === 0 && commit.unpushed && gitWrite;
+                return (
+                  <div
+                    key={commit.hash}
+                    className="group/commit relative flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
+                  >
+                    <button
+                      type="button"
+                      className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      onClick={() => onSelectCommit(commit, false)}
+                      onDoubleClick={() => onSelectCommit(commit, true)}
+                    >
+                      {commit.unpushed ? (
+                        <span
+                          aria-label={t("project.gitUnpushed")}
+                          title={t("project.gitUnpushed")}
+                          className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                        />
+                      ) : (
+                        <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/30" />
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-foreground/90">{commit.subject}</span>
+                    </button>
+                    <div className="relative z-10 flex shrink-0 items-center gap-1">
+                      {canRewrite ? (
+                        <div className="hidden items-center gap-0.5 group-hover/commit:flex group-focus-within/commit:flex">
+                          <AppTooltip content={t("project.gitAmendCommit")}>
+                            <button
+                              type="button"
+                              aria-label={t("project.gitAmendCommit")}
+                              disabled={pending}
+                              className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                              onClick={() => onAmend(commit)}
+                            >
+                              <Pencil className="size-3" />
+                            </button>
+                          </AppTooltip>
+                          <AppTooltip content={t("project.gitUndoCommit")}>
+                            <button
+                              type="button"
+                              aria-label={t("project.gitUndoCommit")}
+                              disabled={pending}
+                              className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                              onClick={() => onUndo(commit)}
+                            >
+                              <Undo2 className="size-3" />
+                            </button>
+                          </AppTooltip>
+                        </div>
+                      ) : null}
+                      <span className={cn("font-mono text-[10px] tabular-nums text-muted-foreground/75", canRewrite && "group-hover/commit:hidden group-focus-within/commit:hidden")}>
+                        {commit.shortHash}
+                      </span>
+                      <span className={cn("text-[10px] tabular-nums text-muted-foreground/65", canRewrite && "group-hover/commit:hidden group-focus-within/commit:hidden")}>
+                        {formatRelativeTime(commit.authoredAt)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

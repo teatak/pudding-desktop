@@ -29,12 +29,13 @@ import { ProjectFileTabs } from "./ProjectFileTabs";
 import { ProjectFileToolbar } from "./ProjectFileToolbar";
 import { ProjectStartIllustration } from "./ProjectStartIllustration";
 import type { ProjectEditorSelection } from "./ProjectEditor";
+import { ProjectGitCommitDiffViewer } from "./git/ProjectGitCommitDiffViewer";
 import { ProjectGitDiffViewer } from "./git/ProjectGitDiffViewer";
 import { projectBrowserError } from "./projectErrors";
 import { projectSelectionKey, projectTabKey } from "./projectPaths";
 import { isProjectImagePath, isProjectPDFPath, isProjectSVGPath, projectDataPreviewKind } from "./projectPreviewKinds";
 import type { ProjectEditorReveal } from "./projectReveal";
-import { isProjectGitDiffTab, type ProjectSelection, type ProjectTab } from "./types";
+import { isProjectGitCommitTab, isProjectGitDiffTab, isProjectGitTab, type ProjectSelection, type ProjectTab } from "./types";
 
 const ProjectEditor = lazy(() => import("./ProjectEditor").then((module) => ({ default: module.ProjectEditor })));
 const ProjectDataPreview = lazy(() => import("./ProjectDataPreview").then((module) => ({ default: module.ProjectDataPreview })));
@@ -110,8 +111,10 @@ export function ProjectFileViewer({
   const { t } = useI18n();
   const [requestedView, setRequestedView] = useState<{ sessionID: string; key: string; mode: FileViewMode }>();
   const gitDiffSelection = selection && isProjectGitDiffTab(selection) ? selection : undefined;
-  const fileSelection = selection && !isProjectGitDiffTab(selection) ? selection : undefined;
+  const gitCommitSelection = selection && isProjectGitCommitTab(selection) ? selection : undefined;
+  const fileSelection = selection && !isProjectGitTab(selection) ? selection : undefined;
   const openGitDiffTabs = useMemo(() => tabs.filter(isProjectGitDiffTab), [tabs]);
+  const openGitCommitTabs = useMemo(() => tabs.filter(isProjectGitCommitTab), [tabs]);
   const openTurnDiffFile = (mode: FileViewMode) => {
     if (!activeTurnDiffSelection) return;
     setRequestedView({ sessionID, key: projectSelectionKey(activeTurnDiffSelection), mode });
@@ -177,8 +180,27 @@ export function ProjectFileViewer({
         );
       })}
 
+      {openGitCommitTabs.map((commitTab) => {
+        const key = projectTabKey(commitTab);
+        const selected = Boolean(!activePreview && gitCommitSelection && projectTabKey(gitCommitSelection) === key);
+        return (
+          <div
+            key={key}
+            className="relative min-h-0 flex-1 flex flex-col"
+            hidden={!selected}
+          >
+            <ProjectGitCommitDiffViewer
+              active={active && selected}
+              selection={commitTab}
+              sessionID={sessionID}
+              token={token}
+            />
+          </div>
+        );
+      })}
+
       {!selection && !activePreview ? <WorkspaceStartPage icon={<ProjectStartIllustration />} title={t(sidebarView === "git" ? "project.gitStartTitle" : "workspace.projectStartTitle")} /> : null}
-      <div className="min-h-0 flex-1" hidden={Boolean(activePreview || gitDiffSelection || !fileSelection)}>
+      <div className="min-h-0 flex-1" hidden={Boolean(activePreview || gitDiffSelection || gitCommitSelection || !fileSelection)}>
         {/* Keep visited editors attached to their open tab; closing a tab disposes its editor. */}
         {openFiles.map(({ sessionID: documentSessionID, selection: documentSelection }) => {
           const key = projectSelectionKey(documentSelection);

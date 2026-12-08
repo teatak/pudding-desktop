@@ -4,7 +4,7 @@ import { OpenTabsMenu } from "@/components/workspace/OpenTabsMenu";
 import { useActiveTabVisibility } from "@/components/workspace/useActiveTabVisibility";
 import { SortableTab, SortableTabList } from "@/components/workspace/SortableTabList";
 import { filePreviewTitle } from "@/components/workspace/FilePreviewSurface";
-import { FileDiff, X } from "@/components/icons";
+import { FileDiff, GitCommitHorizontal, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ReactNode, type UIEvent } from "react";
 
 import { useI18n } from "@/i18n";
@@ -15,7 +15,7 @@ import type { FilePreview } from "@/state/filePreviewStore";
 import { ProjectTabContextMenu, ProjectVirtualTabContextMenu } from "./ProjectContextMenu";
 import { ProjectFileTypeIcon } from "./ProjectFileTypeIcon";
 import { projectAbsolutePath, projectFileName, projectSelectionKey, projectTabKey } from "./projectPaths";
-import { isProjectGitDiffTab, type ProjectSelection, type ProjectTab } from "./types";
+import { isProjectGitCommitTab, isProjectGitDiffTab, isProjectGitTab, type ProjectSelection, type ProjectTab } from "./types";
 
 export function ProjectFileTabs({
   active,
@@ -94,8 +94,10 @@ export function ProjectFileTabs({
           const key = projectTabKey(tab);
           const selected = key === activeKey;
           const gitDiff = isProjectGitDiffTab(tab);
-          const dirty = !gitDiff && dirtyKeys.has(projectSelectionKey(tab));
-          const name = projectFileName(tab.path);
+          const gitCommit = isProjectGitCommitTab(tab);
+          const dirty = !isProjectGitTab(tab) && dirtyKeys.has(projectSelectionKey(tab));
+          const name = gitCommit ? `${tab.shortHash} · ${tab.subject}` : projectFileName(tab.path);
+          const tooltip = gitCommit ? `${tab.shortHash} · ${tab.subject}` : tab.path;
           return (
             <ProjectTabContextMenu
               key={key}
@@ -112,7 +114,7 @@ export function ProjectFileTabs({
               onReveal={onReveal}
             >
               <SortableTab id={key} selected={selected} disabled={tabs.length < 2} className="max-w-56 shrink-0">{(handleProps) => <>
-                <AppTooltip content={tab.path}><button {...handleProps}
+                <AppTooltip content={tooltip}><button {...handleProps}
                   aria-pressed={selected}
                   className="pudding-workspace-tab-select"
 
@@ -120,7 +122,7 @@ export function ProjectFileTabs({
                   onClick={() => onActivate(tab)}
                   onDoubleClick={() => onPin(tab)}
                 >
-                  {gitDiff ? <FileDiff className="size-3.5 shrink-0 text-muted-foreground" /> : <ProjectFileTypeIcon path={tab.path} />}
+                  {gitCommit ? <GitCommitHorizontal className="size-3.5 shrink-0 text-muted-foreground" /> : gitDiff ? <FileDiff className="size-3.5 shrink-0 text-muted-foreground" /> : <ProjectFileTypeIcon path={tab.path} />}
                   <span className={cn("min-w-0 flex-1 truncate", !tab.pinned && "italic")}>{name}</span>
                   {dirty ? <span aria-label={t("project.browserUnsaved")} className="size-1.5 shrink-0 rounded-full bg-foreground/70" /> : null}
                 </button></AppTooltip>

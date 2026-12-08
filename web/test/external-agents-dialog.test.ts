@@ -68,6 +68,169 @@ test("the composer shows its mask five minutes after the last local input", asyn
   }
 });
 
+test("approval mode and background process controls stay active while idle-masked and during external execution", async () => {
+  const { ExternalAgentComposerShell, useExternalAgentComposerMask } = await server.ssrLoadModule("/src/components/ExternalAgentComposerShell.tsx");
+  const { ComposerToolbar } = await server.ssrLoadModule("/src/components/ComposerToolbar.tsx");
+  const { ClientCapabilitiesContext, desktopCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
+  const sessionID = "masked-toolbar";
+  const client = new QueryClient({ defaultOptions: {
+    queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity },
+  } });
+  let currentSession = {
+    id: sessionID,
+    title: "Notes",
+    provider: "profile",
+    model: "fixture",
+    activeMode: "code" as const,
+    modeLease: "session" as const,
+    pinned: false,
+    pinnedOrder: 0,
+    createdAt: "2026-10-13T00:00:00Z",
+    updatedAt: "2026-10-13T00:00:00Z",
+    lastActivityAt: "2026-10-13T00:00:00Z",
+    running: false,
+    approvalMode: "ask" as const,
+    backgroundProcessCount: 1,
+  };
+  const runningProcess = {
+    processID: "proc-1",
+    command: "npm run dev",
+    cwd: "/project",
+    running: true,
+    status: "running",
+    startedAt: "2026-10-11T00:00:00Z",
+    execution: "sandbox",
+  };
+  client.setQueryData(queryKeys.session(sessionID), currentSession);
+  client.setQueryData(queryKeys.externalAgents(sessionID), { bindings: [{ id: "bound-chat", name: "Gemini" }] });
+  client.setQueryData(queryKeys.backgroundProcesses(sessionID), { processes: [runningProcess] });
+  client.setQueryData(queryKeys.backgroundProcess(sessionID, runningProcess.processID), { process: runningProcess, output: [], truncated: false });
+  client.setQueryData(queryKeys.providers(), { providers: [] });
+  client.setQueryData(queryKeys.sessionUsage(sessionID), {
+    contextUsedTokens: 0,
+    contextWindow: 1000,
+    contextEstimatedTokens: 0,
+    messageEstimatedTokens: 0,
+    promptOverheadEstimatedTokens: 0,
+  });
+
+  const patchBodies: Array<{ approvalMode?: string }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url), "http://localhost").pathname;
+    if (init?.method === "PATCH" && path === `/sessions/${sessionID}`) {
+      const body = JSON.parse(String(init.body || "{}")) as { approvalMode?: "ask" | "auto" | "full" };
+      patchBodies.push(body);
+      currentSession = { ...currentSession, ...body };
+      return Response.json(currentSession);
+    }
+    if (path === `/sessions/${sessionID}/children`) return Response.json({ children: [] });
+    if (path === `/sessions/${sessionID}/command-approvals`) return Response.json({ approvals: [] });
+    return Response.json({});
+  };
+
+  Object.assign(window, { puddingElectronDesktop: { widgetMCP: { config: async () => ({}) } } });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const noop = () => {};
+
+  function Fixture({ externalRunning, session }: { externalRunning: boolean; session: typeof currentSession }) {
+    const mask = useExternalAgentComposerMask("fixture", sessionID, externalRunning, externalRunning);
+    const inputDisabled = Boolean(externalRunning ? { id: "bound-chat", name: "Gemini" } : mask.maskedAgent);
+    return createElement(ExternalAgentComposerShell, {
+      maskedStatus: mask.maskedAgent?.name,
+      onUnlock: mask.unlock,
+      onActivity: mask.onActivity,
+      micActive: false,
+    }, createElement(ComposerToolbar, {
+      addBusy: false,
+      allowLocalAgents: false,
+      audioInputDisabled: false,
+      cancelPending: false,
+      compacting: false,
+      context: { id: "ctx-1", surface: "project", name: "README.md" },
+      inheritsApprovalMode: false,
+      inputDisabled,
+      mentionMenuOpen: false,
+      reasoningEffort: "",
+      sendEnabled: false,
+      session,
+      showSendButton: !externalRunning,
+      showStopButton: externalRunning,
+      steering: false,
+      stopEnabled: externalRunning,
+      submitPending: false,
+      token: "fixture",
+      uiContextEnabled: true,
+      onAddClick: noop,
+      onCancel: noop,
+      onModelPickerClose: noop,
+      onReasoningChange: noop,
+      onUIContextEnabledChange: noop,
+    }));
+  }
+
+  const render = (externalRunning: boolean) => act(async () => {
+    root.render(createElement(QueryClientProvider, { client },
+      createElement(AppTooltipProvider, null,
+        createElement(ClientCapabilitiesContext.Provider, { value: desktopCapabilities },
+          createElement(Fixture, { externalRunning, session: currentSession })))));
+    await new Promise(resolve => setTimeout(resolve, 10));
+  });
+
+  try {
+    await render(false);
+    const unlockButton = () => host.querySelector<HTMLButtonElement>(`button[aria-label="${t("agent.inputInPudding")}"]`);
+    const approvalTrigger = () => host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("composer.projectApproval")}: "]`);
+    const processTrigger = () => host.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.backgroundProcessesCount").replace("{count}", "1")}"]`);
+    const addTrigger = () => host.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.addMenuTitle")}"]`);
+    const uiContextTrigger = () => host.querySelector<HTMLButtonElement>("[data-ui-context]");
+    const modelTrigger = () => host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("session.model")}: "]`);
+
+    assert.ok(unlockButton());
+    assert.ok(approvalTrigger());
+    assert.ok(processTrigger());
+    assert.ok(addTrigger());
+    assert.ok(uiContextTrigger());
+    assert.ok(modelTrigger());
+    assert.equal(approvalTrigger()?.closest("[inert]"), null);
+    assert.equal(processTrigger()?.closest("[inert]"), null);
+    assert.ok(addTrigger()?.closest("[inert]"));
+    assert.ok(uiContextTrigger()?.closest("[inert]"));
+    assert.ok(modelTrigger()?.closest("[inert]"));
+
+    await act(async () => { approvalTrigger()!.click(); await new Promise(resolve => setTimeout(resolve, 10)); });
+    const radioGroup = document.querySelector('[role="radiogroup"]');
+    assert.ok(radioGroup, "approval picker popover opens while idle-masked");
+    const autoOption = radioGroup.querySelector<HTMLButtonElement>(`button[role="radio"][aria-label="${t("composer.projectApproval.auto")}"]`);
+    assert.ok(autoOption);
+    await act(async () => { autoOption.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.deepEqual(patchBodies, [{ approvalMode: "auto" }]);
+    assert.ok(unlockButton(), "changing approval mode keeps composer masked");
+    await render(false);
+
+    await act(async () => { processTrigger()!.click(); await new Promise(resolve => setTimeout(resolve, 10)); });
+    assert.ok(document.body.textContent?.includes(runningProcess.command), "background process popover opens while idle-masked");
+
+    await render(true);
+    assert.equal(unlockButton(), null);
+    const stopTrigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.stop")}"]`);
+    assert.equal(approvalTrigger()?.closest("[inert]"), null);
+    assert.equal(processTrigger()?.closest("[inert]"), null);
+    assert.equal(stopTrigger?.closest("[inert]"), null);
+    assert.ok(addTrigger()?.closest("[inert]"));
+    assert.ok(uiContextTrigger()?.closest("[inert]"));
+    assert.ok(modelTrigger()?.closest("[inert]"));
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    host.remove();
+    globalThis.fetch = originalFetch;
+    Reflect.deleteProperty(window, "puddingElectronDesktop");
+  }
+});
+
 test("the dialog issues invitations on demand, copies the displayed text and explains each supported client", async () => {
   const sessionID = "session-a";
   const endpoint = "/sessions/session-a/mcp-agents";

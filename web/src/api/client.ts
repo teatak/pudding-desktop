@@ -54,7 +54,10 @@ import {
   projectGitDiff,
   projectGitBranches,
   projectGitBranchRequest,
+  projectGitCommitDiff,
+  projectGitCommitLog,
   projectGitCommitRequest,
+  projectGitUndoCommitRequest,
   projectGitGenerateCommitMessageRequest,
   projectGitGenerateCommitMessageResponse,
   projectGitPathsRequest,
@@ -163,6 +166,9 @@ import {
   type ProjectGitDiff,
   type ProjectGitBranch,
   type ProjectGitBranches,
+  type ProjectGitCommitDiff,
+  type ProjectGitCommitLog,
+  type ProjectGitCommitLogEntry,
   type ProjectGitStatus,
   type ProjectGitStatusFile,
   type ProjectSearchMatch,
@@ -242,6 +248,9 @@ export type {
   ProjectGitBranch,
   ProjectGitBranches,
   ProjectGitDiff,
+  ProjectGitCommitDiff,
+  ProjectGitCommitLog,
+  ProjectGitCommitLogEntry,
   ProjectGitStatus,
   ProjectGitStatusFile,
   ProjectSearchMatch,
@@ -484,11 +493,59 @@ export function commitProjectGit(
   message: string,
   stageAll = false,
   recovery?: { clientRequestID: string; expectedRevision: string },
+  amend = false,
 ): Promise<ProjectGitStatus> {
   return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/commit`, projectGitStatus, {
     method: "POST",
-    body: JSON.stringify(projectGitCommitRequest.parse({ message, rootID, stageAll, ...recovery })),
+    body: JSON.stringify(projectGitCommitRequest.parse({ message, rootID, stageAll, ...(amend ? { amend: true } : {}), ...recovery })),
   });
+}
+
+export function undoProjectGitCommit(
+  token: string,
+  sessionID: string,
+  rootID: string,
+  recovery?: { clientRequestID: string; expectedRevision: string },
+): Promise<ProjectGitStatus> {
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/commit/undo`, projectGitStatus, {
+    method: "POST",
+    body: JSON.stringify(projectGitUndoCommitRequest.parse({ rootID, ...recovery })),
+  });
+}
+
+export function getProjectGitLog(
+  token: string,
+  sessionID: string,
+  rootID: string,
+  limit = 10,
+) {
+  const params = new URLSearchParams({ rootID, limit: String(limit) });
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/log?${params.toString()}`, projectGitCommitLog);
+}
+
+export function getProjectGitCommitDiff(
+  token: string,
+  sessionID: string,
+  rootID: string,
+  hash: string,
+) {
+  const params = new URLSearchParams({ rootID, hash });
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/commit/diff?${params.toString()}`, projectGitCommitDiff);
+}
+
+export function getProjectGitCommitFileDiff(
+  token: string,
+  sessionID: string,
+  rootID: string,
+  hash: string,
+  path: string,
+  originalPath?: string,
+) {
+  const params = new URLSearchParams({ rootID, hash, path });
+  if (originalPath) {
+    params.set("originalPath", originalPath);
+  }
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/commit/file-diff?${params.toString()}`, projectGitDiff);
 }
 
 export function generateProjectGitCommitMessage(

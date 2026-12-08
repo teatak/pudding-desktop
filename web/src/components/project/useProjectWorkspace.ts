@@ -5,7 +5,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import type { ProjectBrowserRoot } from "@/api/client";
 
 import { projectPathContains, projectSelectionKey, projectTabKey, replaceProjectPath } from "./projectPaths";
-import { isProjectGitDiffTab, type ProjectGitDiffSelection, type ProjectSelection, type ProjectTab } from "./types";
+import { isProjectGitTab, type ProjectGitCommitSelection, type ProjectGitDiffSelection, type ProjectSelection, type ProjectTab } from "./types";
 
 type ProjectWorkspace = {
   activeKey?: string;
@@ -55,7 +55,7 @@ export function useProjectWorkspace(sessionID: string) {
     });
   };
 
-  const openTabInSession = (targetSessionID: string, selection: ProjectSelection | ProjectGitDiffSelection, pinned: boolean) => {
+  const openTabInSession = (targetSessionID: string, selection: ProjectSelection | ProjectGitDiffSelection | ProjectGitCommitSelection, pinned: boolean) => {
     const candidate = { ...selection, pinned } as ProjectTab;
     const key = projectTabKey(candidate);
     updateSession(targetSessionID, (current) => {
@@ -156,7 +156,7 @@ export function useProjectWorkspace(sessionID: string) {
 
   return {
     ...workspace,
-    openFiles: [...new Set([...Object.keys(bySession), ...Object.values(drafts).map(draft => draft.sessionID)])].flatMap(sessionID => withDrafts(sessionID, bySession[sessionID] || EMPTY_WORKSPACE).tabs.filter(tab => !isProjectGitDiffTab(tab)).map(selection => ({ sessionID, selection }))),
+    openFiles: [...new Set([...Object.keys(bySession), ...Object.values(drafts).map(draft => draft.sessionID)])].flatMap(sessionID => withDrafts(sessionID, bySession[sessionID] || EMPTY_WORKSPACE).tabs.filter(tab => !isProjectGitTab(tab)).map(selection => ({ sessionID, selection }))),
     selected,
     activate,
     closeKeys,
@@ -178,6 +178,7 @@ export function useProjectWorkspace(sessionID: string) {
     openPinnedInSession: (targetSessionID: string, selection: ProjectSelection) => openInSession(targetSessionID, selection, true),
     openPreview: (selection: ProjectSelection) => open(selection, false),
     openGitDiff: (selection: ProjectGitDiffSelection, pinned = false) => openTabInSession(sessionID, selection, pinned),
+    openGitCommit: (selection: ProjectGitCommitSelection, pinned = false) => openTabInSession(sessionID, selection, pinned),
     removeUnavailableRoots: (roots: ProjectBrowserRoot[]) => {
       const retained = new Set(Object.values(drafts).filter(draft => draft.sessionID === sessionID).map(projectSelectionKey));
       const allowed = new Set(roots.map((root) => root.id));
@@ -254,8 +255,11 @@ function writeProjectWorkspaces(value: Record<string, ProjectWorkspace>) {
 
 function isProjectTab(value: unknown): value is ProjectTab {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const tab = value as Partial<ProjectTab> & { view?: unknown; staged?: unknown };
+  const tab = value as Partial<ProjectTab> & { view?: unknown; staged?: unknown; hash?: unknown; shortHash?: unknown; subject?: unknown };
   if (typeof tab.rootID !== "string" || typeof tab.path !== "string" || typeof tab.pinned !== "boolean") return false;
   if (tab.view === undefined) return true;
+  if (tab.view === "git-commit") {
+    return typeof tab.hash === "string" && typeof tab.shortHash === "string" && typeof tab.subject === "string";
+  }
   return tab.view === "git-diff" && typeof tab.staged === "boolean";
 }

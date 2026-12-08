@@ -1,10 +1,13 @@
-import { isProjectGitDiffTab, type ProjectSelection, type ProjectTab } from "./types";
+import { isProjectGitCommitTab, isProjectGitDiffTab, type ProjectSelection, type ProjectTab } from "./types";
 
 export function projectSelectionKey(selection: ProjectSelection) {
   return `${selection.rootID}:${selection.path}`;
 }
 
 export function projectTabKey(tab: ProjectTab) {
+  if (isProjectGitCommitTab(tab)) {
+    return `git-commit:${tab.rootID}:${tab.hash}`;
+  }
   return isProjectGitDiffTab(tab)
     ? `git-diff:${tab.staged ? "staged" : "working"}:${projectSelectionKey(tab)}`
     : projectSelectionKey(tab);

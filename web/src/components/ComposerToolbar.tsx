@@ -85,22 +85,31 @@ export function ComposerToolbar({
     <div data-composer-toolbar className="relative flex min-w-0 items-center gap-0.5 px-1.5 pb-1.5">
       <div
         data-composer-toolbar-leading
-        inert={inputDisabled || undefined}
-        className={cn("flex min-w-0 flex-1 items-center gap-0.5", inactiveToolbarClassName)}
+        className="flex min-w-0 flex-1 items-center gap-0.5"
       >
-        <ComposerAddButton
-          active={mentionMenuOpen}
-          busy={addBusy}
-          label={t("composer.addMenuTitle")}
-          onClick={onAddClick}
-        />
+        <div
+          inert={inputDisabled || undefined}
+          className={cn("flex shrink-0 items-center", inactiveToolbarClassName)}
+        >
+          <ComposerAddButton
+            active={mentionMenuOpen}
+            busy={addBusy}
+            label={t("composer.addMenuTitle")}
+            onClick={onAddClick}
+          />
+        </div>
         {capabilities.configuration && !inheritsApprovalMode ? <SessionApprovalPicker key={session.id} session={session} token={token} /> : null}
         {context ? (
-          <UIContextControl
-            context={context}
-            enabled={uiContextEnabled}
-            onEnabledChange={onUIContextEnabledChange}
-          />
+          <div
+            inert={inputDisabled || undefined}
+            className={cn("flex shrink-0 items-center", inactiveToolbarClassName)}
+          >
+            <UIContextControl
+              context={context}
+              enabled={uiContextEnabled}
+              onEnabledChange={onUIContextEnabledChange}
+            />
+          </div>
         ) : null}
         <BackgroundProcessControl sessionID={session.id} token={token} />
         {compacting ? (

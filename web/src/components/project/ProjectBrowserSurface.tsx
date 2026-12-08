@@ -47,7 +47,7 @@ import { hasDirectoryRows, projectDirectoryQuery } from "./projectTreeRows";
 import { projectBrowserError } from "./projectErrors";
 import { projectAbsolutePath, projectParentPath, projectPathContains, projectSelectionKey, projectTabKey } from "./projectPaths";
 import { resolveProjectFileReveal, type ProjectEditorReveal } from "./projectReveal";
-import { isProjectGitDiffTab, type ProjectEntryTarget, type ProjectSelection, type ProjectTreeReveal } from "./types";
+import { isProjectGitCommitTab, isProjectGitDiffTab, isProjectGitTab, type ProjectEntryTarget, type ProjectSelection, type ProjectTreeReveal } from "./types";
 import { useProjectWorkspace } from "./useProjectWorkspace";
 
 type NameRequest =
@@ -161,7 +161,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
 
   const dirtyKeys = useMemo(() => new Set(Object.values(fileDrafts).filter(draft => draft.sessionID === sessionID).map(projectSelectionKey)), [fileDrafts, sessionID]);
   const dirtyRootIDs = useMemo(() => new Set(workspace.tabs.flatMap((tab) => (
-    !isProjectGitDiffTab(tab) && dirtyKeys.has(projectSelectionKey(tab)) ? [tab.rootID] : []
+    !isProjectGitTab(tab) && dirtyKeys.has(projectSelectionKey(tab)) ? [tab.rootID] : []
   ))), [dirtyKeys, workspace.tabs]);
   const rootsQuery = useQuery({
     enabled: projectStateReady && (active || Boolean(fileReveal)) && Boolean(sessionID) && hasAPIAuthentication(token),
@@ -236,7 +236,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       : []
   )));
   const selectedAbsolutePath = useMemo(() => {
-    if (activePreview || !workspace.selected || isProjectGitDiffTab(workspace.selected)) return undefined;
+    if (activePreview || !workspace.selected || isProjectGitTab(workspace.selected)) return undefined;
     const root = roots.find((candidate) => candidate.id === workspace.selected?.rootID);
     return root ? projectAbsolutePath(root.path, workspace.selected.path) : undefined;
   }, [activePreview, roots, workspace.selected]);
@@ -256,16 +256,17 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     if (!selected) {
       return { type: "ui_context", surface: "project" };
     }
+    const commit = isProjectGitCommitTab(selected);
     const diff = isProjectGitDiffTab(selected);
     return {
       type: "ui_context",
       surface: "project",
-      resource: diff ? "project_diff" : "project_file",
+      resource: commit || diff ? "project_diff" : "project_file",
       id: projectSelectionKey(selected),
-      name: projectFileName(selected.path),
+      name: commit ? `${selected.shortHash} · ${selected.subject}` : projectFileName(selected.path),
       path: selected.path,
       rootID: selected.rootID,
-      kind: diff ? (selected.staged ? "staged" : "unstaged") : undefined,
+      kind: diff ? (selected.staged ? "staged" : "unstaged") : commit ? "commit" : undefined,
     };
   }, [activeTurnChange, activeTurnChanges, workspace.selected]);
 
@@ -336,7 +337,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       consumeProjectFileReveal(sessionID, fileReveal.serial);
       return;
     }
-    const selection = resolveProjectFileReveal(roots, fileReveal, workspace.tabs.filter(tab => !isProjectGitDiffTab(tab)));
+    const selection = resolveProjectFileReveal(roots, fileReveal, workspace.tabs.filter(tab => !isProjectGitTab(tab)));
     if (selection && fileReveal.kind === "dir") {
       revealInTree(selection);
     } else if (selection) {
@@ -691,6 +692,11 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
           repositories={gitRepositories}
           sessionID={sessionID}
           token={token}
+          onOpenCommit={(selection, pinned) => {
+            onDeactivatePreview();
+            workspace.openGitCommit(selection, pinned);
+            setNarrowPane("viewer");
+          }}
           onOpenDiff={(selection, pinned) => {
             onDeactivatePreview();
             workspace.openGitDiff(selection, pinned);

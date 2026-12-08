@@ -50,7 +50,7 @@ export function ExternalAgentComposerShell({ maskedStatus, micActive, onActivity
       onPointerDownCapture={onActivity} onKeyDownCapture={onActivity} onInputCapture={onActivity}
       onWheelCapture={onActivity} onFocusCapture={onActivity}>
       <ComposerChristmasDecor active={christmasActive} />
-      <div className="contents" inert={Boolean(maskedStatus) || undefined}>{children}</div>
+      {children}
       {maskedStatus && (
         <button
           type="button"

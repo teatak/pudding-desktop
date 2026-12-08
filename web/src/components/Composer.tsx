@@ -1085,28 +1085,33 @@ export function Composer({
               type="file"
               onChange={handleAttachmentInputChange}
             />
-            <ComposerAttachments
-              attachments={attachments}
-              localFolders={localFolders}
-              partOrder={partOrder}
-              previewIndexByID={attachmentPreviewIndexByID}
-              projectReferences={projectReferences}
-              studioReferences={studioReferences}
-              onRemoveStudioReference={(id) => {
-                setStudioReferences(draftKey, (current) => current.filter((reference) => reference.id !== id));
-                onReferenceRemoved?.(id);
-              }}
-              token={token}
-              onPreview={setAttachmentPreviewIndex}
-              onRemoveAttachment={removeAttachment}
-              onRetryAttachment={retryAttachment}
-              onRemoveLocalFolder={removeLocalFolder}
-              onRemoveProjectReference={removeProjectReference}
-              onRevealPath={revealLocalPath}
-            />
+            <div
+              inert={inputDisabled || undefined}
+              className={inputDisabled ? "pointer-events-none select-none opacity-40" : undefined}
+            >
+              <ComposerAttachments
+                attachments={attachments}
+                localFolders={localFolders}
+                partOrder={partOrder}
+                previewIndexByID={attachmentPreviewIndexByID}
+                projectReferences={projectReferences}
+                studioReferences={studioReferences}
+                onRemoveStudioReference={(id) => {
+                  setStudioReferences(draftKey, (current) => current.filter((reference) => reference.id !== id));
+                  onReferenceRemoved?.(id);
+                }}
+                token={token}
+                onPreview={setAttachmentPreviewIndex}
+                onRemoveAttachment={removeAttachment}
+                onRetryAttachment={retryAttachment}
+                onRemoveLocalFolder={removeLocalFolder}
+                onRemoveProjectReference={removeProjectReference}
+                onRevealPath={revealLocalPath}
+              />
+            </div>
             <div data-composer-editor className="relative px-3 pt-3.5 pb-1.5">
               <div className="relative">
-                <div className={inputDisabled ? "invisible" : undefined}>{composerTextArea}</div>
+                <div className={inputDisabled ? "invisible" : undefined} inert={inputDisabled || undefined}>{composerTextArea}</div>
                 {composerAgent && (
                   <div data-composer-agent-status role={externalAgent ? "status" : undefined}
                     className={cn(
@@ -1123,7 +1128,14 @@ export function Composer({
               </div>
             </div>
             {editingID && !externalAgent ? (
-              <div className="relative flex items-center justify-between gap-2 px-3 pb-3" data-queue-editor>
+              <div
+                className={cn(
+                  "relative flex items-center justify-between gap-2 px-3 pb-3",
+                  inputDisabled && "pointer-events-none select-none opacity-40",
+                )}
+                data-queue-editor
+                inert={inputDisabled || undefined}
+              >
                 <span className="text-xs text-muted-foreground" role="status">{t(queueEditMissing ? "composer.queueEditMissing" : editingInput?.status === "queued" ? "composer.queueEditContinued" : "composer.queueEditing")}</span>
                 <div className="flex gap-2">
                   <Button type="button" variant="ghost" size="sm" disabled={queue.mutation.isPending || submitMutation.isPending || hasPendingAttachments} onClick={() => {

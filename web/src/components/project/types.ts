@@ -19,7 +19,20 @@ export type ProjectGitDiffTab = ProjectGitDiffSelection & {
   pinned: boolean;
 };
 
-export type ProjectTab = ProjectFileTab | ProjectGitDiffTab;
+export type ProjectGitCommitSelection = {
+  rootID: string;
+  path: string;
+  hash: string;
+  shortHash: string;
+  subject: string;
+  view: "git-commit";
+};
+
+export type ProjectGitCommitTab = ProjectGitCommitSelection & {
+  pinned: boolean;
+};
+
+export type ProjectTab = ProjectFileTab | ProjectGitDiffTab | ProjectGitCommitTab;
 
 export type ProjectEntryTarget = ProjectSelection & {
   name: string;
@@ -32,4 +45,12 @@ export type ProjectCreateTarget = ProjectSelection & {
 
 export function isProjectGitDiffTab(tab: ProjectTab): tab is ProjectGitDiffTab {
   return "view" in tab && tab.view === "git-diff";
+}
+
+export function isProjectGitCommitTab(tab: ProjectTab): tab is ProjectGitCommitTab {
+  return "view" in tab && tab.view === "git-commit";
+}
+
+export function isProjectGitTab(tab: ProjectTab): tab is ProjectGitDiffTab | ProjectGitCommitTab {
+  return isProjectGitDiffTab(tab) || isProjectGitCommitTab(tab);
 }

@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { APIError, commitProjectGit, createProjectGitBranch, type ProjectGitStatus } from "@/api/client";
 import { newClientID } from "./id";
 
-type CommitInput = { message: string; stageAll: boolean; expectedRevision: string };
+type CommitInput = { message: string; stageAll: boolean; amend?: boolean; expectedRevision: string };
 type BranchInput = { name: string; expectedRevision: string };
 type Attempt = { clientRequestID: string; input: CommitInput | BranchInput; pending?: Promise<ProjectGitStatus> };
 const clients = new WeakMap<QueryClient, Map<string, Attempt>>();
@@ -29,7 +29,7 @@ function run(client: QueryClient, token: string, sessionID: string, rootID: stri
     const current = attempt;
     const body = { clientRequestID: current.clientRequestID, expectedRevision: current.input.expectedRevision };
     const request = "message" in current.input
-      ? commitProjectGit(token, sessionID, rootID, current.input.message, current.input.stageAll, body)
+      ? commitProjectGit(token, sessionID, rootID, current.input.message, current.input.stageAll, body, current.input.amend)
       : createProjectGitBranch(token, sessionID, rootID, current.input.name, body);
     current.pending = request.then(result => {
       if (map.get(identity) === current) map.delete(identity);
