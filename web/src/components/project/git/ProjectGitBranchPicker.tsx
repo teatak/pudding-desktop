@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Plus, Trash2 } from "@/components/icons";
+import { Check, ChevronDown, GitMerge, Plus, Trash2 } from "@/components/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/lib/notifications";
 
 import {
   deleteProjectGitBranch,
   getProjectGitBranches,
+  mergeProjectGit,
   renameProjectGitBranch,
   switchProjectGitBranch,
   type ProjectGitBranch,
@@ -17,7 +18,7 @@ import {
   appPopoverControlItemStateClassName,
   appPopoverItemStateClassName,
 } from "@/components/AppPopover";
-import { TruncatedTooltip } from "@/components/AppTooltip";
+import { AppTooltip, TruncatedTooltip } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import {
   AlertDialog,
@@ -96,6 +97,7 @@ export function ProjectGitBranchPicker({
   }, [open]);
   const [dialog, setDialog] = useState<BranchDialog>();
   const [deleteBranch, setDeleteBranch] = useState<string>();
+  const [mergeBranch, setMergeBranch] = useState<string>();
   const [switchBranch, setSwitchBranch] = useState<string>();
   const branchesQuery = useQuery({
     enabled: open,
@@ -105,21 +107,26 @@ export function ProjectGitBranchPicker({
   });
   const mutation = useMutation({
     mutationKey: queryKeys.projectGitOperation(sessionID),
-    mutationFn: async ({ mode, name }: { mode: "create" | "delete" | "rename" | "switch"; name: string; rootID: string }) => {
+    mutationFn: async ({ mode, name }: { mode: "create" | "delete" | "merge" | "rename" | "switch"; name: string; rootID: string }) => {
       if (mode === "create") {
         const status = queryClient.getQueryData<ProjectGitStatus>(queryKeys.projectGitStatus(sessionID, rootID));
         if (!status?.revision) throw new Error("Git status is unavailable");
         return createGitBranchOnce(queryClient, token, sessionID, rootID, { name, expectedRevision: status.revision });
       }
       if (mode === "delete") return deleteProjectGitBranch(token, sessionID, rootID, name);
+      if (mode === "merge") return mergeProjectGit(token, sessionID, rootID, name);
       if (mode === "rename") return renameProjectGitBranch(token, sessionID, rootID, name);
       return switchProjectGitBranch(token, sessionID, rootID, name);
     },
     onSuccess: (status, variables) => {
       onStatus(status, variables.mode !== "delete" && variables.mode !== "rename");
       void queryClient.invalidateQueries({ queryKey: queryKeys.projectGitBranches(sessionID, rootID) });
+      if (variables.mode === "merge" && !status.merging) {
+        toast.success(t("project.gitMerged", { name: variables.name }));
+      }
       setDialog(undefined);
       setDeleteBranch(undefined);
+      setMergeBranch(undefined);
       setSwitchBranch(undefined);
       setOpen(false);
     },
@@ -183,8 +190,24 @@ export function ProjectGitBranchPicker({
               <div className="px-2 py-3 text-xs text-muted-foreground">{projectGitReadError(branchesQuery.error, t)}</div>
             ) : (
               <>
-                <BranchGroup label={t("project.gitLocalBranches")} branches={local} pending={disabled || mutation.isPending} onDelete={setDeleteBranch} onSwitch={requestSwitch} />
-                <BranchGroup label={t("project.gitRemoteBranches")} branches={remote} pending={disabled || mutation.isPending} onDelete={setDeleteBranch} onSwitch={requestSwitch} />
+                <BranchGroup
+                  label={t("project.gitLocalBranches")}
+                  branches={local}
+                  canMerge={Boolean(branch && !dirty && !hasUnsavedChanges)}
+                  pending={disabled || mutation.isPending}
+                  onDelete={setDeleteBranch}
+                  onMerge={(name) => { setMergeBranch(name); setOpen(false); }}
+                  onSwitch={requestSwitch}
+                />
+                <BranchGroup
+                  label={t("project.gitRemoteBranches")}
+                  branches={remote}
+                  canMerge={Boolean(branch && !dirty && !hasUnsavedChanges)}
+                  pending={disabled || mutation.isPending}
+                  onDelete={setDeleteBranch}
+                  onMerge={(name) => { setMergeBranch(name); setOpen(false); }}
+                  onSwitch={requestSwitch}
+                />
               </>
             )}
           </div>
@@ -213,6 +236,22 @@ export function ProjectGitBranchPicker({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <AlertDialog open={Boolean(mergeBranch)} onOpenChange={(next) => !next && !mutation.isPending && setMergeBranch(undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("project.gitMergeBranchTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("project.gitMergeBranchDescription", { source: mergeBranch || "", target: branch || "" })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={mutation.isPending}>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction disabled={mutation.isPending} onClick={() => mergeBranch && mutation.mutate({ mode: "merge", name: mergeBranch, rootID })}>
+              {mutation.isPending ? <Spinner /> : null}{t("project.gitMergeBranchConfirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={Boolean(switchBranch)} onOpenChange={(next) => !next && !mutation.isPending && setSwitchBranch(undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -231,11 +270,13 @@ export function ProjectGitBranchPicker({
   );
 }
 
-function BranchGroup({ label, branches, pending, onDelete, onSwitch }: {
+function BranchGroup({ label, branches, canMerge, pending, onDelete, onMerge, onSwitch }: {
   label: string;
   branches: ProjectGitBranch[];
+  canMerge: boolean;
   pending: boolean;
   onDelete: (name: string) => void;
+  onMerge: (name: string) => void;
   onSwitch: (name: string) => void;
 }) {
   if (branches.length === 0) return null;
@@ -246,8 +287,10 @@ function BranchGroup({ label, branches, pending, onDelete, onSwitch }: {
         <BranchRow
           key={`${branch.remote}:${branch.name}`}
           branch={branch}
+          canMerge={canMerge}
           pending={pending}
           onDelete={onDelete}
+          onMerge={onMerge}
           onSwitch={onSwitch}
         />
       ))}
@@ -255,12 +298,15 @@ function BranchGroup({ label, branches, pending, onDelete, onSwitch }: {
   );
 }
 
-function BranchRow({ branch, pending, onDelete, onSwitch }: {
+function BranchRow({ branch, canMerge, pending, onDelete, onMerge, onSwitch }: {
   branch: ProjectGitBranch;
+  canMerge: boolean;
   pending: boolean;
   onDelete: (name: string) => void;
+  onMerge: (name: string) => void;
   onSwitch: (name: string) => void;
 }) {
+  const { t } = useI18n();
   const nameRef = useRef<HTMLSpanElement>(null);
   return (
     <div className={cn("group/branch flex h-7 items-center rounded-md", appPopoverControlItemStateClassName)}>
@@ -278,6 +324,19 @@ function BranchRow({ branch, pending, onDelete, onSwitch }: {
           <span ref={nameRef} className="min-w-0 flex-1 truncate">{branch.name}</span>
         </button>
       </TruncatedTooltip>
+      {!branch.current && canMerge ? (
+        <AppTooltip content={t("project.gitMergeBranch")}>
+          <ShellActionButton
+            aria-label={t("project.gitMergeBranch")}
+            className="mr-0.5 size-6 text-muted-foreground opacity-0 group-hover/branch:opacity-100 focus-visible:opacity-100"
+            disabled={pending}
+            size="icon-xs"
+            onClick={() => onMerge(branch.name)}
+          >
+            <GitMerge />
+          </ShellActionButton>
+        </AppTooltip>
+      ) : null}
       {!branch.remote && !branch.current ? (
         <ShellActionButton className="mr-0.5 size-6 text-muted-foreground opacity-0 group-hover/branch:opacity-100 focus-visible:opacity-100" disabled={pending} size="icon-xs" onClick={() => onDelete(branch.name)}>
           <Trash2 />

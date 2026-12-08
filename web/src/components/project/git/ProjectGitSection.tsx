@@ -1,6 +1,7 @@
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Archive,
   ArrowDown,
   ArrowUp,
   Check,
@@ -9,10 +10,12 @@ import {
   CloudUpload,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   Minus,
   Pencil,
   Plus,
   RefreshCw,
+  Trash2,
   Undo2,
   X,
 } from "@/components/icons";
@@ -23,20 +26,27 @@ import { useImeCompositionGuard } from "@/hooks/useImeCompositionGuard";
 import { primaryShortcut } from "@/lib/keyboardShortcuts";
 
 import {
+  abortProjectGitMerge,
   APIError,
+  applyProjectGitStash,
+  createProjectGitStash,
   discardProjectGit,
+  dropProjectGitStash,
   fetchProjectGit,
   generateProjectGitCommitMessage,
   getProjectGitLog,
   getSettings,
   initializeProjectGit,
+  listProjectGitStashes,
   publishProjectGit,
   pullProjectGit,
   pushProjectGit,
+  resolveProjectGitConflicts,
   stageProjectGit,
   undoProjectGitCommit,
   unstageProjectGit,
   type ProjectGitCommitLogEntry,
+  type ProjectGitStashEntry,
   type ProjectGitStatus,
   type ProjectGitStatusFile,
 } from "@/api/client";
@@ -167,6 +177,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   const setSelectedRootID = (rootID: string) => onUIStateChange((current) => ({ ...current, selectedRootID: rootID }));
   const [openBranchPickerRootID, setOpenBranchPickerRootID] = useState<string>();
   const [reposCollapsed, setReposCollapsed] = useState(false);
+  const [stashesCollapsed, setStashesCollapsed] = useState(false);
   const [commitsCollapsed, setCommitsCollapsed] = useState(false);
   const [reposHeight, setReposHeight] = useState<number | undefined>(() => readStoredHeight(GIT_REPOS_HEIGHT_KEY));
   const [commitsHeight, setCommitsHeight] = useState<number>(() => readStoredHeight(GIT_COMMITS_HEIGHT_KEY) ?? 200);
@@ -198,6 +209,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
     queryClient.setQueryData(queryKeys.projectGitStatus(sessionID, status.rootID), status);
     void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git", "diff", status.rootID] });
     void queryClient.invalidateQueries({ queryKey: queryKeys.projectGitLog(sessionID, status.rootID) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.projectGitStashes(sessionID, status.rootID) });
     if (worktreeChanged) {
       void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "file"] });
       void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "tree"] });
@@ -282,10 +294,77 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
     onError: (error) => toast.error(projectGitOperationError(error, t)),
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
   });
+  const abortMergeMutation = useMutation({
+    mutationKey,
+    meta: { label: "project.gitAbortMerge" },
+    mutationFn: (rootID: string) => abortProjectGitMerge(token, sessionID, rootID),
+    onSuccess: (status) => {
+      applyStatus(status, true);
+      setCommitMessages((current) => ({ ...current, [status.rootID]: "" }));
+      toast.success(t("project.gitMergeAborted"));
+    },
+    onError: (error) => toast.error(projectGitOperationError(error, t)),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
+  });
+  const resolveConflictMutation = useMutation({
+    mutationKey,
+    meta: { label: "project.gitConflicts" },
+    mutationFn: ({ paths, rootID, strategy }: { paths: string[]; rootID: string; strategy: "ours" | "theirs" }) =>
+      resolveProjectGitConflicts(token, sessionID, rootID, paths, strategy),
+    onSuccess: (status) => {
+      applyStatus(status, true);
+      toast.success(t("project.gitConflictResolved"));
+    },
+    onError: (error) => toast.error(projectGitOperationError(error, t)),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
+  });
+  const createStashMutation = useMutation({
+    mutationKey,
+    meta: { label: "project.gitStash" },
+    mutationFn: ({ message, rootID }: { message?: string; rootID: string }) =>
+      createProjectGitStash(token, sessionID, rootID, message, true),
+    onSuccess: (status) => {
+      applyStatus(status, true);
+      setCommitMessages((current) => ({ ...current, [status.rootID]: "" }));
+      toast.success(t("project.gitStashed"));
+    },
+    onError: (error) => toast.error(projectGitOperationError(error, t)),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
+  });
+  const applyStashMutation = useMutation({
+    mutationKey,
+    meta: { label: "project.gitStashApply" },
+    mutationFn: ({ pop, ref, rootID }: { pop: boolean; ref: string; rootID: string }) =>
+      applyProjectGitStash(token, sessionID, rootID, ref, pop),
+    onSuccess: (status, { pop }) => {
+      applyStatus(status, true);
+      toast.success(t(pop ? "project.gitStashPopped" : "project.gitStashApplied"));
+    },
+    onError: (error) => toast.error(projectGitOperationError(error, t)),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
+  });
+  const dropStashMutation = useMutation({
+    mutationKey,
+    meta: { label: "project.gitStashDrop" },
+    mutationFn: ({ ref, rootID }: { ref: string; rootID: string }) =>
+      dropProjectGitStash(token, sessionID, rootID, ref),
+    onSuccess: (status) => {
+      applyStatus(status);
+      toast.success(t("project.gitStashDropped"));
+    },
+    onError: (error) => toast.error(projectGitOperationError(error, t)),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
+  });
   const activeLogRootID = active && activeRepository?.status?.available ? activeRepository.root.id : undefined;
   const logQuery = useQuery({
     queryKey: queryKeys.projectGitLog(sessionID, activeLogRootID ?? ""),
     queryFn: () => getProjectGitLog(token, sessionID, activeLogRootID!, 10),
+    enabled: Boolean(activeLogRootID),
+    staleTime: 15_000,
+  });
+  const stashesQuery = useQuery({
+    queryKey: queryKeys.projectGitStashes(sessionID, activeLogRootID ?? ""),
+    queryFn: () => listProjectGitStashes(token, sessionID, activeLogRootID!),
     enabled: Boolean(activeLogRootID),
     staleTime: 15_000,
   });
@@ -344,6 +423,12 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
       mountedRef.current = false;
     };
   }, []);
+  const activeMergeRootID = activeRepository?.status?.merging ? activeRepository.root.id : undefined;
+  const activeMergeMessage = activeRepository?.status?.merging ? activeRepository.status.mergeMessage : undefined;
+  useEffect(() => {
+    if (!activeMergeRootID || !activeMergeMessage) return;
+    setCommitMessages((current) => (current[activeMergeRootID]?.trim() ? current : { ...current, [activeMergeRootID]: activeMergeMessage }));
+  }, [activeMergeMessage, activeMergeRootID]);
   const [generatingRootIDs, setGeneratingRootIDs] = useState<Record<string, boolean>>({});
   const handleGenerate = useCallback(async (rootID: string, choice: CommitModel): Promise<"unavailable" | void> => {
     setGeneratingRootIDs((current) => ({ ...current, [rootID]: true }));
@@ -527,9 +612,9 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           const pushing = operationLabel === "project.gitPush" || operationLabel === "project.gitPublishBranch";
           const isSyncedWithRemote = Boolean(remoteCountsKnown && status.ahead === 0 && status.behind === 0);
           const nothingToPush = Boolean(status.upstream && !status.upstreamMissing && status.ahead === 0);
-          const isAmend = Boolean(amendRootIDs[repository.root.id]);
-          const effectiveCommitLabel = isAmend ? t("project.gitAmendCommit") : commitLabel;
-          const canCommit = Boolean(message.trim()) && Boolean(attempt || (status.revision && status.conflictedCount === 0 && (isAmend || status.fileCount > 0))) && !repositoryPending;
+          const isAmend = Boolean(amendRootIDs[repository.root.id]) && !status.merging;
+          const effectiveCommitLabel = status.merging ? t("project.gitCompleteMerge") : isAmend ? t("project.gitAmendCommit") : commitLabel;
+          const canCommit = Boolean(message.trim()) && Boolean(attempt || (status.revision && status.conflictedCount === 0 && (status.merging || isAmend || status.fileCount > 0))) && !repositoryPending;
           const commit = (stageAll: boolean) => {
             if (gitWrite && canCommit) {
               setSelectedRootID(repository.root.id);
@@ -593,6 +678,24 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                         {fetching ? <Spinner className="size-3.5" /> : <RefreshCw className="size-3.5" />}
                       </Button>
                     </AppTooltip>
+                    {gitWrite && !status.clean && !status.merging && status.conflictedCount === 0 ? (
+                      <AppTooltip content={t("project.gitStash")}>
+                        <Button
+                          aria-label={t("project.gitStash")}
+                          className="h-7 w-7 shrink-0 px-0 text-muted-foreground hover:text-foreground"
+                          variant="secondary"
+                          size="icon-sm"
+                          type="button"
+                          disabled={repositoryPending}
+                          onClick={() => createStashMutation.mutate({
+                            rootID: repository.root.id,
+                            message: message.trim() || undefined,
+                          })}
+                        >
+                          {createStashMutation.isPending ? <Spinner className="size-3.5" /> : <Archive className="size-3.5" />}
+                        </Button>
+                      </AppTooltip>
+                    ) : null}
                   </div>
                   {remoteCheck?.error ? (
                     <p role="alert" className="break-words text-[11px] leading-snug text-destructive">{projectGitOperationError(remoteCheck.error, t)}</p>
@@ -616,8 +719,32 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                 </div>
                 {operationLabel && !inlineButtonOperations.has(operationLabel) ? <div role="status" className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground"><Spinner className="size-3.5" />{t("project.gitOperationRunning", { operation: t(operationLabel) })}</div> : null}
                 {dirtyRootIDs.has(repository.root.id) ? <p data-project-git-unsaved className="px-2 py-1.5 text-[11px] text-muted-foreground">{t("project.gitUnsavedNotCommitted")}</p> : null}
+                {status.merging ? (
+                  <div
+                    data-project-git-merging
+                    className="flex items-center justify-between gap-2 border-b border-[var(--workspace-border)] bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                      <GitMerge className="size-3.5 shrink-0" />
+                      <span className="truncate">{t("project.gitMergingBanner")}</span>
+                    </span>
+                    {gitWrite ? (
+                      <Button
+                        className="h-6 shrink-0 px-2 text-[11px]"
+                        disabled={repositoryPending}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                        onClick={() => abortMergeMutation.mutate(repository.root.id)}
+                      >
+                        {abortMergeMutation.isPending ? <Spinner className="size-3" /> : null}
+                        {t("project.gitAbortMerge")}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
                 {gitWrite ? (
-                  attempt || !status.clean || isAmend ? (
+                  attempt || !status.clean || isAmend || status.merging ? (
                     <form
                       className="space-y-1.5 px-2 py-1.5"
                       onSubmit={(event) => {
@@ -735,6 +862,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       onDiscard={setDiscardRequest}
                       onOpenDiff={onOpenDiff}
                       onOpenFile={onOpenFile}
+                      onResolveConflict={(paths, strategy) => resolveConflictMutation.mutate({ paths, rootID: repository.root.id, strategy })}
                       onStage={(paths) => stageMutation.mutate({ paths, rootID: repository.root.id })}
                       onUnstage={(paths) => unstageMutation.mutate({ paths, rootID: repository.root.id })}
                     />
@@ -782,6 +910,15 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                   </div>
                 ) : null}
               </div>
+              <ProjectGitStashes
+                collapsed={stashesCollapsed}
+                gitWrite={gitWrite}
+                pending={repositoryPending}
+                stashes={stashesQuery.data?.stashes}
+                onToggleCollapsed={() => setStashesCollapsed((value) => !value)}
+                onApply={(ref, pop) => applyStashMutation.mutate({ pop, ref, rootID: repository.root.id })}
+                onDrop={(ref) => dropStashMutation.mutate({ ref, rootID: repository.root.id })}
+              />
               {!commitsCollapsed ? (
                 <VerticalResizeHandle
                   label={t("project.gitRecentCommits")}
@@ -844,7 +981,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   );
 }
 
-function ProjectGitChangeGroup({ files, group, label, pending, rootID, onDiscard, onOpenDiff, onOpenFile, onStage, onUnstage }: {
+function ProjectGitChangeGroup({ files, group, label, pending, rootID, onDiscard, onOpenDiff, onOpenFile, onResolveConflict, onStage, onUnstage }: {
   files: ProjectGitStatusFile[];
   group: GitChangeGroup;
   label: string;
@@ -853,6 +990,7 @@ function ProjectGitChangeGroup({ files, group, label, pending, rootID, onDiscard
   onDiscard: (request: GitDiscardRequest) => void;
   onOpenDiff: (selection: ProjectGitDiffSelection, pinned: boolean) => void;
   onOpenFile?: (selection: ProjectSelection, pinned: boolean) => void;
+  onResolveConflict?: (paths: string[], strategy: "ours" | "theirs") => void;
   onStage: (paths: string[]) => void;
   onUnstage: (paths: string[]) => void;
 }) {
@@ -904,6 +1042,7 @@ function ProjectGitChangeGroup({ files, group, label, pending, rootID, onDiscard
           onDiscard={onDiscard}
           onOpenDiff={onOpenDiff}
           onOpenFile={onOpenFile}
+          onResolveConflict={onResolveConflict}
           onStage={onStage}
           onUnstage={onUnstage}
         />
@@ -1032,6 +1171,7 @@ function ProjectGitFileRow({
   onDiscard,
   onOpenDiff,
   onOpenFile,
+  onResolveConflict,
   onStage,
   onUnstage,
 }: {
@@ -1044,6 +1184,7 @@ function ProjectGitFileRow({
   onDiscard: (request: GitDiscardRequest) => void;
   onOpenDiff: (selection: ProjectGitDiffSelection, pinned: boolean) => void;
   onOpenFile?: (selection: ProjectSelection, pinned: boolean) => void;
+  onResolveConflict?: (paths: string[], strategy: "ours" | "theirs") => void;
   onStage: (paths: string[]) => void;
   onUnstage: (paths: string[]) => void;
 }) {
@@ -1123,6 +1264,30 @@ function ProjectGitFileRow({
             </TooltipContent>
           </Tooltip>
           <div className="hidden shrink-0 items-center group-hover/git-file:flex! group-focus-within/git-file:flex!">
+            {group === "conflicted" && onResolveConflict ? (
+              <>
+                <AppTooltip content={t("project.gitUseOurs")}>
+                  <button
+                    type="button"
+                    disabled={pending || !gitWrite}
+                    className="mr-0.5 rounded px-1 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                    onClick={() => onResolveConflict([file.path], "ours")}
+                  >
+                    Ours
+                  </button>
+                </AppTooltip>
+                <AppTooltip content={t("project.gitUseTheirs")}>
+                  <button
+                    type="button"
+                    disabled={pending || !gitWrite}
+                    className="mr-0.5 rounded px-1 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                    onClick={() => onResolveConflict([file.path], "theirs")}
+                  >
+                    Theirs
+                  </button>
+                </AppTooltip>
+              </>
+            ) : null}
             <ShellActionButton
               aria-label={staged ? t("project.gitUnstage") : t("project.gitStage")}
               className="size-6"
@@ -1150,6 +1315,19 @@ function ProjectGitFileRow({
         </div>
       </ContextMenuTrigger>
       <AppContextMenuContent>
+        {group === "conflicted" && onResolveConflict ? (
+          <>
+            <AppContextMenuItem disabled={pending || !gitWrite} onSelect={() => onResolveConflict([file.path], "ours")}>
+              <Check />
+              {t("project.gitUseOurs")}
+            </AppContextMenuItem>
+            <AppContextMenuItem disabled={pending || !gitWrite} onSelect={() => onResolveConflict([file.path], "theirs")}>
+              <Check />
+              {t("project.gitUseTheirs")}
+            </AppContextMenuItem>
+            <AppContextMenuSeparator />
+          </>
+        ) : null}
         <AppContextMenuItem disabled={pending || !gitWrite} onSelect={() => staged ? onUnstage(projectGitMutationPaths([file])) : onStage(projectGitMutationPaths([file]))}>
           {staged ? null : <Plus />}
           {staged ? t("project.gitUnstage") : t("project.gitStage")}
@@ -1204,6 +1382,100 @@ function GitDiscardDialog({ pending, request, onCancel, onConfirm }: {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+function ProjectGitStashes({
+  collapsed,
+  gitWrite,
+  pending,
+  stashes,
+  onApply,
+  onDrop,
+  onToggleCollapsed,
+}: {
+  collapsed: boolean;
+  gitWrite: boolean;
+  pending: boolean;
+  stashes?: ProjectGitStashEntry[];
+  onApply: (ref: string, pop: boolean) => void;
+  onDrop: (ref: string) => void;
+  onToggleCollapsed: () => void;
+}) {
+  const { t } = useI18n();
+  const list = stashes ?? [];
+  if (list.length === 0) return null;
+
+  return (
+    <div data-project-git-stashes className="shrink-0 border-t border-[var(--workspace-border)] pt-1">
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        onClick={onToggleCollapsed}
+        className="flex h-6 w-full shrink-0 items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
+      >
+        <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", !collapsed && "rotate-90")} />
+        <span className="min-w-0 flex-1 truncate uppercase tracking-wider">{t("project.gitStashes")}</span>
+        <span className="font-mono text-[10px] font-normal tabular-nums">{list.length}</span>
+      </button>
+      {!collapsed ? (
+        <div className="max-h-32 overflow-y-auto overscroll-contain px-1.5 py-1 [scrollbar-width:thin]">
+          <div className="space-y-0.5">
+            {list.map((stash) => (
+              <div
+                key={stash.ref}
+                className="group/stash flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
+              >
+                <Archive className="size-3 shrink-0 text-muted-foreground/70" />
+                <span className="min-w-0 flex-1 truncate text-foreground/90" title={stash.message}>
+                  {stash.message}
+                </span>
+                {gitWrite ? (
+                  <div className="hidden shrink-0 items-center gap-0.5 group-hover/stash:flex group-focus-within/stash:flex">
+                    <AppTooltip content={t("project.gitStashPop")}>
+                      <button
+                        type="button"
+                        aria-label={t("project.gitStashPop")}
+                        disabled={pending}
+                        className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                        onClick={() => onApply(stash.ref, true)}
+                      >
+                        <ArrowUp className="size-3" />
+                      </button>
+                    </AppTooltip>
+                    <AppTooltip content={t("project.gitStashApply")}>
+                      <button
+                        type="button"
+                        aria-label={t("project.gitStashApply")}
+                        disabled={pending}
+                        className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                        onClick={() => onApply(stash.ref, false)}
+                      >
+                        <Check className="size-3" />
+                      </button>
+                    </AppTooltip>
+                    <AppTooltip content={t("project.gitStashDrop")}>
+                      <button
+                        type="button"
+                        aria-label={t("project.gitStashDrop")}
+                        disabled={pending}
+                        className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-destructive disabled:opacity-40"
+                        onClick={() => onDrop(stash.ref)}
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </AppTooltip>
+                  </div>
+                ) : null}
+                <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground/75 group-hover/stash:hidden group-focus-within/stash:hidden">
+                  {stash.ref}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

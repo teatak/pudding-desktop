@@ -114,6 +114,7 @@ export {
   Gift,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   GitCompareArrows,
   GitFork,
   Globe,
