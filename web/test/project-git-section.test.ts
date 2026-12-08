@@ -763,7 +763,8 @@ test('multi-repo list collapses with change badges and truncated file rows revea
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   await act(async () => toggle.click());
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-  assert.deepEqual(repoButtons().map(btn => btn.textContent), ['repo']);
+  assert.equal(repoButtons().length, 0);
+  assert.ok(toggle.textContent?.includes('repo'));
   await act(async () => toggle.click());
   assert.equal(repoButtons().length, 2);
 

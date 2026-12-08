@@ -106,6 +106,28 @@ function projectGitBranchStatusSuffix(status?: ProjectGitStatus): string {
   return "*";
 }
 
+const GIT_REPOS_HEIGHT_KEY = "pudding.project.git.reposHeight";
+const GIT_COMMITS_HEIGHT_KEY = "pudding.project.git.commitsHeight";
+
+function readStoredHeight(key: string): number | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = Number(window.localStorage.getItem(key));
+    return Number.isFinite(raw) && raw > 0 ? raw : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStoredHeight(key: string, value: number) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, String(Math.round(value)));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repositories, sessionID, token, uiState, onUIStateChange, onOpenCommit, onOpenDiff, onOpenFile }: {
   active?: boolean;
   dirtyRootIDs: ReadonlySet<string>;
@@ -146,6 +168,10 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   const [openBranchPickerRootID, setOpenBranchPickerRootID] = useState<string>();
   const [reposCollapsed, setReposCollapsed] = useState(false);
   const [commitsCollapsed, setCommitsCollapsed] = useState(false);
+  const [reposHeight, setReposHeight] = useState<number | undefined>(() => readStoredHeight(GIT_REPOS_HEIGHT_KEY));
+  const [commitsHeight, setCommitsHeight] = useState<number>(() => readStoredHeight(GIT_COMMITS_HEIGHT_KEY) ?? 200);
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const [amendRootIDs, setAmendRootIDs] = useState<Record<string, boolean>>({});
   const inputRefs = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const [discardRequest, setDiscardRequest] = useState<GitDiscardRequest>();
@@ -361,52 +387,86 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
 
   return (
     <>
-      <div data-project-git-list className="flex h-full min-h-0 flex-col overflow-hidden pt-1">
-        {/* 多仓库时允许折叠，收起后仅保留当前仓库以把空间让给变更列表 */}
-        <div data-project-git-repositories className="mb-1 max-h-[35%] shrink-0 overflow-y-auto border-b border-border/50 pb-1 [scrollbar-width:thin]">
+      <div ref={sectionRef} data-project-git-list className="flex h-full min-h-0 flex-col overflow-hidden pt-1">
+        <div
+          data-project-git-repositories
+          style={
+            !reposCollapsed && repositories.length > 1 && reposHeight
+              ? { height: `${reposHeight}px` }
+              : undefined
+          }
+          className={cn(
+            "flex shrink-0 flex-col overflow-hidden",
+            !reposCollapsed && repositories.length > 1 && !reposHeight && "max-h-[35%]",
+            (reposCollapsed || repositories.length <= 1) && "border-b border-[var(--workspace-border)]",
+          )}
+        >
           {repositories.length > 1 ? (
             <button
               type="button"
               aria-expanded={!reposCollapsed}
               onClick={() => setReposCollapsed((value) => !value)}
-              className="flex h-6 w-full items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
+              className="flex h-6 w-full shrink-0 items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
             >
               <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", !reposCollapsed && "rotate-90")} />
-              <span className="min-w-0 flex-1 truncate uppercase tracking-wider">{t("project.gitRepositories")}</span>
-              <span className="font-mono text-[10px] font-normal tabular-nums">{repositories.length}</span>
+              <span className="shrink-0 uppercase tracking-wider">{t("project.gitRepositories")}</span>
+              {reposCollapsed && activeRepository ? (
+                <span className="min-w-0 flex-1 truncate font-normal text-foreground/80">
+                  · {activeRepository.root.name}
+                </span>
+              ) : (
+                <span className="min-w-0 flex-1" />
+              )}
+              <span className="shrink-0 font-mono text-[10px] font-normal tabular-nums">{repositories.length}</span>
             </button>
           ) : null}
-          <div className="space-y-0.5 px-2 py-1">
-            {(reposCollapsed && repositories.length > 1 && activeRepository ? [activeRepository] : repositories).map((repo) => {
-              const isSelected = repo.root.id === activeRepository?.root.id;
-              const repoPending = Boolean(generatingRootIDs[repo.root.id]) || pendingRoots.includes(repo.root.id);
+          {!reposCollapsed || repositories.length <= 1 ? (
+            <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 py-1 [scrollbar-width:thin]">
+              {repositories.map((repo) => {
+                const isSelected = repo.root.id === activeRepository?.root.id;
+                const repoPending = Boolean(generatingRootIDs[repo.root.id]) || pendingRoots.includes(repo.root.id);
 
-              return (
-                <ProjectGitRepositoryRow
-                  key={repo.root.id}
-                  branchPickerOpen={openBranchPickerRootID === repo.root.id}
-                  dirtyRoot={dirtyRootIDs.has(repo.root.id)}
-                  gitWrite={gitWrite}
-                  isSelected={isSelected}
-                  multiRepo={repositories.length > 1}
-                  pending={repoPending}
-                  repo={repo}
-                  sessionID={sessionID}
-                  token={token}
-                  onBranchPickerOpenChange={(next) => {
-                    if (next) {
-                      setOpenBranchPickerRootID(repo.root.id);
-                    } else {
-                      setOpenBranchPickerRootID((current) => (current === repo.root.id ? undefined : current));
-                    }
-                  }}
-                  onSelect={() => setSelectedRootID(repo.root.id)}
-                  onStatus={applyStatus}
-                />
-              );
-            })}
-          </div>
+                return (
+                  <ProjectGitRepositoryRow
+                    key={repo.root.id}
+                    branchPickerOpen={openBranchPickerRootID === repo.root.id}
+                    dirtyRoot={dirtyRootIDs.has(repo.root.id)}
+                    gitWrite={gitWrite}
+                    isSelected={isSelected}
+                    multiRepo={repositories.length > 1}
+                    pending={repoPending}
+                    repo={repo}
+                    sessionID={sessionID}
+                    token={token}
+                    onBranchPickerOpenChange={(next) => {
+                      if (next) {
+                        setOpenBranchPickerRootID(repo.root.id);
+                      } else {
+                        setOpenBranchPickerRootID((current) => (current === repo.root.id ? undefined : current));
+                      }
+                    }}
+                    onSelect={() => setSelectedRootID(repo.root.id)}
+                    onStatus={applyStatus}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
         </div>
+        {repositories.length > 1 && !reposCollapsed ? (
+          <VerticalResizeHandle
+            label={t("project.gitRepositories")}
+            onResizeStart={() => sectionRef.current?.querySelector<HTMLElement>("[data-project-git-repositories]")?.getBoundingClientRect().height ?? 140}
+            onResize={(startHeight, deltaY) => {
+              const containerHeight = sectionRef.current?.getBoundingClientRect().height ?? 600;
+              const maxHeight = Math.max(120, Math.round(containerHeight * 0.55));
+              const next = Math.max(72, Math.min(maxHeight, startHeight + deltaY));
+              setReposHeight(next);
+              return next;
+            }}
+            onResizeEnd={(finalHeight) => writeStoredHeight(GIT_REPOS_HEIGHT_KEY, finalHeight)}
+          />
+        ) : null}
 
         {/* 当前选中存储库的工作区（不重复显示仓库标题，上面已高亮） */}
         {activeRepository ? (() => {
@@ -479,9 +539,9 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           };
 
           return (
-            <div key={repository.root.id} className="flex min-h-0 flex-1 flex-col pb-1">
+            <div ref={workspaceRef} key={repository.root.id} className="flex min-h-0 flex-1 flex-col pb-1">
               <div data-project-git-actions className="shrink-0">
-                <div data-project-git-remote className="space-y-1.5 border-b border-border/50 px-2 py-2">
+                <div data-project-git-remote className="space-y-1.5 border-b border-[var(--workspace-border)] px-2 py-2">
                   <div className="flex items-center gap-1">
                     <Button
                       aria-label={t("project.gitPull")}
@@ -722,10 +782,25 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                   </div>
                 ) : null}
               </div>
+              {!commitsCollapsed ? (
+                <VerticalResizeHandle
+                  label={t("project.gitRecentCommits")}
+                  onResizeStart={() => commitsHeight}
+                  onResize={(startHeight, deltaY) => {
+                    const containerHeight = workspaceRef.current?.getBoundingClientRect().height ?? 500;
+                    const maxHeight = Math.max(160, Math.round(containerHeight * 0.72));
+                    const next = Math.max(84, Math.min(maxHeight, startHeight - deltaY));
+                    setCommitsHeight(next);
+                    return next;
+                  }}
+                  onResizeEnd={(finalHeight) => writeStoredHeight(GIT_COMMITS_HEIGHT_KEY, finalHeight)}
+                />
+              ) : null}
               <ProjectGitRecentCommits
                 collapsed={commitsCollapsed}
                 commits={logQuery.data?.commits}
                 gitWrite={gitWrite}
+                height={commitsHeight}
                 loading={logQuery.isLoading}
                 pending={repositoryPending}
                 onToggleCollapsed={() => setCommitsCollapsed((value) => !value)}
@@ -1136,6 +1211,7 @@ function ProjectGitRecentCommits({
   collapsed,
   commits,
   gitWrite,
+  height,
   loading,
   pending,
   onAmend,
@@ -1146,6 +1222,7 @@ function ProjectGitRecentCommits({
   collapsed: boolean;
   commits?: ProjectGitCommitLogEntry[];
   gitWrite: boolean;
+  height: number;
   loading: boolean;
   pending: boolean;
   onAmend: (commit: ProjectGitCommitLogEntry) => void;
@@ -1172,12 +1249,19 @@ function ProjectGitRecentCommits({
   };
 
   return (
-    <div data-project-git-recent-commits className="shrink-0 border-t border-border/50 pt-1">
+    <div
+      data-project-git-recent-commits
+      style={!collapsed ? { height: `${height}px` } : undefined}
+      className={cn(
+        "flex shrink-0 flex-col overflow-hidden",
+        collapsed && "border-t border-[var(--workspace-border)] pt-1",
+      )}
+    >
       <button
         type="button"
         aria-expanded={!collapsed}
         onClick={onToggleCollapsed}
-        className="flex h-6 w-full items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
+        className="flex h-6 w-full shrink-0 items-center gap-1 px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
       >
         <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", !collapsed && "rotate-90")} />
         <span className="min-w-0 flex-1 truncate uppercase tracking-wider">{t("project.gitRecentCommits")}</span>
@@ -1186,7 +1270,7 @@ function ProjectGitRecentCommits({
         ) : null}
       </button>
       {!collapsed ? (
-        <div className="max-h-56 overflow-y-auto overscroll-contain px-1.5 py-1 [scrollbar-width:thin]">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 py-1 [scrollbar-width:thin]">
           {loading && list.length === 0 ? (
             <div className="flex items-center gap-1.5 px-2 py-2 text-[11px] text-muted-foreground">
               <Spinner className="size-3" />
@@ -1262,6 +1346,54 @@ function ProjectGitRecentCommits({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function VerticalResizeHandle({
+  label,
+  onResize,
+  onResizeEnd,
+  onResizeStart,
+}: {
+  label: string;
+  onResize: (startHeight: number, deltaY: number) => number;
+  onResizeEnd: (finalHeight: number) => void;
+  onResizeStart: () => number;
+}) {
+  const dragRef = useRef<{ startY: number; startHeight: number; latestHeight: number } | null>(null);
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={label}
+      data-project-git-resize-handle
+      className="relative z-10 h-px w-full shrink-0 cursor-ns-resize touch-none bg-[var(--workspace-border)] select-none after:absolute after:inset-x-0 after:top-1/2 after:h-2 after:-translate-y-1/2 after:cursor-ns-resize after:content-['']"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const startHeight = onResizeStart();
+        dragRef.current = { startY: event.clientY, startHeight, latestHeight: startHeight };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (!dragRef.current) return;
+        const deltaY = event.clientY - dragRef.current.startY;
+        dragRef.current.latestHeight = onResize(dragRef.current.startHeight, deltaY);
+      }}
+      onPointerUp={(event) => {
+        if (!dragRef.current) return;
+        const finalHeight = dragRef.current.latestHeight;
+        dragRef.current = null;
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        onResizeEnd(finalHeight);
+      }}
+      onPointerCancel={() => {
+        dragRef.current = null;
+      }}
+    />
   );
 }
 
