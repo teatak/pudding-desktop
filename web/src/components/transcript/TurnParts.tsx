@@ -1656,7 +1656,7 @@ function MarkdownImageCard({
       )}
     >
       <button
-        className="block h-full w-full cursor-pointer"
+        className="block h-full w-full"
         type="button"
         onClick={onOpen}
       >

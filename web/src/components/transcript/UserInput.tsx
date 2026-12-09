@@ -356,7 +356,7 @@ function CollapsibleUserText({
         <button
           aria-expanded="false"
           aria-label={t("transcript.userMessageExpand")}
-          className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           data-transcript-disclosure-toggle
           type="button"
           onClick={() => setOpen(true)}

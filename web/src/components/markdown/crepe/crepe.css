@@ -88,7 +88,6 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  cursor: pointer;
 }
 .pudding-crepe-root .milkdown .milkdown-list-item-block > .list-item > .children { min-width: 0; flex: 1; }
 .pudding-crepe-root .milkdown .milkdown-list-item-block > .list-item > .children > .content-dom > p { margin: 0 0 3px; line-height: 1.65; }
@@ -162,7 +161,6 @@
   border-radius: 6px;
   color: var(--muted-foreground);
   background: transparent;
-  cursor: pointer;
 }
 .pudding-crepe-toolbar-items .pudding-crepe-reference,
 .pudding-crepe-toolbar-items .pudding-crepe-block-type { padding-inline: 8px; color: var(--foreground); }
@@ -218,9 +216,6 @@
   color: var(--muted-foreground);
   background: transparent;
   transition: background 0.15s ease, color 0.15s ease;
-}
-.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item:first-child {
-  cursor: pointer;
 }
 .pudding-crepe-root .milkdown .milkdown-block-handle .operation-item:last-child {
   cursor: grab;
@@ -329,7 +324,6 @@
   border-radius: 5px;
   color: var(--muted-foreground);
   background: transparent;
-  cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
 .pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview :is(.link-icon, .button):hover,
@@ -406,7 +400,6 @@
   color: var(--muted-foreground);
   background: transparent;
   border: none;
-  cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group button:hover {

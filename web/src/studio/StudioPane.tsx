@@ -728,7 +728,7 @@ function WidgetSourceDetail({ token, item }: { token: string; item: import("@/co
     <div className="border-b px-4 py-3"><h2 className="text-sm font-medium">{studioItemDisplayName(item, locale)}</h2>
       <p className="mt-1 text-xs text-muted-foreground">{t("remote.widgetRuntimeOnDesktop")}</p></div>
     <div className="min-h-0 flex-1 overflow-auto p-4">{source.isLoading ? <Spinner /> : source.error ? <p role="alert">{source.error.message}</p> :
-      Object.entries(source.data?.package.files || {}).map(([name, content]) => <details key={name} className="mb-3 rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">{name}</summary><pre className="mt-3 overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs">{String(content)}</pre></details>)}</div>
+      Object.entries(source.data?.package.files || {}).map(([name, content]) => <details key={name} className="mb-3 rounded-md border p-3"><summary className="text-sm font-medium">{name}</summary><pre className="mt-3 overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs">{String(content)}</pre></details>)}</div>
   </section>;
 }
 

@@ -453,7 +453,7 @@ export function ProviderPresetCreateDialog({
               {candidates.length > 0 ? (
                 <div className="max-h-48 overflow-y-auto rounded-md border bg-background p-1">
                   {filteredCandidates.map(({ id, displayName }) => (
-                    <label key={id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent">
+                    <label key={id} className="flex min-w-0 items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent">
                       <Checkbox
                         checked={selectedCandidateIDs.includes(id)}
                         onCheckedChange={(checked) => toggleCandidate(id, checked)}

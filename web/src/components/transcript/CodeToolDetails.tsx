@@ -504,7 +504,7 @@ function PatchFileList({
         const showOperation = additions === 0 && deletions === 0 && Boolean(operation);
         const rowClass = cn(
           "group/patch-row flex min-h-7 w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1.5 text-left transition-colors",
-          clickable && "cursor-pointer hover:bg-muted/60",
+          clickable && "hover:bg-muted/60",
           selected && "bg-muted/70 text-foreground",
         );
         const content = (
@@ -916,7 +916,7 @@ function GitDiffDetails({ output, t }: { output: UnknownRecord | null; t: Transl
             const selected = Boolean(diff && path && activePath === path);
             const rowClass = cn(
               "grid min-h-6 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-1.5 text-left text-[11px]",
-              diff && path && "cursor-pointer transition-colors hover:bg-muted/50",
+              diff && path && "transition-colors hover:bg-muted/50",
               selected && "bg-muted/70 text-foreground",
             );
             const content = (

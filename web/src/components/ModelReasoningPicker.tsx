@@ -748,7 +748,7 @@ export function ModelReasoningPicker({
                           <p>{t("picker.agentSetup")}</p>
                           <button
                             type="button"
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             onClick={() => void openExternalURL(agyInstallURL)}
                           >
                             <span>{t("picker.agentInstall")}</span>

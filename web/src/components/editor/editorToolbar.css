@@ -12,7 +12,7 @@
 .pudding-project-file-toolbar .pudding-editor-toolbar-scroll { overflow:hidden; }
 .pudding-editor-toolbar button {
   display:inline-flex; align-items:center; justify-content:center; gap:5px; flex-shrink:0; width:var(--toolbar-icon-button-size); min-width:var(--toolbar-icon-button-size); height:var(--toolbar-icon-button-size); min-height:var(--toolbar-icon-button-size);
-  padding:0; border:0; border-radius:var(--radius-md); background:transparent; color:inherit; font-size:12px; white-space:nowrap; cursor:pointer;
+  padding:0; border:0; border-radius:var(--radius-md); background:transparent; color:inherit; font-size:12px; white-space:nowrap;
 }
 .pudding-editor-toolbar button svg { width:var(--toolbar-icon-size); height:var(--toolbar-icon-size); flex-shrink:0; }
 .pudding-editor-toolbar button .pudding-toolbar-chevron { width:12px; height:12px; }

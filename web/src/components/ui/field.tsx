@@ -32,7 +32,7 @@ function FieldLabel({
   return (
     <Label
       data-slot="field-label"
-      className={cn("block w-full cursor-pointer text-left", className)}
+      className={cn("block w-full text-left", className)}
       {...props}
     />
   )

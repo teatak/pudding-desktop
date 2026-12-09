@@ -387,7 +387,7 @@ export function ComposerApprovalBar({
               </pre>
             ) : null}
             <details data-agent-permission-original className="text-xs text-muted-foreground">
-              <summary className="cursor-pointer">{t("transcript.codeRawData")}</summary>
+              <summary>{t("transcript.codeRawData")}</summary>
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px]">
                 {JSON.stringify({ tool: agentPermission.toolName, title: agentPermission.title, summary: agentPermission.summary }, null, 2)}
               </pre>

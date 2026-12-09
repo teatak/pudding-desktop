@@ -275,7 +275,7 @@ export function ComposerAttachmentChip({
       className={cn(
         "relative inline-flex h-10 max-w-full items-center gap-1.5 rounded-lg border bg-card pr-7 pl-2.5 text-sm whitespace-nowrap shadow-sm",
         item.attachment?.sourcePath &&
-          "cursor-pointer transition-colors hover:bg-item-hover focus-within:bg-item-hover",
+          "transition-colors hover:bg-item-hover focus-within:bg-item-hover",
         "border-border/70 text-muted-foreground",
       )}
 

@@ -1640,11 +1640,6 @@ html[data-sidebar-resizing="true"] :is(webview, iframe) {
     display: none;
 }
 
-[data-slot="select-scroll-up-button"],
-[data-slot="select-scroll-down-button"] {
-    cursor: pointer;
-}
-
 [data-slot="select-scroll-up-button"]:hover,
 [data-slot="select-scroll-down-button"]:hover {
     background-color: var(--accent);
@@ -2783,7 +2778,7 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 [data-page], [data-native-sheet], [data-studio-toolbar] { container: edit-toolbar / inline-size; }
 .pudding-ai-edit-status, .pudding-ai-edit-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .pudding-ai-edit-status { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
-.pudding-ai-edit-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: var(--toolbar-icon-button-size); padding: 0 7px; border: 0; border-radius: var(--radius-md); background: transparent; font: inherit; cursor: pointer; }
+.pudding-ai-edit-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: var(--toolbar-icon-button-size); padding: 0 7px; border: 0; border-radius: var(--radius-md); background: transparent; font: inherit; }
 .pudding-ai-edit-trigger:hover, .pudding-ai-edit-trigger[aria-expanded=true] { background: var(--interactive-hover); color: var(--foreground); }
 .pudding-ai-edit-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .pudding-editor-toolbar .pudding-ai-edit-actions button { width: auto; padding-inline: 7px; }

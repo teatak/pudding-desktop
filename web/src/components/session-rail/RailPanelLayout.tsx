@@ -171,7 +171,7 @@ export function RailGroup({ children, label, collapseKey, forceOpen = false }: {
       <SidebarGroup data-rail-group={collapseKey} className="px-2 pt-2 pb-0">
         <CollapsibleTrigger asChild>
           <SidebarGroupLabel asChild className="h-[30px]">
-            <button type="button" className="group w-full cursor-pointer gap-1.5 rounded-md hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring">
+            <button type="button" className="group w-full gap-1.5 rounded-md hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring">
               <span className="min-w-0 flex-1 truncate text-left">{label}</span>
               <ChevronRight className="size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
             </button>

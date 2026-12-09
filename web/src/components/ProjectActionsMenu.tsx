@@ -636,7 +636,7 @@ function ProjectActionsMenuContents({
           >
             <label
               className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-interactive-hover",
+                "flex items-start gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-interactive-hover",
                 mergeNameChoice === "current" && "bg-interactive-selected",
                 mergeMutation.isPending && "cursor-not-allowed opacity-50",
               )}
@@ -648,7 +648,7 @@ function ProjectActionsMenuContents({
             </label>
             <label
               className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-interactive-hover",
+                "flex items-start gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-interactive-hover",
                 mergeNameChoice === "existing" && "bg-interactive-selected",
                 mergeMutation.isPending && "cursor-not-allowed opacity-50",
               )}

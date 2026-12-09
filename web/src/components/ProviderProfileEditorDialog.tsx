@@ -730,7 +730,7 @@ function ProviderProfileEditor({
                                 <label
                                   key={id}
                                   className={cn(
-                                    "flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm",
+                                    "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm",
                                     appPopoverControlItemStateClassName,
                                   )}
                                 >

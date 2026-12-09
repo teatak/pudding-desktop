@@ -207,6 +207,6 @@ export function LocalWidgetDevelopmentBanner({ itemID }: { itemID: string }) {
       {view.status === "error" && <Button size="icon-xs" variant="ghost" aria-label={t("common.retry")} onClick={() => void controls.retry(view.id).catch(error => toast.error(String(error)))}><RefreshCw /></Button>}
       {view.status !== "stopped" && <Button size="icon-xs" variant="ghost" aria-label={t("studio.localDebug.stop")} onClick={() => void controls.stop(view.id).catch(error => toast.error(String(error)))}><Square /></Button>}
     </div>
-    {view.error && view.status === "error" && <details className="px-3 pb-2"><summary className="cursor-pointer text-destructive">{t("studio.localDebug.buildFailed")}</summary><pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words">{view.error}</pre></details>}
+    {view.error && view.status === "error" && <details className="px-3 pb-2"><summary className="text-destructive">{t("studio.localDebug.buildFailed")}</summary><pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words">{view.error}</pre></details>}
   </div>;
 }

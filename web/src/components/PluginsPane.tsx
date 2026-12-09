@@ -2216,7 +2216,7 @@ function PluginToolCard({ tool, compact = false }: { tool: PluginToolItem; compa
         ) : null}
         {tool.inputSchema ? (
           <details className="group min-w-0">
-            <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+            <summary className="text-xs text-muted-foreground hover:text-foreground">
               {t("plugins.mcpInputSchema")}
             </summary>
             <pre className="mt-1 max-h-44 max-w-full overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/35 p-2 text-[11px] leading-4 text-muted-foreground">
