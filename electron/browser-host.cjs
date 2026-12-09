@@ -1,5 +1,5 @@
 const {validateDrag,performDrag}=require('./browser-drag.cjs');
-const { clickOptions, selectInput, evaluateJSON, performHover, performClick, observeScript, observationScript, selectScript, typePrepareScript, typeTargetInputScript, typeCommitScript, typeResultScript, scrollTargetScript, waitForScrollResult } = require("./page-operations.cjs");
+const { clickOptions, selectInput, evaluateJSON, performHover, performClick, performContentEditableInput, observeScript, observationScript, selectScript, typePrepareScript, typeTargetInputScript, typeCommitScript, typeResultScript, scrollTargetScript, waitForScrollResult } = require("./page-operations.cjs");
 const crypto = require("node:crypto");
 const { bindBrowserDialogs } = require('./browser-dialogs.cjs');
 const { showBrowserPrompt } = require('./browser-prompt.cjs');
@@ -620,7 +620,9 @@ class BrowserHost {
         markInputDispatched();
         let inputResult;
         try {
-          inputResult = await evaluateJSON(page, typeTargetInputScript(request));
+          inputResult = expectation.isContentEditable
+            ? await performContentEditableInput(page, request, expectation)
+            : await evaluateJSON(page, typeTargetInputScript(request));
         } catch (error) {
           if (!error?.code && String(error?.message || "").includes("input outcome unknown after typing")) {
             error.code = "browser_action_outcome_unknown";

@@ -114,7 +114,6 @@ export default {
   "project.gitPush": "Push",
   "project.gitRemoteChecked": "Last checked: {time}",
   "project.gitRemoteCheckFailed": "Remote check failed",
-  "project.gitRemoteCounts": "To pull: {behind} · To push: {ahead}",
   "project.gitNoUpstream": "No upstream branch set",
   "project.gitUpstreamMissing": "Upstream branch {upstream} is unavailable. Check the remote or switch branches.",
   "project.gitUnsavedNotCommitted": "This repository has unsaved files. Those edits will not be included in this commit.",

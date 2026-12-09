@@ -107,6 +107,8 @@ export default {
   "transcript.loadFailed": "No se pudieron cargar los mensajes. Actualiza y vuelve a intentarlo.",
   "transcript.errorRequestFailed": "No se ha cumplido la solicitud",
   "transcript.errorAntigravityOutputRetries": "Antigravity no pudo generar una respuesta tras {count} reintentos",
+  "transcript.errorAntigravityVerificationRequired": "Antigravity requiere verificación",
+  "transcript.errorAntigravityVerificationRequiredHint": "Completa la verificación en Antigravity e inténtalo de nuevo.",
   "transcript.toolQuestionAsked": "Pregunta enviada al chat",
   "transcript.retryTurn": "Reintentar turno",
   "transcript.retryFailed": "No se puede reintentar. Comprueba el estado de la conversación o la configuración del modelo.",

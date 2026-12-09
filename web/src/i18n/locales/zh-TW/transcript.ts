@@ -102,6 +102,8 @@ export default {
   "transcript.loadFailed": "訊息載入失敗，請重新整理後重試。",
   "transcript.errorRequestFailed": "請求失敗",
   "transcript.errorAntigravityOutputRetries": "Antigravity 重試 {count} 次後仍無法產生回覆",
+  "transcript.errorAntigravityVerificationRequired": "Antigravity 需要帳號驗證",
+  "transcript.errorAntigravityVerificationRequiredHint": "請先在 Antigravity 中完成驗證後再重試。",
   "transcript.toolQuestionAsked": "已在聊天中提問",
   "transcript.errorOutputLimit": "輸出達到上限，任務尚未完成",
   "transcript.errorOutputLimitHint": "已保留生成內容和工具執行結果。點擊重試，繼續處理未完成的任務。",

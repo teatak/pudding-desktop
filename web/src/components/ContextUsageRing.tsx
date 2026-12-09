@@ -43,7 +43,7 @@ export function ContextUsageRing({ token, sessionID }: ContextUsageRingProps) {
       <PopoverTrigger asChild>
         <Button
           aria-label={t("usage.contextWindow")}
-          className="relative rounded-full text-muted-foreground"
+          className="pudding-composer-context-usage relative rounded-full text-muted-foreground"
           size="icon"
           type="button"
           variant="ghost"

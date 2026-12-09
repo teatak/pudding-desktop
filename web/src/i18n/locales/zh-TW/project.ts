@@ -114,7 +114,6 @@ export default {
   "project.gitPush": "推送",
   "project.gitRemoteChecked": "上次檢查：{time}",
   "project.gitRemoteCheckFailed": "遠端檢查失敗",
-  "project.gitRemoteCounts": "待拉取 {behind} · 待推送 {ahead}",
   "project.gitNoUpstream": "尚未設定上游分支",
   "project.gitUpstreamMissing": "找不到上游分支 {upstream}，請檢查遠端或切換分支。",
   "project.gitUnsavedNotCommitted": "此儲存庫有未儲存的檔案，這些編輯不會包含在本次提交中。",

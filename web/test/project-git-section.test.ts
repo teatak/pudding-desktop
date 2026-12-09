@@ -555,16 +555,24 @@ test('hidden workspaces and read-only clients do not start automatic remote oper
 
 test('failed checks never claim synchronization and a successful pull clears the error with freshly checked counts', async t => {
   const ui = await setupSurface(t, { upstream: 'origin/main' });
-  ui.serve(async request => request.operation === 'fetch'
-    ? Response.json({ error: 'git_fetch_failed', detail: 'Authentication required' }, { status: 400 })
-    : Response.json({ ...ui.statuses[request.rootID], behind: 0, ahead: 0 }));
+  ui.statuses.root = { ...ui.statuses.root, ahead: 2, behind: 1 };
+  await ui.refreshStatus();
+  ui.serve(async request => {
+    if (request.operation === 'fetch') {
+      return Response.json({ error: 'git_fetch_failed', detail: 'Authentication required' }, { status: 400 });
+    }
+    ui.statuses[request.rootID] = { ...ui.statuses[request.rootID], behind: 0, ahead: 2 };
+    return Response.json(ui.statuses[request.rootID]);
+  });
   await ui.git();
   await waitFor(() => Boolean(ui.container.querySelector('[role=alert]')), 'fetch failure remains visible beside the remote controls');
   assert.ok(ui.container.querySelector('[role=alert]')?.textContent?.includes('Authentication required'));
   assert.equal(ui.container.textContent?.includes(translate('project.gitCleanSubtitle')), false);
-  assert.equal(ui.container.textContent?.includes(translate('project.gitRemoteCounts', { ahead: 0, behind: 0 })), false);
+  assert.equal(ui.button(translate('project.gitPull'))?.textContent?.includes('1'), false);
+  assert.equal(ui.button(translate('project.gitPush'))?.textContent?.includes('2'), false);
   await ui.click(translate('project.gitPull'));
-  await waitFor(() => !ui.container.querySelector('[role=alert]') && ui.container.textContent!.includes(translate('project.gitRemoteCounts', { ahead: 0, behind: 0 })), 'successful pull replaces the failed check with fresh remote counts');
+  await waitFor(() => !ui.container.querySelector('[role=alert]') && Boolean(ui.button(translate('project.gitPush'))?.textContent?.includes('2')), 'successful pull replaces the failed check with fresh remote counts');
+  assert.equal(ui.button(translate('project.gitPull'))?.textContent?.includes('1'), false);
   assert.deepEqual(ui.calls.map(call => call.operation), ['fetch', 'pull']);
 });
 
@@ -576,9 +584,7 @@ test('a missing upstream is reported without zero counts and can be restored by 
   await ui.git();
   await waitFor(() => ui.calls.length === 1 && !ui.button(translate('project.gitFetch'))!.disabled, 'the check confirms the configured upstream is missing');
   const missing = translate('project.gitUpstreamMissing', { upstream });
-  const counts = translate('project.gitRemoteCounts', { ahead: 0, behind: 0 });
   assert.ok(ui.container.textContent?.includes(missing));
-  assert.equal(ui.container.textContent?.includes(counts), false, 'a deleted upstream is not reported as zero changes');
   assert.equal(ui.button(translate('project.gitPull'))?.disabled, true);
   assert.equal(ui.button(translate('project.gitPush'))?.disabled, false);
   ui.serve(async request => {
@@ -586,7 +592,7 @@ test('a missing upstream is reported without zero counts and can be restored by 
     return Response.json(ui.statuses[request.rootID]);
   });
   await ui.click(translate('project.gitPush'));
-  await waitFor(() => ui.container.textContent!.includes(counts) && !ui.button(translate('project.gitPull'))!.disabled && ui.button(translate('project.gitPush'))!.disabled, 'pushing restores the upstream and disables push at ahead 0');
+  await waitFor(() => !ui.container.textContent?.includes(missing) && !ui.button(translate('project.gitPull'))!.disabled && ui.button(translate('project.gitPush'))!.disabled, 'pushing restores the upstream and disables push at ahead 0');
   assert.equal(ui.container.textContent?.includes(missing), false);
   assert.deepEqual(ui.calls.map(call => [call.operation, call.rootID]), [['fetch', 'root'], ['push', 'root']], 'the existing configured remote is pushed rather than republished');
 });
@@ -657,17 +663,21 @@ test('detached HEAD keeps branch selection and branch operations share the repos
 
 test('changing upstream invalidates the displayed check and checks the new target once', async t => {
   const ui = await setupSurface(t, { upstream: 'origin/main' });
+  ui.statuses.root = { ...ui.statuses.root, ahead: 1, behind: 1 };
+  await ui.refreshStatus();
   await ui.git();
-  await waitFor(() => ui.container.textContent!.includes(translate('project.gitRemoteCounts', { ahead: 0, behind: 0 })), 'first upstream is checked');
+  await waitFor(() => Boolean(ui.button(translate('project.gitPull'))?.textContent?.includes('1')) && Boolean(ui.button(translate('project.gitPush'))?.textContent?.includes('1')), 'first upstream is checked');
   const pending = Promise.withResolvers<Response>();
   ui.serve(async () => pending.promise);
   ui.statuses.root = { ...ui.statuses.root, branch: 'other', upstream: 'elsewhere/other', ahead: 3, behind: 2 };
   await ui.refreshStatus();
   await waitFor(() => ui.calls.length === 2, 'changed upstream triggers its own check');
-  assert.equal(ui.container.textContent?.includes(translate('project.gitRemoteCounts', { ahead: 0, behind: 0 })), false);
-  assert.equal(ui.container.textContent?.includes(translate('project.gitRemoteCounts', { ahead: 3, behind: 2 })), false);
+  assert.equal(ui.button(translate('project.gitPull'))?.textContent?.includes('1'), false);
+  assert.equal(ui.button(translate('project.gitPush'))?.textContent?.includes('1'), false);
+  assert.equal(ui.button(translate('project.gitPull'))?.textContent?.includes('2'), false);
+  assert.equal(ui.button(translate('project.gitPush'))?.textContent?.includes('3'), false);
   await act(async () => pending.resolve(Response.json(ui.statuses.root)));
-  await waitFor(() => ui.container.textContent!.includes(translate('project.gitRemoteCounts', { ahead: 3, behind: 2 })), 'new counts appear after successful check');
+  await waitFor(() => Boolean(ui.button(translate('project.gitPull'))?.textContent?.includes('2')) && Boolean(ui.button(translate('project.gitPush'))?.textContent?.includes('3')), 'new counts appear after successful check');
   await ui.refreshStatus();
   assert.equal(ui.calls.length, 2);
 });

@@ -99,16 +99,9 @@
 .studio-conversation:not([data-inline]) [data-composer-toolbar-leading] { grid-column: 1; grid-row: 3; }
 .studio-conversation:not([data-inline]) [data-composer-toolbar-actions] { display: flex; align-items: center; gap: 2px; grid-column: 3; grid-row: 3; }
 .studio-conversation:not([data-inline]) [data-queue-editor] + * { grid-column: 1 / -1; }
-.studio-conversation:not([data-inline]) .pudding-composer-approval-label {
+.studio-conversation:not([data-inline]) .pudding-composer-approval-control,
+.studio-conversation:not([data-inline]) .pudding-composer-context-usage {
   display: none !important;
-}
-.studio-conversation:not([data-inline]) .pudding-composer-approval-control {
-  width: 32px !important;
-  min-width: 32px !important;
-  max-width: 32px !important;
-  padding: 0 !important;
-  justify-content: center !important;
-  gap: 0 !important;
 }
 .studio-conversation:not([data-inline]) .pudding-composer-model-label,
 .studio-conversation:not([data-inline]) .pudding-composer-reasoning-detail {

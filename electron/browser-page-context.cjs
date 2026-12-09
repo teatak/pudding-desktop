@@ -126,7 +126,7 @@ async function frameContext(page, requestedID) {
         });
         return result;
       }
-      if (method === 'Input.dispatchKeyEvent' && params.type !== 'keyUp') {
+      if ((method === 'Input.dispatchKeyEvent' && params.type !== 'keyUp') || method === 'Input.insertText') {
         await validate();
         await execute(frame, checked(`(() => { window.focus(); if (!document.hasFocus()) throw new Error('browser frame focus failed'); return true; })()`));
       }

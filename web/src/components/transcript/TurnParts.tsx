@@ -65,7 +65,7 @@ import { formatBrowserControlTree, formatComputerToolResult } from "./computerTo
 import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
-import { AntigravityOutputError, antigravityOutputRetries } from "./TurnErrorRow";
+import { AntigravityOutputError, AntigravityVerificationError, antigravityOutputRetries, antigravityVerificationRequired } from "./TurnErrorRow";
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
@@ -172,6 +172,11 @@ function renderTranscriptPart({
       const retries = antigravityOutputRetries(part.text);
       if (retries) {
         return <AntigravityOutputError key={partKey} text={part.text} retries={retries}
+          defaultOpen={disclosure?.isOpen(disclosureKey) || false}
+          onOpenChange={(open) => disclosure?.setOpen(disclosureKey, open)} />;
+      }
+      if (antigravityVerificationRequired(part.text)) {
+        return <AntigravityVerificationError key={partKey} text={part.text}
           defaultOpen={disclosure?.isOpen(disclosureKey) || false}
           onOpenChange={(open) => disclosure?.setOpen(disclosureKey, open)} />;
       }

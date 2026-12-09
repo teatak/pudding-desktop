@@ -102,6 +102,8 @@ export default {
   "transcript.loadFailed": "Messages failed to load. Refresh and retry.",
   "transcript.errorRequestFailed": "Request failed",
   "transcript.errorAntigravityOutputRetries": "Antigravity could not generate a response (retries: {count})",
+  "transcript.errorAntigravityVerificationRequired": "Antigravity requires verification",
+  "transcript.errorAntigravityVerificationRequiredHint": "Complete verification in Antigravity, then try again.",
   "transcript.toolQuestionAsked": "Question sent in chat",
   "transcript.errorOutputLimit": "Output limit reached; task unfinished",
   "transcript.errorOutputLimitHint": "Generated content and tool results were kept. Retry to continue the unfinished task.",

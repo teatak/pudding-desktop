@@ -114,7 +114,6 @@ export default {
   "project.gitPush": "Pushen",
   "project.gitRemoteChecked": "Zuletzt geprüft: {time}",
   "project.gitRemoteCheckFailed": "Remote-Prüfung fehlgeschlagen",
-  "project.gitRemoteCounts": "Abzurufen: {behind} · Hochzuladen: {ahead}",
   "project.gitNoUpstream": "Kein Upstream-Branch eingerichtet",
   "project.gitUpstreamMissing": "Der Upstream-Branch {upstream} ist nicht verfügbar. Prüfe das Remote-Repository oder wechsle den Branch.",
   "project.gitUnsavedNotCommitted": "Dieses Repository enthält ungespeicherte Dateien. Diese Änderungen werden nicht in diesen Commit aufgenommen.",

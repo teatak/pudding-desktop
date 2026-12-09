@@ -642,3 +642,52 @@ test('browser waits accept multi-match CSS selectors for existence and text whil
     assert.throws(()=>wait('text',articleRef,{text:'Target'}),/reference expired/);
   } finally {window.close();}
 });
+
+test('contenteditable prepare preserves nested editor blocks and validates multiline innerText',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {typePrepareScript,typeResultScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<body><div id="composer" contenteditable="true" tabindex="0"><div data-contents="true"><div data-block="true"><span data-offset-key="a"><span data-text="true">hello</span></span></div></div></div></body>',{runScripts:'outside-only'});
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
+  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  const editor=window.document.querySelector('#composer');
+  const textLeaf=editor.querySelector('[data-text="true"]').firstChild;
+  Object.defineProperty(editor,'isContentEditable',{value:true});
+  const page=window.eval(`(${pageTargets.toString()})()`);
+  const ref=page.ref(editor);
+  try {
+    const appendExpectation=JSON.parse(window.eval(typePrepareScript({selector:ref,text:'\nworld',clear:false})));
+    assert.equal(appendExpectation.isContentEditable,true);
+    assert.equal(appendExpectation.hasExistingText,true);
+    const sel=window.getSelection();
+    assert.equal(sel.isCollapsed,true);
+    assert.equal(sel.anchorNode,textLeaf);
+    assert.equal(sel.anchorOffset,5);
+
+    // Simulate ProseMirror/Lexical paragraph innerText with double newline between blocks.
+    Object.defineProperty(editor,'innerText',{value:'hello\n\nworld\n',configurable:true});
+    const result=JSON.parse(window.eval(typeResultScript({selector:ref,text:'\nworld',clear:false},'target',appendExpectation)));
+    assert.equal(result.matchesExpected,true);
+  } finally {window.close();}
+});
+
+test('contenteditable prepare places caret inside empty Draft.js leaf span rather than outer root',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {typePrepareScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<body><div id="composer" contenteditable="true" tabindex="0"><div data-contents="true"><div data-block="true"><span data-offset-key="empty-0-0"><br data-text="true"></span></div></div></div></body>',{runScripts:'outside-only'});
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
+  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  const editor=window.document.querySelector('#composer');
+  const leafSpan=editor.querySelector('[data-offset-key="empty-0-0"]');
+  Object.defineProperty(editor,'isContentEditable',{value:true});
+  const page=window.eval(`(${pageTargets.toString()})()`);
+  const ref=page.ref(editor);
+  try {
+    const expectation=JSON.parse(window.eval(typePrepareScript({selector:ref,text:'hello',clear:false})));
+    assert.equal(expectation.isContentEditable,true);
+    assert.equal(expectation.hasExistingText,false);
+    const sel=window.getSelection();
+    assert.equal(sel.isCollapsed,true);
+    assert.equal(sel.anchorNode,leafSpan);
+    assert.equal(sel.anchorOffset,0);
+  } finally {window.close();}
+});

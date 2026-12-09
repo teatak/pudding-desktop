@@ -2042,7 +2042,7 @@ test("click type and scroll use only the expected CDP command sequences", async 
   assert.ok(webContents.debugger.commands.filter(({method}) => method === "Input.dispatchMouseEvent").every(({ params }) => params.x === 20 && params.y === 30));
   assert.match(pageCommands[5].params.expression, /replace\(\/\uFEFF\/g, ""\)/);
   assert.match(pageCommands[5].params.expression, /lastClickTarget\?\.isConnected/);
-  assert.match(pageCommands[5].params.expression, /if \(!clear\) range\.collapse\(false\)/);
+  assert.match(pageCommands[5].params.expression, /range\.collapse\(true\)/);
   assert.match(pageCommands[6].params.expression, /inputEvent\("beforeinput", true\)/);
   assert.match(pageCommands[6].params.expression, /setter\.call\(el, nextValue\)/);
   assert.match(pageCommands[6].params.expression, /if \(inserted && !sawInput\) dispatchInput\(\)/);
@@ -3557,4 +3557,41 @@ test('host.type tolerates dynamic reflow after typing and reports browser_action
       } finally {window.close();}
     }
   } finally {host.closeAll();}
+});
+
+test("contenteditable type uses native CDP select-all, backspace, insertText and Enter instead of DOM mutation", async () => {
+  let required;
+  const host = new BrowserHost(undefined, undefined, () => true, (request) => { required = request; });
+  const opening = host.ensure({ sessionID: "session-ce", tabID: "tab-ce", url: "about:blank" });
+  await new Promise((resolve) => setImmediate(resolve));
+  const webContents = new FakeWebContents(51);
+  await host.registerWebContents(required, webContents);
+  await opening;
+  webContents.debugger.commands = [];
+  webContents.debugger.evaluateValues = [
+    '{"ok":true,"tag":"div","isContentEditable":true,"hasExistingText":true,"cursorX":20,"cursorY":30,"expectedValueLength":11,"expectedValueHash":"12345678","expectedCompactLength":11,"expectedCompactHash":"12345678"}',
+    '{"ok":true,"tag":"div","textLength":11,"valueLength":11,"matchesExpected":true,"cursorX":20,"cursorY":30,"method":"target"}',
+  ];
+
+  await host.type({ sessionID: "session-ce", tabID: "tab-ce", selector: "#composer", text: "line1\nline2", clear: true });
+
+  const pageCommands = webContents.debugger.commands.filter(({ method }) => method !== "Emulation.setFocusEmulationEnabled");
+  assert.deepEqual(pageCommands.map(({ method }) => method), [
+    "Runtime.evaluate",
+    "Input.dispatchKeyEvent",
+    "Input.dispatchKeyEvent",
+    "Input.dispatchKeyEvent",
+    "Input.dispatchKeyEvent",
+    "Input.insertText",
+    "Input.dispatchKeyEvent",
+    "Input.dispatchKeyEvent",
+    "Input.insertText",
+    "Runtime.evaluate",
+  ]);
+  assert.equal(pageCommands[1].params.key, "a");
+  assert.equal(pageCommands[3].params.key, "Backspace");
+  assert.equal(pageCommands[5].params.text, "line1");
+  assert.equal(pageCommands[6].params.key, "Enter");
+  assert.equal(pageCommands[8].params.text, "line2");
+  host.closeAll();
 });

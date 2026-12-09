@@ -309,6 +309,29 @@ test("Antigravity output exhaustion shows a localized disclosure with the origin
   assert.ok(!quoted.textContent?.includes(title));
 });
 
+test("Antigravity verification warning shows a localized actionable notice with the original diagnostic", () => {
+  const title = translate("transcript.errorAntigravityVerificationRequired", "en");
+  const hint = translate("transcript.errorAntigravityVerificationRequiredHint", "en");
+  for (const diagnostic of ["⚠ Verification Required", "⚠️ Verification Required: sign in again"]) {
+    const message = { type: "text", text: diagnostic };
+    for (const parts of [
+      partsFromMessages([{ id: "verify", role: "assistant", parts: [message] }]),
+      partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: diagnostic, parts: [message] }, diagnostic),
+    ]) {
+      const closed = render(parts);
+      assert.equal(closed.querySelector("summary")?.textContent, title + hint);
+      assert.ok(!closed.textContent?.includes("Verification Required"));
+      const open = render(parts, true);
+      assert.equal(open.querySelector("summary")?.textContent, title);
+      assert.equal(open.querySelector("p")?.textContent, hint);
+      assert.equal(open.querySelector("pre")?.textContent, diagnostic);
+    }
+  }
+  const quoted = render([{ type: "text", text: "Example:\n\n```text\n⚠ Verification Required\n```" }]);
+  assert.ok(quoted.querySelector("code")?.textContent?.includes("Verification Required"));
+  assert.ok(!quoted.textContent?.includes(title));
+});
+
 test("Antigravity questions delivered in chat keep their question and genuine failures stay visible", () => {
   const question = "Which colour?";
   const name = "antigravity.ask_question";

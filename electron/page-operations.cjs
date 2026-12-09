@@ -273,7 +273,9 @@ function typePrepareScript(input) {
   const isTextInput = (node) => node instanceof node.ownerDocument.defaultView.HTMLTextAreaElement ||
     (node instanceof node.ownerDocument.defaultView.HTMLInputElement && textInputTypes.has(String(node.type || "text").toLowerCase()));
   const isEditable = (node) => isTextInput(node) || Boolean(node?.isContentEditable);
-  const editableText = (node) => String(node?.textContent || "").replace(/\uFEFF/g, "");
+  const normalizeEditable = (value) => String(value || "").replace(/\uFEFF/g, "").replace(/\u200B/g, "").replace(/\\r\\n?/g, "\\n").replace(/\\n+$/g, "");
+  const collapseNewlines = (value) => normalizeEditable(value).replace(/\\n+/g, "\\n");
+  const editableText = (node) => normalizeEditable(typeof node?.innerText === "string" ? node.innerText : node?.textContent);
   const fingerprint = (value) => {
     let hash = 2166136261;
     for (let index = 0; index < value.length; index += 1) {
@@ -297,8 +299,12 @@ function typePrepareScript(input) {
   page.resolve(ref);
   if (page.active() !== el) throw new Error("target input could not be focused");
   page.state.typing = ref;
-  const originalValue = isTextInput(el) ? String(el.value || "") : editableText(el);
-  const expectedValue = clear ? text : originalValue + text;
+  const contentEditable = !isTextInput(el) && Boolean(el.isContentEditable);
+  const originalValue = contentEditable ? editableText(el) : String(el.value || "");
+  const expectedValue = contentEditable
+    ? (clear ? normalizeEditable(text) : normalizeEditable(originalValue + text))
+    : (clear ? text : originalValue + text);
+  const expectedCompact = contentEditable ? collapseNewlines(expectedValue) : expectedValue;
   if (isTextInput(el)) {
     try {
       if (typeof el.setSelectionRange === "function") {
@@ -307,12 +313,43 @@ function typePrepareScript(input) {
       }
     } catch (_) {}
   } else {
-    const range = el.ownerDocument.createRange();
-    range.selectNodeContents(el);
-    if (!clear) range.collapse(false);
     const selection = el.ownerDocument.defaultView.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
+    const hasInnerSelection = Boolean(selection?.rangeCount && selection.anchorNode && el.contains(selection.anchorNode) && (selection.anchorNode !== el || !el.firstElementChild));
+    if (!clear) {
+      let lastText = null;
+      const walker = el.ownerDocument.createTreeWalker(el, 4);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) lastText = node;
+      if (lastText) {
+        const range = el.ownerDocument.createRange();
+        range.setStart(lastText, lastText.length);
+        range.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      } else if (!hasInnerSelection) {
+        let leaf = el;
+        while (leaf.lastElementChild && leaf.lastElementChild.tagName !== "BR") leaf = leaf.lastElementChild;
+        const range = el.ownerDocument.createRange();
+        range.setStart(leaf, leaf.lastElementChild?.tagName === "BR" ? 0 : leaf.childNodes.length);
+        range.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    } else if (!hasInnerSelection) {
+      let firstText = null;
+      const walker = el.ownerDocument.createTreeWalker(el, 4);
+      firstText = walker.nextNode();
+      const range = el.ownerDocument.createRange();
+      if (firstText) {
+        range.setStart(firstText, 0);
+      } else {
+        let leaf = el;
+        while (leaf.firstElementChild && leaf.firstElementChild.tagName !== "BR") leaf = leaf.firstElementChild;
+        range.setStart(leaf, 0);
+      }
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
   }
   const rect = page.bounds(el);
   if (rect.width <= 0 || rect.height <= 0 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) {
@@ -323,10 +360,14 @@ function typePrepareScript(input) {
   return JSON.stringify({
     ok: true,
     tag: el.tagName.toLowerCase(),
+    isContentEditable: contentEditable,
+    hasExistingText: originalValue.length > 0,
     cursorX: cx,
     cursorY: cy,
     expectedValueLength: expectedValue.length,
-    expectedValueHash: fingerprint(expectedValue)
+    expectedValueHash: fingerprint(expectedValue),
+    expectedCompactLength: expectedCompact.length,
+    expectedCompactHash: fingerprint(expectedCompact)
   });
 })()`;
 }
@@ -509,12 +550,16 @@ function typeResultScript(input, method, expectation) {
   const selector = ${JSON.stringify(String(input.selector || ""))};
   const expectedValueLength = ${JSON.stringify(Math.max(0, Math.round(Number(expectation?.expectedValueLength) || 0)))};
   const expectedValueHash = ${JSON.stringify(String(expectation?.expectedValueHash || ""))};
+  const expectedCompactLength = ${JSON.stringify(Math.max(0, Math.round(Number(expectation?.expectedCompactLength ?? expectation?.expectedValueLength) || 0)))};
+  const expectedCompactHash = ${JSON.stringify(String(expectation?.expectedCompactHash || expectation?.expectedValueHash || ""))};
   const textInputTypes = new Set(["text", "search", "email", "tel", "url", "password", "number", "date", "datetime-local", "month", "time", "week"]);
   const isTextInput = (node) => node instanceof node.ownerDocument.defaultView.HTMLTextAreaElement ||
     (node instanceof node.ownerDocument.defaultView.HTMLInputElement && textInputTypes.has(String(node.type || "text").toLowerCase()));
   const isPasswordInput = (node) => node instanceof node.ownerDocument.defaultView.HTMLInputElement && String(node.type || "").toLowerCase() === "password";
   const isEditable = (node) => isTextInput(node) || Boolean(node?.isContentEditable);
-  const editableText = (node) => String(node?.textContent || "").replace(/\uFEFF/g, "");
+  const normalizeEditable = (value) => String(value || "").replace(/\uFEFF/g, "").replace(/\u200B/g, "").replace(/\\r\\n?/g, "\\n").replace(/\\n+$/g, "");
+  const collapseNewlines = (value) => normalizeEditable(value).replace(/\\n+/g, "\\n");
+  const editableText = (node) => normalizeEditable(typeof node?.innerText === "string" ? node.innerText : node?.textContent);
   const fingerprint = (value) => {
     let hash = 2166136261;
     for (let index = 0; index < value.length; index += 1) {
@@ -527,8 +572,11 @@ function typeResultScript(input, method, expectation) {
   if (!el || el === document.body) throw new Error("target input not found after typing");
   if (!isEditable(el)) throw new Error("target is not editable after typing");
   const rect = page.bounds(el);
-  const value = isTextInput(el) ? String(el.value || "") : editableText(el);
-  const matchesExpected = value.length === expectedValueLength && fingerprint(value) === expectedValueHash;
+  const contentEditable = !isTextInput(el) && Boolean(el.isContentEditable);
+  const value = contentEditable ? editableText(el) : String(el.value || "");
+  const compactValue = contentEditable ? collapseNewlines(value) : value;
+  const matchesExpected = (value.length === expectedValueLength && fingerprint(value) === expectedValueHash) ||
+    (contentEditable && Boolean(expectedCompactHash) && compactValue.length === expectedCompactLength && fingerprint(compactValue) === expectedCompactHash);
   const result = {ok: true, tag: el.tagName.toLowerCase(), textLength: ${JSON.stringify(Array.from(String(input.text || "")).length)}, matchesExpected, cursorX: rect.left + rect.width / 2, cursorY: rect.top + Math.min(rect.height / 2, 18), method: ${JSON.stringify(method)}};
   if (isPasswordInput(el)) result.sensitive = true;
   else result.valueLength = value.length;
@@ -607,4 +655,62 @@ async function waitForScrollResult(slot, input, target) {
   return latest;
 }
 
-module.exports = { inputModifiers, clickOptions, selectInput, performHover, performClick, clickValidateScript, evaluateJSON, dispatchMouseClick, observeScript, observationScript, selectScript, clickTargetScript, typePrepareScript, typeTargetInputScript, typeCommitScript, typeResultScript, scrollTargetScript, scrollResultScript, waitForScrollResult };
+async function dispatchCDPKey(slot, event) {
+  const { text, commands, ...base } = event;
+  let pressed = false;
+  try {
+    await slot.sendCDP('Input.dispatchKeyEvent', {
+      ...base,
+      type: text ? 'keyDown' : 'rawKeyDown',
+      ...(text ? { text, unmodifiedText: text } : {}),
+      ...(commands?.length ? { commands } : {}),
+    }, { onDispatch: () => { pressed = true; } });
+  } finally {
+    if (pressed) {
+      await releaseInput(() => slot.sendCDP('Input.dispatchKeyEvent', { ...base, type: 'keyUp' }));
+    }
+  }
+  checkCancellation();
+}
+
+async function performContentEditableInput(slot, input, expectation, platform = process.platform) {
+  const clear = Boolean(input.clear);
+  const text = String(input.text || '');
+  if (clear && expectation?.hasExistingText) {
+    const selectAllModifiers = platform === 'darwin' ? 4 : 2;
+    await dispatchCDPKey(slot, {
+      key: 'a',
+      code: 'KeyA',
+      windowsVirtualKeyCode: 65,
+      modifiers: selectAllModifiers,
+      commands: platform === 'darwin' ? ['selectAll'] : [],
+    });
+    await dispatchCDPKey(slot, {
+      key: 'Backspace',
+      code: 'Backspace',
+      windowsVirtualKeyCode: 8,
+      modifiers: 0,
+    });
+  }
+  if (!text) return { ok: true, tag: expectation?.tag || '' };
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  for (let i = 0; i < lines.length; i += 1) {
+    checkCancellation();
+    if (lines[i]) {
+      await slot.sendCDP('Input.insertText', { text: lines[i] });
+    }
+    if (i < lines.length - 1) {
+      await dispatchCDPKey(slot, {
+        key: 'Enter',
+        code: 'Enter',
+        windowsVirtualKeyCode: 13,
+        modifiers: 0,
+        text: '\r',
+      });
+    }
+  }
+  checkCancellation();
+  return { ok: true, tag: expectation?.tag || '' };
+}
+
+module.exports = { inputModifiers, clickOptions, selectInput, performHover, performClick, performContentEditableInput, clickValidateScript, evaluateJSON, dispatchMouseClick, observeScript, observationScript, selectScript, clickTargetScript, typePrepareScript, typeTargetInputScript, typeCommitScript, typeResultScript, scrollTargetScript, scrollResultScript, waitForScrollResult };

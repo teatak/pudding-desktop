@@ -114,7 +114,6 @@ export default {
   "project.gitPush": "푸시",
   "project.gitRemoteChecked": "마지막 확인: {time}",
   "project.gitRemoteCheckFailed": "원격 저장소 확인 실패",
-  "project.gitRemoteCounts": "풀 대기 {behind} · 푸시 대기 {ahead}",
   "project.gitNoUpstream": "업스트림 브랜치가 설정되지 않음",
   "project.gitUpstreamMissing": "업스트림 브랜치 {upstream}을(를) 찾을 수 없습니다. 원격 저장소를 확인하거나 브랜치를 전환하세요.",
   "project.gitUnsavedNotCommitted": "이 저장소에 저장하지 않은 파일이 있습니다. 해당 편집 내용은 이번 커밋에 포함되지 않습니다.",

@@ -11,6 +11,10 @@ export function antigravityOutputRetries(text: string) {
   return /^⚠\uFE0F?\s*agent executor error:\s*generating and executing:\s*A response attempt was discarded due to an unspecified provider stop reason\s+Output retries exhausted after (\d+) attempts?$/.exec(text.trim())?.[1];
 }
 
+export function antigravityVerificationRequired(text: string) {
+  return /^⚠\uFE0F?\s*Verification Required(?:$|(?:[:：\-—]|\r?\n)[\s\S]*)$/i.test(text.trim());
+}
+
 function ErrorDetail({ text }: { text: string }) {
   return (
     <div className="group/error-detail relative min-w-0 overflow-hidden rounded-md border border-border/50 bg-muted/20 p-2 pr-8">
@@ -36,6 +40,30 @@ export function AntigravityOutputError({ text, retries, defaultOpen, onOpenChang
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
     >
+      <ErrorDetail text={text} />
+    </TranscriptDisclosure>
+  );
+}
+
+export function AntigravityVerificationError({ text, defaultOpen, onOpenChange }: {
+  text: string; defaultOpen: boolean; onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const { open, handleToggle, handleSummaryClick, handleSummaryKeyDown } = useLocalDisclosure(defaultOpen, onOpenChange);
+  const hint = t("transcript.errorAntigravityVerificationRequiredHint");
+  return (
+    <TranscriptDisclosure
+      icon={<CircleAlert />}
+      iconClassName="text-destructive/70"
+      title={t("transcript.errorAntigravityVerificationRequired")}
+      summary={open ? undefined : hint}
+      open={open}
+      summaryTabIndex={0}
+      onToggle={handleToggle}
+      onSummaryClick={handleSummaryClick}
+      onSummaryKeyDown={handleSummaryKeyDown}
+    >
+      <p className="mb-2 text-xs text-muted-foreground">{hint}</p>
       <ErrorDetail text={text} />
     </TranscriptDisclosure>
   );
