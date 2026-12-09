@@ -1,4 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type ClipboardEvent, type FocusEvent, type KeyboardEvent, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useWatch, type Control, type UseFormRegisterReturn } from "react-hook-form";
 import type { LucideIcon } from "@/components/icons";
 
@@ -34,6 +35,7 @@ export type ComposerTextAreaHandle = {
 
 type ComposerTextAreaProps = {
   disabled?: boolean;
+  menuHost?: HTMLElement | null;
   portalMenus?: boolean;
   control: Control<{ text: string }>;
   textField: UseFormRegisterReturn<"text">;
@@ -213,6 +215,7 @@ function scrollActiveSlashCommandIntoList(active: HTMLElement | null, list: HTML
 export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextAreaProps>(function ComposerTextArea(
   {
     disabled = false,
+    menuHost,
     portalMenus = false,
     control,
     textField,
@@ -543,7 +546,7 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
         >
           {suggestionMenu}
         </PopoverContent>
-      </Popover> : suggestionMenu}
+      </Popover> : suggestionMenu && menuHost ? createPortal(suggestionMenu, menuHost) : suggestionMenu}
       <Textarea
         disabled={disabled}
         data-composer-text-input="true"

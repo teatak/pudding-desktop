@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { ComposerChristmasDecor, useChristmasComposerActive } from "@/components/ComposerChristmasDecor";
 import { composerShellClassName } from "@/components/composerControlStyles";
@@ -36,17 +36,18 @@ export function useExternalAgentComposerMask(token: string, sessionID: string, r
   };
 }
 
-export function ExternalAgentComposerShell({ maskedStatus, micActive, onActivity, onUnlock, children }: {
+export function ExternalAgentComposerShell({ maskedStatus, micActive, onActivity, onUnlock, shellRef, children }: {
   maskedStatus?: string;
   micActive: boolean;
   onActivity?: () => void;
   onUnlock: () => void;
+  shellRef?: Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
   const { t } = useI18n();
   const christmasActive = useChristmasComposerActive();
   return (
-    <div className={cn(composerShellClassName, "group/composer", christmasActive && "is-christmas", micActive && "is-mic-active")}
+    <div ref={shellRef} className={cn(composerShellClassName, "group/composer", christmasActive && "is-christmas", micActive && "is-mic-active")}
       onPointerDownCapture={onActivity} onKeyDownCapture={onActivity} onInputCapture={onActivity}
       onWheelCapture={onActivity} onFocusCapture={onActivity}>
       <ComposerChristmasDecor active={christmasActive} />

@@ -3508,6 +3508,68 @@ html[data-shell] [data-studio-toolbar] :is(button, a, input, textarea, select, [
   text-align: center !important;
 }
 
+/* 替换 Monaco Diff 与代码折叠的 codicon 图标，避免未加载 codicon 字体时回退到异常字形 */
+.monaco-editor .diff-hidden-lines .codicon-unfold,
+.monaco-editor .diff-hidden-lines .codicon-chevron-right {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.monaco-editor .fold-unchanged.codicon-fold {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.monaco-editor .diff-hidden-lines .codicon-unfold::before,
+.monaco-editor .fold-unchanged.codicon-fold::before,
+.monaco-editor .diff-hidden-lines .codicon-chevron-right::before,
+.monaco-editor .margin-view-overlays .codicon-folding-expanded::before,
+.monaco-editor .margin-view-overlays .codicon-folding-manual-expanded::before,
+.monaco-editor .margin-view-overlays .codicon-folding-collapsed::before,
+.monaco-editor .margin-view-overlays .codicon-folding-manual-collapsed::before {
+  content: "" !important;
+  display: block !important;
+  width: 14px !important;
+  height: 14px !important;
+  background-color: currentColor !important;
+}
+
+.monaco-editor .diff-hidden-lines .codicon-chevron-right::before,
+.monaco-editor .margin-view-overlays .codicon-folding-expanded::before,
+.monaco-editor .margin-view-overlays .codicon-folding-manual-expanded::before,
+.monaco-editor .margin-view-overlays .codicon-folding-collapsed::before,
+.monaco-editor .margin-view-overlays .codicon-folding-manual-collapsed::before {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.monaco-editor .diff-hidden-lines .codicon-unfold::before {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat center / contain !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") no-repeat center / contain !important;
+}
+
+.monaco-editor .fold-unchanged.codicon-fold::before {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 20 5-5 5 5'/%3E%3Cpath d='m7 4 5 5 5-5'/%3E%3C/svg%3E") no-repeat center / contain !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 20 5-5 5 5'/%3E%3Cpath d='m7 4 5 5 5-5'/%3E%3C/svg%3E") no-repeat center / contain !important;
+}
+
+.monaco-editor .margin-view-overlays .codicon-folding-expanded::before,
+.monaco-editor .margin-view-overlays .codicon-folding-manual-expanded::before {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain !important;
+}
+
+.monaco-editor .diff-hidden-lines .codicon-chevron-right::before,
+.monaco-editor .margin-view-overlays .codicon-folding-collapsed::before,
+.monaco-editor .margin-view-overlays .codicon-folding-manual-collapsed::before {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") no-repeat center / contain !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") no-repeat center / contain !important;
+}
+
 @keyframes pudding-jump-dot-wave {
   0%, 100% {
     transform: translateY(1.8px);

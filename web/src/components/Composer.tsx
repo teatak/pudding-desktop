@@ -306,6 +306,7 @@ export function Composer({
   const [mentionMenuOpen, setMentionMenuOpen] = useState(false);
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
   const [draftSlashCommand, setDraftSlashCommand] = useState<SlashSubmitCommand | null>(null);
+  const [menuHost, setMenuHost] = useState<HTMLDivElement | null>(null);
   const textAreaHandleRef = useRef<ComposerTextAreaHandle | null>(null);
   const uploadedAttachments = attachments.flatMap((item) => (item.status === "uploaded" && item.attachment ? [item.attachment] : []));
   const hasPendingAttachments = attachments.some((item) => item.status === "uploading");
@@ -927,6 +928,7 @@ export function Composer({
   const composerTextArea = (
     <ComposerTextArea
       disabled={inputDisabled}
+      menuHost={menuHost}
       portalMenus={portalMenus}
       ref={textAreaHandleRef}
       control={form.control}
@@ -1068,6 +1070,7 @@ export function Composer({
           ) : null}
           <CommandShellInstallNotice required={session.activeMode === "code"} token={token} />
           <ExternalAgentComposerShell
+            shellRef={setMenuHost}
             micActive={micActive}
             maskedStatus={composerMask.maskedAgent && agentStatus}
             onActivity={composerMask.onActivity}
