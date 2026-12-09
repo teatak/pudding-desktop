@@ -97,25 +97,26 @@
 .studio-conversation:not([data-inline]) [data-composer-text-input] { min-height: 20px; max-height: 80px; }
 .studio-conversation:not([data-inline]) [data-composer-toolbar] { display: contents; }
 .studio-conversation:not([data-inline]) [data-composer-toolbar-leading] { grid-column: 1; grid-row: 3; }
-.studio-conversation:not([data-inline]) [data-composer-toolbar-actions] { display: flex; align-items: center; gap: 2px; grid-column: 3; grid-row: 3; }
+.studio-conversation:not([data-inline]) [data-composer-toolbar-actions] { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 2px; grid-column: 2 / -1; grid-row: 3; }
 .studio-conversation:not([data-inline]) [data-queue-editor] + * { grid-column: 1 / -1; }
-.studio-conversation:not([data-inline]) .pudding-composer-approval-control,
-.studio-conversation:not([data-inline]) .pudding-composer-context-usage {
-  display: none !important;
+@container (max-width: 34rem) {
+  .studio-conversation:not([data-inline]) .pudding-composer-approval-label {
+    display: none !important;
+  }
+  .studio-conversation:not([data-inline]) .pudding-composer-approval-control {
+    width: 32px !important;
+    min-width: 32px !important;
+    max-width: 32px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    gap: 0 !important;
+  }
 }
-.studio-conversation:not([data-inline]) .pudding-composer-model-label,
-.studio-conversation:not([data-inline]) .pudding-composer-reasoning-detail {
-  display: none !important;
-}
-.studio-conversation:not([data-inline]) .pudding-composer-model-picker {
-  max-width: none !important;
-  padding-inline: 4px 6px !important;
-  gap: 2px !important;
-}
-.studio-conversation:not([data-inline]) .pudding-composer-model-picker > span.flex {
-  flex: 0 0 auto !important;
-  width: auto !important;
-  gap: 0 !important;
+@container (max-width: 21rem) {
+  .studio-conversation:not([data-inline]) .pudding-composer-approval-control,
+  .studio-conversation:not([data-inline]) .pudding-composer-context-usage {
+    display: none !important;
+  }
 }
 
 .studio-conversation-resize { position: absolute; z-index: 20; touch-action: none; }
