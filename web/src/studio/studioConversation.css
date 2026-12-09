@@ -113,7 +113,6 @@
   }
 }
 @container (max-width: 21rem) {
-  .studio-conversation:not([data-inline]) .pudding-composer-approval-control,
   .studio-conversation:not([data-inline]) .pudding-composer-context-usage {
     display: none !important;
   }
