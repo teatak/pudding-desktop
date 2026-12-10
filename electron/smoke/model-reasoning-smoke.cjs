@@ -824,24 +824,18 @@ async function checkProfileTransition(name, viewportHeight) {
   await captureHeightTransition();
   await evaluate(`(() => {
     const menu = document.querySelector('[role=menu]');
-    window.profileMenuExitAnimation = null;
-    // Read the real CSS animation as the menu closes, before the browser can
-    // advance past the entire 40 ms fade on a busy runner.
-    const observer = new MutationObserver(() => {
-      if (menu.dataset.state !== 'closed') return;
-      const animation = menu.getAnimations().find(item => item.animationName === 'pudding-model-profile-menu-exit');
-      if (!animation) return;
-      animation.pause();
-      animation.currentTime = 0;
-      window.profileMenuExitAnimation = animation;
-      observer.disconnect();
-    });
-    observer.observe(menu, { attributeFilter: ['data-state'] });
-    window.stopProfileMenuExitCapture = () => observer.disconnect();
+    const playState = menu.style.animationPlayState;
+    // Pause the real CSS animation before the click can start its 40 ms fade.
+    menu.style.animationPlayState = 'paused';
+    window.captureProfileMenuExit = () => {
+      window.profileMenuExitAnimation = menu.getAnimations().find(item => item.animationName === 'pudding-model-profile-menu-exit');
+      return Boolean(window.profileMenuExitAnimation);
+    };
+    window.restoreProfileMenuPlayback = () => { menu.style.animationPlayState = playState; };
   })()`);
   try {
     await clickElement(menuItem);
-    await waitFor('Boolean(window.profileMenuExitAnimation)');
+    await waitFor('window.captureProfileMenuExit()');
     assert.equal(await evaluate('window.profileMenuExitAnimation.effect.getTiming().duration'), 40);
     await evaluate('window.profileMenuExitAnimation.currentTime = 20');
     await frames();
@@ -872,7 +866,7 @@ async function checkProfileTransition(name, viewportHeight) {
     await finishHeightTransition();
     assert.deepEqual(await evaluate('window.modelReasoningSmoke.snapshot().selection'), before.selection);
   } finally {
-    await evaluate('window.stopProfileMenuExitCapture(); window.restoreModelPickerAnimate()');
+    await evaluate('window.restoreProfileMenuPlayback(); window.restoreModelPickerAnimate()');
   }
 }
 
