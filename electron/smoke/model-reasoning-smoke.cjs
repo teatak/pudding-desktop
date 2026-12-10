@@ -305,10 +305,10 @@ async function run() {
   console.log("PASS reopening selects the current provider and removing a viewed provider keeps the catalog usable");
 
   currentCheck = "single profile header and empty catalog";
-  await clickSelector("[data-model-profile-trigger]");
+  const singleProfileMenu = await openProfileMenu();
   window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
   window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
-  await waitFor('!document.querySelector(\'[role="menu"]\')');
+  await waitFor(`!${singleProfileMenu}`);
   assert.equal(await evaluate('document.querySelector(".pudding-composer-model-picker").getAttribute("aria-expanded")'), "true");
   assert.equal(await evaluate('document.activeElement?.hasAttribute("data-model-profile-trigger")'), true);
   await evaluate('window.modelReasoningSmoke.removeProfile("buzzhive-smoke")');
@@ -800,12 +800,26 @@ async function run() {
   console.log("PASS selecting effort still works and theme changes preserve selection and layout");
 }
 
+async function openProfileMenu() {
+  await clickSelector("[data-model-profile-trigger]");
+  // The model effort flyout also has a menu role and can be open at the same time.
+  const menuID = await evaluate('document.querySelector("[data-model-profile-trigger]").getAttribute("aria-controls")');
+  assert.ok(menuID, "the profile trigger controls an open menu");
+  const menu = `document.getElementById(${JSON.stringify(menuID)})`;
+  await waitFor(`Boolean(${menu})`);
+  return menu;
+}
+
+function profileMenuItem(menu, name) {
+  return `Array.from(${menu}?.querySelectorAll('[role="menuitemradio"]') ?? []).find(item => item.textContent.trim() === ${JSON.stringify(name)})`;
+}
+
 async function selectProfile(name) {
   const before = await evaluate("window.modelReasoningSmoke.snapshot().selection");
-  await clickSelector("[data-model-profile-trigger]");
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).every(item => item.querySelector('[data-brand-icon] svg'))`), true, "each profile option shows its brand icon");
-  await clickElement(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent.trim() === ${JSON.stringify(name)})`);
-  await waitFor(`!document.querySelector('[role="menu"]') && document.querySelector('[data-model-profile-trigger]')?.textContent.trim() === ${JSON.stringify(name)}`);
+  const menu = await openProfileMenu();
+  assert.equal(await evaluate(`Array.from(${menu}.querySelectorAll('[role="menuitemradio"]')).every(item => item.querySelector('[data-brand-icon] svg'))`), true, "each profile option shows its brand icon");
+  await clickElement(profileMenuItem(menu, name));
+  await waitFor(`!${menu} && document.querySelector('[data-model-profile-trigger]')?.textContent.trim() === ${JSON.stringify(name)}`);
   await evaluate('Promise.all(document.querySelector("[data-slot=popover-content]").getAnimations().map(animation => animation.finished.catch(() => {})))');
   await frames();
   assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().selection"), before, "browsing a profile does not change the selected model");
@@ -817,13 +831,13 @@ async function checkProfileTransition(name, viewportHeight) {
     panel: document.querySelector('[data-slot=popover-content]').getBoundingClientRect().toJSON(),
     selection: window.modelReasoningSmoke.snapshot().selection,
   })`);
-  await clickSelector("[data-model-profile-trigger]");
-  const menuItem = `Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent.trim() === ${JSON.stringify(name)})`;
+  const menu = await openProfileMenu();
+  const menuItem = profileMenuItem(menu, name);
   await actionablePoint(menuItem);
-  const menuBefore = await evaluate('document.querySelector("[role=menu]").getBoundingClientRect().toJSON()');
+  const menuBefore = await evaluate(`${menu}.getBoundingClientRect().toJSON()`);
   await captureHeightTransition();
   await evaluate(`(() => {
-    const menu = document.querySelector('[role=menu]');
+    const menu = ${menu};
     const playState = menu.style.animationPlayState;
     // Pause the real CSS animation before the click can start its 40 ms fade.
     menu.style.animationPlayState = 'paused';
@@ -842,8 +856,8 @@ async function checkProfileTransition(name, viewportHeight) {
     const closing = await evaluate(`({
       profile: document.querySelector('[data-model-profile-trigger]').textContent.trim(),
       panel: document.querySelector('[data-slot=popover-content]').getBoundingClientRect().toJSON(),
-      menu: document.querySelector('[role=menu]').getBoundingClientRect().toJSON(),
-      opacity: Number(getComputedStyle(document.querySelector('[role=menu]')).opacity),
+      menu: ${menu}.getBoundingClientRect().toJSON(),
+      opacity: Number(getComputedStyle(${menu}).opacity),
       resizing: Boolean(window.modelPickerHeightAnimation),
     })`);
     assert.equal(closing.profile, before.profile, "old profile stays visible during menu exit");
@@ -852,7 +866,7 @@ async function checkProfileTransition(name, viewportHeight) {
     assert.ok(closing.opacity > 0 && closing.opacity < 1);
     assert.equal(closing.resizing, false);
     await evaluate('window.profileMenuExitAnimation.finish()');
-    await waitFor('!document.querySelector("[role=menu]") && Boolean(window.modelPickerHeightAnimation)');
+    await waitFor(`!${menu} && Boolean(window.modelPickerHeightAnimation)`);
     assert.equal(await evaluate('window.modelPickerHeightAnimation.effect.getTiming().duration'), 120);
     const start = await heightTransitionFrame(0);
     const middle = await heightTransitionFrame(0.5);
@@ -871,9 +885,9 @@ async function checkProfileTransition(name, viewportHeight) {
 }
 
 async function checkProfileIconColors() {
-  await clickSelector("[data-model-profile-trigger]");
+  const menu = await openProfileMenu();
   const appearance = (name) => evaluate(`(() => {
-    const icon = document.querySelector('[role="menuitemradio"][title="${name}"] [data-brand-icon]');
+    const icon = (${profileMenuItem(menu, name)}).querySelector('[data-brand-icon]');
     return [...icon.querySelectorAll('svg, svg *')].map(node => {
       const style = getComputedStyle(node);
       return [style.fill, style.stroke, style.stopColor];
@@ -882,7 +896,7 @@ async function checkProfileIconColors() {
   const buzzBefore = await appearance("BuzzHive smoke");
   const googleBefore = await appearance("Google smoke");
   assert.ok(buzzBefore.length && googleBefore.length, "both profile marks have painted content");
-  const point = await actionablePoint(`document.querySelector('[role="menuitemradio"][title="BuzzHive smoke"]')`);
+  const point = await actionablePoint(profileMenuItem(menu, "BuzzHive smoke"));
   window.webContents.sendInputEvent({ type: "mouseMove", ...point });
   await waitFor('document.activeElement?.title === "BuzzHive smoke"');
   assert.deepEqual(await appearance("BuzzHive smoke"), buzzBefore, "hover keeps the brand icon's colors");
@@ -894,7 +908,7 @@ async function checkProfileIconColors() {
   assert.deepEqual(await appearance("Google smoke"), googleBefore, "keyboard focus keeps the brand icon's colors");
   window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
   window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
-  await waitFor('!document.querySelector(\'[role="menu"]\')');
+  await waitFor(`!${menu}`);
 }
 
 async function pickGoogleModel() {
