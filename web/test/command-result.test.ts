@@ -7,6 +7,7 @@ import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
 const { CodeToolDetails, codeToolSummary } = await server.ssrLoadModule("/src/components/transcript/CodeToolDetails.tsx");
+const { mergeYieldedCommandParts } = await server.ssrLoadModule("/src/components/transcript/TurnParts.tsx");
 const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 setLocale("en");
 const t = (key: string) => translate(key, "en");
@@ -311,4 +312,203 @@ test("file search matches left-align clickable rows and trim the authorized root
   assert.ok(html.includes("text-left"));
   assert.ok(html.includes("internal/tool/code.go:510"));
   assert.ok(!html.includes("/workspace/repo/internal/tool/code.go:510"));
+});
+
+test("yielded foreground commands absorb poll results, hide poll rows, and render final status with duration", () => {
+  const parts = [
+    {
+      type: "tool_use" as const,
+      id: "call_run",
+      turnID: "turn_1",
+      name: "builtin_command_run",
+      args: { command: "npm --prefix web run typecheck" },
+      phase: "ok" as const,
+      resultOk: true,
+      resultContent: JSON.stringify({
+        ok: true,
+        processID: "proc_yield_1",
+        background: false,
+        running: true,
+        yielded: true,
+        status: "running",
+        command: "npm --prefix web run typecheck",
+        cwd: "/workspace/repo",
+        output: [{ offset: 0, stream: "stdout", content: "> typecheck\n" }],
+      }),
+    },
+    {
+      type: "tool_use" as const,
+      id: "call_poll_1",
+      turnID: "turn_1",
+      name: "builtin_command_session",
+      args: { action: "poll", process_id: "proc_yield_1", wait_ms: 30000 },
+      phase: "ok" as const,
+      resultOk: true,
+      resultContent: JSON.stringify({
+        ok: true,
+        processID: "proc_yield_1",
+        background: false,
+        running: true,
+        status: "running",
+        output: [
+          { offset: 0, stream: "stdout", content: "> typecheck\n" },
+          { offset: 12, stream: "stdout", content: "> node ../scripts/web-build.cjs --typecheck\n" },
+        ],
+      }),
+    },
+    {
+      type: "tool_use" as const,
+      id: "call_poll_2",
+      turnID: "turn_1",
+      name: "builtin_command_session",
+      args: { action: "poll", process_id: "proc_yield_1", wait_ms: 30000 },
+      phase: "ok" as const,
+      resultOk: true,
+      resultContent: JSON.stringify({
+        ok: true,
+        processID: "proc_yield_1",
+        background: false,
+        running: false,
+        status: "exited",
+        exitCode: 0,
+        durationMs: 11800,
+        verificationKind: "check",
+        verificationStatus: "passed",
+        output: [{ offset: 56, stream: "stdout", content: "Typecheck passed\n" }],
+      }),
+    },
+  ];
+
+  const merged = mergeYieldedCommandParts(parts);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].type, "tool_use");
+  const result = JSON.parse(merged[0].resultContent!);
+  assert.equal(result.running, false);
+  assert.equal(result.status, "exited");
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.command, "npm --prefix web run typecheck");
+  assert.equal(result.cwd, "/workspace/repo");
+  assert.equal(result.stdout, "> typecheck\n> node ../scripts/web-build.cjs --typecheck\nTypecheck passed\n");
+  assert.equal(codeToolSummary("builtin_command_run", merged[0].args, result, t), "Check passed · 12s");
+  const html = render(result, "builtin_command_run");
+  assert.ok(html.includes("Typecheck passed"));
+  assert.ok(!html.includes(t("transcript.codeProcessStatus.running")));
+  assert.deepEqual(mergeYieldedCommandParts(merged), merged);
+});
+
+test("in-flight polls keep the yielded command active and turn end resolves unpolled foreground commands", () => {
+  const runPart = {
+    type: "tool_use" as const,
+    id: "call_run",
+    turnID: "turn_2",
+    name: "builtin_command_run",
+    args: { command: "npm test" },
+    phase: "ok" as const,
+    active: false,
+    resultOk: true,
+    resultContent: JSON.stringify({
+      ok: true,
+      processID: "proc_yield_2",
+      background: false,
+      running: true,
+      yielded: true,
+      status: "running",
+      output: [],
+    }),
+  };
+  const livePoll = {
+    type: "tool_use" as const,
+    id: "call_poll_live",
+    turnID: "turn_2",
+    name: "builtin_command_session",
+    args: { action: "poll", process_id: "proc_yield_2" },
+    phase: "running" as const,
+    active: true,
+  };
+
+  const whilePolling = mergeYieldedCommandParts([runPart, livePoll]);
+  assert.equal(whilePolling.length, 1);
+  assert.equal(whilePolling[0].type, "tool_use");
+  assert.equal(whilePolling[0].active, true);
+
+  const afterTurnEnd = mergeYieldedCommandParts([runPart], { turnEnded: true });
+  assert.equal(afterTurnEnd.length, 1);
+  assert.equal(afterTurnEnd[0].type, "tool_use");
+  const endedResult = JSON.parse(afterTurnEnd[0].resultContent!);
+  assert.equal(endedResult.running, false);
+  assert.equal(endedResult.reason, "turn_finished");
+  assert.equal(codeToolSummary("builtin_command_run", runPart.args, endedResult, t), t("transcript.codeCancelled"));
+});
+
+test("explicit background processes and non-poll session actions stay separate in the transcript", () => {
+  const parts = [
+    {
+      type: "tool_use" as const,
+      id: "call_bg",
+      turnID: "turn_3",
+      name: "builtin_command_run",
+      args: { command: "npm run dev", background: true },
+      phase: "ok" as const,
+      resultOk: true,
+      resultContent: JSON.stringify({
+        ok: true,
+        processID: "proc_bg_1",
+        background: true,
+        running: true,
+        status: "running",
+      }),
+    },
+    {
+      type: "tool_use" as const,
+      id: "call_bg_poll",
+      turnID: "turn_3",
+      name: "builtin_command_session",
+      args: { action: "poll", process_id: "proc_bg_1" },
+      phase: "ok" as const,
+      resultOk: true,
+      resultContent: JSON.stringify({
+        ok: true,
+        processID: "proc_bg_1",
+        background: true,
+        running: true,
+        status: "running",
+      }),
+    },
+    {
+      type: "tool_use" as const,
+      id: "call_fg_yield",
+      turnID: "turn_3",
+      name: "builtin_command_run",
+      args: { command: "sleep 10" },
+      phase: "ok" as const,
+      resultOk: true,
+      resultContent: JSON.stringify({
+        ok: true,
+        processID: "proc_fg_stop",
+        background: false,
+        running: true,
+        yielded: true,
+        status: "running",
+      }),
+    },
+    {
+      type: "tool_use" as const,
+      id: "call_fg_stop",
+      turnID: "turn_3",
+      name: "builtin_command_session",
+      args: { action: "stop", process_id: "proc_fg_stop" },
+      phase: "ok" as const,
+      resultOk: true,
+      resultContent: JSON.stringify({
+        ok: true,
+        processID: "proc_fg_stop",
+        background: false,
+        running: false,
+        status: "stopped",
+      }),
+    },
+  ];
+
+  const merged = mergeYieldedCommandParts(parts);
+  assert.equal(merged.length, 4);
 });

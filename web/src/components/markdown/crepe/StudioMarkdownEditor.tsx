@@ -4,6 +4,7 @@ import { Undo2, Redo2, ImagePlus, MessageSquarePlus } from "@/components/icons";
 import { AppTooltip } from "@/components/AppTooltip";
 import { EditorToolbar } from "@/components/editor/EditorToolbar";
 import { useI18n } from "@/i18n";
+import { isReferenceSelectionShortcut, referenceSelectionShortcut } from "@/lib/keyboardShortcuts";
 import type { MarkdownEditorProps } from "../MarkdownEditor";
 import { StudioEditor } from "./studioEditor";
 import "@milkdown/crepe/theme/common/style.css";
@@ -73,13 +74,20 @@ export default function StudioMarkdownEditor(props: MarkdownEditorProps) {
       <button type="button" aria-label={t("editor.image")} disabled={!editor}
         onMouseDown={(event) => event.preventDefault()} onClick={() => editor?.pickImages()}><ImagePlus className="size-4" /></button>
     </AppTooltip>}
-    {props.onReferenceSelection && <AppTooltip content={t("project.browserReferenceSelectionShort")}>
-      <button type="button" aria-label={t("project.browserReferenceSelectionShort")} data-project-selection-action disabled={!editor?.referenceRange()}
+    {props.onReferenceSelection && <AppTooltip content={<><span>{t("project.browserReferenceSelectionShort")}</span><kbd>{referenceSelectionShortcut().label}</kbd></>}>
+      <button type="button" aria-keyshortcuts={referenceSelectionShortcut().aria} aria-label={t("project.browserReferenceSelectionShort")} data-project-selection-action disabled={!editor?.referenceRange()}
         onMouseDown={(event) => event.preventDefault()} onClick={() => editor?.referenceSelection()}><MessageSquarePlus className="size-4" /></button>
     </AppTooltip>}
   </div>;
 
-  return <div className="pudding-crepe-editor relative flex h-full min-h-0 flex-col" data-markdown-editor="crepe" data-visible={props.visible !== false}>
+  return <div className="pudding-crepe-editor relative flex h-full min-h-0 flex-col" data-markdown-editor="crepe" data-visible={props.visible !== false}
+    onKeyDownCapture={(event) => {
+      if (!props.onReferenceSelection || !isReferenceSelectionShortcut(event)) return;
+      if (!editor?.referenceRange()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      editor.referenceSelection();
+    }}>
     {props.renderToolbar ? props.renderToolbar(editingActions) : (
       <EditorToolbar leading={<>{props.toolbarLeading}{editingActions}</>} actions={props.toolbarActions} />
     )}

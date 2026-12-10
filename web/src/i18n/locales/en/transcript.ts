@@ -104,6 +104,7 @@ export default {
   "transcript.errorAntigravityOutputRetries": "Antigravity could not generate a response (retries: {count})",
   "transcript.errorAntigravityVerificationRequired": "Antigravity requires verification",
   "transcript.errorAntigravityVerificationRequiredHint": "Complete verification in Antigravity, then try again.",
+  "transcript.errorAntigravityCreditsLow": "Antigravity AI credits balance is too low",
   "transcript.toolQuestionAsked": "Question sent in chat",
   "transcript.errorOutputLimit": "Output limit reached; task unfinished",
   "transcript.errorOutputLimitHint": "Generated content and tool results were kept. Retry to continue the unfinished task.",

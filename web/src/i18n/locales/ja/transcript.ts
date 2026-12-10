@@ -109,6 +109,7 @@ export default {
   "transcript.errorAntigravityOutputRetries": "Antigravity が応答を生成できませんでした（再試行 {count} 回）",
   "transcript.errorAntigravityVerificationRequired": "Antigravity の認証が必要です",
   "transcript.errorAntigravityVerificationRequiredHint": "Antigravity で認証を完了してから、もう一度お試しください。",
+  "transcript.errorAntigravityCreditsLow": "Antigravity の AI クレジット残高が不足しています",
   "transcript.toolQuestionAsked": "チャットに質問を送信",
   "transcript.retryTurn": "このターンを再試行",
   "transcript.retryFailed": "再試行できません。会話の状態またはモデル設定を確認してください。",

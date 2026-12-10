@@ -1090,7 +1090,7 @@ export function Composer({
             />
             <div
               inert={inputDisabled || undefined}
-              className={inputDisabled ? "pointer-events-none select-none opacity-40" : undefined}
+              className={cn("min-w-0", inputDisabled && "pointer-events-none select-none opacity-40")}
             >
               <ComposerAttachments
                 attachments={attachments}

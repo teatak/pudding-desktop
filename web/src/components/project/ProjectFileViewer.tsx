@@ -5,7 +5,7 @@ import { ActionFeedback, useActionFeedback } from "@/components/ActionFeedback";
 import type { ProjectBrowserRoot } from "@/api/client";
 import { FilePreviewSurface } from "@/components/workspace/FilePreviewSurface";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Eye, FileCode2, FilePenLine, Folders, Save } from "@/components/icons";
+import { AlertTriangle, Eye, FileCode2, FilePenLine, Folders, Save, Search, WrapText } from "@/components/icons";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "@/lib/notifications";
 
@@ -246,7 +246,6 @@ function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, s
   const currentDraft = () => getProjectFileDraft(sessionID, selection);
   const updateDraft = (next: FileDraft | undefined) => putProjectFileDraft(sessionID, selection, next);
   const [viewMode, setViewMode] = useState<FileViewMode>("preview");
-  const [expandedPaths, setExpandedPaths] = useState(["$"]);
   const visited = useRef(active);
   if (active) visited.current = true;
   const [resourceRevision, setResourceRevision] = useState(0);
@@ -271,10 +270,6 @@ function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, s
   const isMarkdown = file?.mime === "text/markdown" || /\.(?:md|markdown)$/i.test(file?.name || "");
   const supportsViewMode = isMarkdown || Boolean(dataPreviewKind) || isSVG;
   const fileViewMode = supportsViewMode ? viewMode : "source";
-  const expandedDocumentPaths = useMemo(
-    () => new Set(expandedPaths),
-    [expandedPaths],
-  );
   const resourceURL = useMemo(() => {
     if (!isResourcePreview) return "";
     const url = projectResourceURL(token, sessionID, selection.rootID, selection.path);
@@ -427,6 +422,9 @@ function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, s
     if (requestedView) setViewMode(requestedView.mode);
   }, [requestedView]);
 
+  const [wordWrap, setWordWrap] = useState(false);
+  const [findTrigger, setFindTrigger] = useState(0);
+
   if (!visited.current) return null;
 
   const nextViewMode = fileViewMode === "preview" ? "source" : "preview";
@@ -442,6 +440,20 @@ function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, s
   ) : null;
 
   const fileActions = <>
+    {sourceEditorVisible ? (
+      <>
+        <AppTooltip content={t("browser.findPlaceholder")}>
+          <Button aria-label={t("browser.findPlaceholder")} size="icon-sm" type="button" variant="ghost" onClick={() => setFindTrigger((count) => count + 1)}>
+            <Search />
+          </Button>
+        </AppTooltip>
+        <AppTooltip content={t(wordWrap ? "transcript.codeNoWrap" : "transcript.codeWrap")}>
+          <Button aria-label={t(wordWrap ? "transcript.codeNoWrap" : "transcript.codeWrap")} aria-pressed={wordWrap} size="icon-sm" type="button" variant={wordWrap ? "secondary" : "ghost"} onClick={() => setWordWrap((current) => !current)}>
+            <WrapText />
+          </Button>
+        </AppTooltip>
+      </>
+    ) : null}
     {viewModeToggle}
     <AppTooltip content={t("project.browserSave")}><Button aria-label={t("project.browserSave")} disabled={!accessAvailable || !dirty || saveMutation.isPending || externalConflict || fileQuery.isError} size="icon-sm" type="button" variant="ghost" onClick={() => save()}>
       {saveMutation.isPending ? <Spinner /> : <Save />}
@@ -507,26 +519,18 @@ function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, s
         ) : previewFile && dataPreviewKind && fileViewMode === "preview" ? (
           <Suspense fallback={<ProjectViewerStatus icon={<Spinner className="size-6" />}>{t("common.loading")}</ProjectViewerStatus>}>
             <ProjectDataPreview
-              expandedPaths={expandedDocumentPaths}
-              kind={dataPreviewKind}
               path={previewFile.path}
               value={content}
-              onExpandedPathChange={(path, expanded) => {
-                setExpandedPaths((current) => {
-                  const next = new Set(current);
-                  if (expanded) next.add(path);
-                  else next.delete(path);
-                  return Array.from(next);
-                });
-              }}
             />
           </Suspense>
         ) : previewFile ? (
           <Suspense fallback={<ProjectViewerStatus icon={<Spinner className="size-6" />}>{t("common.loading")}</ProjectViewerStatus>}>
             <ProjectEditor
+              findTrigger={findTrigger}
               path={previewFile.path}
               reveal={reveal?.key === selectionKey ? reveal : undefined}
               value={content}
+              wordWrap={wordWrap ? "on" : "off"}
               onChange={changeContent}
               onSave={() => save()}
               onReferenceSelection={referenceSelection}

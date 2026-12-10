@@ -54,7 +54,7 @@ import { attachmentResourceURL } from "@/lib/attachmentURL";
 import { downloadImageWithToast } from "@/lib/imageDownload";
 import { extractFilePathFromHref, markdownLinkHref } from "@/lib/markdownLinks";
 import { useMarkdownLink } from "@/components/project/useMarkdownLink";
-import { chatImageLinkPath } from "@/components/project/projectMarkdownLinks";
+import { chatImageLinkPath, chatTextLinkPath } from "@/components/project/projectMarkdownLinks";
 import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
 import { cn } from "@/lib/utils";
 import type { AssistantOverlay, AssistantOverlayPart, TurnPhaseState } from "@/state/overlayStore";
@@ -65,7 +65,7 @@ import { formatBrowserControlTree, formatComputerToolResult } from "./computerTo
 import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
-import { AntigravityOutputError, AntigravityVerificationError, antigravityOutputRetries, antigravityVerificationRequired } from "./TurnErrorRow";
+import { AntigravityWarningRow, parseAntigravityWarning } from "./TurnErrorRow";
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
@@ -101,6 +101,7 @@ export function TurnParts({
   parts,
   sessionID,
   token = "",
+  turnStatus,
 }: {
   disclosure?: TurnDisclosureState;
   disclosureRootKey: string;
@@ -108,10 +109,14 @@ export function TurnParts({
   parts: TurnPartVM[];
   sessionID?: string;
   token?: string;
+  turnStatus?: TurnHeaderVM["status"];
 }) {
   const showReasoningContent = displaySettings?.showReasoning ?? true;
   const showRawToolInfo = displaySettings?.showRawToolInfo ?? true;
-  const renderParts = compactProcessRuns(mergeHostToolParts(parts).filter((part) => !isComposerOnlyPart(part)));
+  const turnEnded = turnStatus === "completed" || turnStatus === "failed" || turnStatus === "cancelled";
+  const renderParts = compactProcessRuns(
+    mergeYieldedCommandParts(mergeHostToolParts(parts), { turnEnded }).filter((part) => !isComposerOnlyPart(part)),
+  );
   return (
     <>
       {renderParts.map((part, index) => {
@@ -169,14 +174,9 @@ function renderTranscriptPart({
 }) {
   switch (part.type) {
     case "text": {
-      const retries = antigravityOutputRetries(part.text);
-      if (retries) {
-        return <AntigravityOutputError key={partKey} text={part.text} retries={retries}
-          defaultOpen={disclosure?.isOpen(disclosureKey) || false}
-          onOpenChange={(open) => disclosure?.setOpen(disclosureKey, open)} />;
-      }
-      if (antigravityVerificationRequired(part.text)) {
-        return <AntigravityVerificationError key={partKey} text={part.text}
+      const warning = parseAntigravityWarning(part.text);
+      if (warning) {
+        return <AntigravityWarningRow key={partKey} warning={warning} text={part.text}
           defaultOpen={disclosure?.isOpen(disclosureKey) || false}
           onOpenChange={(open) => disclosure?.setOpen(disclosureKey, open)} />;
       }
@@ -372,6 +372,140 @@ export function mergeHostToolParts(parts: TurnPartVM[]): TurnPartVM[] {
       mcpCall: part,
     });
   });
+  return parts.flatMap((part, index) => {
+    if (hidden.has(index)) return [];
+    return [projected.get(index) || part];
+  });
+}
+
+function asPlainRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function mergeProcessOutputChunks(existing: unknown, incoming: unknown): unknown[] | undefined {
+  const left = Array.isArray(existing) ? existing : [];
+  const right = Array.isArray(incoming) ? incoming : [];
+  if (left.length === 0 && right.length === 0) return undefined;
+  const merged: unknown[] = [];
+  const seenOffsets = new Set<number>();
+  for (const item of [...left, ...right]) {
+    const chunk = asPlainRecord(item);
+    const offset = chunk?.offset;
+    if (typeof offset === "number" && Number.isFinite(offset)) {
+      if (seenOffsets.has(offset)) continue;
+      seenOffsets.add(offset);
+    }
+    merged.push(item);
+  }
+  return merged;
+}
+
+// Foreground commands that yield after yield_ms are followed by poll calls for
+// the same processID. Fold those polls back into the originating command card so
+// the transcript reflects the latest/final status instead of staying "Running".
+export function mergeYieldedCommandParts(
+  parts: TurnPartVM[],
+  options?: { turnEnded?: boolean },
+): TurnPartVM[] {
+  const turnEnded = options?.turnEnded ?? false;
+  type YieldedTarget = {
+    index: number;
+    part: Extract<TurnPartVM, { type: "tool_use" }>;
+    result: Record<string, unknown>;
+    active: boolean;
+    changed: boolean;
+  };
+  const targets = new Map<string, YieldedTarget>();
+  const hidden = new Set<number>();
+
+  parts.forEach((part, index) => {
+    if (part.type !== "tool_use") return;
+    const name = part.name || part.resultName;
+    if (name === "builtin_command_run") {
+      const parsed = asPlainRecord(formatToolResult(part.resultContent)?.value);
+      const processID = typeof parsed?.processID === "string" ? parsed.processID.trim() : "";
+      if (!processID || parsed?.background !== false) return;
+      if (parsed.yielded !== true && parsed.running !== true) return;
+      targets.set(processID, {
+        index,
+        part,
+        result: { ...parsed },
+        active: Boolean(part.active),
+        changed: false,
+      });
+      return;
+    }
+    if (name !== "builtin_command_session") return;
+    const args = asPlainRecord(normalizeRawToolValue(part.argsText || part.args));
+    if (args?.action !== "poll") return;
+    const pollResult = asPlainRecord(formatToolResult(part.resultContent)?.value);
+    if (pollResult && pollResult.ok === false) return;
+    const processID = (
+      (typeof args.process_id === "string" ? args.process_id.trim() : "") ||
+      (typeof pollResult?.processID === "string" ? pollResult.processID.trim() : "")
+    );
+    if (!processID) return;
+    const target = targets.get(processID);
+    if (!target) return;
+    if (target.part.turnID && part.turnID && target.part.turnID !== part.turnID) return;
+
+    hidden.add(index);
+    target.changed = true;
+    const pollInFlight = Boolean(part.active) || part.phase === "running" || part.phase === "streaming_args";
+    target.active = pollInFlight;
+    if (!pollResult) return;
+
+    const mergedChunks = mergeProcessOutputChunks(target.result.output, pollResult.output);
+    const baseCommand = target.result.command;
+    const baseCwd = target.result.cwd;
+    const baseShell = target.result.shell;
+    const merged: Record<string, unknown> = {
+      ...target.result,
+      ...pollResult,
+      processID,
+      background: false,
+    };
+    if (merged.command === undefined && baseCommand !== undefined) merged.command = baseCommand;
+    if (merged.cwd === undefined && baseCwd !== undefined) merged.cwd = baseCwd;
+    if (merged.shell === undefined && baseShell !== undefined) merged.shell = baseShell;
+    if (mergedChunks) merged.output = mergedChunks;
+    if (merged.running === false && merged.stdout === undefined && merged.stderr === undefined && mergedChunks) {
+      let stdout = "";
+      let stderr = "";
+      for (const item of mergedChunks) {
+        const chunk = asPlainRecord(item);
+        const content = typeof chunk?.content === "string" ? chunk.content : "";
+        if (!content) continue;
+        if (chunk?.stream === "stderr") stderr += content;
+        else stdout += content;
+      }
+      if (stdout) merged.stdout = stdout;
+      if (stderr) merged.stderr = stderr;
+    }
+    target.result = merged;
+  });
+
+  const projected = new Map<number, Extract<TurnPartVM, { type: "tool_use" }>>();
+  for (const target of targets.values()) {
+    if (turnEnded && target.result.running === true) {
+      target.result = {
+        ...target.result,
+        running: false,
+        status: "cancelled",
+        reason: "turn_finished",
+      };
+      target.active = false;
+      target.changed = true;
+    }
+    if (!target.changed) continue;
+    projected.set(target.index, {
+      ...target.part,
+      active: target.active,
+      resultContent: JSON.stringify(target.result),
+    });
+  }
+
+  if (hidden.size === 0 && projected.size === 0) return parts;
   return parts.flatMap((part, index) => {
     if (hidden.has(index)) return [];
     return [projected.get(index) || part];
@@ -1448,6 +1582,7 @@ const markdownComponents: Components = {
         {...props}
         data-file-link={isFileLink ? "" : undefined}
         data-chat-image-path={chatImageLinkPath(href)}
+        data-chat-text-path={chatTextLinkPath(href)}
         href={href ? markdownLinkHref(href) : undefined}
         role="link"
         tabIndex={0}

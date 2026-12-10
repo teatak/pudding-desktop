@@ -137,7 +137,7 @@ function QueueAction({ buttonRef, label, shortcut, disabled, onClick, children }
       <Button ref={buttonRef} type="button" variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground [&_svg]:size-3.5" aria-label={label} aria-keyshortcuts={shortcut?.aria} disabled={disabled} onClick={onClick}>{children}</Button>
     </TooltipTrigger>
     <TooltipContent className="flex items-center gap-2">
-      {label}{shortcut && <kbd className="font-mono text-[11px]">{shortcut.label}</kbd>}
+      {label}{shortcut && <kbd>{shortcut.label}</kbd>}
     </TooltipContent>
   </Tooltip>;
 }

@@ -56,3 +56,48 @@ test('titlebar entries are a projection of the authoritative native menu', async
   assert.equal(shown.x, 125);
   assert.equal(shown.y, 50);
 });
+
+test('hovering another top-level menu switches the open native popup and syncs active highlight', async () => {
+  const opened = [];
+  const activeHistory = [];
+  const makeSubmenu = id => {
+    let closeCallback = null;
+    return {
+      popup: options => {
+        opened.push({ id, x: options.x, y: options.y });
+        closeCallback = options.callback;
+        if (id === 'edit') setTimeout(() => closeCallback?.(), 20);
+      },
+      closePopup: () => {
+        const cb = closeCallback;
+        closeCallback = null;
+        cb?.();
+      },
+    };
+  };
+  const menu = { items: [
+    { id: 'file', label: '文件', visible: true, submenu: makeSubmenu('file') },
+    { id: 'edit', label: '编辑', visible: true, submenu: makeSubmenu('edit') },
+  ] };
+  const window = {
+    getContentBounds: () => ({ x: 200, y: 100, width: 1000, height: 700 }),
+    webContents: { getZoomFactor: () => 1 },
+    isDestroyed: () => false,
+  };
+  let cursor = { x: 260, y: 118 };
+  setTimeout(() => { cursor = { x: 315, y: 118 }; }, 15);
+  const ok = await popupApplicationMenu(menu, window, {
+    id: 'file', x: 50, y: 34,
+    items: [
+      { id: 'file', x: 50, y: 6, width: 48, height: 28 },
+      { id: 'edit', x: 100, y: 6, width: 48, height: 28 },
+    ],
+  }, {
+    getCursorScreenPoint: () => cursor,
+    onActiveMenuChanged: id => activeHistory.push(id),
+    pollIntervalMs: 5,
+  });
+  assert.equal(ok, true);
+  assert.deepEqual(opened, [{ id: 'file', x: 50, y: 34 }, { id: 'edit', x: 100, y: 34 }]);
+  assert.deepEqual(activeHistory, ['file', 'edit', null]);
+});

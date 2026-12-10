@@ -109,6 +109,7 @@ export default {
   "transcript.errorAntigravityOutputRetries": "Antigravity n’a pas pu générer de réponse après {count} nouvelles tentatives",
   "transcript.errorAntigravityVerificationRequired": "Antigravity nécessite une vérification",
   "transcript.errorAntigravityVerificationRequiredHint": "Effectuez la vérification dans Antigravity, puis réessayez.",
+  "transcript.errorAntigravityCreditsLow": "Le solde de crédits IA d'Antigravity est insuffisant",
   "transcript.toolQuestionAsked": "Question posée dans la conversation",
   "transcript.retryTurn": "Réessayer ce tour",
   "transcript.retryFailed": "Impossible de réessayer. Vérifiez l’état de la conversation ou les paramètres du modèle.",

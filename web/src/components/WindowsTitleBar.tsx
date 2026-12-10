@@ -14,6 +14,7 @@ function WindowsTitleBarContent() {
   useEffect(() => {
     const bridge = window.puddingElectronDesktop!;
     const off = bridge.onApplicationMenuUpdated(setMenus);
+    const offActive = bridge.onApplicationMenuActive?.(setActiveMenu);
     void bridge.getApplicationMenu().then(setMenus);
     let altOnly = false;
     const focusMenu = (event: KeyboardEvent) => {
@@ -29,14 +30,22 @@ function WindowsTitleBarContent() {
     };
     window.addEventListener("keydown", focusMenu);
     window.addEventListener("keyup", releaseAlt);
-    return () => { off(); window.removeEventListener("keydown", focusMenu); window.removeEventListener("keyup", releaseAlt); };
+    return () => { off(); offActive?.(); window.removeEventListener("keydown", focusMenu); window.removeEventListener("keyup", releaseAlt); };
   }, []);
 
   const popup = async (id: string, button: HTMLButtonElement) => {
     const rect = button.getBoundingClientRect();
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("[data-application-menu]") ?? [])
+      .map(el => {
+        const menuId = el.dataset.applicationMenu;
+        if (!menuId) return null;
+        const r = el.getBoundingClientRect();
+        return { id: menuId, x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
     setActiveMenu(id);
     try {
-      await window.puddingElectronDesktop!.popupApplicationMenu({ id, x: Math.round(rect.left), y: Math.round(rect.bottom) });
+      await window.puddingElectronDesktop!.popupApplicationMenu({ id, x: Math.round(rect.left), y: Math.round(rect.bottom), items });
     } finally { setActiveMenu(null); }
   };
   return (

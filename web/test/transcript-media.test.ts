@@ -301,8 +301,8 @@ test("Antigravity output exhaustion shows a localized disclosure with the origin
     assert.equal(closed.querySelector("summary")?.textContent, title);
     assert.ok(!closed.textContent?.includes("agent executor error"));
     const open = render(parts, true);
-    assert.equal(open.querySelector("pre")?.textContent, diagnostic);
-    assert.equal(open.textContent?.trim(), (title + diagnostic).trim());
+    assert.equal(open.querySelector("pre")?.textContent, diagnostic.trim());
+    assert.equal(open.textContent?.trim(), title + diagnostic.trim());
   }
   const quoted = render([{ type: "text", text: "Example:\n\n```text\n" + diagnostic + "```" }]);
   assert.ok(quoted.querySelector("code")?.textContent?.includes("agent executor error"));
@@ -330,6 +330,19 @@ test("Antigravity verification warning shows a localized actionable notice with 
   const quoted = render([{ type: "text", text: "Example:\n\n```text\n⚠ Verification Required\n```" }]);
   assert.ok(quoted.querySelector("code")?.textContent?.includes("Verification Required"));
   assert.ok(!quoted.textContent?.includes(title));
+});
+
+test("Antigravity low-credits warning shows a localized disclosure without hijacking unrecognized warnings", () => {
+  const creditsTitle = translate("transcript.errorAntigravityCreditsLow", "en");
+  const creditsMsg = "⚠ Your AI credits balance is too low to continue.";
+  const creditsClosed = render(partsFromMessages([{ id: "credits", role: "assistant", parts: [{ type: "text", text: creditsMsg }] }]));
+  assert.ok(creditsClosed.textContent?.includes(creditsTitle));
+  assert.ok(!creditsClosed.querySelector("pre"));
+
+  const unrecognizedMsg = "⚠ Model temporarily unavailable due to high demand.";
+  const unrecognized = render(partsFromMessages([{ id: "other", role: "assistant", parts: [{ type: "text", text: unrecognizedMsg }] }]));
+  assert.ok(unrecognized.textContent?.includes(unrecognizedMsg));
+  assert.ok(!unrecognized.querySelector("details"));
 });
 
 test("Antigravity questions delivered in chat keep their question and genuine failures stay visible", () => {

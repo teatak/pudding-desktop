@@ -184,12 +184,12 @@ export function ComposerToolbar({
           </TooltipTrigger>
           <TooltipContent className="grid gap-1">
             <span className="flex items-center gap-2">
-              <kbd className="font-mono text-[11px]">Enter</kbd>
+              <kbd>Enter</kbd>
               <span>{t("composer.send")}</span>
             </span>
             {steering ? (
               <span className="flex items-center gap-2">
-                <kbd className="font-mono text-[11px]">{primaryShortcut("Enter").label}</kbd>
+                <kbd>{primaryShortcut("Enter").label}</kbd>
                 <span>{t("composer.steerShortcut")}</span>
               </span>
             ) : null}

@@ -11,9 +11,10 @@ import { useI18n } from "@/i18n";
 import { desktopBridge, openExternalURL } from "@/lib/desktopBridge";
 import { localFileBrowserURL, resolveMarkdownLink } from "@/lib/markdownLinks";
 import { requestProjectFileReveal } from "@/state/projectRevealStore";
-import { openImageFilePreview } from "@/state/filePreviewStore";
+import { openFilePreview, openImageFilePreview } from "@/state/filePreviewStore";
 import { projectBrowserError } from "./projectErrors";
 import { resolveProjectMarkdownLink } from "./projectMarkdownLinks";
+import { isProjectImagePath, isProjectPDFPath } from "./projectPreviewKinds";
 import type { ProjectSelection } from "./types";
 
 export function useMarkdownLink({ current, roots, sessionID, token, previewSessionImages = false }: {
@@ -71,6 +72,8 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
       // is only necessary if Core reports it is outside the session workspace.
       const readClickedImage = previewSessionImages && capabilities.nativeActions
         ? desktopBridge()?.takeClickedImagePreview?.() : undefined;
+      const readClickedText = previewSessionImages && capabilities.nativeActions
+        ? desktopBridge()?.takeClickedTextPreview?.() : undefined;
       // Chat links follow the session's current directories, including after it
       // moves to another project. A document supplies its own location.
       let effectiveRoots: ProjectBrowserRoot[] = current ? roots ?? [] : [];
@@ -108,6 +111,42 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
         return;
       }
       if (target.kind !== "file") {
+        if (target.kind === "invalid" && target.reason === "outside_project" && readClickedText) {
+          const projectRoots = effectiveRoots.filter(root => !root.temporary);
+          const resolved = effectiveInitial.kind === "file"
+            ? effectiveInitial
+            : !current && projectRoots.length === 1
+              ? resolveMarkdownLink(linkHref, { kind: "directory", path: projectRoots[0].path })
+              : undefined;
+          if (resolved?.kind === "file" && !/\.html?$/i.test(resolved.absolutePath) &&
+              !isProjectImagePath(resolved.absolutePath) && !isProjectPDFPath(resolved.absolutePath)) {
+            const result = await readClickedText(resolved.absolutePath);
+            if (result.ok) {
+              const rangeMatch = resolved.anchor?.match(/^L([1-9]\d*)(?:-L([1-9]\d*))?$/);
+              openFilePreview({
+                sessionID,
+                path: resolved.absolutePath,
+                source: "read",
+                content: result.content,
+                lineStart: 1,
+                lineStep: 1,
+                focusLine: rangeMatch ? Number(rangeMatch[1]) : undefined,
+                truncated: false,
+              });
+              return;
+            }
+            if (result.reason !== "unsupported" || initial.kind !== "browser-file") {
+              toast.warning(t({
+                denied: "project.browserFileAccessDenied",
+                changed: "project.imagePreviewChanged",
+                not_found: "project.browserFileUnavailable",
+                too_large: "project.browserFileTooLarge",
+                unsupported: "project.browserUnsupportedFile",
+              }[result.reason]));
+              return;
+            }
+          }
+        }
         if (initial.kind === "browser-file") {
           if (!browser.isPending) browser.mutate({ targetSessionID: sessionID, url: initial.url });
           return;

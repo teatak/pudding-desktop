@@ -20,6 +20,7 @@ import {
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AppDropdownMenuContent, AppDropdownMenuItem, AppDropdownMenuLabel, AppDropdownMenuSeparator } from "@/components/AppMenu";
 import { floatingSurfaceClassName } from "@/lib/floatingStyles";
+import { referenceSelectionShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 import { blockFormats, currentBlockFormat, blockFormatLabel, blockFormatTransaction, type BlockFormat } from "./blockFormatting";
 
 const blockIcons: Record<BlockFormat, LucideIcon> = {
@@ -138,11 +139,12 @@ export class SelectionToolbarView implements PluginView {
     this.react.render(<div className="pudding-crepe-toolbar-items" role="toolbar" aria-label={t("editor.formatting")}>
       {this.options.hasReference() && <>
         <button type="button" data-toolbar-item="reference" data-project-selection-action
-          className="pudding-crepe-reference" aria-label={t("project.browserReferenceSelectionShort")}
+          className="pudding-crepe-reference" aria-keyshortcuts={referenceSelectionShortcut().aria} aria-label={t("project.browserReferenceSelectionShort")}
           disabled={!this.options.canReference()} onMouseDown={(event) => event.preventDefault()}
           onClick={() => this.options.reference()}>
           <MessageSquarePlus aria-hidden="true" className="size-4" />
           <span>{t("project.browserReferenceSelectionShort")}</span>
+          <kbd className={`${shortcutKeycapClassName} ml-1`}>{referenceSelectionShortcut().label}</kbd>
         </button>
         <span className="divider" role="separator" aria-orientation="vertical" />
       </>}

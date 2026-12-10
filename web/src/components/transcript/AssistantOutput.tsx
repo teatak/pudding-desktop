@@ -88,7 +88,7 @@ function CanonicalAssistantOutput({
         {groups.map((messages) => isCompactMessage(messages[0]) ? (
           <CompactMarker key={messages[0].id} message={messages[0]} sessionID={sessionID} showSummary={displaySettings?.showCompactSummary ?? true} summaryText={assistantTextFromMessages(messages)} />
         ) : (
-          <TurnParts key={messages[0].id} disclosure={disclosure} disclosureRootKey={disclosureRootKey} displaySettings={displaySettings} parts={partsFromMessages(messages, assistant.turnStatus)} sessionID={sessionID} token={token} />
+          <TurnParts key={messages[0].id} disclosure={disclosure} disclosureRootKey={disclosureRootKey} displaySettings={displaySettings} parts={partsFromMessages(messages, assistant.turnStatus)} sessionID={sessionID} token={token} turnStatus={assistant.turnStatus} />
         ))}
       </div>
     </div>

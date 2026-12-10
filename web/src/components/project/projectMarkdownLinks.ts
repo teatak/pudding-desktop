@@ -1,7 +1,7 @@
 import type { ProjectBrowserRoot } from "@/api/client";
 import { markdownPathReference, resolveMarkdownLink, type MarkdownLink } from "@/lib/markdownLinks";
 import { resolveProjectFileReveal } from "./projectReveal";
-import { isProjectImagePath } from "./projectPreviewKinds";
+import { isProjectImagePath, isProjectPDFPath } from "./projectPreviewKinds";
 import type { ProjectSelection } from "./types";
 
 export type ProjectMarkdownLink =
@@ -10,17 +10,26 @@ export type ProjectMarkdownLink =
   | Exclude<MarkdownLink, { kind: "file" }>
   | { kind: "invalid"; reason: "outside_project" };
 
-// Keep relative links relative until the session's current directory is known.
-export function chatImageLinkPath(raw?: string): string | undefined {
+function chatLinkPath(raw?: string): string | undefined {
   if (!raw) return;
   const link = resolveMarkdownLink(raw);
-  let path: string | undefined;
-  if (link.kind === "file") path = link.absolutePath;
-  else if (link.kind === "browser-file") path = decodeURIComponent(new URL(link.url).pathname).replace(/^\/([a-z]:\/)/i, "$1");
-  else if (link.kind === "invalid" && link.reason === "missing_source") {
-    path = decodeURIComponent(markdownPathReference(raw).path);
+  if (link.kind === "file") return link.absolutePath;
+  if (link.kind === "browser-file") return decodeURIComponent(new URL(link.url).pathname).replace(/^\/([a-z]:\/)/i, "$1");
+  if (link.kind === "invalid" && link.reason === "missing_source") {
+    return decodeURIComponent(markdownPathReference(raw).path);
   }
+}
+
+// Keep relative links relative until the session's current directory is known.
+export function chatImageLinkPath(raw?: string): string | undefined {
+  const path = chatLinkPath(raw);
   return path && isProjectImagePath(path) ? path : undefined;
+}
+
+export function chatTextLinkPath(raw?: string): string | undefined {
+  const path = chatLinkPath(raw);
+  if (!path || /\.html?$/i.test(path) || isProjectImagePath(path) || isProjectPDFPath(path)) return undefined;
+  return path;
 }
 
 // A document supplies its file location. Chat supplies only the session's sole

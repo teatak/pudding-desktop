@@ -61,7 +61,7 @@ export function ComposerAttachments({
     return null;
   }
   return (
-    <div data-composer-attachments className="relative flex flex-wrap gap-2 px-3 pt-3">
+    <div data-composer-attachments className="relative flex min-w-0 flex-wrap gap-2 px-3 pt-3">
       {orderedDraftItems(attachments, localFolders, partOrder, projectReferences).map((orderedItem) =>
         orderedItem.type === "attachment" ? (
           <ComposerAttachmentChip

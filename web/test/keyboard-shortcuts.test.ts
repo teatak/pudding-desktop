@@ -21,7 +21,7 @@ Object.defineProperty(window, "matchMedia", { value: () => ({ matches: false, ad
 dom.window.HTMLCanvasElement.prototype.getContext = () => null;
 const { createRoot } = await import("react-dom/client");
 const server = await createTestViteServer();
-const { primaryShortcut, isPrimaryModifier } = await server.ssrLoadModule("/src/lib/keyboardShortcuts.ts");
+const { primaryShortcut, isPrimaryModifier, referenceSelectionShortcut, isReferenceSelectionShortcut } = await server.ssrLoadModule("/src/lib/keyboardShortcuts.ts");
 const { ComposerTextArea } = await server.ssrLoadModule("/src/components/ComposerTextArea.tsx");
 const { buildComposerMentionReferences } = await server.ssrLoadModule("/src/components/composerMentionData.ts");
 const { ComposerToolbar } = await server.ssrLoadModule("/src/components/ComposerToolbar.tsx");
@@ -184,6 +184,14 @@ test("shortcut labels, accessibility and modifier matching follow the local shel
     assert.equal(isPrimaryModifier({ ...event, ...p.modifier }), true);
     assert.equal(isPrimaryModifier({ ...event, ...p.other }), false);
     assert.equal(isPrimaryModifier({ ...event, ...p.modifier, altKey: true }), false, "AltGr must not steer");
+    assert.deepEqual(referenceSelectionShortcut(), { label: p.label + "L", aria: p.aria + "+L" });
+    const refEvent = { key: "l", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, isComposing: false };
+    assert.equal(isReferenceSelectionShortcut({ ...refEvent, ...p.modifier }), true);
+    assert.equal(isReferenceSelectionShortcut({ ...refEvent, key: "L", ...p.modifier }), true);
+    assert.equal(isReferenceSelectionShortcut({ ...refEvent, ...p.other }), false);
+    assert.equal(isReferenceSelectionShortcut({ ...refEvent, ...p.modifier, shiftKey: true }), false);
+    assert.equal(isReferenceSelectionShortcut({ ...refEvent, ...p.modifier, altKey: true }), false);
+    assert.equal(isReferenceSelectionShortcut({ ...refEvent, ...p.modifier, isComposing: true }), false);
   }
 });
 

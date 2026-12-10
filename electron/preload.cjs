@@ -51,18 +51,27 @@ ipcRenderer.on("pudding:scheduled-task:open", (_event, payload) => {
 // Only a real activation of a chat link may supply a file to the desktop
 // preview. Capture its destination before the renderer's asynchronous lookup.
 let clickedImage;
-function rememberClickedImage(event) {
+let clickedText;
+function rememberClickedFile(event) {
   if (!event.isTrusted) return;
-  const link = event.target.closest?.("a[data-chat-image-path]");
-  const sessionID = link?.closest("[data-chat-image-session]")?.dataset.chatImageSession;
-  if (!sessionID) return;
-  const click = { event, path: link.dataset.chatImagePath, sessionID };
-  clickedImage = click;
-  setTimeout(() => { if (clickedImage === click) clickedImage = null; }, 0);
+  const imageLink = event.target.closest?.("a[data-chat-image-path]");
+  const imageSessionID = imageLink?.closest("[data-chat-image-session]")?.dataset.chatImageSession;
+  if (imageSessionID) {
+    const click = { event, path: imageLink.dataset.chatImagePath, sessionID: imageSessionID };
+    clickedImage = click;
+    setTimeout(() => { if (clickedImage === click) clickedImage = null; }, 0);
+  }
+  const textLink = event.target.closest?.("a[data-chat-text-path]");
+  const textSessionID = textLink?.closest("[data-chat-image-session]")?.dataset.chatImageSession;
+  if (textSessionID) {
+    const click = { event, path: textLink.dataset.chatTextPath, sessionID: textSessionID };
+    clickedText = click;
+    setTimeout(() => { if (clickedText === click) clickedText = null; }, 0);
+  }
 }
-window.addEventListener("click", event => { if (event.button === 0) rememberClickedImage(event); }, true);
-window.addEventListener("auxclick", event => { if (event.button === 1) rememberClickedImage(event); }, true);
-window.addEventListener("keydown", event => { if (event.key === "Enter") rememberClickedImage(event); }, true);
+window.addEventListener("click", event => { if (event.button === 0) rememberClickedFile(event); }, true);
+window.addEventListener("auxclick", event => { if (event.button === 1) rememberClickedFile(event); }, true);
+window.addEventListener("keydown", event => { if (event.key === "Enter") rememberClickedFile(event); }, true);
 
 function takeClickedImagePreview() {
   if (!clickedImage || clickedImage.event.eventPhase === Event.NONE) return null;
@@ -87,6 +96,18 @@ function takeClickedImagePreview() {
     } finally {
       URL.revokeObjectURL(url);
     }
+  };
+}
+
+function takeClickedTextPreview() {
+  if (!clickedText || clickedText.event.eventPhase === Event.NONE) return null;
+  const { path, sessionID } = clickedText;
+  clickedText = null;
+  let used = false;
+  return async resolvedPath => {
+    if (used) return { ok: false, reason: "denied" };
+    used = true;
+    return ipcRenderer.invoke("pudding:desktop:preview-local-text", { path, sessionID, resolvedPath });
   };
 }
 
@@ -152,6 +173,11 @@ contextBridge.exposeInMainWorld("puddingElectronDesktop", {
     ipcRenderer.on("pudding:desktop:application-menu:updated", wrapped);
     return () => ipcRenderer.off("pudding:desktop:application-menu:updated", wrapped);
   },
+  onApplicationMenuActive: (listener) => {
+    const wrapped = (_event, activeId) => listener(activeId);
+    ipcRenderer.on("pudding:desktop:application-menu:active", wrapped);
+    return () => ipcRenderer.off("pudding:desktop:application-menu:active", wrapped);
+  },
   onScheduledTaskOpen: (listener) => {
     scheduledTaskOpenListeners.add(listener);
     if (pendingScheduledTaskOpen) { listener(pendingScheduledTaskOpen); pendingScheduledTaskOpen = null; }
@@ -200,6 +226,7 @@ contextBridge.exposeInMainWorld("puddingElectronDesktop", {
   saveExport: (request) => ipcRenderer.invoke("pudding:desktop:save-export", request),
   saveToDownloads: (request) => ipcRenderer.invoke("pudding:desktop:save-to-downloads", request),
   takeClickedImagePreview,
+  takeClickedTextPreview,
   widgetMCP: {
     config: () => ipcRenderer.invoke("pudding:mcp:config"),
     status: () => ipcRenderer.invoke("pudding:mcp:status"),

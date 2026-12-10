@@ -3,15 +3,17 @@ import * as monaco from "monaco-editor/editor";
 import "monaco-editor/basic-languages/monaco.contribution";
 import "monaco-editor/editor/contrib/folding/browser/folding";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useEditorTypography } from "@/components/EditorTypographyProvider";
 import { useI18n } from "@/i18n";
 import { showDesktopEditorContextMenu, type DesktopEditorCommand } from "@/lib/desktopBridge";
 import { languageFromPath } from "@/lib/fileLanguage";
+import { referenceSelectionShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 import { observeEditorLayout } from "@/lib/editorLayout";
 import { useTheme } from "@/theme/theme";
 
+import { ProjectEditorFindBar } from "./ProjectEditorFindBar";
 import type { ProjectEditorReveal } from "./projectReveal";
 
 type MonacoScope = typeof self & {
@@ -38,6 +40,15 @@ monaco.editor.defineTheme(lightTheme, {
     "editor.selectionHighlightBackground": "#00000000",
     "editorLineNumber.foreground": "#737373",
     "editorLineNumber.activeForeground": "#262626",
+    "editorWidget.background": "#ffffff",
+    "editorWidget.border": "#e5e5e5",
+    "editorWidget.foreground": "#262626",
+    "input.background": "#f5f5f5",
+    "input.border": "#e5e5e5",
+    "input.foreground": "#262626",
+    "focusBorder": "#a3a3a3",
+    "editor.findMatchBackground": "#fde04788",
+    "editor.findMatchHighlightBackground": "#fde04744",
   },
 });
 
@@ -54,6 +65,15 @@ monaco.editor.defineTheme(darkTheme, {
     "editor.selectionHighlightBackground": "#00000000",
     "editorLineNumber.foreground": "#a3a3a3",
     "editorLineNumber.activeForeground": "#e5e5e5",
+    "editorWidget.background": "#222222",
+    "editorWidget.border": "#333333",
+    "editorWidget.foreground": "#e5e5e5",
+    "input.background": "#191919",
+    "input.border": "#3a3a3a",
+    "input.foreground": "#e5e5e5",
+    "focusBorder": "#737373",
+    "editor.findMatchBackground": "#eab30866",
+    "editor.findMatchHighlightBackground": "#eab30833",
   },
 });
 
@@ -72,17 +92,23 @@ type SelectionAction = {
 
 export function ProjectEditor({
   path,
+  readOnly = false,
   reveal,
   value,
+  wordWrap = "off",
+  findTrigger,
   onChange,
   onSave,
   onReferenceSelection,
 }: {
   path: string;
+  readOnly?: boolean;
   reveal?: ProjectEditorReveal;
   value: string;
-  onChange: (value: string) => void;
-  onSave: () => void;
+  wordWrap?: "off" | "on";
+  findTrigger?: number;
+  onChange?: (value: string) => void;
+  onSave?: () => void;
   onReferenceSelection?: (selection: ProjectEditorSelection) => void;
 }) {
   const { t } = useI18n();
@@ -93,6 +119,8 @@ export function ProjectEditor({
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const darkRef = useRef(dark);
+  const readOnlyRef = useRef(readOnly);
+  const wordWrapRef = useRef(wordWrap);
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
   const onReferenceSelectionRef = useRef(onReferenceSelection);
@@ -103,11 +131,41 @@ export function ProjectEditor({
   const valueRef = useRef(value);
   const selectionActionRef = useRef<SelectionAction | undefined>(undefined);
   const [selectionAction, setSelectionAction] = useState<SelectionAction>();
+  const [findOpen, setFindOpen] = useState(false);
+  const [findFocusSerial, setFindFocusSerial] = useState(0);
+  const [findQuery, setFindQuery] = useState("");
+  const [replaceValue, setReplaceValue] = useState("");
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [matchCase, setMatchCase] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
+  const [isRegex, setIsRegex] = useState(false);
+  const [invalidRegex, setInvalidRegex] = useState(false);
+  const [matchCount, setMatchCount] = useState(0);
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const [contentVersion, setContentVersion] = useState(0);
+  const matchesRef = useRef<monaco.editor.FindMatch[]>([]);
+  const findDecorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
+  const openFindRef = useRef<(withReplace?: boolean) => void>(() => {});
   const commitSelectionAction = (action?: SelectionAction) => {
     selectionActionRef.current = action;
     setSelectionAction(action);
   };
+  const openFind = useCallback((withReplace = false) => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    const selection = editor?.getSelection();
+    if (model && selection && !selection.isEmpty() && selection.startLineNumber === selection.endLineNumber) {
+      const selected = model.getValueInRange(selection);
+      if (selected) setFindQuery(selected);
+    }
+    setFindOpen(true);
+    if (withReplace && !readOnlyRef.current) setReplaceOpen(true);
+    setFindFocusSerial((serial) => serial + 1);
+  }, []);
+  openFindRef.current = openFind;
   darkRef.current = dark;
+  readOnlyRef.current = readOnly;
+  wordWrapRef.current = wordWrap;
   onChangeRef.current = onChange;
   onSaveRef.current = onSave;
   onReferenceSelectionRef.current = onReferenceSelection;
@@ -132,6 +190,12 @@ export function ProjectEditor({
         automaticLayout: false,
         bracketPairColorization: { enabled: true },
         contextmenu: false, // Delegate right-clicks to Electron's native edit menu.
+        domReadOnly: readOnlyRef.current,
+        find: {
+          addExtraSpaceOnTop: false,
+          autoFindInSelection: "multiline",
+          seedSearchStringFromSelection: "selection",
+        },
         folding: true,
         fontFamily: typographyRef.current.fontFamily,
         fontSize: typographyRef.current.fontSize,
@@ -144,13 +208,14 @@ export function ProjectEditor({
         overviewRulerBorder: false,
         overviewRulerLanes: 0,
         padding: { top: 12, bottom: 12 },
+        readOnly: readOnlyRef.current,
         renderLineHighlight: "all",
         scrollBeyondLastLine: false,
         selectionHighlight: false,
         showFoldingControls: "mouseover",
         stickyScroll: { enabled: false },
         unicodeHighlight: { ambiguousCharacters: false },
-        wordWrap: "off",
+        wordWrap: wordWrapRef.current,
       });
       editorRef.current = editor;
       stopLayout = observeEditorLayout(hostRef.current, (size) => editor?.layout(size, true));
@@ -160,7 +225,8 @@ export function ProjectEditor({
       };
       disposables.push(
         editor.onDidChangeModelContent(() => {
-          if (!syncingRef.current) onChangeRef.current(editor?.getValue() || "");
+          setContentVersion((version) => version + 1);
+          if (!syncingRef.current && !readOnlyRef.current) onChangeRef.current?.(editor?.getValue() || "");
         }),
         editor.onMouseDown((event) => {
           if (!event.event.leftButton) return;
@@ -171,13 +237,13 @@ export function ProjectEditor({
           if (!mouseSelectingRef.current) return;
           mouseSelectingRef.current = false;
           requestAnimationFrame(() => {
-            if (editorRef.current === editor) {
+            if (editorRef.current === editor && onReferenceSelectionRef.current) {
               updateSelectionAction(editor, containerRef.current, commitSelectionAction);
             }
           });
         }),
         editor.onDidChangeCursorSelection(() => {
-          if (!mouseSelectingRef.current) {
+          if (!mouseSelectingRef.current && onReferenceSelectionRef.current) {
             updateSelectionAction(editor, containerRef.current, commitSelectionAction);
           }
         }),
@@ -189,13 +255,30 @@ export function ProjectEditor({
         }),
         editor.onDidLayoutChange(hideSelectionAction),
       );
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => onSaveRef.current());
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+        if (!readOnlyRef.current) onSaveRef.current?.();
+      });
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF, () => openFindRef.current(false));
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => openFindRef.current(true));
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyH, () => openFindRef.current(true));
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL, () => {
+        const onReference = onReferenceSelectionRef.current;
+        if (!onReference || !editor) return;
+        const range = selectedProjectRange(editor) ?? currentLineProjectRange(editor);
+        if (!range) return;
+        onReference(range);
+        commitSelectionAction(undefined);
+      });
+      findDecorationsRef.current = editor.createDecorationsCollection();
       revealEditorPosition(editor, revealRef.current);
     }
 
     return () => {
       cancelled = true;
       stopLayout?.();
+      findDecorationsRef.current?.clear();
+      findDecorationsRef.current = null;
+      matchesRef.current = [];
       disposables.forEach((disposable) => disposable.dispose());
       editor?.dispose();
       model?.dispose();
@@ -210,11 +293,99 @@ export function ProjectEditor({
 
   useEffect(() => {
     editorRef.current?.updateOptions({
+      domReadOnly: readOnly,
       fontFamily: typography.fontFamily,
       fontSize: typography.fontSize,
       lineHeight: typography.resolvedLineHeight,
+      readOnly,
+      wordWrap,
     });
-  }, [typography.fontFamily, typography.fontSize, typography.resolvedLineHeight]);
+  }, [readOnly, typography.fontFamily, typography.fontSize, typography.resolvedLineHeight, wordWrap]);
+
+  useEffect(() => {
+    if (!findTrigger) return;
+    openFind(false);
+  }, [findTrigger, openFind]);
+
+  const applyFindDecorations = useCallback((matches: monaco.editor.FindMatch[], index: number, revealMatch: boolean) => {
+    const collection = findDecorationsRef.current;
+    const editor = editorRef.current;
+    if (!collection || !editor) return;
+    collection.set(
+      matches.map((match, matchIndex) => ({
+        range: match.range,
+        options: {
+          className: matchIndex === index ? "pudding-monaco-find-match-active" : "pudding-monaco-find-match",
+        },
+      })),
+    );
+    const active = matches[index];
+    if (revealMatch && active) {
+      editor.revealRangeInCenterIfOutsideViewport(active.range, monaco.editor.ScrollType.Smooth);
+    }
+  }, []);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!findOpen || !findQuery || !editor || !model) {
+      matchesRef.current = [];
+      setInvalidRegex(false);
+      setMatchCount(0);
+      setActiveMatchIndex(0);
+      findDecorationsRef.current?.clear();
+      return;
+    }
+    try {
+      if (isRegex) new RegExp(findQuery);
+      const wordSeparators = wholeWord ? "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?" : null;
+      const found = model.findMatches(findQuery, false, isRegex, matchCase, wordSeparators, false, 10000);
+      matchesRef.current = found;
+      setInvalidRegex(false);
+      setMatchCount(found.length);
+      const nextIndex = found.length === 0 ? 0 : Math.min(activeMatchIndex, found.length - 1);
+      setActiveMatchIndex(nextIndex);
+      applyFindDecorations(found, nextIndex, found.length > 0);
+    } catch {
+      matchesRef.current = [];
+      setInvalidRegex(true);
+      setMatchCount(0);
+      setActiveMatchIndex(0);
+      findDecorationsRef.current?.clear();
+    }
+  }, [applyFindDecorations, contentVersion, findOpen, findQuery, isRegex, matchCase, path, wholeWord]);
+
+  const navigateMatch = useCallback((delta: number) => {
+    const matches = matchesRef.current;
+    if (!matches.length) return;
+    const nextIndex = (activeMatchIndex + delta + matches.length) % matches.length;
+    setActiveMatchIndex(nextIndex);
+    applyFindDecorations(matches, nextIndex, true);
+  }, [activeMatchIndex, applyFindDecorations]);
+
+  const replaceCurrent = useCallback(() => {
+    const editor = editorRef.current;
+    const match = matchesRef.current[activeMatchIndex];
+    if (!editor || !match || readOnlyRef.current) return;
+    editor.executeEdits("pudding-find", [{ range: match.range, text: replaceValue }]);
+  }, [activeMatchIndex, replaceValue]);
+
+  const replaceAllMatches = useCallback(() => {
+    const editor = editorRef.current;
+    const matches = matchesRef.current;
+    if (!editor || !matches.length || readOnlyRef.current) return;
+    editor.executeEdits(
+      "pudding-find",
+      matches.map((match) => ({ range: match.range, text: replaceValue })),
+    );
+  }, [replaceValue]);
+
+  const closeFind = useCallback(() => {
+    setFindOpen(false);
+    setReplaceOpen(false);
+    findDecorationsRef.current?.clear();
+    editorRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -244,16 +415,45 @@ export function ProjectEditor({
         const hasSelection = Boolean(selection && !selection.isEmpty());
         void showDesktopEditorContextMenu({
           canCopy: hasSelection,
-          canCut: hasSelection,
-          canDelete: hasSelection,
-          canRedo: model.canRedo(),
+          canCut: !readOnlyRef.current && hasSelection,
+          canDelete: !readOnlyRef.current && hasSelection,
+          canRedo: !readOnlyRef.current && model.canRedo(),
           canSelectAll: model.getValueLength() > 0,
-          canUndo: model.canUndo(),
+          canUndo: !readOnlyRef.current && model.canUndo(),
           selectionText: selection ? model.getValueInRange(selection) : "",
         }).then((command) => runNativeEditorCommand(editor, command));
       }}
     >
       <div ref={hostRef} className="h-full min-h-0 overflow-hidden [contain:strict]" />
+      {findOpen ? (
+        <ProjectEditorFindBar
+          activeMatch={matchCount > 0 ? activeMatchIndex + 1 : 0}
+          focusSerial={findFocusSerial}
+          invalidRegex={invalidRegex}
+          isRegex={isRegex}
+          matchCase={matchCase}
+          matchCount={matchCount}
+          query={findQuery}
+          readOnly={readOnly}
+          replaceOpen={replaceOpen}
+          replaceValue={replaceValue}
+          wholeWord={wholeWord}
+          onClose={closeFind}
+          onNext={() => navigateMatch(1)}
+          onPrevious={() => navigateMatch(-1)}
+          onQueryChange={(next) => {
+            setFindQuery(next);
+            setActiveMatchIndex(0);
+          }}
+          onReplace={replaceCurrent}
+          onReplaceAll={replaceAllMatches}
+          onReplaceValueChange={setReplaceValue}
+          onToggleMatchCase={() => setMatchCase((value) => !value)}
+          onToggleRegex={() => setIsRegex((value) => !value)}
+          onToggleReplace={() => setReplaceOpen((value) => !value)}
+          onToggleWholeWord={() => setWholeWord((value) => !value)}
+        />
+      ) : null}
       {selectionAction ? (
         <div
           data-project-selection-actions
@@ -263,15 +463,17 @@ export function ProjectEditor({
         >
           <button
             data-project-selection-action
+            aria-keyshortcuts={referenceSelectionShortcut().aria}
             aria-label={t("project.browserReferenceSelection")}
-            className="h-8 rounded-md px-3 hover:bg-interactive-hover"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 hover:bg-interactive-hover"
             type="button"
             onClick={() => {
               onReferenceSelectionRef.current?.(selectionAction.range);
               commitSelectionAction(undefined);
             }}
           >
-            {t("project.browserReferenceSelectionShort")}
+            <span>{t("project.browserReferenceSelectionShort")}</span>
+            <kbd className={shortcutKeycapClassName}>{referenceSelectionShortcut().label}</kbd>
           </button>
         </div>
       ) : null}
@@ -332,6 +534,19 @@ function selectedProjectRange(editor: monaco.editor.IStandaloneCodeEditor): Proj
     startColumn: start.column,
     endLine: end.lineNumber,
     endColumn: end.column,
+  };
+}
+
+function currentLineProjectRange(editor: monaco.editor.IStandaloneCodeEditor): ProjectEditorSelection | undefined {
+  const position = editor.getPosition();
+  const model = editor.getModel();
+  if (!position || !model) return undefined;
+  const line = position.lineNumber;
+  return {
+    startLine: line,
+    startColumn: 1,
+    endLine: line,
+    endColumn: Math.max(1, model.getLineLength(line)),
   };
 }
 

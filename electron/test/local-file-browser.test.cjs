@@ -7,6 +7,7 @@ const { pathToFileURL } = require("node:url");
 const { BrowserHost } = require("../browser-host.cjs");
 const { createLocalFileBrowserOpener } = require("../local-file-browser.cjs");
 const { readLocalImageForPreview } = require("../local-image-preview.cjs");
+const { readLocalTextForPreview } = require("../local-text-preview.cjs");
 
 function fixture(t, nativeHost = false) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pudding-file-preview-")));
@@ -100,6 +101,32 @@ test("image preview rejects unavailable, unsupported and oversized files", async
     [home, "unsupported"], [outside, "unsupported"], [large, "too_large"],
   ]) {
     assert.deepEqual(await readLocalImageForPreview({ path: filename, resolvedPath: filename }), { ok: false, reason });
+  }
+});
+
+test("text preview reads a clicked UTF-8 file and rejects binary, HTML, mismatched and oversized files", async t => {
+  const { home, outside } = fixture(t);
+  const note = path.join(home, "3.txt");
+  fs.writeFileSync(note, "line 1\nline 2\n", "utf8");
+  const ok = await readLocalTextForPreview({ path: note, resolvedPath: note });
+  assert.deepEqual(ok, { ok: true, content: "line 1\nline 2\n", name: "3.txt" });
+
+  assert.deepEqual(await readLocalTextForPreview({ path: note, resolvedPath: path.join(home, "other.txt") }), { ok: false, reason: "denied" });
+
+  const binary = path.join(home, "data.bin");
+  fs.writeFileSync(binary, Buffer.from([0x41, 0x00, 0x42]));
+  const large = path.join(home, "large.txt");
+  fs.closeSync(fs.openSync(large, "w"));
+  fs.truncateSync(large, 2 * 1024 * 1024 + 1);
+  for (const [filename, reason] of [
+    ["relative.txt", "denied"],
+    [path.join(home, "absent.txt"), "not_found"],
+    [home, "unsupported"],
+    [outside, "unsupported"],
+    [binary, "unsupported"],
+    [large, "too_large"],
+  ]) {
+    assert.deepEqual(await readLocalTextForPreview({ path: filename, resolvedPath: filename }), { ok: false, reason });
   }
 });
 

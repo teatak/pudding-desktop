@@ -34,7 +34,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { primaryShortcut } from "@/lib/keyboardShortcuts";
+import { primaryShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 import { LibraryHistoryRows, useLibraryBrowserHistory } from "./LibraryHistory";
 import { LibraryRows } from "./LibraryRows";
 import { libraryMatches } from "./libraryPresentation";
@@ -442,7 +442,7 @@ export function WorkspaceLibrary({
                   </Button>
                 </AppTooltip>
               ) : (
-                <kbd className="pointer-events-none select-none rounded border border-border/50 bg-background/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground/70">
+                <kbd className={shortcutKeycapClassName}>
                   {primaryShortcut("K").label}
                 </kbd>
               )}

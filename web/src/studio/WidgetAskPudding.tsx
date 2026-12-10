@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import type { StudioItem } from "@/contracts/studio";
 import { useI18n } from "@/i18n";
+import { isReferenceSelectionShortcut, referenceSelectionShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 import { studioReferenceMessage, type StudioReferenceInput } from "@/lib/studioReferences";
 import { widgetPage } from "./pageControls";
 import { useStudioReference } from "./prompts";
@@ -66,22 +67,36 @@ export function WidgetAskPudding({ token, item, revision, identity, sessionID, v
     };
   }, [visible, available, identity, revision, pageSessionID]);
   const label = t("project.browserReferenceSelectionShort");
-  const referenceFor = (request: Selection): StudioReferenceInput => ({
+  const referenceShortcut = referenceSelectionShortcut();
+  const referenceFor = useCallback((request: Selection): StudioReferenceInput => ({
     kind: "widget", itemID: item.id, name: item.name,
     revision: request.revision, ...(request.text ? { selectedText: request.text } : {}),
-  });
+  }), [item.id, item.name]);
+  const submitSelection = useCallback((request: Selection) => {
+    if (addReference) addReference(referenceFor(request));
+    else conversation.add(referenceFor(request));
+    setSelection(undefined);
+  }, [addReference, conversation, referenceFor]);
+  useEffect(() => {
+    if (!visible || !selection) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isReferenceSelectionShortcut(event)) return;
+      event.preventDefault();
+      submitSelection(selection);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [visible, selection, submitSelection]);
   return <>
     {visible && selection && createPortal(
       <Button data-widget-selection-ask variant="secondary" size="sm"
+        aria-keyshortcuts={referenceShortcut.aria}
         className="no-drag-region fixed z-30 shadow-md"
         style={{ left: selection.anchor.x, top: selection.anchor.y }}
         onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
-        onClick={() => {
-          if (addReference) addReference(referenceFor(selection));
-          else conversation.add(referenceFor(selection));
-          setSelection(undefined);
-        }}>
-        {label}
+        onClick={() => submitSelection(selection)}>
+        <span>{label}</span>
+        <kbd className={shortcutKeycapClassName}>{referenceShortcut.label}</kbd>
       </Button>, document.body,
     )}
     {!sessionID && <StudioConversation token={token} item={item} visible={visible}

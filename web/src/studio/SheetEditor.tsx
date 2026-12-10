@@ -14,6 +14,7 @@ import {
 import { ArrowDown, ArrowUp, EllipsisVertical, Plus } from "lucide-react";
 import { toast } from "@/lib/notifications";
 import { openExternalURL } from "@/lib/desktopBridge";
+import { isReferenceSelectionShortcut, referenceSelectionShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 import type {
   SheetBody as Body,
   SheetColumn,
@@ -247,7 +248,16 @@ export function SheetEditor({
           setSelectionAction(undefined);
       }}
       onKeyDownCapture={(event) => {
-        if (event.key === "Escape") setSelectionAction(undefined);
+        if (event.key === "Escape") {
+          setSelectionAction(undefined);
+          return;
+        }
+        if (selectionAction && isReferenceSelectionShortcut(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          onSelectColumn(selectionAction.column, selectionAction.selection);
+          setSelectionAction(undefined);
+        }
       }}
     >
       <div className="flex items-center gap-2 border-b px-4 py-2">
@@ -706,14 +716,16 @@ export function SheetEditor({
           <button
             data-sheet-selection-action
             data-project-selection-action
-            className="h-8 rounded-md px-3 hover:bg-accent"
+            aria-keyshortcuts={referenceSelectionShortcut().aria}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 hover:bg-accent"
             type="button"
             onClick={() => {
               onSelectColumn(selectionAction.column, selectionAction.selection);
               setSelectionAction(undefined);
             }}
           >
-            {actionLabel}
+            <span>{actionLabel}</span>
+            <kbd className={shortcutKeycapClassName}>{referenceSelectionShortcut().label}</kbd>
           </button>
         </div>
       )}

@@ -6,8 +6,9 @@ function showBrowserPrompt(contents, data, signal, locale = 'en') {
   const { BrowserWindow, ipcMain } = require('electron');
   if (signal.aborted) return Promise.resolve({accept:false});
   const parent = BrowserWindow.fromWebContents(contents.hostWebContents || contents);
-  const window = new BrowserWindow({width:460, height:data.confirmOnly ? 330 : 240, show:false, parent:parent || undefined,
-    modal:Boolean(parent), minimizable:false, maximizable:false, resizable:false,
+  const height = data.confirmOnly ? (data.warning ? 320 : data.heading ? 276 : 260) : 220;
+  const window = new BrowserWindow({width:440, height, show:false, parent:parent || undefined,
+    modal:Boolean(parent), autoHideMenuBar:true, minimizable:false, maximizable:false, resizable:false,
     webPreferences:{sandbox:true, contextIsolation:true, nodeIntegration:false, preload:path.join(__dirname,'browser-prompt-preload.cjs')},
   });
   return new Promise((resolve, reject) => {
@@ -24,10 +25,19 @@ function showBrowserPrompt(contents, data, signal, locale = 'en') {
     const abort = () => finish({accept:false});
     const ready = event => {
       if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return;
-      event.sender.send('pudding:browser:prompt-init', {title:promptOrigin(data.url),
-        message:data.message, defaultPrompt:data.defaultPrompt || '',
+      event.sender.send('pudding:browser:prompt-init', {
+        title:promptOrigin(data.url),
+        kind:data.kind || '',
+        heading:data.heading || '',
+        origin:data.origin || '',
+        message:data.message,
+        detail:data.detail || '',
+        warning:data.warning || '',
+        defaultPrompt:data.defaultPrompt || '',
         confirmOnly:data.confirmOnly === true,
-        accept:data.acceptLabel || nativeText(locale,'browserDialogAccept'), cancel:data.cancelLabel || nativeText(locale,'browserDialogCancel')});
+        accept:data.acceptLabel || nativeText(locale,'browserDialogAccept'),
+        cancel:data.cancelLabel || nativeText(locale,'browserDialogCancel'),
+      });
       window.show();
     };
     const response = (event, result) => {

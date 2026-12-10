@@ -109,6 +109,7 @@ export default {
   "transcript.errorAntigravityOutputRetries": "Antigravity가 응답을 생성하지 못했습니다 (재시도 {count}회)",
   "transcript.errorAntigravityVerificationRequired": "Antigravity 계정 확인이 필요합니다",
   "transcript.errorAntigravityVerificationRequiredHint": "Antigravity에서 확인을 완료한 뒤 다시 시도해 주세요.",
+  "transcript.errorAntigravityCreditsLow": "Antigravity AI 크레딧 잔액이 부족합니다",
   "transcript.toolQuestionAsked": "채팅에 질문을 보냈습니다",
   "transcript.retryTurn": "이번 턴 다시 시도",
   "transcript.retryFailed": "다시 시도할 수 없습니다. 대화 상태나 모델 설정을 확인하세요.",

@@ -104,6 +104,7 @@ export default {
   "transcript.errorAntigravityOutputRetries": "Antigravity 重试 {count} 次后仍未能生成回复",
   "transcript.errorAntigravityVerificationRequired": "Antigravity 需要账号验证",
   "transcript.errorAntigravityVerificationRequiredHint": "请先在 Antigravity 中完成验证后再重试。",
+  "transcript.errorAntigravityCreditsLow": "Antigravity AI 额度不足",
   "transcript.toolQuestionAsked": "已在聊天中提问",
   "transcript.errorOutputLimit": "输出达到上限，任务尚未完成",
   "transcript.errorOutputLimitHint": "已保留生成内容和工具执行结果。点击重试，继续处理未完成的任务。",

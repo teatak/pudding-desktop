@@ -33,7 +33,7 @@ function permissionNames(permission, details, check = false) {
     return [...new Set(types.map(type => type === 'video' ? 'camera' : 'microphone'))];
   }
   const name = {'geolocation':'location','geolocation-approximate':'location','clipboard-read':'clipboardRead',
-    'deprecated-sync-clipboard-read':'clipboardRead','clipboard-sanitized-write':'clipboardWrite'}[permission];
+    'deprecated-sync-clipboard-read':'clipboardRead'}[permission];
   return name ? [name] : [];
 }
 const pendingError = () => Object.assign(new Error('website permission needs user approval in Pudding; wait for the user, then observe; never replay the triggering action'), {code:'browser_permission_required'});
@@ -108,6 +108,7 @@ class BrowserPermissions {
   }
   key(target, permission) { return `${target.frame.frameTreeNodeId}:${target.version}:${permission}`; }
   check(contents, permission, origin, details = {}) {
+    if (permission === 'clipboard-sanitized-write') return Boolean(this.target(contents, details, origin));
     const target = this.target(contents, details, origin), names = permissionNames(permission, details, true);
     if (!target || !names.length) return false;
     const state = this.states.get(contents);
@@ -117,6 +118,7 @@ class BrowserPermissions {
     });
   }
   request(contents, permission, callback, details = {}) {
+    if (permission === 'clipboard-sanitized-write') {callback(Boolean(this.target(contents, details)));return;}
     const target = this.target(contents, details), names = permissionNames(permission, details);
     if (!target || !names.length) {callback(false);return;}
     const state = this.states.get(contents);

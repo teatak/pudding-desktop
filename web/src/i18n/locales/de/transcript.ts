@@ -109,6 +109,7 @@ export default {
   "transcript.errorAntigravityOutputRetries": "Antigravity konnte keine Antwort generieren ({count} Wiederholungsversuche)",
   "transcript.errorAntigravityVerificationRequired": "Antigravity erfordert eine Verifizierung",
   "transcript.errorAntigravityVerificationRequiredHint": "Schließe die Verifizierung in Antigravity ab und versuche es erneut.",
+  "transcript.errorAntigravityCreditsLow": "Antigravity-AI-Guthaben ist zu niedrig",
   "transcript.toolQuestionAsked": "Frage im Chat gestellt",
   "transcript.retryTurn": "Runde erneut versuchen",
   "transcript.retryFailed": "Erneuter Versuch nicht möglich. Prüfe den Unterhaltungsstatus oder die Modelleinstellungen.",

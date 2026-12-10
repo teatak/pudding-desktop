@@ -519,6 +519,8 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
   );
 
 
+  const conversationLoadPending = resolvingSessionRoute && assistantProfile.isPending;
+
   useLayoutEffect(() => {
     const group = splitGroupRef.current;
     if (!group || focused) {
@@ -529,7 +531,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
       return;
     }
     group.setLayout(readSavedSplitLayout());
-  }, [showSplit, focused, splitGroupRef]);
+  }, [showSplit, focused, standaloneViewActive, conversationLoadPending, splitGroupRef]);
 
   if (!hasAPIAuthentication(token)) {
     return <TokenGate />;
@@ -763,11 +765,13 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
     ? targetStageWidth
     : undefined;
 
+  const splitMinSize = `${Math.min(50, splitLayout.minPanePx / (layoutNode?.clientHeight || splitLayout.minPanePx * 2) * 100)}%`;
+
   const chatArea = (
     <main
       className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-background"
     >
-      <ConversationLoadState pending={resolvingSessionRoute && assistantProfile.isPending}
+      <ConversationLoadState pending={conversationLoadPending}
         error={resolvingSessionRoute ? assistantProfile.error : null} onRetry={() => void assistantProfile.refetch()}>
       <ResizablePanelGroup
         className="min-h-0 flex-1"
@@ -777,12 +781,24 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
         orientation="vertical"
         resizeTargetMinimumSize={resizeTargetMinimumSize}
         onLayoutChanged={(layout) => {
-          if (!focused && showSplit && typeof layout.split === "number" && layout.split > 0) {
+          if (!showSplit) {
+            if (!focused && typeof layout.split === "number" && layout.split > 0) {
+              splitGroupRef.current?.setLayout(splitLayout.closed);
+            }
+            return;
+          }
+          if (!focused && typeof layout.split === "number" && layout.split > 0) {
             savePanelLayout(layoutStorageKeys.splitRatio, layout);
           }
         }}
       >
-        <ResizablePanel id="primary" data-focus-hidden={focused && workspaceSessionID !== selectedSessionID || undefined} className="min-h-0" minSize={`${Math.min(50, splitLayout.minPanePx / (layoutNode?.clientHeight || splitLayout.minPanePx * 2) * 100)}%`}>
+        <ResizablePanel
+          id="primary"
+          data-focus-hidden={focused && workspaceSessionID !== selectedSessionID || undefined}
+          className="min-h-0"
+          defaultSize={showSplit ? undefined : "100%"}
+          minSize={showSplit ? splitMinSize : "100%"}
+        >
           <ChatPane
             assistantInitialization={assistantActive ? assistantChat : undefined}
             draftActive={assistantActive ? false : draftActive}
@@ -809,10 +825,12 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
         <ResizablePanel
           id="split"
           data-focus-hidden={focused && workspaceSessionID !== splitSessionID || undefined}
-          className="min-h-0"
+          className={showSplit ? "min-h-0" : "hidden min-h-0"}
           collapsedSize="0%"
           collapsible
-          minSize={`${Math.min(50, splitLayout.minPanePx / (layoutNode?.clientHeight || splitLayout.minPanePx * 2) * 100)}%`}
+          defaultSize={showSplit ? undefined : "0%"}
+          maxSize={showSplit ? undefined : "0%"}
+          minSize={showSplit ? splitMinSize : "0%"}
         >
           {showSplit ? <ChatPane token={token} sessionID={splitSessionID} role="split" workspaceClosingWidth={workspaceClosingWidth} workspaceOpening={renderedWorkspaceTransition === "opening" && workspaceSessionID === splitSessionID} /> : null}
         </ResizablePanel>

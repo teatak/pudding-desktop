@@ -1,11 +1,8 @@
-export type ProjectDataPreviewKind = "structured" | "table";
+export type ProjectDataPreviewKind = "table";
 
 export function projectDataPreviewKind(path: string): ProjectDataPreviewKind | undefined {
   if (/\.(?:csv|tsv)$/i.test(path)) {
     return "table";
-  }
-  if (/\.(?:json|ya?ml)$/i.test(path)) {
-    return "structured";
   }
   return undefined;
 }

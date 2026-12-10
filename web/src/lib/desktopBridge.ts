@@ -190,8 +190,14 @@ type ElectronDesktopBridge = {
   remoteAccess?: RemoteAccessBridge;
   getApplicationMenu: () => Promise<Array<{ id: string; label: string }>>;
   getAppVersion: () => Promise<string>;
-  popupApplicationMenu: (request: { id: string; x: number; y: number }) => Promise<boolean>;
+  popupApplicationMenu: (request: {
+    id: string;
+    x: number;
+    y: number;
+    items?: Array<{ id: string; x: number; y: number; width: number; height: number }>;
+  }) => Promise<boolean>;
   onApplicationMenuUpdated: (listener: (entries: Array<{ id: string; label: string }>) => void) => () => void;
+  onApplicationMenuActive?: (listener: (activeId: string | null) => void) => () => void;
   subscribeComputerPreview?: (request: { sessionID: string; turnID: string; visible: boolean }) => Promise<void>;
   acknowledgeComputerPreview?: (request: { sessionID: string; turnID: string; version: number }) => void;
   revealComputerPreview?: (request: { sessionID: string; turnID: string; windowID: number }) => Promise<boolean>;
@@ -224,6 +230,10 @@ type ElectronDesktopBridge = {
   saveToDownloads?: (request: {filename:string;data:string}) => Promise<{saved:boolean;path?:string;filename?:string}>;
   takeClickedImagePreview?: () => null | ((resolvedPath: string) => Promise<
     | { ok: true; bytes: ArrayBuffer; name: string; type: string }
+    | { ok: false; reason: "denied" | "changed" | "not_found" | "too_large" | "unsupported" }
+  >);
+  takeClickedTextPreview?: () => null | ((resolvedPath: string) => Promise<
+    | { ok: true; content: string; name: string }
     | { ok: false; reason: "denied" | "changed" | "not_found" | "too_large" | "unsupported" }
   >);
   revealPath?: (path: string) => Promise<boolean>;

@@ -77,6 +77,7 @@ import { cn } from "@/lib/utils";
 
 import { projectFileName } from "../projectPaths";
 import { ProjectFileTypeIcon } from "../ProjectFileTypeIcon";
+import { antigravityWarningToastMessage, parseAntigravityWarning } from "@/components/transcript/TurnErrorRow";
 import type { ProjectGitCommitSelection, ProjectGitDiffSelection, ProjectSelection } from "../types";
 import { projectGitOperationError, projectGitReadError } from "../projectErrors";
 import { isProjectGitStaged, isProjectGitWorking, projectGitStatusLabel, projectGitStatusTone } from "./gitStatus";
@@ -390,6 +391,11 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
       const language = commitLangPref === "auto" ? locale : commitLangPref;
       const data = await generateProjectGitCommitMessage(token, sessionID, rootID, choice.provider, choice.model, language);
       if (mountedRef.current && data.message) {
+        const warning = parseAntigravityWarning(data.message);
+        if (warning) {
+          toast.error(antigravityWarningToastMessage(warning, t));
+          return;
+        }
         forgetGitAttempt(queryClient, token, sessionID, rootID, "commit");
         setCommitMessages((current) => ({ ...current, [rootID]: data.message }));
         inputRefs.current[rootID]?.focus();
@@ -403,7 +409,9 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           toast.error(t("models.unavailableTip"));
           return "unavailable";
         }
-        toast.error(projectGitOperationError(error, t));
+        const warningText = error instanceof APIError ? (error.detail || error.message) : error instanceof Error ? error.message : "";
+        const warning = warningText ? parseAntigravityWarning(warningText) : null;
+        toast.error(warning ? antigravityWarningToastMessage(warning, t) : projectGitOperationError(error, t));
       }
     } finally {
       if (mountedRef.current) {
@@ -730,7 +738,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                         />
                       </div>
                       <ButtonGroup className="w-full">
-                        <AppTooltip content={<span className="flex items-center gap-1.5"><span>{effectiveCommitLabel}</span><span className="opacity-70">{primaryShortcut("Enter").label}</span></span>}>
+                        <AppTooltip content={<><span>{effectiveCommitLabel}</span><kbd>{primaryShortcut("Enter").label}</kbd></>}>
                           <Button
                             className="h-7 min-w-0 flex-1 border-r-0 text-xs"
                             disabled={!canCommit || !gitWrite}

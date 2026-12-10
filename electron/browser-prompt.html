@@ -2,6 +2,188 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'">
 <style>
-:root {color-scheme:light dark;font:14px system-ui} body {margin:24px} p {white-space:pre-wrap;overflow:auto;max-height:70px;margin:0 0 16px} input {box-sizing:border-box;width:100%;padding:6px;font:inherit} footer {display:flex;justify-content:flex-end;gap:8px;margin-top:16px} button {font:inherit;min-width:72px;padding:5px 12px}
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #18181b);
+    --fg: light-dark(#18181b, #f4f4f5);
+    --muted: light-dark(#63636b, #a1a1aa);
+    --surface: light-dark(#f4f4f5, #27272a);
+    --border: light-dark(#e4e4e7, #323238);
+    --btn-secondary-bg: light-dark(#ffffff, #27272a);
+    --btn-secondary-border: light-dark(#d4d4d8, #3f3f46);
+    --btn-secondary-hover: light-dark(#f4f4f5, #323238);
+    --btn-primary-bg: light-dark(#18181b, #fafafa);
+    --btn-primary-fg: light-dark(#ffffff, #18181b);
+    --btn-primary-hover: light-dark(#2e2e32, #e4e4e7);
+    --focus-ring: light-dark(rgba(24, 24, 27, 0.22), rgba(244, 244, 245, 0.28));
+    --warn-bg: light-dark(#fffbeb, #2a2112);
+    --warn-border: light-dark(#fde68a, #5c441a);
+    --warn-fg: light-dark(#92400e, #fcd34d);
+    font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 20px 22px 18px;
+  }
+  #header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  #icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--fg);
+  }
+  #header-text {
+    min-width: 0;
+    flex: 1;
+  }
+  #heading {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+  #origin {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    unicode-bidi: plaintext;
+    user-select: text;
+  }
+  main {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  p {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #message[data-emphasis="true"] {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--fg);
+  }
+  #detail {
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  #warning {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--warn-fg);
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  input {
+    width: 100%;
+    height: 36px;
+    margin-top: 4px;
+    padding: 0 10px;
+    font: inherit;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--btn-secondary-border);
+    border-radius: 8px;
+    outline: none;
+    user-select: text;
+  }
+  input:focus {
+    border-color: var(--fg);
+    box-shadow: 0 0 0 2px var(--focus-ring);
+  }
+  footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 16px;
+  }
+  button {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    height: 34px;
+    min-width: 76px;
+    padding: 0 14px;
+    border-radius: 8px;
+    cursor: default;
+    outline: none;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+  button:focus-visible {
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus-ring);
+  }
+  #cancel {
+    background: var(--btn-secondary-bg);
+    color: var(--fg);
+    border: 1px solid var(--btn-secondary-border);
+  }
+  #cancel:hover {
+    background: var(--btn-secondary-hover);
+  }
+  #accept {
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    border: 1px solid transparent;
+  }
+  #accept:hover {
+    background: var(--btn-primary-hover);
+  }
 </style>
-<form><p></p><input aria-label="Prompt"><footer><button id="cancel" type="button"></button><button id="accept" type="submit"></button></footer></form>
+<form>
+  <header id="header" hidden>
+    <div id="icon" aria-hidden="true" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+        <path d="m9 12 2 2 4-4"/>
+      </svg>
+    </div>
+    <div id="header-text">
+      <h1 id="heading"></h1>
+      <div id="origin" hidden></div>
+    </div>
+  </header>
+  <main>
+    <p id="message"></p>
+    <p id="detail" hidden></p>
+    <p id="warning" hidden></p>
+    <input aria-label="Prompt">
+  </main>
+  <footer>
+    <button id="cancel" type="button"></button>
+    <button id="accept" type="submit"></button>
+  </footer>
+</form>

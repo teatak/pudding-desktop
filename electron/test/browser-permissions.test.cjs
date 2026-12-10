@@ -143,13 +143,24 @@ test('navigation, frame removal, crash and close cancel prompts and ignore late 
   prompt.resolve(true);await tick();assert.deepEqual(f.controller.list(),[]);
  }
 });
-test('clipboard read/write and location require separate decisions; active approvals are serialized',async t=>{
+test('clipboard read and location require separate decisions; active approvals are serialized',async t=>{
  const f=fixture(t);const read=f.request('clipboard-read',f.main,{});await tick();
- assert.equal(await f.request('clipboard-sanitized-write',f.main,{}),false);
+ assert.equal(await f.request('geolocation',f.main,{}),false);
  f.prompts[0].resolve(true);assert.equal(await read,true);
- assert.equal(f.check('clipboard-read',f.main,{}),true);assert.equal(f.check('clipboard-sanitized-write',f.main,{}),false);
+ assert.equal(f.check('clipboard-read',f.main,{}),true);assert.equal(f.check('geolocation',f.main,{}),false);
  const location=f.request('geolocation',f.main,{});await tick();f.prompts[1].resolve(true);assert.equal(await location,true);
  assert.equal(f.check('geolocation',f.main,{}),true);
+});
+test('clipboard sanitized write auto-allows valid secure frames without prompting, matching Chrome',async t=>{
+ const f=fixture(t);
+ assert.equal(f.check('clipboard-sanitized-write',f.main,{}),true);
+ assert.equal(await f.request('clipboard-sanitized-write',f.main,{}),true);
+ assert.equal(f.prompts.length,0);
+ assert.deepEqual(f.controller.list(),[]);
+ const insecure=frame('http://example.test/');f.main.children=[insecure];
+ assert.equal(f.check('clipboard-sanitized-write',insecure,{}),false);
+ assert.equal(await f.request('clipboard-sanitized-write',insecure,{}),false);
+ assert.equal(f.prompts.length,0);
 });
 test('permissions pause the shared interaction gate and resolve when the user decides',async t=>{
  const f=fixture(t);const idle={read:()=>null,guard(){},subscribe:()=>()=>{},waitForClose:()=>Promise.resolve()};

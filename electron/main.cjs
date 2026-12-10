@@ -77,6 +77,7 @@ const { createSystemTerminalOpener } = require("./system-terminal.cjs");
 const { createPowerShellInstaller } = require("./powershell-installer.cjs");
 const { createLocalFileBrowserOpener } = require("./local-file-browser.cjs");
 const { readLocalImageForPreview } = require("./local-image-preview.cjs");
+const { readLocalTextForPreview } = require("./local-text-preview.cjs");
 const { createBrowserFileConfirmation } = require("./browser-file-confirmation.cjs");
 const { PluginCredentialBridge } = require("./plugin-credential-bridge.cjs");
 const { RemoteAccessController } = require("./remote-access.cjs");
@@ -1667,7 +1668,14 @@ ipcMain.handle("pudding:desktop:app-version", (event) => {
 ipcMain.handle("pudding:desktop:application-menu:popup", (event, request) => {
   const window = assertTrustedSender(event);
   if (process.platform !== "win32" || window !== mainWindow) return false;
-  return popupApplicationMenu(Menu.getApplicationMenu(), window, request);
+  return popupApplicationMenu(Menu.getApplicationMenu(), window, request, {
+    getCursorScreenPoint: () => screen.getCursorScreenPoint(),
+    onActiveMenuChanged: (activeId) => {
+      if (!window.isDestroyed()) {
+        window.webContents.send("pudding:desktop:application-menu:active", activeId);
+      }
+    },
+  });
 });
 
 ipcMain.handle("pudding:desktop:open-external", async (event, rawURL) => {
@@ -1947,6 +1955,12 @@ ipcMain.handle("pudding:desktop:preview-local-image", (event, request) => {
   assertTrustedSender(event);
   if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
   return readLocalImageForPreview(request, async () =>
+    (await requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/tree`)).roots);
+});
+ipcMain.handle("pudding:desktop:preview-local-text", (event, request) => {
+  assertTrustedSender(event);
+  if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
+  return readLocalTextForPreview(request, async () =>
     (await requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/tree`)).roots);
 });
 ipcMain.handle("pudding:browser:file-confirmation:subscribe", (event) => {

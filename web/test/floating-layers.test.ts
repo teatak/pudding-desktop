@@ -41,3 +41,32 @@ test("native deactivation dismisses nested layers inside-out and removes the lis
     else Reflect.deleteProperty(globalThis, "window");
   }
 });
+
+test("interactive floating layers toggle data-floating-layer-open on the document root without tooltips disabling drag", () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const attrs = new Set<string>();
+  const mockDocument = {
+    documentElement: {
+      toggleAttribute(name: string, force?: boolean) {
+        if (force) attrs.add(name);
+        else attrs.delete(name);
+        return attrs.has(name);
+      },
+    },
+  };
+  Object.defineProperty(globalThis, "document", { value: mockDocument, configurable: true });
+  try {
+    const layers = createFloatingLayers();
+    const tooltip = layers.register(() => {}, false);
+    assert.equal(attrs.has("data-floating-layer-open"), false);
+    const menu = layers.register(() => {}, true);
+    assert.equal(attrs.has("data-floating-layer-open"), true);
+    tooltip();
+    assert.equal(attrs.has("data-floating-layer-open"), true);
+    menu();
+    assert.equal(attrs.has("data-floating-layer-open"), false);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "document", previous);
+    else Reflect.deleteProperty(globalThis, "document");
+  }
+});

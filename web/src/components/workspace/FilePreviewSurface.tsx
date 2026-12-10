@@ -1,9 +1,11 @@
 import { copyText } from "@/lib/clipboard";
-import { Check, Copy, FileCode2 } from "@/components/icons";
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Check, Copy, FileCode2, Search, WrapText } from "@/components/icons";
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
+import { AppTooltip } from "@/components/AppTooltip";
 import { useEditorTypography } from "@/components/EditorTypographyProvider";
 import { ImageFilePreview } from "@/components/project/ProjectImagePreview";
+import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { fileNameFromPath, languageFromPath } from "@/lib/fileLanguage";
@@ -11,6 +13,10 @@ import { cn } from "@/lib/utils";
 import { useCodeHighlight } from "@/hooks/useCodeHighlight";
 import type { FilePreview } from "@/state/filePreviewStore";
 import { TurnFileDiffSurface } from "./TurnFileDiffSurface";
+
+const ProjectEditor = lazy(() =>
+  import("@/components/project/ProjectEditor").then((module) => ({ default: module.ProjectEditor })),
+);
 
 export const FilePreviewSurface = memo(function FilePreviewSurface({
   active,
@@ -34,23 +40,30 @@ function TextFilePreviewSurface({ active, preview }: { active: boolean; preview:
   const { t } = useI18n();
   const typography = useEditorTypography();
   const [copied, setCopied] = useState(false);
+  const [wordWrap, setWordWrap] = useState(() => /\.(?:txt|log)$/i.test(preview.path));
+  const [findTrigger, setFindTrigger] = useState(0);
   const copiedTimerRef = useRef<number | null>(null);
+  const useMonaco = preview.lineStart === 1 && preview.lineStep === 1;
   const language = useMemo(() => languageFromPath(preview.path), [preview.path]);
   const content = useMemo(() => preview.content.replace(/\r\n/g, "\n"), [preview.content]);
   const characterCount = useMemo(() => Array.from(content).length, [content]);
   const lineCount = useMemo(() => content.split("\n").length, [content]);
   const lineNumbers = useMemo(
-    () => Array.from({ length: lineCount }, (_unused, index) => preview.lineStart + index * preview.lineStep),
-    [lineCount, preview.lineStart, preview.lineStep],
+    () => (useMonaco ? [] : Array.from({ length: lineCount }, (_unused, index) => preview.lineStart + index * preview.lineStep)),
+    [lineCount, preview.lineStart, preview.lineStep, useMonaco],
   );
   const focusLineIndex = preview.focusLine == null ? -1 : lineNumbers.indexOf(preview.focusLine);
+  const editorReveal = useMemo(
+    () => (preview.focusLine ? { key: preview.id, line: preview.focusLine, serial: preview.openedAt } : undefined),
+    [preview.focusLine, preview.id, preview.openedAt],
+  );
   const typographyVariables = {
     "--editor-font-family": typography.fontFamily,
     "--editor-font-size": `${typography.fontSize}px`,
     "--editor-line-height": `${typography.resolvedLineHeight}px`,
   } as CSSProperties;
 
-  const highlighted = useCodeHighlight(content, language);
+  const highlighted = useCodeHighlight(useMonaco ? "" : content, language);
 
   useEffect(
     () => () => {
@@ -85,6 +98,20 @@ function TextFilePreviewSurface({ active, preview }: { active: boolean; preview:
           {preview.path}
         </code>
         {language ? <span className="shrink-0 text-[10px] uppercase text-muted-foreground">{language}</span> : null}
+        {useMonaco ? (
+          <>
+            <AppTooltip content={t("browser.findPlaceholder")}>
+              <Button aria-label={t("browser.findPlaceholder")} size="icon-sm" type="button" variant="ghost" onClick={() => setFindTrigger((count) => count + 1)}>
+                <Search />
+              </Button>
+            </AppTooltip>
+            <AppTooltip content={t(wordWrap ? "transcript.codeNoWrap" : "transcript.codeWrap")}>
+              <Button aria-label={t(wordWrap ? "transcript.codeNoWrap" : "transcript.codeWrap")} aria-pressed={wordWrap} size="icon-sm" type="button" variant={wordWrap ? "secondary" : "ghost"} onClick={() => setWordWrap((current) => !current)}>
+                <WrapText />
+              </Button>
+            </AppTooltip>
+          </>
+        ) : null}
         <Button
           aria-label={copied ? t("common.copied") : t("common.copy")}
           size="icon-sm"
@@ -100,42 +127,57 @@ function TextFilePreviewSurface({ active, preview }: { active: boolean; preview:
           {t("workspace.filePreviewTruncated")}
         </div>
       ) : null}
-      <div
-        className="min-h-0 flex-1 overflow-auto bg-[var(--workspace-panel-background)]"
-        style={typographyVariables}
-      >
-        <div className="relative flex min-h-full min-w-max items-stretch">
-          {focusLineIndex >= 0 ? (
+      {useMonaco ? (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <Suspense fallback={<div className="flex h-full items-center justify-center text-muted-foreground"><Spinner className="size-5" /></div>}>
+            <ProjectEditor
+              findTrigger={findTrigger}
+              path={preview.path}
+              readOnly
+              reveal={editorReveal}
+              value={content}
+              wordWrap={wordWrap ? "on" : "off"}
+            />
+          </Suspense>
+        </div>
+      ) : (
+        <div
+          className="min-h-0 flex-1 overflow-auto bg-[var(--workspace-panel-background)]"
+          style={typographyVariables}
+        >
+          <div className="relative flex min-h-full min-w-max items-stretch">
+            {focusLineIndex >= 0 ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 z-0 border-l-2 border-info/60 bg-info/[0.06]"
+                style={{
+                  height: `${typography.resolvedLineHeight}px`,
+                  top: `${12 + focusLineIndex * typography.resolvedLineHeight}px`,
+                }}
+              />
+            ) : null}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 z-0 border-l-2 border-info/60 bg-info/[0.06]"
-              style={{
-                height: `${typography.resolvedLineHeight}px`,
-                top: `${12 + focusLineIndex * typography.resolvedLineHeight}px`,
-              }}
-            />
-          ) : null}
-          <div
-            aria-hidden="true"
-            className="pudding-editor-typography sticky left-0 z-[1] m-0 shrink-0 border-r bg-muted/35 px-3 py-3 text-right text-muted-foreground/60 select-none"
-          >
-            {lineNumbers.map((line) => (
-              <div
-                key={line}
-                className={cn(line === preview.focusLine && "font-semibold text-info")}
-                style={{ height: `${typography.resolvedLineHeight}px` }}
-              >
-                {line}
-              </div>
-            ))}
+              className="pudding-editor-typography sticky left-0 z-[1] m-0 shrink-0 border-r bg-muted/35 px-3 py-3 text-right text-muted-foreground/60 select-none"
+            >
+              {lineNumbers.map((line) => (
+                <div
+                  key={line}
+                  className={cn(line === preview.focusLine && "font-semibold text-info")}
+                  style={{ height: `${typography.resolvedLineHeight}px` }}
+                >
+                  {line}
+                </div>
+              ))}
+            </div>
+            {highlighted ? (
+              <div className="pudding-file-preview selectable-text relative z-[1] min-w-max cursor-text select-text" dangerouslySetInnerHTML={{ __html: highlighted }} />
+            ) : (
+              <pre className="pudding-editor-typography selectable-text relative z-[1] m-0 min-w-max cursor-text select-text px-4 py-3 text-foreground/90">{content}</pre>
+            )}
           </div>
-          {highlighted ? (
-            <div className="pudding-file-preview relative z-[1] min-w-max" dangerouslySetInnerHTML={{ __html: highlighted }} />
-          ) : (
-            <pre className="pudding-editor-typography relative z-[1] m-0 min-w-max px-4 py-3 text-foreground/90">{content}</pre>
-          )}
         </div>
-      </div>
+      )}
       <div className="flex h-7 shrink-0 items-center gap-2 border-t border-[var(--workspace-border)] bg-[var(--workspace-chrome-background)] px-3 text-[11px] text-muted-foreground">
         <span>{t("workspace.filePreviewSnapshot")}</span>
         <span aria-hidden="true">·</span>

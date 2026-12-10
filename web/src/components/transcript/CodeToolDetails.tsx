@@ -75,12 +75,12 @@ export function codeToolSummary(name: string, args: unknown, result: unknown, t:
     return [preferredPath(output) || preferredPath(input), t("transcript.codePathNotFound")].filter(Boolean).join(" · ");
   }
   if (name === commandToolName) {
-    if (readString(output, "processID")) {
+    if (readString(output, "processID") && !(output?.background === false && output?.running === false)) {
       return backgroundProcessSummary(input, output, t);
     }
     if (output) {
       const duration = readNumber(output, "durationMs");
-      const status = commandResultLabel(output, t);
+      const status = isBackgroundProcessStopped(output) ? backgroundProcessResultLabel(output, t) : commandResultLabel(output, t);
       return duration != null ? `${status} · ${formatDuration(duration)}` : status;
     }
     return compactText(readString(output, "command") || readString(input, "command"), 100);

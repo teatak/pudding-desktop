@@ -7,55 +7,65 @@ import { useLocalDisclosure } from "./useLocalDisclosure";
 import { formatDurationBetween } from "./time";
 import type { TranscriptTurnVM } from "./types";
 
-export function antigravityOutputRetries(text: string) {
-  return /^⚠\uFE0F?\s*agent executor error:\s*generating and executing:\s*A response attempt was discarded due to an unspecified provider stop reason\s+Output retries exhausted after (\d+) attempts?$/.exec(text.trim())?.[1];
-}
+export type AntigravityWarning =
+  | { kind: "output_retries"; retries: string }
+  | { kind: "verification_required" }
+  | { kind: "credits_low" };
 
-export function antigravityVerificationRequired(text: string) {
-  return /^⚠\uFE0F?\s*Verification Required(?:$|(?:[:：\-—]|\r?\n)[\s\S]*)$/i.test(text.trim());
+export function parseAntigravityWarning(text: string): AntigravityWarning | null {
+  const trimmed = text.trim();
+  const retries = /^⚠\uFE0F?\s*agent executor error:\s*generating and executing:\s*A response attempt was discarded due to an unspecified provider stop reason\s+Output retries exhausted after (\d+) attempts?$/.exec(trimmed)?.[1];
+  if (retries) return { kind: "output_retries", retries };
+  if (/^⚠\uFE0F?\s*Verification Required(?:$|(?:[:：\-—]|\r?\n)[\s\S]*)$/i.test(trimmed)) {
+    return { kind: "verification_required" };
+  }
+  if (/^⚠\uFE0F?\s*Your AI credits balance is too low to continue\.?(?:$|(?:[:：\-—]|\r?\n)[\s\S]*)$/i.test(trimmed)) {
+    return { kind: "credits_low" };
+  }
+  return null;
 }
 
 function ErrorDetail({ text }: { text: string }) {
+  const trimmed = text.trim();
   return (
     <div className="group/error-detail relative min-w-0 overflow-hidden rounded-md border border-border/50 bg-muted/20 p-2 pr-8">
-      <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-muted-foreground">{text}</pre>
-      <ToolHoverCopyButton className="absolute top-1 right-1 group-hover/error-detail:opacity-100" text={text} />
+      <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-muted-foreground">{trimmed}</pre>
+      <ToolHoverCopyButton className="absolute top-1 right-1 group-hover/error-detail:opacity-100" text={trimmed} />
     </div>
   );
 }
 
-export function AntigravityOutputError({ text, retries, defaultOpen, onOpenChange }: {
-  text: string; retries: string; defaultOpen: boolean; onOpenChange: (open: boolean) => void;
-}) {
-  const { t } = useI18n();
-  const { open, handleToggle, handleSummaryClick, handleSummaryKeyDown } = useLocalDisclosure(defaultOpen, onOpenChange);
-  return (
-    <TranscriptDisclosure
-      icon={<CircleAlert />}
-      iconClassName="text-destructive/70"
-      title={t("transcript.errorAntigravityOutputRetries").replace("{count}", retries)}
-      open={open}
-      summaryTabIndex={0}
-      onToggle={handleToggle}
-      onSummaryClick={handleSummaryClick}
-      onSummaryKeyDown={handleSummaryKeyDown}
-    >
-      <ErrorDetail text={text} />
-    </TranscriptDisclosure>
-  );
+export function antigravityWarningTitle(warning: AntigravityWarning, t: (key: string) => string) {
+  return warning.kind === "output_retries"
+    ? t("transcript.errorAntigravityOutputRetries").replace("{count}", warning.retries)
+    : warning.kind === "verification_required"
+      ? t("transcript.errorAntigravityVerificationRequired")
+      : t("transcript.errorAntigravityCreditsLow");
 }
 
-export function AntigravityVerificationError({ text, defaultOpen, onOpenChange }: {
-  text: string; defaultOpen: boolean; onOpenChange: (open: boolean) => void;
+export function antigravityWarningToastMessage(warning: AntigravityWarning, t: (key: string) => string) {
+  const title = antigravityWarningTitle(warning, t);
+  if (warning.kind === "verification_required") {
+    const hint = t("transcript.errorAntigravityVerificationRequiredHint");
+    return hint ? `${title}\n${hint}` : title;
+  }
+  return title;
+}
+
+export function AntigravityWarningRow({ warning, text, defaultOpen, onOpenChange }: {
+  warning: AntigravityWarning; text: string; defaultOpen: boolean; onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useI18n();
   const { open, handleToggle, handleSummaryClick, handleSummaryKeyDown } = useLocalDisclosure(defaultOpen, onOpenChange);
-  const hint = t("transcript.errorAntigravityVerificationRequiredHint");
+  const title = antigravityWarningTitle(warning, t);
+  const hint = warning.kind === "verification_required"
+    ? t("transcript.errorAntigravityVerificationRequiredHint")
+    : undefined;
   return (
     <TranscriptDisclosure
       icon={<CircleAlert />}
       iconClassName="text-destructive/70"
-      title={t("transcript.errorAntigravityVerificationRequired")}
+      title={title}
       summary={open ? undefined : hint}
       open={open}
       summaryTabIndex={0}
@@ -63,7 +73,7 @@ export function AntigravityVerificationError({ text, defaultOpen, onOpenChange }
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
     >
-      <p className="mb-2 text-xs text-muted-foreground">{hint}</p>
+      {hint ? <p className="mb-2 text-xs text-muted-foreground">{hint}</p> : null}
       <ErrorDetail text={text} />
     </TranscriptDisclosure>
   );
