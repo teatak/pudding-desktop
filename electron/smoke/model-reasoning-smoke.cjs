@@ -818,21 +818,29 @@ async function checkProfileTransition(name, viewportHeight) {
     selection: window.modelReasoningSmoke.snapshot().selection,
   })`);
   await clickSelector("[data-model-profile-trigger]");
+  const menuItem = `Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent.trim() === ${JSON.stringify(name)})`;
+  await actionablePoint(menuItem);
   const menuBefore = await evaluate('document.querySelector("[role=menu]").getBoundingClientRect().toJSON()');
   await captureHeightTransition();
   await evaluate(`(() => {
     const menu = document.querySelector('[role=menu]');
     window.profileMenuExitAnimation = null;
-    menu.addEventListener('animationstart', event => {
-      if (event.animationName !== 'pudding-model-profile-menu-exit') return;
-      const animation = menu.getAnimations().find(item => item.animationName === event.animationName);
+    // Read the real CSS animation as the menu closes, before the browser can
+    // advance past the entire 40 ms fade on a busy runner.
+    const observer = new MutationObserver(() => {
+      if (menu.dataset.state !== 'closed') return;
+      const animation = menu.getAnimations().find(item => item.animationName === 'pudding-model-profile-menu-exit');
+      if (!animation) return;
       animation.pause();
       animation.currentTime = 0;
       window.profileMenuExitAnimation = animation;
-    }, { once: true });
+      observer.disconnect();
+    });
+    observer.observe(menu, { attributeFilter: ['data-state'] });
+    window.stopProfileMenuExitCapture = () => observer.disconnect();
   })()`);
   try {
-    await clickElement(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent.trim() === ${JSON.stringify(name)})`);
+    await clickElement(menuItem);
     await waitFor('Boolean(window.profileMenuExitAnimation)');
     assert.equal(await evaluate('window.profileMenuExitAnimation.effect.getTiming().duration'), 40);
     await evaluate('window.profileMenuExitAnimation.currentTime = 20');
@@ -864,7 +872,7 @@ async function checkProfileTransition(name, viewportHeight) {
     await finishHeightTransition();
     assert.deepEqual(await evaluate('window.modelReasoningSmoke.snapshot().selection'), before.selection);
   } finally {
-    await evaluate('window.restoreModelPickerAnimate()');
+    await evaluate('window.stopProfileMenuExitCapture(); window.restoreModelPickerAnimate()');
   }
 }
 
