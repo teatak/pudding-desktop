@@ -12,7 +12,8 @@ module.exports=async({host,sessionID,activeID,completedID,waitUntil,smokeHome})=
   let window,vite;
   const previousChanged=host.downloads.onChanged,previousReveal=host.downloads.revealFile,previousList=host.downloads.listForUI;
   let releaseRefresh;
-  const channels=['pudding:browser:downloads:list','pudding:browser:downloads:cancel','pudding:browser:downloads:reveal','pudding:desktop:set-locale'];
+  const channels=['list','cancel','reveal','remove','clear'].map(action=>'pudding:browser:downloads:'+action);
+  channels.push('pudding:desktop:set-locale');
   try {
     vite=await createServer({root:path.join(repo,'web'),cacheDir:path.join(smokeHome,'downloads-vite'),logLevel:'error',
       server:{host:'127.0.0.1',port:0,watch:null,hmr:false,ws:false},
@@ -29,9 +30,9 @@ module.exports=async({host,sessionID,activeID,completedID,waitUntil,smokeHome})=
           const h=React.createElement,client=new QueryClient({defaultOptions:{queries:{retry:false}}});
           function Fixture(){
             const [session,setSession]=useState(${JSON.stringify(sessionID)}),[active,setActive]=useState(true);
-            window.fixture={setSession,setActive,setTheme:applyTheme,downloadsLabel:translate('browser.downloadsTitle'),refresh:()=>client.invalidateQueries()};
+            window.fixture={setSession,setActive,setTheme:applyTheme,downloadsLabel:translate('browser.downloadsTitle'),refreshLabel:translate('browser.downloadsRefresh'),refresh:()=>client.invalidateQueries()};
             return h('main',{className:'bg-background text-foreground min-h-screen p-6'},
-              h('div',{className:'flex justify-end border-b pb-2'},h(BrowserDownloads,{key:session,sessionID:session,active})));
+              h('div',{className:'flex justify-end border-b pb-2'},h(BrowserDownloads,{key:session,active})));
           }
           createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(Fixture)));
         `;},
@@ -60,7 +61,8 @@ module.exports=async({host,sessionID,activeID,completedID,waitUntil,smokeHome})=
       window.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point});
     };
     await waitUntil(()=>run('Boolean(window.fixture)'));
-    const label=await run('window.fixture.downloadsLabel'),trigger='button[aria-label='+JSON.stringify(label)+']';
+    const label=await run('window.fixture.downloadsLabel'),trigger='button[data-download-indicator][aria-label^='+JSON.stringify(label)+']';
+    const refreshButton='[role="dialog"] button[aria-label='+JSON.stringify(await run('window.fixture.refreshLabel'))+']';
     await click(trigger);
     const row=id=>'[data-download-id="'+id+'"]';
     await waitUntil(()=>visible(row(activeID)));
@@ -72,17 +74,17 @@ module.exports=async({host,sessionID,activeID,completedID,waitUntil,smokeHome})=
     await painted();
     // Keep the real refresh pending, and explicitly hold a child animation.
     // Polling the short CSS transition can miss its entire lifetime on CI.
-    await waitUntil(()=>run("!document.querySelector('[role=dialog] header button').disabled"));
+    await waitUntil(()=>visible(refreshButton+':enabled'));
     const refreshGate=new Promise(resolve=>{releaseRefresh=resolve;});
     host.downloads.listForUI=async function(...args){await refreshGate;return previousList.apply(this,args);};
     await run('void window.fixture.refresh()');
-    await waitUntil(()=>run("document.querySelector('[role=dialog] header button').disabled"));
-    await run("window.refreshAnimation=document.querySelector('[role=dialog] header button').animate([{opacity:1},{opacity:0.5}],{duration:1000});window.refreshAnimation.pause();void 0");
+    await waitUntil(()=>visible(refreshButton+':disabled'));
+    await run(`window.refreshAnimation=document.querySelector(${JSON.stringify(refreshButton)}).animate([{opacity:1},{opacity:0.5}],{duration:1000});window.refreshAnimation.pause();void 0`);
     const refreshingPaint=painted();
     await run("window.refreshAnimation.cancel();delete window.refreshAnimation");
     host.downloads.listForUI=previousList;releaseRefresh();
     await refreshingPaint;
-    await waitUntil(()=>run("!document.querySelector('[role=dialog] header button').disabled"));
+    await waitUntil(()=>visible(refreshButton+':enabled'));
     console.log('download UI: a refresh reversing child animations does not interrupt panel paint readiness');
     const lightBackground=await run("getComputedStyle(document.querySelector('[role=dialog]')).backgroundColor");
     fs.writeFileSync('/tmp/pudding-browser-downloads-light.png',(await window.webContents.capturePage()).toPNG());
@@ -101,8 +103,9 @@ module.exports=async({host,sessionID,activeID,completedID,waitUntil,smokeHome})=
     await waitUntil(async()=>!(await visible(cancelButton)));
     await run("window.fixture.setSession('foreign')");
     await waitUntil(async()=>!(await visible('[role="dialog"]')));
-    await click(trigger);await waitUntil(()=>visible('[role="dialog"]'));
-    assert.equal(await run("document.querySelectorAll('[data-download-id]').length"),0);
+    await click(trigger);
+    await waitUntil(()=>visible(row(completedID)));
+    assert.equal(await visible(row(activeID)),true,'an ended download remains visible after switching conversations');
     await run("window.fixture.setActive(false)");
     await waitUntil(async()=>!(await visible('[role="dialog"]')));
     assert.deepEqual(errors,[]);

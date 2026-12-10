@@ -7,6 +7,8 @@ const { app, BrowserWindow } = require("electron");
 
 const webRoot = path.resolve(__dirname, "../../web");
 const smokeHome = fs.mkdtempSync(path.join(os.tmpdir(), "pudding-reasoning-smoke-"));
+const catalogTrigger = ".pudding-composer-model-picker .pudding-composer-model-label";
+const effortTrigger = ".pudding-composer-model-picker [data-effort-trigger]";
 app.setPath("userData", path.join(smokeHome, "user-data"));
 app.disableHardwareAcceleration();
 
@@ -64,11 +66,14 @@ async function run() {
 
   currentCheck = "picker height transitions";
   for (const theme of ["light", "dark"]) {
+    window.setContentSize(920, 700);
     await loadFixture("draft");
     await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
-    await clickSelector(".pudding-composer-model-picker");
-    assert.equal(await evaluate('Boolean(document.querySelector(\'button[aria-label="Reset to recommended effort"] svg.lucide-rotate-ccw\'))'), true);
-    await beginHeightTransition("Opus smoke");
+    await clickSelector(effortTrigger);
+    const resetLabel = await evaluate('import("/src/i18n/index.ts").then(({translate}) => translate("provider.reasoningEffort.reset"))');
+    await waitFor(`Boolean(document.querySelector(${JSON.stringify(`button[aria-label=${JSON.stringify(resetLabel)}] svg`)}))`);
+    await clickSelector(catalogTrigger);
+    await beginHeightTransition('[data-model-source="buzzhive-smoke"]');
     const compact = await heightTransitionFrame(0);
     const expanding = await heightTransitionFrame(0.25);
     const catalog = await heightTransitionFrame(1);
@@ -78,33 +83,41 @@ async function run() {
       assert.ok(rect.top >= 7, `${theme}: popover stays inside the viewport`);
     }
     await finishHeightTransition();
-    await checkProfileIconColors();
-    await beginHeightTransition("Back");
+    await beginHeightTransition('[data-model-source="google-smoke"]');
     const collapsing = await heightTransitionFrame(0.25);
-    assert.ok(collapsing.height > Math.min(compact.height, catalog.height) && collapsing.height < Math.max(compact.height, catalog.height), `${theme}: return transition has intermediate heights`);
+    const collapsed = await heightTransitionFrame(1);
+    assert.ok(collapsing.height > collapsed.height && collapsing.height < catalog.height, `${theme}: return transition has intermediate heights`);
     assert.ok(Math.abs(collapsing.bottom - compact.bottom) < 1, `${theme}: collapse stays anchored`);
 
     // Reverse a partially completed animation through real pointer input.
-    await beginHeightTransition("Opus smoke");
+    await heightTransitionFrame(0.25);
+    await beginHeightTransition('[data-model-source="buzzhive-smoke"]');
     const reversed = await heightTransitionFrame(0);
     assert.ok(Math.abs(reversed.height - collapsing.height) < 1, `${theme}: reversal starts at the visible height`);
     await finishHeightTransition();
-    await checkProfileTransition("BuzzHive smoke");
-    await checkProfileTransition("Google smoke");
+    await beginHeightTransition('[data-model-source="google-smoke"]');
+    await finishHeightTransition();
     const singleProfileHeight = await evaluate('document.querySelector("[data-slot=popover-content]").getBoundingClientRect().height');
     assert.ok(singleProfileHeight < catalog.height, "switching to fewer models reduces the panel height");
+    assert.equal(await evaluate('document.querySelector("[data-app-floating-content]").style.height'), "", "no fixed height remains after the transition");
+    await clickSelector('[data-model-option="google-smoke:gemini-3.1-pro-preview"]');
+    await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "gemini-3.1-pro-preview" && document.querySelector(".pudding-composer-model-picker").getAttribute("aria-expanded") === "false"');
+    await clickSelector(effortTrigger);
+    await waitFor('Boolean(document.querySelector("[data-effort-heading=low]"))');
+
+    window.setContentSize(620, 700);
+    await loadFixture("draft");
+    await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
+    await clickSelector(catalogTrigger);
+    await checkProfileIconColors();
+    await checkProfileTransition("BuzzHive smoke");
+    await checkProfileTransition("Google smoke");
     const bottomGap = await evaluate(`(() => {
       const panel = document.querySelector('[data-slot="popover-content"]');
       const rows = panel.querySelectorAll('[data-model-option]');
       return panel.getBoundingClientRect().bottom - rows[rows.length - 1].getBoundingClientRect().bottom;
     })()`);
-    assert.ok(bottomGap <= 8, "short lists leave only padding below the final model");
-    await beginHeightTransition("Gemini smoke");
-    const selected = await heightTransitionFrame(0.25);
-    const selectedEnd = await heightTransitionFrame(1);
-    assert.ok(selected.height > Math.min(singleProfileHeight, selectedEnd.height) && selected.height < Math.max(singleProfileHeight, selectedEnd.height), `${theme}: choosing a model changes height smoothly (${selected.height})`);
-    await finishHeightTransition();
-    assert.equal(await evaluate('document.querySelector("[data-app-floating-content]").style.height'), "", "no fixed height remains after the transition");
+    assert.ok(bottomGap <= 8, "short lists in the narrow catalog leave only padding below the final model");
   }
   console.log("PASS picker expands, collapses and reverses smoothly in both themes with its bottom anchored");
 
@@ -112,14 +125,9 @@ async function run() {
   window.setContentSize(620, 300);
   await loadFixture("draft");
   await evaluate('document.querySelector("#composer-a").parentElement.parentElement.style.paddingTop = "140px"');
-  await clickSelector(".pudding-composer-model-picker");
-  await beginHeightTransition("Opus smoke");
-  for (const progress of [0, 0.25, 0.5, 1]) {
-    const rect = await heightTransitionFrame(progress);
-    assert.ok(rect.top >= 7 && rect.bottom < 300, "animated panel respects the available height");
-  }
-  await finishHeightTransition();
-  await selectProfile("BuzzHive smoke");
+  await clickSelector(catalogTrigger);
+  await selectProfile("Google smoke");
+  await checkProfileTransition("BuzzHive smoke", 300);
   const scrollPoint = await evaluate(`(() => {
     const list = Array.from(document.querySelectorAll("[data-app-floating-content] .overflow-y-auto"))
       .find((element) => element.textContent.includes("DeepSeek smoke"));
@@ -134,25 +142,26 @@ async function run() {
   console.log("PASS short-window transitions stay within the viewport and the model list still scrolls");
 
   currentCheck = "reduced motion picker transition";
-  window.setContentSize(620, 700);
+  window.setContentSize(920, 700);
   try {
     await window.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
     await loadFixture("draft");
-    await clickSelector(".pudding-composer-model-picker");
-    await clickButton("Opus smoke");
-    assert.equal(await evaluate(`document.querySelector("[data-app-floating-content]").getAnimations().some(
-      (animation) => animation.effect.getKeyframes().some((frame) => frame.height != null))`), false);
-    await selectProfile("Google smoke");
-    assert.equal(await evaluate('document.querySelector("[data-slot=popover-content]").getAnimations().length'), 0);
-    await clickButton("Back");
-    assert.equal(await evaluate(`document.querySelector("[data-app-floating-content]").getAnimations().some(
-      (animation) => animation.effect.getKeyframes().some((frame) => frame.height != null))`), false);
+    await clickSelector(catalogTrigger);
+    await captureHeightTransition();
+    for (const profile of ["google-smoke", "anthropic-smoke"]) {
+      await clickSelector(`[data-model-source="${profile}"]`);
+      assert.equal(await evaluate("Boolean(window.modelPickerHeightAnimation)"), false);
+      assert.equal(await evaluate(`document.querySelector('[data-model-source="${profile}"]').getAttribute("aria-pressed")`), "true");
+      assert.equal(await evaluate('document.querySelector("[data-slot=popover-content]").getAnimations().length'), 0);
+    }
+    await evaluate("window.restoreModelPickerAnimate()");
   } finally {
     await window.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
     });
+    window.setContentSize(620, 700);
   }
   console.log("PASS reduced motion switches panels without a height animation");
 
@@ -183,6 +192,7 @@ async function run() {
   assert.equal(snapshot.preferences["anthropic-smoke:claude-opus-4-6"], "max");
   console.log("PASS session model switch sends one model-and-effort PATCH");
   await waitFor("window.modelReasoningSmoke.snapshot().usageFetching");
+  await clickSelector(effortTrigger);
   await clickSelector('[data-slot="popover-content"] button[aria-pressed="false"]');
   await waitFor("window.modelReasoningSmoke.snapshot().patches.length === 2 && !window.modelReasoningSmoke.snapshot().pending");
   snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
@@ -265,9 +275,8 @@ async function run() {
 
   currentCheck = "model catalog stays open during automatic and manual sync";
   await loadFixture("sync");
-  await clickSelector(".pudding-composer-model-picker");
+  await clickSelector(catalogTrigger);
   await waitFor("window.modelReasoningSmoke.snapshot().syncRequests === 1");
-  await clickButton("Opus smoke");
   await selectProfile("Google smoke");
   const viewedGoogle = `document.querySelector("[data-model-profile-trigger]")?.textContent.trim() === "Google smoke"`;
   const geminiVisible = `Array.from(document.querySelectorAll("[data-app-floating-content] button")).some((button) => button.textContent.includes("Gemini smoke"))`;
@@ -288,8 +297,7 @@ async function run() {
   window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
   window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
   await waitFor(`document.querySelector(".pudding-composer-model-picker")?.getAttribute("aria-expanded") === "false"`);
-  await clickSelector(".pudding-composer-model-picker");
-  await clickButton("Opus smoke");
+  await clickSelector(catalogTrigger);
   assert.equal(await evaluate('document.querySelector("[data-model-profile-trigger]")?.textContent.trim()'), "Anthropic smoke");
   await selectProfile("Google smoke");
   await evaluate('window.modelReasoningSmoke.removeProfile("google-smoke")');
@@ -306,20 +314,20 @@ async function run() {
   await evaluate('window.modelReasoningSmoke.removeProfile("buzzhive-smoke")');
   await waitFor('!document.querySelector("[data-model-profile-trigger]")');
   assert.equal(await evaluate('document.querySelector("[data-model-profile-header]").textContent.trim()'), "Anthropic smoke");
-  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[data-model-profile-header] button")).map(button => button.getAttribute("aria-label"))'), ["Back"]);
   assert.equal(await evaluate('document.querySelectorAll("[data-model-option]").length'), 2);
-  await clickButton("Haiku smoke");
+  await clickSelector('[data-model-option="anthropic-smoke:claude-haiku-4-5"]');
   await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "claude-haiku-4-5"');
   await evaluate('window.modelReasoningSmoke.removeProfile("anthropic-smoke")');
-  await waitFor('document.querySelectorAll("[data-model-option]").length === 0 && !document.querySelector("[data-model-profile-header]")');
+  await clickSelector(catalogTrigger);
+  const emptyCatalog = await evaluate('import("/src/i18n/index.ts").then(({translate}) => translate("picker.noModels"))');
+  await waitFor(`document.querySelector('[role="dialog"] [role="status"]')?.textContent === ${JSON.stringify(emptyCatalog)} && document.querySelectorAll("[data-model-option]").length === 0`);
   console.log("PASS a single profile has a static header and remains selectable, and removing the last profile clears the catalog");
 
   currentCheck = "single aggregator model icons and sync";
   await loadFixture("gpt");
   await evaluate('window.modelReasoningSmoke.removeProfile("anthropic-smoke")');
   await evaluate('window.modelReasoningSmoke.removeProfile("google-smoke")');
-  await clickSelector(".pudding-composer-model-picker");
-  await clickSelector("[data-model-catalog-open]");
+  await clickSelector(catalogTrigger);
   assert.equal(await evaluate('Boolean(document.querySelector("[data-model-profile-trigger]"))'), false);
   assert.equal(await evaluate('Boolean(document.querySelector(\'[data-model-profile-header] button[aria-label="Sync models"]\'))'), true);
   const icons = await evaluate(`Array.from(document.querySelectorAll('[data-model-option]')).map(row => {
@@ -340,17 +348,28 @@ async function run() {
   assert.equal(icons.filter(item => item.selected).length, 1);
   assert.ok(icons.every(item => !item.check), "selection does not reserve a column after the cost");
   const costAlignment = await evaluate(`(() => {
-    const row = document.querySelector('[data-model-option][aria-current="true"]');
+    const row = document.querySelector('[data-model-option="buzzhive-smoke:gpt-5.5"][aria-current="true"]');
+    const labels = Array.from(row.querySelectorAll("span")).filter(label => !label.childElementCount);
+    const model = labels.find(label => label.textContent.trim() === "GPT smoke");
+    const cost = labels.find(label => label.textContent.trim() === "2.4x");
+    const effort = labels.find(label => label.textContent.trim() === "Max");
     return {
-      text: row.lastElementChild.textContent.trim(),
-      inset: row.getBoundingClientRect().right - row.lastElementChild.getBoundingClientRect().right,
-      padding: parseFloat(getComputedStyle(row).paddingRight),
-      backInHeader: Boolean(document.querySelector('[data-model-profile-header] button[aria-label="Back"]')),
+      costVisible: Boolean(cost?.getBoundingClientRect().width),
+      costBetweenModelAndEffort: Boolean(model && cost && effort &&
+        model.getBoundingClientRect().right < cost.getBoundingClientRect().left &&
+        cost.getBoundingClientRect().right < effort.getBoundingClientRect().left),
+      effortTrigger: Boolean(document.querySelector('[data-effort-trigger]')),
     };
   })()`);
-  assert.equal(costAlignment.text, "2.4x");
-  assert.ok(Math.abs(costAlignment.inset - costAlignment.padding) < 1, "cost sits at the row's right padding");
-  assert.equal(costAlignment.backInHeader, true);
+  assert.equal(costAlignment.costVisible, true);
+  assert.equal(costAlignment.costBetweenModelAndEffort, true, "cost fits between the model name and effort label");
+  assert.equal(costAlignment.effortTrigger, true);
+  const selectedRow = 'document.querySelector(\'[data-model-option="buzzhive-smoke:gpt-5.5"]\')';
+  window.webContents.sendInputEvent({ type: "mouseMove", ...await actionablePoint(selectedRow, false) });
+  const flyout = 'document.querySelector(\'[data-model-effort-flyout="buzzhive-smoke:gpt-5.5"]\')';
+  await waitFor(`Boolean(${flyout})`);
+  assert.equal(await evaluate(`(${flyout}).querySelector('[aria-checked="true"]').dataset.modelEffortOption`), "buzzhive-smoke:gpt-5.5:max");
+  assert.equal(await evaluate(`(() => { const box=(${flyout}).getBoundingClientRect(); return box.left>=8 && box.right<=innerWidth-8; })()`), true, "effort choices stay inside the narrow window");
   if (process.env.PUDDING_REASONING_SMOKE_OUTPUT) {
     for (const theme of ["light", "dark"]) {
       await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
@@ -366,7 +385,7 @@ async function run() {
 
   currentCheck = "dragging previews effort and saves it on release";
   await loadFixture("mimo");
-  await clickSelector(".pudding-composer-model-picker");
+  await clickSelector(effortTrigger);
   const thumb = await actionablePoint('document.querySelector("[data-app-floating-content] .pudding-effort-thumb")', false);
   const target = await actionablePoint('document.querySelector("[data-app-floating-content] button[aria-label=High]")', false);
   window.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...thumb });
@@ -388,7 +407,7 @@ async function run() {
   ]) {
     currentCheck = `${mode} effort choices`;
     await loadFixture(mode);
-    await clickSelector(".pudding-composer-model-picker");
+    await clickSelector(effortTrigger);
     await waitFor(`Boolean(document.querySelector("[data-app-floating-content] button[aria-pressed=true]"))`);
     assert.deepEqual(await evaluate(effortLabels), ["Low", "Medium", "High", "Extra high", "Max"]);
     assert.equal(await evaluate(selectedEffort), saved);
@@ -404,12 +423,12 @@ async function run() {
 
   currentCheck = "Anthropic and Google model-specific session preferences";
   await loadFixture("session");
-  await clickSelector(".pudding-composer-model-picker");
+  await clickSelector(effortTrigger);
   await clickButton("Extra high");
   await waitFor('window.modelReasoningSmoke.snapshot().session.reasoningEffort === "xhigh" && !window.modelReasoningSmoke.snapshot().pending');
-  await clickSelector(".pudding-composer-model-picker");
   await pickGoogleModel();
   await waitFor('window.modelReasoningSmoke.snapshot().session.model === "gemini-3.1-pro-preview" && !window.modelReasoningSmoke.snapshot().pending');
+  await clickSelector(effortTrigger);
   assert.deepEqual(await evaluate(effortLabels), ["Low", "Medium", "High"]);
   await clickButton("High");
   await waitFor('window.modelReasoningSmoke.snapshot().session.reasoningEffort === "high" && !window.modelReasoningSmoke.snapshot().pending');
@@ -419,7 +438,7 @@ async function run() {
   for (const mode of ["deepseek", "deepseek-chat", "deepseek-anthropic"]) {
     currentCheck = `${mode} effort aliases`;
     await loadFixture(mode);
-    await clickSelector(".pudding-composer-model-picker");
+    await clickSelector(effortTrigger);
     await waitFor(`Boolean(document.querySelector("[data-app-floating-content] button[aria-pressed=true]"))`);
     assert.deepEqual(await evaluate(effortLabels), ["Low", "Medium", "High", "Extra high", "Max"]);
     assert.equal(await evaluate(selectedEffort), "Extra high");
@@ -432,11 +451,11 @@ async function run() {
   for (const mode of ["deepseek-offline-draft", "deepseek-offline-session"]) {
     currentCheck = `${mode} model switching`;
     await loadFixture(mode);
-    await clickSelector(".pudding-composer-model-picker");
+    await clickSelector(catalogTrigger);
     await waitFor("window.modelReasoningSmoke.snapshot().syncRequests === 1");
-    await clickButton("DeepSeek V4 Pro smoke");
-    await clickButton("DeepSeek V4 Flash smoke");
+    await clickSelector('[data-model-option="buzzhive-smoke:deepseek-v4-flash"]');
     await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "deepseek-v4-flash" && !window.modelReasoningSmoke.snapshot().pending');
+    await clickSelector(effortTrigger);
     await waitFor(`${selectedEffort} === "High"`);
     // Completing an unsuccessful background sync must not undo the slider view.
     await evaluate("window.modelReasoningSmoke.releaseSync()");
@@ -444,11 +463,15 @@ async function run() {
     assert.deepEqual(await evaluate(effortLabels), ["Low", "Medium", "High", "Extra high", "Max"]);
     await clickButton("Extra high");
     await waitFor('window.modelReasoningSmoke.snapshot().preferences["buzzhive-smoke:deepseek-v4-flash"] === "xhigh" && !window.modelReasoningSmoke.snapshot().pending');
-    await clickButton("DeepSeek V4 Flash smoke");
-    await clickButton("DeepSeek V4 Pro smoke");
+    await clickSelector(catalogTrigger);
+    await clickSelector('[data-model-option="buzzhive-smoke:deepseek-v4-pro"]');
+    await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "deepseek-v4-pro" && !window.modelReasoningSmoke.snapshot().pending');
+    await clickSelector(effortTrigger);
     await waitFor(`${selectedEffort} === "High" && !window.modelReasoningSmoke.snapshot().pending`);
-    await clickButton("DeepSeek V4 Pro smoke");
-    await clickButton("DeepSeek V4 Flash smoke");
+    await clickSelector(catalogTrigger);
+    await clickSelector('[data-model-option="buzzhive-smoke:deepseek-v4-flash"]');
+    await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "deepseek-v4-flash" && !window.modelReasoningSmoke.snapshot().pending');
+    await clickSelector(effortTrigger);
     await waitFor(`${selectedEffort} === "Extra high" && !window.modelReasoningSmoke.snapshot().pending`);
     snapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
     assert.equal(snapshot.selection.model, "deepseek-v4-flash");
@@ -466,13 +489,13 @@ async function run() {
 
   currentCheck = "unsupported reasoning model";
   await loadFixture("haiku");
-  await clickSelector(".pudding-composer-model-picker");
+  await clickSelector(catalogTrigger);
   await waitFor(`Boolean(document.querySelector("[data-app-floating-content]"))`);
   const unsupportedSnapshot = await evaluate("window.modelReasoningSmoke.snapshot()");
   assert.deepEqual(unsupportedSnapshot.reasoningChanges, []);
   assert.deepEqual(unsupportedSnapshot.patches, []);
   assert.equal(await evaluate('Boolean(document.querySelector("[data-app-floating-content] button[aria-label=Medium]"))'), false);
-  assert.equal(await evaluate('Boolean(document.querySelector(".pudding-composer-reasoning-detail"))'), false);
+  assert.equal(await evaluate('Boolean(document.querySelector("[data-effort-trigger]"))'), false);
   console.log("PASS Haiku has no reasoning slider and opening it does not persist an effort");
 
   currentCheck = "stop active audio while model settings are pending";
@@ -502,8 +525,7 @@ async function run() {
     await loadFixture("local-agent");
     await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
     await window.webContents.insertText("Keep this draft");
-    await clickSelector(".pudding-composer-model-picker");
-    await clickSelector("[data-model-catalog-open]");
+    await clickSelector(catalogTrigger);
     const before = await evaluate("window.modelReasoningSmoke.snapshot().selection");
     const agentSource = `document.querySelector('[data-model-source="local_agent:antigravity"]')`;
     const sourceLabel = await evaluate(`${agentSource}.getAttribute("aria-label")`);
@@ -526,6 +548,7 @@ async function run() {
     assert.equal(catalogWidth, 320, "compact profile rail preserves the model column width");
     await clickSelector('[data-model-option="local_agent:antigravity:flash"]');
     await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "flash"');
+    await clickSelector(effortTrigger);
     assert.deepEqual(await evaluate(effortLabels), ["Low", "High"]);
     await clickButton("Low");
     assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:flash"], "low");
@@ -533,12 +556,11 @@ async function run() {
     window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
     await waitFor('document.activeElement?.id === "composer-a"');
     assert.equal(await evaluate('document.querySelector("#composer-a").value'), "Keep this draft");
-    await clickSelector(".pudding-composer-model-picker");
-    await clickSelector("[data-model-catalog-open]");
+    await clickSelector(catalogTrigger);
     await clickSelector('[data-model-option="local_agent:antigravity:orchestrator"]');
     await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "orchestrator" && document.querySelector(".pudding-composer-model-picker").getAttribute("aria-expanded") === "false" && document.activeElement?.id === "composer-a"');
     assert.equal(await evaluate('document.querySelector("#composer-a").value'), "Keep this draft");
-    await clickSelector(".pudding-composer-model-picker");
+    await clickSelector(catalogTrigger);
     await waitFor(`${agentSource}?.getAttribute("aria-pressed") === "true"`);
     assert.equal(await evaluate('Boolean(document.activeElement?.matches("[data-model-source]") || document.querySelector(\'[role="tooltip"]\'))'), false, "opening the catalog does not highlight or describe the first profile");
     window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Tab" });
@@ -547,8 +569,7 @@ async function run() {
   }
   for (const mode of ["local-agent-empty", "local-agent-missing", "local-agent-error"]) {
     await loadFixture(mode);
-    await clickSelector(".pudding-composer-model-picker");
-    if (await evaluate('Boolean(document.querySelector("[data-model-catalog-open]"))')) await clickSelector("[data-model-catalog-open]");
+    await clickSelector(catalogTrigger);
     await clickSelector('[data-model-source="local_agent:antigravity"]');
     if (mode === "local-agent-empty") {
       const [view, account, refresh, fiveHours, inactive] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
@@ -583,13 +604,14 @@ async function run() {
       await clickSelector(trigger);
       await clickSelector('[data-model-option="local_agent:antigravity:pro"]');
       await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "pro"');
+      await clickSelector(effortTrigger);
       const [low, high] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
         ["provider.reasoningEffort.low", "provider.reasoningEffort.high"].map(key => translate(key)))`);
       await waitFor(`${selectedEffort} === ${JSON.stringify(low)}`);
       await clickButton(high);
       assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:pro"], "high");
       await clickEffort(low);
-      assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).preferences["local_agent:antigravity:pro"], undefined);
+      await waitFor(`${selectedEffort} === ${JSON.stringify(low)} && window.modelReasoningSmoke.snapshot().preferences["local_agent:antigravity:pro"] === "low"`);
     } else {
       await waitFor('Boolean(document.querySelector("[role=status]"))');
       assert.match(await evaluate('document.querySelector("[role=status]").textContent'), mode.endsWith("error") ? /Authentication required/ : /not found/);
@@ -606,8 +628,7 @@ async function run() {
   }
   currentCheck = "Codex account catalog";
   await loadFixture("local-agent-codex");
-  await clickSelector(".pudding-composer-model-picker");
-  if (await evaluate('Boolean(document.querySelector("[data-model-catalog-open]"))')) await clickSelector("[data-model-catalog-open]");
+  await clickSelector(catalogTrigger);
   await clickSelector('[data-model-source="local_agent:codex"]');
   const accountInHeader = "[data-model-profile-header] [data-codex-account-trigger]";
   await waitFor(`document.querySelector('${accountInHeader}')?.textContent === "codex@example.test" && document.querySelector('[data-model-option="local_agent:codex:fixture-model"]')`);
@@ -641,6 +662,7 @@ async function run() {
   await waitFor(`document.querySelector('${accountInHeader}')?.textContent === "work@example.test"`);
   await clickSelector('[data-model-option="local_agent:codex:work-model"]');
   await waitFor('window.modelReasoningSmoke.snapshot().selection.provider === "local_agent:codex" && window.modelReasoningSmoke.snapshot().selection.model === "work-model"');
+  await clickSelector(effortTrigger);
   const ultraLabel = await evaluate('import("/src/i18n/index.ts").then(({ translate }) => translate("provider.reasoningEffort.ultra"))');
   await clickButton(ultraLabel);
   await waitFor('window.modelReasoningSmoke.snapshot().preferences["local_agent:codex:work-model"] === "ultra"');
@@ -742,7 +764,7 @@ async function run() {
       const selected = document.querySelector('[data-effort-example="5-max"] [aria-pressed="true"]');
       const style = getComputedStyle(label);
       const reference = document.createElement("span");
-      reference.className = "text-muted-foreground/65";
+      reference.className = "text-muted-foreground/70";
       label.after(reference);
       const expectedColor = getComputedStyle(reference).color;
       reference.remove();
@@ -789,7 +811,7 @@ async function selectProfile(name) {
   assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().selection"), before, "browsing a profile does not change the selected model");
 }
 
-async function checkProfileTransition(name) {
+async function checkProfileTransition(name, viewportHeight) {
   const before = await evaluate(`({
     profile: document.querySelector('[data-model-profile-trigger]').textContent.trim(),
     panel: document.querySelector('[data-slot=popover-content]').getBoundingClientRect().toJSON(),
@@ -835,7 +857,10 @@ async function checkProfileTransition(name) {
     const end = await heightTransitionFrame(1);
     assert.ok(Math.abs(start.height - before.panel.height) < 1);
     assert.ok(middle.height > Math.min(start.height, end.height) && middle.height < Math.max(start.height, end.height));
-    for (const rect of [start, middle, end]) assert.ok(Math.abs(rect.bottom - before.panel.bottom) < 1, "height transition stays bottom anchored");
+    for (const rect of [start, middle, end]) {
+      assert.ok(Math.abs(rect.bottom - before.panel.bottom) < 1, "height transition stays bottom anchored");
+      if (viewportHeight) assert.ok(rect.top >= 7 && rect.bottom < viewportHeight, "animated panel respects the available height");
+    }
     await finishHeightTransition();
     assert.deepEqual(await evaluate('window.modelReasoningSmoke.snapshot().selection'), before.selection);
   } finally {
@@ -871,10 +896,9 @@ async function checkProfileIconColors() {
 }
 
 async function pickGoogleModel() {
-  await clickSelector(".pudding-composer-model-picker");
-  await clickButton("Opus smoke");
+  await clickSelector(catalogTrigger);
   await selectProfile("Google smoke");
-  await clickButton("Gemini smoke");
+  await clickSelector('[data-model-option="google-smoke:gemini-3.1-pro-preview"]');
 }
 
 async function captureHeightTransition() {
@@ -897,14 +921,14 @@ async function captureHeightTransition() {
   })()`);
 }
 
-async function beginHeightTransition(button) {
+async function beginHeightTransition(selector) {
   await captureHeightTransition();
   try {
-    await clickButton(button);
+    await clickSelector(selector);
   } finally {
     await evaluate("window.restoreModelPickerAnimate()");
   }
-  assert.equal(await evaluate("Boolean(window.modelPickerHeightAnimation)"), true, `${button}: starts a height animation`);
+  assert.equal(await evaluate("Boolean(window.modelPickerHeightAnimation)"), true, `${selector}: starts a height animation`);
 }
 
 async function heightTransitionFrame(progress) {

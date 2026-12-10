@@ -74,11 +74,14 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
       phase=`download ${i+1}: wait`;
       const result=await host.download({...request,action:'wait',knownIDs,timeoutMs:5000});
       const download=result.downloads[0];assert.equal(download.state,'completed');
+      assert.equal(download.filename,i===0?'report.txt':'report (1).txt');
+      assert.equal(path.basename(download.path),download.filename);
       assert.equal(fs.readFileSync(download.path,'utf8'),'download-payload');
     }
     const downloads=(await list()).downloads;
-    assert.equal(downloads[0].filename,downloads[1].filename);
+    assert.equal(downloads.length,2);
     assert.notEqual(downloads[0].path,downloads[1].path);
+    assert.ok(downloads.every(item=>fs.readFileSync(item.path,'utf8')==='download-payload'));
     phase='late download ownership';
     const nativeDirectory=path.join(smokeHome,'native-downloads');
     fs.mkdirSync(nativeDirectory);
@@ -141,6 +144,8 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
     };
     phase='download progress and cancellation';
     const active=await slow();assert.equal(active.path,undefined);
+    const activePath=host.downloads.records.get(active.id).path;
+    assert.ok(activePath,'the active download has a private save path');
     await assert.rejects(host.download({sessionID:'foreign',action:'cancel',downloadID:active.id}),/not found/);
     const waitingAbort=new AbortController();
     const waiting=runBrowserOperation(waitingAbort.signal,()=>host.download({...request,action:'wait',downloadID:active.id}));
@@ -151,7 +156,8 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
     const cancelledDownload=await host.download({...request,action:'cancel',downloadID:active.id});
     assert.equal(cancelledDownload.downloads[0].state,'cancelled');
     await waitUntil(()=>host.downloads.records.get(active.id).item===null);
-    assert.equal(fs.existsSync(host.downloads.records.get(active.id).directory),false);
+    assert.equal(fs.existsSync(activePath),false);
+    assert.equal(fs.existsSync(activePath+'.crdownload'),false);
     const failedKnown=(await list()).downloads.map(item=>item.id);
     await contents.executeJavaScript(`location.href=${JSON.stringify(base+'/download-fail')};void 0`);
     const failure=await host.download({...request,action:'wait',knownIDs:failedKnown,timeoutMs:5000}).catch(async error=>{
@@ -180,13 +186,13 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
     const {BrowserDownloads}=require('../browser-files.cjs');
     const restored=new BrowserDownloads({slotForContents:()=>null,directory:()=>path.join(smokeHome,'downloads'),historyFile:path.join(smokeHome,'download-history.json')});
     try {
-      const saved=restored.listForUI(tab.sessionID);
+      const saved=restored.listForUI();
       assert.equal(saved.historyError,null);assert.equal(saved.downloads.length,(await list()).downloads.length);
       assert.equal(saved.downloads.filter(item=>item.fileStatus==='available').length,2);
       assert.ok(saved.downloads.some(item=>item.windowID===windowID && item.state==='cancelled'));
       const completed=saved.downloads.find(item=>item.state==='completed');
       fs.renameSync(completed.path,completed.path+'.moved');
-      assert.equal(restored.listForUI(tab.sessionID).downloads.find(item=>item.id===completed.id).fileStatus,'missing');
+      assert.equal(restored.listForUI().downloads.find(item=>item.id===completed.id).fileStatus,'missing');
       console.log('file download history: real completed/cancelled/failed records and popup ownership restored; moved files detected');
     } finally {restored.close();}
   } catch(error) {throw new Error(`browser files failed during ${phase}: ${error?.message || String(error)}`,{cause:error});}
