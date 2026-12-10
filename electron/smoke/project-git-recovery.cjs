@@ -37,7 +37,7 @@ module.exports=async({api,js:evaluate,waitFor,click,clickText,input,check,screen
  await nav({session:sessionID});await js(`import('/src/state/projectRevealStore.ts').then(m=>m.requestProjectFileReveal({sessionID:${q(sessionID)},rootPath:${q(projectRoot)},relativePath:'audit.txt'}))`);
  await waitFor(()=>js(`(()=>{const e=document.querySelector('button[aria-label="源代码管理"]');if(!e)return false;const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`),'Git UI entry ready');await click('button[aria-label="源代码管理"]');
  fs.writeFileSync(path.join(projectRoot,'audit.txt'),'first commit\n');await invalidate(['session',sessionID,'project','git']);
- const message='[data-project-git-list] [aria-label="提交信息"]', submit='[data-project-git-list] button[type="submit"]';
+ const message='[data-project-git-list] [aria-label="提交信息"]', submit='[data-project-git-list] button[type="submit"]:enabled';
  await waitFor(()=>js(`!!document.querySelector(${q(message)})`),'commit form');await input(message,'M05 uncertain commit');
  await fault('/project/git/commit');await click(submit);await waitFor(()=>js(`window.__auditStatus===200&&!document.querySelector(${q(message)}).disabled`),'commit response lost');
  const firstHead=git(['rev-parse','HEAD']);assert.equal(git(['log','-1','--format=%s']),'M05 uncertain commit');assert.equal(await js(`document.querySelector(${q(message)}).value`),'M05 uncertain commit');await restore();
@@ -92,9 +92,25 @@ module.exports=async({api,js:evaluate,waitFor,click,clickText,input,check,screen
  await finding('B30-list','process-list failure retains a reachable panel with retry',{running:true,listQueryStatus:'error'});
  await restoreAndRetry();await waitFor(()=>js(`document.querySelector('[role="dialog"]')?.innerText.includes('node background.cjs')`),'process-list retry restores live controls');
  await fault(`/sessions/${sid}/processes`,'GET','before');await invalidate(['session',sid,'processes']);await waitFor(()=>js(`document.querySelector('[role="dialog"]')?.innerText.includes('后台任务加载失败')`),'cached process-list refresh error');assert.equal(await js(`!!document.querySelector('[role="dialog"] button[aria-label="停止后台任务"]')`),true);await restoreAndRetry();check('list refresh failure retains known tasks and stop controls');
- await fault(`/processes/${pid}`,'DELETE','before');await click('[role="dialog"] button[aria-label="停止后台任务"]');
+ await waitFor(()=>js(`import('/src/main.tsx').then(({router})=>{
+   const state=router.options.context.queryClient.getQueryState(['session',${q(sid)},'processes']);
+   return state?.status==='success' && state.fetchStatus==='idle';
+ })`),'cached process list finishes refreshing');
+ const stopLabel=await js(`import('/src/i18n/index.ts').then(({translate})=>translate('composer.backgroundProcessStop'))`);
+ const stopSelector=`[role="dialog"] button[aria-label=${q(stopLabel)}]:enabled`;
+ // Log polling can move the popover between hit testing and mouse delivery.
+ // Activate the reachable stop button in the same renderer task.
+ const stopFromPanel=()=>waitFor(()=>js(`(()=>{
+   const button=document.querySelector(${q(stopSelector)});
+   if(!button)return false;
+   const {x,y,width,height}=button.getBoundingClientRect();
+   if(!button.contains(document.elementFromPoint(x+width/2,y+height/2)))return false;
+   button.click();
+   return true;
+ })()`),'stop action is reachable');
+ await fault(`/processes/${pid}`,'DELETE','before');await stopFromPanel();
  await waitFor(()=>js(`[...document.querySelectorAll('[data-sonner-toast]')].some(e=>e.textContent.includes('停止后台任务失败'))`),'stop failure feedback');assert.equal((await api(`/sessions/${sid}/processes`)).processes[0].running,true);await restore();
- await click('[role="dialog"] button[aria-label="停止后台任务"]');await waitFor(async()=>!(await api(`/sessions/${sid}/processes`)).processes[0].running,'real process stopped');
+ await stopFromPanel();await waitFor(async()=>!(await api(`/sessions/${sid}/processes`)).processes[0].running,'real process stopped');
  check('stop failure is reported and keeps the process; retry stops it and retains recent output');
  }finally{if(sid&&pid){try{await api(`/sessions/${sid}/processes/${pid}`,'DELETE');}catch{}}provider.closeAllConnections();await new Promise(r=>provider.close(r));}
 };
