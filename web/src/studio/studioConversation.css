@@ -152,5 +152,4 @@
 
 .studio-conversation[data-inline] .studio-conversation-surface { background: var(--background); }
 .studio-conversation[data-inline] .studio-conversation-composer { overflow: visible; flex-shrink: 0; }
-.studio-conversation:not([data-inline]) .pudding-composer-christmas-layer,
-.studio-conversation:not([data-inline]) .pudding-composer-shell.is-christmas::before { display: none !important; }
+.studio-conversation:not([data-inline]) [data-composer-season] { display: none; }

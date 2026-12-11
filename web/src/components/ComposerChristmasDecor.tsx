@@ -1,9 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
-
-import { X } from "@/components/icons";
-import { useI18n } from "@/i18n";
-import { isChristmasComposerActive } from "@/lib/assistantSeasonal";
-import { useSeasonalDecorStore } from "@/state/seasonalDecorStore";
+import type { CSSProperties } from "react";
 
 type FlakeSpec = {
   x: string;
@@ -49,36 +44,6 @@ const WINTER_FLAKES: readonly FlakeSpec[] = [
   { x: "70%", size: 9.0, dur: 9.1, delay: -0.9, sway: -5, drift: -7, op: 0.78, y: 58, crystal: true, spin: -125 },
   { x: "88%", size: 8.2, dur: 9.7, delay: -5.1, sway: 4, drift: 7, op: 0.72, y: 32, crystal: true, spin: 115 },
 ];
-
-export function useChristmasComposerActive(): boolean {
-  const enabled = useSeasonalDecorStore((state) => state.enabled);
-  const [inWindow, setInWindow] = useState(() => isChristmasComposerActive());
-
-  useEffect(() => {
-    let timer = 0;
-    const scheduleNextDay = () => {
-      window.clearTimeout(timer);
-      const now = new Date();
-      const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      timer = window.setTimeout(refresh, Math.max(1_000, nextDay.getTime() - now.getTime()));
-    };
-    const refresh = () => {
-      setInWindow(isChristmasComposerActive(new Date()));
-      scheduleNextDay();
-    };
-
-    scheduleNextDay();
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, []);
-
-  return enabled && inWindow;
-}
 
 function SleighReindeer() {
   return (
@@ -142,9 +107,9 @@ function SleighReindeer() {
       <path d="M100.9 14 C98.8 15.8 98.8 18.4 96 20.7 L96.3 19.2 Q95.1 21.4 92.8 22.5 C94.6 20.1 94.5 17.1 96.9 14.6 Q98.7 13.4 100.9 14Z" fill="var(--xmas-reindeer-cream)" />
       <circle cx="99.7" cy="10.25" r="0.72" fill="var(--xmas-reindeer-hoof)" />
       <circle className="xmas-sleigh-nose-glow" cx="106" cy="11.8" r="2.55" fill="url(#xmas-nose-glow)" />
-      <ellipse cx="105.8" cy="11.8" rx="1.3" ry="1.08" fill="var(--xmas-sprig-berry)" />
+      <ellipse cx="105.8" cy="11.8" rx="1.3" ry="1.08" fill="var(--xmas-sleigh-red)" />
 
-      <path d="M87.1 15.8 Q89 19.4 88.4 23.8" stroke="var(--xmas-sprig-berry-deep)" strokeWidth="1.45" />
+      <path d="M87.1 15.8 Q89 19.4 88.4 23.8" stroke="var(--xmas-sleigh-red-deep)" strokeWidth="1.45" />
     </g>
   );
 }
@@ -160,24 +125,24 @@ function SantaSleigh() {
       <path d="M7.2 31.9 Q9 33 12.2 33 H40.8 C47.8 33 52.6 29.9 53.1 25.5 C53.5 22.7 50.1 22.2 49.9 24.6 Q49.9 25.6 51 25.7" stroke="url(#xmas-sleigh-gold-grad)" strokeWidth="1.8" />
 
       {/* A tied parcel behind the driver, framed by the high back of the seat. */}
-      <path d="M8.9 13.1 Q12.3 11.5 15.6 17.4 Q18.9 21.5 27 21.2 L37.6 20.5 L35.9 25.9 H15.5Z" fill="var(--xmas-sprig-berry-deep)" />
-      <path d="M11.8 21.9 Q11.1 16.9 17.3 14.4 L15.8 11.4 Q17.7 10.8 19.2 12.2 L21.4 11.3 L20.4 14.1 Q25 15.5 25.8 21.7Z" fill="var(--xmas-sprig-pine)" />
+      <path d="M8.9 13.1 Q12.3 11.5 15.6 17.4 Q18.9 21.5 27 21.2 L37.6 20.5 L35.9 25.9 H15.5Z" fill="var(--xmas-sleigh-red-deep)" />
+      <path d="M11.8 21.9 Q11.1 16.9 17.3 14.4 L15.8 11.4 Q17.7 10.8 19.2 12.2 L21.4 11.3 L20.4 14.1 Q25 15.5 25.8 21.7Z" fill="var(--xmas-sleigh-green)" />
       <path d="M17.7 14.2 L20.6 13.6" stroke="var(--xmas-sleigh-gold-light)" strokeWidth="1.2" />
 
       {/* Seated, right-facing Santa: a floppy cap, profile nose, and a swept beard. */}
-      <path d="M21 22.5 C21.3 17.3 23.8 13.8 28 13.6 Q33.4 13.3 35.1 19.2 L36.7 22.7Z" fill="var(--xmas-sprig-berry)" />
-      <path d="M30.2 17.3 Q34.3 20 38.5 16.9" fill="none" stroke="var(--xmas-sprig-berry-deep)" strokeWidth="3" />
-      <path d="M37.6 16.7 L38.6 18.1" stroke="var(--xmas-sprig-snow)" strokeWidth="1.45" />
-      <path d="M38.3 16.3 Q38.7 14.9 39.5 15.7 Q41.6 15 41.5 16.6 Q41 18 38.7 17.6Z" fill="var(--xmas-sprig-pine-deep)" />
+      <path d="M21 22.5 C21.3 17.3 23.8 13.8 28 13.6 Q33.4 13.3 35.1 19.2 L36.7 22.7Z" fill="var(--xmas-sleigh-red)" />
+      <path d="M30.2 17.3 Q34.3 20 38.5 16.9" fill="none" stroke="var(--xmas-sleigh-red-deep)" strokeWidth="3" />
+      <path d="M37.6 16.7 L38.6 18.1" stroke="var(--xmas-sleigh-snow)" strokeWidth="1.45" />
+      <path d="M38.3 16.3 Q38.7 14.9 39.5 15.7 Q41.6 15 41.5 16.6 Q41 18 38.7 17.6Z" fill="var(--xmas-sleigh-green-deep)" />
       <path d="M24.9 10.4 Q26.4 7.3 30.9 8.5 Q33 9.2 33.1 11 L34.7 11.8 Q35.3 13 33.6 13.6 Q33.7 16.2 29.3 16.2 Q24.4 15.9 24.9 10.4Z" fill="var(--xmas-sleigh-face)" />
       <circle cx="31.7" cy="10.9" r="0.59" fill="var(--xmas-reindeer-hoof)" />
-      <path d="M25.1 11.3 Q26.7 13.8 29.4 12.9 Q31 12.1 32.2 13.2 Q33.9 13.8 34.6 12.7 C35.2 15 34 16.9 32.4 17.4 Q32.7 18.4 32 19.4 Q29.2 18.9 27.8 17.4 Q24.9 16.5 24.8 13.5Z" fill="var(--xmas-sprig-snow)" stroke="var(--xmas-sleigh-sack)" strokeOpacity="0.42" strokeWidth="0.5" />
+      <path d="M25.1 11.3 Q26.7 13.8 29.4 12.9 Q31 12.1 32.2 13.2 Q33.9 13.8 34.6 12.7 C35.2 15 34 16.9 32.4 17.4 Q32.7 18.4 32 19.4 Q29.2 18.9 27.8 17.4 Q24.9 16.5 24.8 13.5Z" fill="var(--xmas-sleigh-snow)" stroke="var(--xmas-sleigh-sack)" strokeOpacity="0.42" strokeWidth="0.5" />
       <g className="xmas-sleigh-hat-tail">
-        <path d="M28.5 5 Q24.8 3.1 22.9 4.5 Q20.9 6.2 20.2 9.2 Q22.6 7.4 25.5 7.6 L28.5 7.1Z" fill="var(--xmas-sprig-berry-deep)" />
-        <circle cx="20.1" cy="9.1" r="1.65" fill="var(--xmas-sprig-snow)" stroke="var(--xmas-sleigh-sack)" strokeWidth="0.45" strokeOpacity="0.45" />
+        <path d="M28.5 5 Q24.8 3.1 22.9 4.5 Q20.9 6.2 20.2 9.2 Q22.6 7.4 25.5 7.6 L28.5 7.1Z" fill="var(--xmas-sleigh-red-deep)" />
+        <circle cx="20.1" cy="9.1" r="1.65" fill="var(--xmas-sleigh-snow)" stroke="var(--xmas-sleigh-sack)" strokeWidth="0.45" strokeOpacity="0.45" />
       </g>
-      <path d="M23.8 10.1 Q23.7 6.2 25.6 4.8 Q27.5 3.4 29.9 5.3 Q31.8 6.9 32.9 8.9Z" fill="var(--xmas-sprig-berry)" />
-      <path d="M24.1 10.3 Q27.8 8.8 32.7 9.1" stroke="var(--xmas-sprig-snow)" strokeWidth="1.95" />
+      <path d="M23.8 10.1 Q23.7 6.2 25.6 4.8 Q27.5 3.4 29.9 5.3 Q31.8 6.9 32.9 8.9Z" fill="var(--xmas-sleigh-red)" />
+      <path d="M24.1 10.3 Q27.8 8.8 32.7 9.1" stroke="var(--xmas-sleigh-snow)" strokeWidth="1.95" />
 
       {/* One broad lacquered panel and a brass lip stay readable at actual size. */}
       <path d="M7.7 12.7 C12.6 12.7 12.6 18.3 18.4 20.1 Q24.3 22.6 34.5 21.5 C39.5 21.1 43.5 20.1 46.4 17.5 Q48.4 15.9 48.7 18.4 C47.7 23.4 42.7 28 36.2 28.5 H17.5 Q11.4 28.4 10.1 23.3 L8.2 16 Q6.4 15.7 6.4 14.2 Q6.4 12.9 7.7 12.7Z" fill="url(#xmas-sleigh-hull)" />
@@ -190,11 +155,11 @@ function SantaSleigh() {
 /** 停靠在输入框顶边左肩的精致圣诞老人雪橇与驯鹿 */
 function ComposerCornerSleigh() {
   return (
-    <svg className="xmas-sprig-svg" viewBox="0 0 120 36" fill="none" aria-hidden="true">
+    <svg className="xmas-sleigh-svg" viewBox="0 0 120 36" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="xmas-sleigh-hull" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--xmas-sprig-berry)" />
-          <stop offset="100%" stopColor="var(--xmas-sprig-berry-deep)" />
+          <stop offset="0%" stopColor="var(--xmas-sleigh-red)" />
+          <stop offset="100%" stopColor="var(--xmas-sleigh-red-deep)" />
         </linearGradient>
         <linearGradient id="xmas-sleigh-gold-grad" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="var(--xmas-sleigh-gold-light)" />
@@ -206,8 +171,8 @@ function ComposerCornerSleigh() {
           <stop offset="100%" stopColor="var(--xmas-reindeer-deep)" />
         </linearGradient>
         <radialGradient id="xmas-nose-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="var(--xmas-sprig-berry)" stopOpacity="0.6" />
-          <stop offset="100%" stopColor="var(--xmas-sprig-berry)" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--xmas-sleigh-red)" stopOpacity="0.6" />
+          <stop offset="100%" stopColor="var(--xmas-sleigh-red)" stopOpacity="0" />
         </radialGradient>
       </defs>
 
@@ -240,7 +205,7 @@ function ComposerCornerSleigh() {
       <path
         className="xmas-sleigh-star xmas-sleigh-star-2"
         d="M61.8 11.4 L 62.2 12.3 L 63.1 12.7 L 62.2 13.1 L 61.8 14.0 L 61.4 13.1 L 60.5 12.7 L 61.4 12.3 Z"
-        fill="var(--xmas-sprig-snow)"
+        fill="var(--xmas-sleigh-snow)"
       />
       <path
         className="xmas-sleigh-star xmas-sleigh-star-3"
@@ -251,58 +216,7 @@ function ComposerCornerSleigh() {
   );
 }
 
-/** 搭在单层圆角输入框左上肩部的极简圣诞冬青松枝与红浆果小徽章 */
-function ComposerCornerSprig() {
-  return (
-    <svg className="xmas-sprig-svg" viewBox="0 0 64 34" fill="none" aria-hidden="true">
-      {/* 顺着左上圆弧与顶边舒展的松针枝 */}
-      <g stroke="var(--xmas-sprig-pine)" strokeWidth="1.2" strokeLinecap="round">
-        {/* 向右平展、贴合顶边的松枝主茎与错落松针 */}
-        <path d="M24 13.8 Q 40 10.6 58.5 13.0" stroke="var(--xmas-sprig-pine-deep)" strokeWidth="1.35" />
-        <path d="M31 12.2 L 35.5 7.0 M36 11.7 L 41.5 6.6 M41.5 11.6 L 47.2 7.2 M47.2 11.8 L 52.8 8.4 M52.5 12.3 L 57.4 9.8" />
-        <path d="M32.5 12.6 L 37.8 16.4 M38.5 12.3 L 44.2 16.0 M44.8 12.4 L 50.2 15.8 M50.8 12.7 L 55.6 15.6" />
-
-        {/* 向左下方顺着圆角收短的短松枝，不压框内图标 */}
-        <path d="M20.5 14.4 Q 12.6 15.6 8.2 21.0" stroke="var(--xmas-sprig-pine-deep)" strokeWidth="1.3" />
-        <path d="M16.5 15.4 L 11.6 12.6 M12.8 17.2 L 7.6 15.6 M10.2 19.2 L 5.8 18.6" />
-        <path d="M16.0 16.2 L 14.8 20.6 M12.4 18.2 L 11.4 22.4 M9.8 19.8 L 9.2 23.0" />
-      </g>
-
-      {/* 两片极简冬青叶与淡叶脉 */}
-      <path
-        d="M23.5 12.5 C 25.5 7.2, 31.2 4.2, 37.2 4.8 C 35.2 7.2, 35.2 9.4, 37.0 10.8 C 32.0 11.2, 28.0 12.8, 23.5 12.5 Z"
-        fill="var(--xmas-sprig-leaf)"
-      />
-      <path d="M25.2 11.5 Q 30.6 8.2 35.6 5.8" stroke="var(--xmas-sprig-vein)" strokeWidth="0.75" strokeLinecap="round" />
-
-      <path
-        d="M21.2 13.0 C 17.8 8.0, 12.4 6.4, 7.6 8.2 C 9.8 10.0, 10.4 11.8, 9.2 13.6 C 13.6 12.8, 17.6 13.4, 21.2 13.0 Z"
-        fill="var(--xmas-sprig-pine-deep)"
-      />
-      <path d="M19.8 12.4 Q 14.8 10.2 9.2 8.9" stroke="var(--xmas-sprig-vein)" strokeWidth="0.75" strokeLinecap="round" />
-
-      {/* 3 颗低饱和圣诞红浆果及微高光 */}
-      <circle cx="25.6" cy="11.2" r="2.6" fill="var(--xmas-sprig-berry-deep)" />
-      <circle cx="25.4" cy="10.9" r="2.2" fill="var(--xmas-sprig-berry)" />
-      <circle cx="24.6" cy="10.1" r="0.65" fill="var(--xmas-sprig-highlight)" />
-
-      <circle cx="20.8" cy="13.8" r="2.8" fill="var(--xmas-sprig-berry-deep)" />
-      <circle cx="20.6" cy="13.5" r="2.4" fill="var(--xmas-sprig-berry)" />
-      <circle cx="19.7" cy="12.6" r="0.7" fill="var(--xmas-sprig-highlight)" />
-
-      <circle cx="25.8" cy="15.7" r="2.2" fill="var(--xmas-sprig-berry-deep)" />
-      <circle cx="25.6" cy="15.5" r="1.85" fill="var(--xmas-sprig-berry)" />
-      <circle cx="24.9" cy="14.8" r="0.55" fill="var(--xmas-sprig-highlight)" />
-
-      {/* 极轻的霜雪微点呼应上方飘雪 */}
-      <circle cx="42.2" cy="7.6" r="0.95" fill="var(--xmas-sprig-snow)" />
-      <circle cx="53.6" cy="9.6" r="0.8" fill="var(--xmas-sprig-snow)" />
-      <circle cx="11.8" cy="14.2" r="0.85" fill="var(--xmas-sprig-snow)" />
-    </svg>
-  );
-}
-
-/** 冬青枝正下方贴合输入框顶边的细微积雪弧 */
+/** 雪橇下方贴合输入框顶边的积雪弧 */
 function ComposerCornerSnowcap() {
   return (
     <svg className="xmas-snowcap-svg" viewBox="0 0 48 6" preserveAspectRatio="none" fill="none" aria-hidden="true">
@@ -315,13 +229,6 @@ function ComposerCornerSnowcap() {
 }
 
 export function ComposerChristmasDecor() {
-  const { t } = useI18n();
-  const setEnabled = useSeasonalDecorStore((state) => state.setEnabled);
-
-  // Preview: show the sleigh variant directly during the Christmas window;
-  // switch to `isChristmasNightSleighActive()` once the visual is confirmed.
-  const showSleigh = true;
-
   return (
     <>
       <div
@@ -368,31 +275,17 @@ export function ComposerChristmasDecor() {
       <div
         className="pudding-composer-christmas-layer pudding-composer-christmas-snowcap"
         data-composer-christmas="snowcap"
-        data-variant={showSleigh ? "sleigh" : undefined}
         aria-hidden="true"
       >
         <ComposerCornerSnowcap />
       </div>
 
       <div
-        className="pudding-composer-christmas-layer pudding-composer-christmas-sprig"
-        data-composer-christmas="sprig"
-        data-variant={showSleigh ? "sleigh" : undefined}
+        className="pudding-composer-christmas-layer pudding-composer-christmas-sleigh"
+        data-composer-christmas="sleigh"
         aria-hidden="true"
       >
-        {showSleigh ? <ComposerCornerSleigh /> : <ComposerCornerSprig />}
-      </div>
-
-      <div className="pudding-composer-christmas-dismiss" data-composer-christmas="dismiss">
-        <button
-          type="button"
-          data-christmas-dismiss=""
-          className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/92 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:border-border hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          onClick={() => setEnabled(false)}
-        >
-          <span>{t("composer.hideSeasonalDecor")}</span>
-          <X className="size-3" aria-hidden="true" />
-        </button>
+        <ComposerCornerSleigh />
       </div>
     </>
   );

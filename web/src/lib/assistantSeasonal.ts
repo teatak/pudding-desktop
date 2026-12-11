@@ -60,12 +60,14 @@ export function wearsSeasonalOutfit(appearance: AssistantAppearance, holiday: As
   return (Object.keys(outfit) as (keyof AssistantAppearance)[]).every(key => appearance[key] === outfit[key]);
 }
 
-export function isChristmasComposerActive(date: Date = new Date()): boolean {
-  return date.getMonth() === 11 && date.getDate() >= 1 && date.getDate() <= 25;
-}
+type ComposerSeason = { holiday: "christmas" | "newYear"; year: number };
 
-export function isChristmasNightSleighActive(date: Date = new Date()): boolean {
-  if (date.getMonth() !== 11) return false;
+export function composerSeason(date: Date = new Date()): ComposerSeason | null {
+  const month = date.getMonth();
   const day = date.getDate();
-  return (day === 24 && date.getHours() >= 18) || day === 25;
+  const year = date.getFullYear();
+  if (month === 0 && day <= 3) return { holiday: "newYear", year };
+  if (month === 11 && day >= 26) return { holiday: "newYear", year: year + 1 };
+  if (month === 11) return { holiday: "christmas", year };
+  return null;
 }

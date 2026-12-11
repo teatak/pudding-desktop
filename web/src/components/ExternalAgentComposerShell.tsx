@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
-import { ComposerChristmasDecor, useChristmasComposerActive } from "@/components/ComposerChristmasDecor";
+import { ComposerSeasonalDecor } from "@/components/ComposerSeasonalDecor";
 import { composerShellClassName } from "@/components/composerControlStyles";
 import { useExternalAgentBindings } from "@/hooks/useExternalAgentBindings";
 import { useI18n } from "@/i18n";
@@ -45,12 +45,11 @@ export function ExternalAgentComposerShell({ maskedStatus, micActive, onActivity
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const christmasActive = useChristmasComposerActive();
   return (
-    <div ref={shellRef} className={cn(composerShellClassName, "group/composer", christmasActive && "is-christmas", micActive && "is-mic-active")}
+    <div ref={shellRef} className={cn(composerShellClassName, "group/composer", micActive && "is-mic-active")}
       onPointerDownCapture={onActivity} onKeyDownCapture={onActivity} onInputCapture={onActivity}
       onWheelCapture={onActivity} onFocusCapture={onActivity}>
-      {christmasActive && <ComposerChristmasDecor />}
+      <ComposerSeasonalDecor />
       {children}
       {maskedStatus && (
         <button

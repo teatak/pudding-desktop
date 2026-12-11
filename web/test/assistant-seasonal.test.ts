@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createJSONStorage } from "zustand/middleware";
-import { HALLOWEEN_APPEARANCE, CHRISTMAS_APPEARANCE, SPRING_FESTIVAL_APPEARANCE, assistantSeason, isChristmasComposerActive, wearsSeasonalOutfit } from "../src/lib/assistantSeasonal.ts";
+import { HALLOWEEN_APPEARANCE, CHRISTMAS_APPEARANCE, SPRING_FESTIVAL_APPEARANCE, assistantSeason, composerSeason, wearsSeasonalOutfit } from "../src/lib/assistantSeasonal.ts";
 
 test("seasonal reminders follow local dates, expire after the holiday and renew each year", () => {
   for (const date of [new Date(2026,9,25,23,59,59),new Date(2026,10,1),new Date(2026,11,19,23,59,59),new Date(2026,11,26)]) assert.equal(assistantSeason(date),null);
@@ -75,13 +75,23 @@ test("version 1 holiday dismissals survive Spring Festival migration and remain 
 });
 
 test("Christmas composer decor activates only during the Christmas window", () => {
-  assert.equal(isChristmasComposerActive(new Date(2026, 10, 30, 23, 59, 59)), false);
-  assert.equal(isChristmasComposerActive(new Date(2026, 11, 1, 0, 0, 0)), true);
-  assert.equal(isChristmasComposerActive(new Date(2026, 11, 4, 12, 0, 0)), true);
-  assert.equal(isChristmasComposerActive(new Date(2026, 11, 25, 23, 59, 59)), true);
-  assert.equal(isChristmasComposerActive(new Date(2026, 11, 26, 0, 0, 0)), false);
-  assert.equal(isChristmasComposerActive(new Date(2026, 9, 31, 12, 0, 0)), false);
-  assert.equal(isChristmasComposerActive(new Date(2026, 1, 17, 12, 0, 0)), false);
+  for (const date of [new Date(2026, 10, 30, 23, 59, 59), new Date(2026, 9, 31), new Date(2026, 1, 17)]) {
+    assert.equal(composerSeason(date), null);
+  }
+  for (const date of [new Date(2026, 11, 1), new Date(2026, 11, 11, 12), new Date(2026, 11, 25, 23, 59, 59)]) {
+    assert.deepEqual(composerSeason(date), { holiday: "christmas", year: 2026 });
+  }
+});
+
+test("the composer displays the incoming year from December 26 through January 3", () => {
+  for (const year of [2027, 2028]) {
+    const newYear = { holiday: "newYear", year };
+    assert.deepEqual(composerSeason(new Date(year - 1, 11, 26)), newYear);
+    assert.deepEqual(composerSeason(new Date(year - 1, 11, 31, 23, 59, 59)), newYear);
+    assert.deepEqual(composerSeason(new Date(year, 0, 1)), newYear);
+    assert.deepEqual(composerSeason(new Date(year, 0, 3, 23, 59, 59)), newYear);
+    assert.equal(composerSeason(new Date(year, 0, 4)), null);
+  }
 });
 
 test("seasonal decor preference defaults to enabled and persists toggling off and back on", async () => {

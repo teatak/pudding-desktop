@@ -42,7 +42,7 @@ import { studioKeys, listStudioItems } from "@/studio/client";
 import { deliverUserMessage } from "@/lib/messageDelivery";
 import { ChatColumn } from "@/components/ChatColumn";
 import { ComposerAddButton } from "@/components/ComposerAddMenu";
-import { ComposerChristmasDecor, useChristmasComposerActive } from "@/components/ComposerChristmasDecor";
+import { ComposerSeasonalDecor } from "@/components/ComposerSeasonalDecor";
 import {
   composerSendButtonClassName,
   composerShellClassName,
@@ -584,7 +584,6 @@ function DraftComposer({
   const queryClient = useQueryClient();
   const { locale, t } = useI18n();
   const capabilities = useClientCapabilities();
-  const christmasActive = useChristmasComposerActive();
   const draft = useDraftStore((state) => state.drafts[draftKey] || emptyDraftContent);
   const { text: draftText, attachments, localFolders, partOrder } = draft;
   const setAttachments = useDraftStore((state) => state.setAttachments);
@@ -1232,11 +1231,10 @@ function DraftComposer({
             <div
               className={cn(
                 composerShellClassName,
-                christmasActive && "is-christmas",
                 draftVoiceInputActive && "is-mic-active",
               )}
             >
-            {christmasActive && <ComposerChristmasDecor />}
+            <ComposerSeasonalDecor />
             <input
               ref={fileInputRef}
               className="sr-only"
