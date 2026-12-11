@@ -31,17 +31,37 @@ jobs:
         with:
           go-version-file: .core/source/go.mod
           cache-dependency-path: .core/source/go.sum
-      - run: brew install portaudio cmake pkgconf
+      - if: runner.arch == 'ARM64'
+        run: brew install portaudio cmake pkgconf
       - name: Prepare pinned Abseil for the arm64 audio bridge
         if: runner.arch == 'ARM64'
         run: |
           bash .core/source/scripts/prepare-abseil.sh
           echo "PKG_CONFIG_PATH=$PWD/.core/source/dist/deps/abseil/lib/pkgconfig" >> "$GITHUB_ENV"
+      # Intel Homebrew upgrades build Python from source and can fail to link it.
+      - name: Install isolated Intel CI tools
+        if: runner.arch == 'X64'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1'
+        run: |
+          brew install portaudio cmake pkgconf ninja
+          tools="$RUNNER_TEMP/pudding-intel-tools"
+          mkdir -p "$tools/src"
+          curl -fsSL --retry 3 https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz -o "$tools/bash-5.3.tar.gz"
+          echo "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba  $tools/bash-5.3.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$tools/bash-5.3.tar.gz" -C "$tools/src"
+          (cd "$tools/src/bash-5.3" && ./configure --without-bash-malloc --disable-nls --prefix="$tools/bash" && make -j "$(sysctl -n hw.logicalcpu)" && make install)
+          python3 -m venv "$tools/meson"
+          wheel="$tools/meson-1.12.1-py3-none-any.whl"
+          curl -fsSL --retry 3 https://files.pythonhosted.org/packages/57/99/36cd25f9598eef70db97577440a70a360af505f6f01c2338a18d1556079c/meson-1.12.1-py3-none-any.whl -o "$wheel"
+          echo "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02  $wheel" | shasum -a 256 -c -
+          "$tools/meson/bin/python" -m pip install --disable-pip-version-check --no-deps "$wheel"
+          printf '%s\n' "$tools/bash/bin" "$tools/meson/bin" >> "$GITHUB_PATH"
       - name: Build the pinned Intel audio bridge
         if: runner.arch == 'X64'
-        run: |
-          brew install bash meson ninja
-          "$(brew --prefix bash)/bin/bash" .core/source/packaging/macos/prepare-deps.sh x64
+        run: '"$RUNNER_TEMP/pudding-intel-tools/bash/bin/bash" .core/source/packaging/macos/prepare-deps.sh x64'
       - run: npm install --global npm@11.6.0
       - run: npm ci && npm --prefix web ci
       - run: npm run core:prepare

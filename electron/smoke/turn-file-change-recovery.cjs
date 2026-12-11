@@ -1,13 +1,15 @@
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 
 module.exports = async ({ api, js, waitFor, check, screenshot, projectID, projectRoot, secondaryID, token }) => {
   const q = JSON.stringify;
-  fs.writeFileSync(path.join(projectRoot, 'replay.txt'), 'before\n');
+  const before = 'before\n';
+  fs.writeFileSync(path.join(projectRoot, 'replay.txt'), before);
   const plan = [
-    { scope: 'project', path: 'replay.txt', content: 'after\n' },
+    { scope: 'project', path: 'replay.txt', content: 'after\n', expected_hash: createHash('sha256').update(before).digest('hex') },
     { scope: 'project', path: 'replay-added.txt', content: 'created\n' },
   ];
   const errors = [], results = [];
@@ -43,7 +45,7 @@ module.exports = async ({ api, js, waitFor, check, screenshot, projectID, projec
     const ready = label => waitFor(() => js(`Array.from(document.querySelectorAll('.pudding-conversation button')).some(e=>e.getAttribute('aria-label')===${q(label)}&&!e.disabled)`), label + ' ready');
     const press = async label => { await ready(label); await js(`Array.from(document.querySelectorAll('.pudding-conversation button')).find(e=>e.getAttribute('aria-label')===${q(label)}).click()`); };
     const disk = state => {
-      assert.equal(fs.readFileSync(path.join(projectRoot, 'replay.txt'), 'utf8'), state === 'applied' ? 'after\n' : 'before\n');
+      assert.equal(fs.readFileSync(path.join(projectRoot, 'replay.txt'), 'utf8'), state === 'applied' ? 'after\n' : before);
       assert.equal(fs.existsSync(path.join(projectRoot, 'replay-added.txt')), state === 'applied');
     };
     // Faults wrap the real fetch: successful HTTP writes can be discarded after
