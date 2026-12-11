@@ -176,7 +176,7 @@ function CompactMarker({ message, sessionID, showSummary, summaryText }: { messa
         title={t(overBudget ? "transcript.compactOverBudget" : "transcript.compactMark")}
       >
         {summaryAvailable || hasEstimate ? (
-          <div className="min-w-0 max-w-full overflow-hidden rounded-md border border-border/50 bg-muted/20 p-2 text-foreground/80">
+          <div className="min-w-0 max-w-full overflow-hidden rounded-lg border border-border/80 bg-muted/25 p-2 text-foreground/80 dark:border-border dark:bg-muted/70">
             {hasEstimate ? <p>{t("transcript.compactInputEstimate").replace("{before}", before.toLocaleString()).replace("{after}", after.toLocaleString())} · {statsText}</p> : null}
             {overBudget ? <p>{t("transcript.compactBudgetDetail").replace("{limit}", budget.toLocaleString())}</p> : null}
             {summaryAvailable ? <TurnParts disclosureRootKey={message.id} parts={partsFromMessages([message])} sessionID={sessionID} token="" /> : null}
@@ -220,7 +220,7 @@ export function CompactRunMarker({ run, token }: { run: CompactRun; token: strin
             }}>{t("common.cancel")}</Button>
         </> : undefined}
       >
-        {run.error ? <div className={`whitespace-pre-wrap break-words rounded-md border border-border/50 bg-muted/20 p-2 ${noGain ? "text-foreground/80" : "text-destructive/80"}`} role={noGain ? "status" : "alert"}>{run.error.status ? `HTTP ${run.error.status}\n` : ""}{compactErrorMessage(run.error, t)}</div> : null}
+        {run.error ? <div className={`whitespace-pre-wrap break-words rounded-lg border border-border/80 bg-muted/25 p-2 dark:border-border dark:bg-muted/70 ${noGain ? "text-foreground/80" : "text-destructive/80"}`} role={noGain ? "status" : "alert"}>{run.error.status ? `HTTP ${run.error.status}\n` : ""}{compactErrorMessage(run.error, t)}</div> : null}
       </TranscriptDisclosure>
     </div>
   );

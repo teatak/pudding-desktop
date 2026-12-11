@@ -74,8 +74,8 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
   };
 
   return (
-    <section className="@container mt-1 min-w-0 overflow-hidden rounded-lg border border-border/70 bg-card text-[13px] text-muted-foreground shadow-none dark:bg-background">
-      <div className="flex min-h-10 items-center bg-background pr-1.5 transition-colors hover:bg-muted/80 dark:bg-muted/20 dark:hover:bg-muted/60">
+    <section className="@container mt-1 min-w-0 overflow-hidden rounded-lg border border-border/80 bg-card text-[13px] text-muted-foreground shadow-none dark:border-border dark:bg-muted/70">
+      <div className="flex min-h-10 items-center bg-muted/35 pr-1.5 transition-colors hover:bg-muted/70 dark:bg-secondary/80 dark:hover:bg-secondary">
         <button
           aria-expanded={expanded}
           className="flex min-h-10 min-w-0 flex-1 items-center gap-2 self-stretch py-1.5 pr-2 pl-3 text-left"
@@ -143,7 +143,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
             return (
               <div
                 key={change.id}
-                className="group/change-row flex min-h-8 w-full min-w-0 items-center text-foreground/70 transition-colors hover:bg-muted/80 hover:text-foreground/90 dark:hover:bg-muted/60"
+                className="group/change-row flex min-h-8 w-full min-w-0 items-center text-foreground/70 transition-colors hover:bg-interactive-hover hover:text-foreground/90 dark:hover:bg-white/[0.04]"
                 onClick={canOpen ? openRow : undefined}
               >
                 <button
@@ -194,7 +194,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
           {hiddenFileCount > 0 ? (
             <button
               aria-expanded={showAllFiles}
-              className="flex min-h-8 w-full items-center gap-1.5 border-t border-border/50 px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground dark:hover:bg-muted/60"
+              className="flex min-h-8 w-full items-center gap-1.5 border-t border-border/50 bg-muted/35 px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground dark:bg-secondary/80 dark:hover:bg-secondary"
               type="button"
               onClick={() => setShowAllFiles((current) => !current)}
             >

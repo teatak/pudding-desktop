@@ -113,7 +113,7 @@ function NotificationDetails({ event }: { event: WidgetNotificationVM }) {
     dataText,
   ].filter(Boolean).join("\n\n");
   return (
-    <div className="group/notification-copy relative rounded-md border border-border/50 bg-muted/20" data-widget-notification-details>
+    <div className="group/notification-copy relative rounded-lg border border-border/80 bg-muted/25 dark:border-border dark:bg-muted/70" data-widget-notification-details>
       <div className="min-h-10 max-h-64 overflow-auto p-2 pr-9 text-xs whitespace-pre-wrap break-words">
         {notice.summary && <p className="mb-2">{notice.summary}</p>}
         <p>{notice.message}</p>

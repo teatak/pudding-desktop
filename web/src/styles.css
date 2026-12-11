@@ -3250,8 +3250,8 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 }
 
 .dark .pudding-code-surface {
-  --code-block-bg: color-mix(in oklch, var(--card), var(--background) 34%);
-  --code-block-header-bg: color-mix(in oklch, var(--card), var(--background) 18%);
+  --code-block-bg: color-mix(in oklch, var(--muted) 70%, var(--background));
+  --code-block-header-bg: color-mix(in oklch, var(--secondary) 85%, var(--background));
 }
 
 .pudding-code-surface-header {

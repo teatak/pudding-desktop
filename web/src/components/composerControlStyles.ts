@@ -1,5 +1,5 @@
 export const composerShellClassName =
-  "pudding-composer-shell relative rounded-[var(--pudding-composer-radius)] border border-border/80 bg-card transition-[border-color,box-shadow] focus-within:border-border dark:border-white/[0.07] dark:focus-within:border-white/[0.13]";
+  "pudding-composer-shell relative rounded-[var(--pudding-composer-radius)] border border-border/80 bg-card transition-[border-color,box-shadow] focus-within:border-border dark:border-white/[0.11] dark:bg-muted dark:focus-within:border-white/[0.18]";
 
 export const composerSendButtonClassName =
   "rounded-full !bg-foreground !text-background hover:!bg-foreground/85 disabled:!bg-control-disabled disabled:!text-background disabled:opacity-100 disabled:shadow-none";

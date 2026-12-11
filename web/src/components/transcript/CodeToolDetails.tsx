@@ -396,7 +396,7 @@ function LanguageCodeLocationList({ callID, items, sessionID, symbols, t }: { ca
           <button
             key={`${path}:${line}:${column}:${index}`}
             aria-label={`${t("transcript.codeOpenInWorkspace")} ${locationLabel}`}
-            className="group/code-location grid min-h-9 w-full grid-cols-[minmax(0,1fr)_minmax(0,40%)_1rem] items-center gap-2 rounded-sm px-1 text-left hover:bg-muted/60"
+            className="group/code-location grid min-h-9 w-full grid-cols-[minmax(0,1fr)_minmax(0,40%)_1rem] items-center gap-2 rounded-sm px-1 text-left transition-colors hover:bg-interactive-hover dark:hover:bg-white/[0.04]"
             type="button"
             onClick={() => requestProjectFileReveal({
               absolutePath: path,
@@ -504,8 +504,8 @@ function PatchFileList({
         const showOperation = additions === 0 && deletions === 0 && Boolean(operation);
         const rowClass = cn(
           "group/patch-row flex min-h-7 w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1.5 text-left transition-colors",
-          clickable && "hover:bg-muted/60",
-          selected && "bg-muted/70 text-foreground",
+          clickable && "hover:bg-interactive-hover dark:hover:bg-white/[0.04]",
+          selected && "bg-interactive-selected text-foreground dark:bg-white/[0.06]",
         );
         const content = (
           <>
@@ -738,7 +738,7 @@ function CommandDiagnosticList({ callID, diagnostics, hideTitle = false, session
             <button
               key={`${path}:${line}:${column ?? 0}:${index}`}
               aria-label={`${t("transcript.codeOpenInWorkspace")} ${relativePath}:${line}:${column ?? 1}`}
-              className="group/code-diagnostic grid w-full grid-cols-[1rem_minmax(0,1fr)_1rem] gap-1.5 rounded-sm px-1 py-1.5 text-left hover:bg-muted/60"
+              className="group/code-diagnostic grid w-full grid-cols-[1rem_minmax(0,1fr)_1rem] gap-1.5 rounded-sm px-1 py-1.5 text-left transition-colors hover:bg-interactive-hover dark:hover:bg-white/[0.04]"
               type="button"
               onClick={() => requestProjectFileReveal({
                 absolutePath: path,
@@ -916,8 +916,8 @@ function GitDiffDetails({ output, t }: { output: UnknownRecord | null; t: Transl
             const selected = Boolean(diff && path && activePath === path);
             const rowClass = cn(
               "grid min-h-6 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-1.5 text-left text-[11px]",
-              diff && path && "transition-colors hover:bg-muted/50",
-              selected && "bg-muted/70 text-foreground",
+              diff && path && "transition-colors hover:bg-interactive-hover dark:hover:bg-white/[0.04]",
+              selected && "bg-interactive-selected text-foreground dark:bg-white/[0.06]",
             );
             const content = (
               <>
@@ -1215,7 +1215,7 @@ function FileMatchList({ callID, matches, rootPath, sessionID, t }: { callID?: s
         return previewable ? (
           <button
             key={`${path}:${line}:${index}`}
-            className="grid w-full grid-cols-[minmax(0,1fr)] rounded-sm px-1 py-1 text-left text-[11px] hover:bg-muted/60"
+            className="grid w-full grid-cols-[minmax(0,1fr)] rounded-sm px-1 py-1 text-left text-[11px] transition-colors hover:bg-interactive-hover dark:hover:bg-white/[0.04]"
             type="button"
             onClick={() => requestProjectFileReveal({
               absolutePath: resolvedAbsolutePath || path,

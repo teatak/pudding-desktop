@@ -105,7 +105,7 @@ export const TurnPlanCard = memo(function TurnPlanCard({
       }}
     >
       <div className="min-h-0 overflow-hidden">
-        <section className="min-w-0 overflow-hidden rounded-lg border border-border/60 bg-muted/25 text-[13px]">
+        <section className="min-w-0 overflow-hidden rounded-lg border border-border/80 bg-muted/25 text-[13px] dark:border-border dark:bg-muted/70">
           <div className="flex min-w-0 items-center gap-2 px-3 py-2">
             <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground" aria-hidden="true">
               {allCompleted ? <CircleCheckBig className="size-3.5 text-foreground/75" /> : <ListChecks className="size-3.5" />}

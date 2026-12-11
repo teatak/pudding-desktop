@@ -1103,7 +1103,7 @@ function ThoughtPart({
       {canShowContent ? (
         <div
           ref={bodyRef}
-          className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border/50 bg-muted/20 p-2 text-[13px] leading-6 italic"
+          className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border/80 bg-muted/25 p-2 text-[13px] leading-6 italic dark:border-border dark:bg-muted/70"
         >
           {text}
         </div>
@@ -1483,11 +1483,11 @@ function ToolUsePart({
         ) : null}
         {hasMediaPreview ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
         {observationDetails ? (
-          <pre className={cn("min-w-0 max-h-64 overflow-auto rounded-md border border-border/50 bg-muted/20 p-2 font-mono text-xs",
+          <pre className={cn("min-w-0 max-h-64 overflow-auto rounded-lg border border-border/80 bg-muted/25 p-2 font-mono text-xs dark:border-border dark:bg-muted/70",
             toolName === "builtin_computer_observe" || toolName === "builtin_browser_observe" ? "whitespace-pre" : "whitespace-pre-wrap break-words")}>{observationDetails}</pre>
         ) : null}
         {codeTool ? (
-          <div className={cn("min-w-0 max-w-full overflow-hidden", !terminalTool && "rounded-md border border-border/50 bg-muted/20 p-2")}>
+          <div className={cn("min-w-0 max-w-full overflow-hidden", !terminalTool && "rounded-lg border border-border/80 bg-muted/25 p-2 dark:border-border dark:bg-muted/70")}>
             <CodeToolDetails
               args={part.argsText || part.args}
               callID={part.id}
