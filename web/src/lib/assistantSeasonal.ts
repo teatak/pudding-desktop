@@ -63,3 +63,9 @@ export function wearsSeasonalOutfit(appearance: AssistantAppearance, holiday: As
 export function isChristmasComposerActive(date: Date = new Date()): boolean {
   return date.getMonth() === 11 && date.getDate() >= 1 && date.getDate() <= 25;
 }
+
+export function isChristmasNightSleighActive(date: Date = new Date()): boolean {
+  if (date.getMonth() !== 11) return false;
+  const day = date.getDate();
+  return (day === 24 && date.getHours() >= 18) || day === 25;
+}

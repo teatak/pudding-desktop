@@ -1236,7 +1236,7 @@ function DraftComposer({
                 draftVoiceInputActive && "is-mic-active",
               )}
             >
-            <ComposerChristmasDecor active={christmasActive} />
+            {christmasActive && <ComposerChristmasDecor />}
             <input
               ref={fileInputRef}
               className="sr-only"

@@ -50,7 +50,7 @@ export function ExternalAgentComposerShell({ maskedStatus, micActive, onActivity
     <div ref={shellRef} className={cn(composerShellClassName, "group/composer", christmasActive && "is-christmas", micActive && "is-mic-active")}
       onPointerDownCapture={onActivity} onKeyDownCapture={onActivity} onInputCapture={onActivity}
       onWheelCapture={onActivity} onFocusCapture={onActivity}>
-      <ComposerChristmasDecor active={christmasActive} />
+      {christmasActive && <ComposerChristmasDecor />}
       {children}
       {maskedStatus && (
         <button
