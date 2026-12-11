@@ -1060,12 +1060,8 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     transform-box: view-box;
 }
 
-.xmas-sleigh-carriage,
-.xmas-sleigh-pull {
-    transform-origin: 39.8px 16.5px;
-}
-
 .xmas-sleigh-carriage {
+    transform-origin: 39.8px 16.5px;
     animation: christmas-sleigh-carriage-bob var(--sleigh-stride) ease-in-out infinite;
 }
 
@@ -1075,6 +1071,7 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
 }
 
 .xmas-sleigh-pull {
+    transform-origin: 38.82px 18.15px;
     animation: christmas-sleigh-pull var(--sleigh-stride) ease-in-out infinite;
 }
 

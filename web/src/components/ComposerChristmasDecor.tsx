@@ -176,15 +176,20 @@ function ComposerCornerSleigh() {
         </radialGradient>
       </defs>
 
-      <SantaSleigh />
+      {/* 以滑板和蹄底为缩放基准，关节动画继续使用各自的局部坐标。 */}
+      <g transform="translate(30 33) scale(0.9) translate(-30 -33)">
+        <SantaSleigh />
+      </g>
 
       {/* 牵引以手套为轴，鹿身再绕胸带俯仰，缰绳两端始终连在这两个点上。 */}
       <g className="xmas-sleigh-pull">
-        <SleighReindeer />
-        <g transform="translate(39.8 16.5) rotate(3.9)">
+        <g transform="translate(88.4 32.6) scale(1.2) translate(-88.4 -32.6)">
+          <SleighReindeer />
+        </g>
+        <g transform="translate(38.82 18.15) rotate(-1.05)">
           <path
             className="xmas-sleigh-rein"
-            d="M0 0 Q24.35 4.5 48.7 0"
+            d="M0 0 Q24.795 4.5 49.59 0"
             stroke="var(--xmas-sleigh-gold)"
             strokeWidth="0.75"
             strokeLinecap="round"
@@ -193,7 +198,7 @@ function ComposerCornerSleigh() {
           />
         </g>
 
-        <circle cx="88.4" cy="19.8" r="1" fill="var(--xmas-sleigh-gold-light)" />
+        <circle cx="88.4" cy="17.24" r="1.2" fill="var(--xmas-sleigh-gold-light)" />
       </g>
 
       {/* 精致四角星芒点缀（错相微闪） */}
