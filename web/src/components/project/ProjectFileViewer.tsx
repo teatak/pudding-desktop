@@ -115,6 +115,10 @@ export function ProjectFileViewer({
   const fileSelection = selection && !isProjectGitTab(selection) ? selection : undefined;
   const openGitDiffTabs = useMemo(() => tabs.filter(isProjectGitDiffTab), [tabs]);
   const openGitCommitTabs = useMemo(() => tabs.filter(isProjectGitCommitTab), [tabs]);
+  const openTurnDiffTabs = useMemo(
+    () => previewTabs.filter((preview): preview is Extract<FilePreview, { source: "turn-diff" }> => preview.source === "turn-diff"),
+    [previewTabs],
+  );
   const openTurnDiffFile = (mode: FileViewMode) => {
     if (!activeTurnDiffSelection) return;
     setRequestedView({ sessionID, key: projectSelectionKey(activeTurnDiffSelection), mode });
@@ -147,17 +151,21 @@ export function ProjectFileViewer({
         onRequestClose={onRequestClose}
         onReveal={onReveal}
       />
-      {activeTurnDiff ? (
-        <div className="relative min-h-0 flex-1">
-          <TurnFileDiffSurface
-            active={active}
-            preview={activeTurnDiff}
-            token={token}
-            onOpenPreview={activeTurnDiffSelection ? () => openTurnDiffFile("preview") : undefined}
-            onOpenSource={activeTurnDiffSelection ? () => openTurnDiffFile("source") : undefined}
-          />
-        </div>
-      ) : activePreview ? (
+      {openTurnDiffTabs.map((turnDiff) => {
+        const selected = activeTurnDiff?.id === turnDiff.id;
+        return (
+          <div key={turnDiff.id} className="relative min-h-0 flex-1" hidden={!selected}>
+            <TurnFileDiffSurface
+              active={active && selected}
+              preview={turnDiff}
+              token={token}
+              onOpenPreview={selected && activeTurnDiffSelection ? () => openTurnDiffFile("preview") : undefined}
+              onOpenSource={selected && activeTurnDiffSelection ? () => openTurnDiffFile("source") : undefined}
+            />
+          </div>
+        );
+      })}
+      {activePreview && activePreview.source !== "turn-diff" ? (
         <div className="relative min-h-0 flex-1"><FilePreviewSurface active={active} preview={activePreview} token={token} /></div>
       ) : null}
 

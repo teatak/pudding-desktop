@@ -387,17 +387,14 @@ export const WorkspacePane = memo(function WorkspacePane({
     consumeStudioReveal(studioReveal.serial);
   }, [actorSessionID, studioReveal, items]);
 
-  const closeLocalWorkspaceTab = useCallback((closingTab: WorkspaceTabKey) => {
-    closeWorkspaceTab(actorSessionID, closingTab);
-  }, [actorSessionID]);
   const selectFilePreview = useCallback((previewID: string) => setWorkspaceActiveTab(actorSessionID, fileWorkspaceTabKey(previewID)), [actorSessionID]);
   const deactivateFilePreview = useCallback(() => setWorkspaceActiveTab(actorSessionID, "project"), [actorSessionID]);
   const closeFilePreviews = useCallback((previewIDs: string[]) => {
-    filePreviews.filter((preview) => previewIDs.includes(preview.id)).forEach((preview) => {
-      closeFilePreview(preview.sessionID, preview.id);
-      closeLocalWorkspaceTab(fileWorkspaceTabKey(preview.id));
-    });
-  }, [filePreviews, closeLocalWorkspaceTab]);
+    const closing = filePreviews.filter((preview) => previewIDs.includes(preview.id));
+    if (closing.length === 0) return;
+    closing.forEach((preview) => closeFilePreview(preview.sessionID, preview.id));
+    closeWorkspaceTabs(actorSessionID, closing.map((preview) => fileWorkspaceTabKey(preview.id)));
+  }, [actorSessionID, filePreviews]);
 
   const closeContentTabsNow = async (targetSessionID: string, keys: WorkspaceTabKey[]) => {
     const browserIDs = keys.flatMap((key) => { const id = workspaceTabResourceID(key, "browser"); return id ? [id] : []; });

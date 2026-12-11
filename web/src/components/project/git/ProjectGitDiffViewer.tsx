@@ -12,6 +12,20 @@ import { projectGitReadError } from "../projectErrors";
 import { ProjectFileToolbar } from "../ProjectFileToolbar";
 import type { ProjectGitDiffTab } from "../types";
 
+type ProjectGitDiffResult =
+  | { kind: "diff"; diff: Awaited<ReturnType<typeof getProjectGitDiff>> }
+  | { kind: "unchanged" };
+
+function isNoLongerChangedError(error: unknown): boolean {
+  return error instanceof APIError
+    && error.code === "path_not_authorized"
+    && (
+      error.detail === "Git change is no longer available"
+      || error.detail === "File has no staged changes"
+      || error.detail === "File has no unstaged changes"
+    );
+}
+
 export function ProjectGitDiffViewer({ active, selection, sessionID, token }: {
   active: boolean;
   selection: ProjectGitDiffTab;
@@ -20,21 +34,27 @@ export function ProjectGitDiffViewer({ active, selection, sessionID, token }: {
 }) {
   const { t } = useI18n();
   const [splitView, setSplitView] = useState(false);
-  const diffQuery = useQuery({
+  const diffQuery = useQuery<ProjectGitDiffResult>({
     enabled: active,
     queryKey: queryKeys.projectGitDiff(sessionID, selection.rootID, selection.path, selection.staged),
-    queryFn: () => getProjectGitDiff(token, sessionID, selection.rootID, selection.path, selection.staged),
+    queryFn: async () => {
+      try {
+        return {
+          kind: "diff",
+          diff: await getProjectGitDiff(token, sessionID, selection.rootID, selection.path, selection.staged),
+        };
+      } catch (error) {
+        if (isNoLongerChangedError(error)) {
+          return { kind: "unchanged" };
+        }
+        throw error;
+      }
+    },
     retry: false,
     staleTime: 0,
   });
-  const diff = diffQuery.data;
-  const noLongerChanged = diffQuery.error instanceof APIError
-    && diffQuery.error.code === "path_not_authorized"
-    && (
-      diffQuery.error.detail === "Git change is no longer available"
-      || diffQuery.error.detail === "File has no staged changes"
-      || diffQuery.error.detail === "File has no unstaged changes"
-    );
+  const diff = diffQuery.data?.kind === "diff" ? diffQuery.data.diff : undefined;
+  const noLongerChanged = diffQuery.data?.kind === "unchanged";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[var(--workspace-file-editor-background)]">

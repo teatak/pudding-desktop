@@ -141,12 +141,25 @@ export function MonacoDiffEditor({
   const dark = resolved === "dark";
   const hostRef = useRef<HTMLDivElement>(null);
   const diffEditorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
-  const [ready, setReady] = useState(false);
+  const [readyProps, setReadyProps] = useState<{
+    oldValue: string;
+    newValue: string;
+    path: string;
+    originalStartLine: number;
+    modifiedStartLine: number;
+    hideUnchangedRegions: boolean;
+  } | null>(null);
+  const ready = readyProps !== null
+    && readyProps.oldValue === oldValue
+    && readyProps.newValue === newValue
+    && readyProps.path === path
+    && readyProps.originalStartLine === originalStartLine
+    && readyProps.modifiedStartLine === modifiedStartLine
+    && readyProps.hideUnchangedRegions === hideUnchangedRegions;
   const isSingleSide = (oldValue === "" && newValue !== "") || (oldValue !== "" && newValue === "");
 
   useEffect(() => {
     if (!hostRef.current) return;
-    setReady(false);
     const deletedOnly = oldValue !== "" && newValue === "";
     const singleSideValue = oldValue === "" ? newValue : oldValue;
     const language = monacoLanguageFromPath(path);
@@ -194,25 +207,53 @@ export function MonacoDiffEditor({
     diffEditor.getModifiedEditor().updateOptions({ lineNumbers: line => String(Math.max(1, deletedOnly ? originalStartLine : modifiedStartLine) + line - 1) });
     diffEditorRef.current = diffEditor;
 
+    let disposed = false;
     let readyTimer = 0;
-    const markReady = () => {
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    const cancelReadyFrames = () => {
+      if (raf1) {
+        window.cancelAnimationFrame(raf1);
+        raf1 = 0;
+      }
+      if (raf2) {
+        window.cancelAnimationFrame(raf2);
+        raf2 = 0;
+      }
+    };
+    const scheduleReady = () => {
+      if (disposed) return;
+      cancelReadyFrames();
+      raf1 = window.requestAnimationFrame(() => {
+        raf1 = 0;
+        raf2 = window.requestAnimationFrame(() => {
+          raf2 = 0;
+          if (disposed) return;
           if (readyTimer) {
             window.clearTimeout(readyTimer);
             readyTimer = 0;
           }
-          setReady(true);
+          setReadyProps({ oldValue, newValue, path, originalStartLine, modifiedStartLine, hideUnchangedRegions });
         });
       });
     };
-    const diffSub = diffEditor.onDidUpdateDiff(markReady);
-    const hiddenSub = diffEditor.getModifiedEditor().onDidChangeHiddenAreas(markReady);
-    readyTimer = window.setTimeout(markReady, 350);
+    const diffSub = diffEditor.onDidUpdateDiff(() => {
+      if (diffEditor.getLineChanges() !== null) {
+        scheduleReady();
+      }
+    });
+    const hiddenSub = diffEditor.getModifiedEditor().onDidChangeHiddenAreas(() => {
+      if (diffEditor.getLineChanges() !== null) {
+        scheduleReady();
+      }
+    });
+    readyTimer = window.setTimeout(scheduleReady, 500);
 
     const stopLayout = observeEditorLayout(hostRef.current, (size) => diffEditor.layout(size));
 
     return () => {
+      disposed = true;
+      cancelReadyFrames();
       if (readyTimer) window.clearTimeout(readyTimer);
       diffSub.dispose();
       hiddenSub.dispose();
@@ -249,8 +290,8 @@ export function MonacoDiffEditor({
     <div
       ref={hostRef}
       className={cn(
-        "h-full w-full min-h-0 overflow-hidden [contain:strict] transition-opacity duration-150",
-        ready ? "opacity-100" : "opacity-0",
+        "h-full w-full min-h-0 overflow-hidden [contain:strict]",
+        ready ? "opacity-100 transition-opacity duration-150" : "opacity-0",
       )}
     />
   );

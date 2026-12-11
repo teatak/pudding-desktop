@@ -105,11 +105,21 @@ function nextSelection(current: WorkspaceSessionUIState, available: readonly Wor
     || available.find(isContentTab)
     || "library";
 }
+function nextProjectTab(current: WorkspaceProjectUIState, available: readonly WorkspaceTabKey[]): "project" | `file:${string}` {
+  if (current.activeTab === "project" || available.includes(current.activeTab)) return current.activeTab;
+  const index = current.tabOrder.indexOf(current.activeTab);
+  const neighbour = index >= 0
+    ? current.tabOrder.slice(index + 1).find((key) => available.includes(key))
+      || current.tabOrder.slice(0, index).reverse().find((key) => available.includes(key))
+    : undefined;
+  const next = neighbour || available[0];
+  return next && next.startsWith("file:") ? next as `file:${string}` : "project";
+}
 export function reconcileWorkspaceTabs(sessionID: string, kind: "project" | "browser" | "task", availableTabs: WorkspaceTabKey[]) {
   updateWorkspaceSessionUI(sessionID, (current) => {
     if (kind === "project") {
       const tabOrder = mergeWorkspaceTabOrder(current.project.tabOrder, availableTabs.filter((key) => key.startsWith("file:")));
-      return { ...current, project: { tabOrder, activeTab: tabOrder.includes(current.project.activeTab) ? current.project.activeTab : "project" } };
+      return { ...current, project: { tabOrder, activeTab: nextProjectTab(current.project, tabOrder) } };
     }
     if (kind === "task") {
       // Task definitions only validate open detail references; creating a task does not open its tab.
@@ -141,9 +151,10 @@ export function closeWorkspaceTabs(sessionID: string, closingTabs: WorkspaceTabK
   updateWorkspaceSessionUI(sessionID, (current) => {
     const closing = new Set(closingTabs);
     const tabOrder = current.tabOrder.filter((key) => !closing.has(key));
+    const projectTabOrder = current.project.tabOrder.filter((key) => !closing.has(key));
     const closedAt = new Date().toISOString();
     return { ...current, tabOrder, activeTab: nextSelection(current, tabOrder),
-      project: { activeTab: closing.has(current.project.activeTab) ? "project" : current.project.activeTab, tabOrder: current.project.tabOrder.filter((key) => !closing.has(key)) },
+      project: { activeTab: closing.has(current.project.activeTab) ? nextProjectTab(current.project, projectTabOrder) : current.project.activeTab, tabOrder: projectTabOrder },
       closedStudioTabs: { ...current.closedStudioTabs, ...Object.fromEntries(current.tabOrder.filter((key) => closing.has(key) && key.startsWith("studio:")).map((key) => [key, closedAt])) },
     };
   });

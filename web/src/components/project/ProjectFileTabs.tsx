@@ -195,9 +195,37 @@ export function ProjectFileTabs({
       <OpenTabsMenu activeID={activePreviewID ? `preview:${activePreviewID}` : activeKey} tabs={[
         ...tabs.map((tab) => {
           const root = roots.find((entry) => entry.id === tab.rootID);
-          return { id: projectTabKey(tab), title: projectFileName(tab.path), description: root ? projectAbsolutePath(root.path, tab.path) : tab.path, icon: <ProjectFileTypeIcon path={tab.path} /> };
+          const gitCommit = isProjectGitCommitTab(tab);
+          const gitDiff = isProjectGitDiffTab(tab);
+          return {
+            id: projectTabKey(tab),
+            title: gitCommit ? `${tab.shortHash} · ${tab.subject}` : projectFileName(tab.path),
+            description: gitCommit ? root?.name : (root ? projectAbsolutePath(root.path, tab.path) : tab.path),
+            icon: gitCommit
+              ? <GitCommitHorizontal className="size-3.5 text-muted-foreground" />
+              : gitDiff
+                ? <FileDiff className="size-3.5 text-muted-foreground" />
+                : <ProjectFileTypeIcon path={tab.path} />,
+          };
         }),
-        ...previewTabs.map((preview) => ({ id: `preview:${preview.id}`, title: preview.source === "turn-diff" ? t("turnFiles.tab") : filePreviewTitle(preview.path), description: preview.path, icon: preview.source === "turn-diff" ? <FileDiff className="size-3.5" /> : <ProjectFileTypeIcon path={preview.path} /> })),
+        ...previewTabs.map((preview) => {
+          if (preview.source === "turn-diff") {
+            const changes = turnFileDiffChanges(preview.fileChanges || []);
+            const summary = changes.map((change) => projectFileName(change.path)).slice(0, 3).join(", ");
+            return {
+              id: `preview:${preview.id}`,
+              title: replace(t("turnFiles.projectTab"), { count: String(changes.length) }),
+              description: summary || undefined,
+              icon: <FileDiff className="size-3.5 text-muted-foreground" />,
+            };
+          }
+          return {
+            id: `preview:${preview.id}`,
+            title: filePreviewTitle(preview.path),
+            description: preview.path,
+            icon: <ProjectFileTypeIcon path={preview.path} />,
+          };
+        }),
       ]} onSelect={(id) => {
         const preview = previewTabs.find((entry) => `preview:${entry.id}` === id);
         if (preview) { onActivatePreview(preview.id); return; }

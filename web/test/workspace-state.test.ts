@@ -320,3 +320,27 @@ test("explicit resource opens notify their owner, including reopens; background 
   assert.equal(opened.length, 4);
   assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "browser:existing");
 });
+
+test("closing an active project preview tab selects its remaining neighbour before falling back to project", () => {
+  const id = "project-preview-close";
+  workspace.openWorkspaceTab(id, "file:diff-1");
+  workspace.openWorkspaceTab(id, "file:diff-2");
+  workspace.openWorkspaceTab(id, "file:diff-3");
+  workspace.reconcileWorkspaceTabs(id, "project", ["project", "file:diff-1", "file:diff-2", "file:diff-3"]);
+  workspace.setWorkspaceActiveTab(id, "file:diff-2");
+
+  workspace.closeWorkspaceTabs(id, ["file:diff-2"]);
+  let state = workspace.getWorkspaceSessionUI(id);
+  assert.equal(state.project.activeTab, "file:diff-3");
+  assert.deepEqual(state.project.tabOrder, ["file:diff-1", "file:diff-3"]);
+
+  workspace.closeWorkspaceTabs(id, ["file:diff-3"]);
+  state = workspace.getWorkspaceSessionUI(id);
+  assert.equal(state.project.activeTab, "file:diff-1");
+  assert.deepEqual(state.project.tabOrder, ["file:diff-1"]);
+
+  workspace.closeWorkspaceTabs(id, ["file:diff-1"]);
+  state = workspace.getWorkspaceSessionUI(id);
+  assert.equal(state.project.activeTab, "project");
+  assert.deepEqual(state.project.tabOrder, []);
+});

@@ -456,12 +456,21 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     onError: (error) => toast.error(projectBrowserError(error, t)),
   });
 
+  function activateRemainingPreviewAfterClose(targetSessionID: string, keys: string[]) {
+    if (targetSessionID !== sessionID || activePreview || previewTabs.length === 0) return;
+    const closing = new Set(keys);
+    if (workspace.tabs.every((tab) => closing.has(projectTabKey(tab)))) {
+      onActivatePreview(previewTabs[0].id);
+    }
+  }
+
   function discardAndClose(targetSessionID: string, keys: string[]) {
     if (keys.length === 0) return;
     for (const draft of Object.values(useProjectFileDrafts.getState().drafts)) {
       if (draft.sessionID === targetSessionID && keys.includes(projectSelectionKey(draft))) putProjectFileDraft(targetSessionID, draft);
     }
     workspace.closeKeysInSession(targetSessionID, keys);
+    activateRemainingPreviewAfterClose(targetSessionID, keys);
   }
 
   const requestClose = (keys: string[]) => {
@@ -472,6 +481,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       return;
     }
     workspace.closeKeys(keys);
+    activateRemainingPreviewAfterClose(sessionID, keys);
   };
 
   const requestRename = (target: ProjectEntryTarget) => {
