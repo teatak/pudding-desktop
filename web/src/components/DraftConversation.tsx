@@ -2,7 +2,7 @@ import { useComposerDrop, type DroppedFilesBatch } from "@/hooks/useComposerDrop
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUp, Cable, Upload } from "@/components/icons";
+import { ArrowUp, Cable, Upload, X } from "@/components/icons";
 import {
   useCallback,
   useEffect,
@@ -614,6 +614,7 @@ function DraftComposer({
   const [draftVoiceRuntimeMode, setDraftVoiceRuntimeMode] = useState<AudioInputMode>("transcribe");
   const [draftVoiceRuntimeChecking, setDraftVoiceRuntimeChecking] = useState(false);
   const [draftVoiceSession, setDraftVoiceSession] = useState<Session | null>(null);
+  const mountedRef = useRef(true);
   const draftVoiceRevealedRef = useRef(false);
   const draftVoiceSessionRef = useRef<Session | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -800,7 +801,9 @@ function DraftComposer({
         if (!current) {
           return null;
         }
-        await changeAudioInput(queryClient, token, { sessionID: current.id, enabled: false, mode });
+        if (draftVoiceInputActive) {
+          await changeAudioInput(queryClient, token, { sessionID: current.id, enabled: false, mode });
+        }
         await cleanupDraftVoiceSession(current.id);
         draftVoiceSessionRef.current = null;
         setDraftVoiceSession(null);
@@ -819,8 +822,13 @@ function DraftComposer({
           projectID,
           approvalMode: capabilities.configuration ? approvalMode : undefined,
         });
-        if (activeReasoningEffort) {
+        if (mountedRef.current && activeReasoningEffort) {
           created = await updateSession(token, created.id, { reasoningEffort: activeReasoningEffort });
+        }
+        // The draft may have closed before its hidden session was available to clean up.
+        if (!mountedRef.current) {
+          await cleanupDraftVoiceSession(created.id);
+          return null;
         }
         draftVoiceRevealedRef.current = false;
         draftVoiceSessionRef.current = created;
@@ -859,6 +867,7 @@ function DraftComposer({
         queryFn: () => getAudioRuntime(token),
         staleTime: 0,
       });
+      if (!mountedRef.current) return;
       queryClient.setQueryData(queryKeys.audioRuntime(), status);
       const blockMessage = voiceRuntimeBlockMessageKey(status);
       if (blockMessage) {
@@ -1093,7 +1102,9 @@ function DraftComposer({
   }, [draftVoiceHasInput, draftVoiceSession, revealDraftVoiceSession]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       const current = draftVoiceSessionRef.current;
       if (!current || draftVoiceRevealedRef.current) {
         return;
@@ -1317,6 +1328,7 @@ function DraftComposer({
               {needsModelSetup && !capabilities.nativeActions ? <span className="ml-auto text-xs text-muted-foreground">{t("draft.configureToSend")}</span> : <ModelReasoningPicker
                 className="ml-auto min-w-0"
                 token={token}
+                disabled={draftVoiceRuntimeChecking || draftVoiceInputMutation.isPending || !!draftVoiceSession}
                 value={modelValue}
                 allowExecution={allowExecution}
                 executionValue={executionModel}
@@ -1343,6 +1355,16 @@ function DraftComposer({
                   onStop: () => draftVoiceInputMutation.mutate({ enabled: false, mode: "raw" }),
                 } : undefined}
               /> : null}
+              {/* A failed start can leave a hidden session without an active microphone to stop. */}
+              {draftVoiceSession && !draftVoiceInputActive && !draftVoiceInputMutation.isPending && (
+                <AppTooltip content={t("voice.stopInput")} side="top">
+                  <Button type="button" size="icon-sm" variant="ghost" aria-label={t("voice.stopInput")}
+                    disabled={draftVoiceRuntimeChecking}
+                    onClick={() => draftVoiceInputMutation.mutate({ enabled: false, mode: draftVoiceSelectedMode })}>
+                    <X />
+                  </Button>
+                </AppTooltip>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

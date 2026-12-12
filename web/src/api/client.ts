@@ -42,6 +42,7 @@ import {
   searchSessionMessagesRequest,
   searchSessionMessagesResponse,
   listTurnsResponse,
+  message,
   turnOutlineResponse,
   mergeProjectRequest,
   patchQueuedInputRequest,
@@ -842,6 +843,19 @@ export function unloadSessionPlugin(token: string, sessionID: string, pluginID: 
   );
 }
 
+// Compact responses omit only text identical to the single tool result.
+// Restore it before validation so cached messages and older daemons work unchanged.
+const turnHeaders = { Accept: "application/json; format=compact-turns" };
+const turnResponse = conversationTurn.extend({
+  messages: z.array(z.preprocess((value) => {
+    const msg = value as Partial<Message> | null;
+    if (msg?.kind !== "tool_result" || msg.text !== undefined || msg.parts?.length !== 1) return value;
+    const part = msg.parts[0];
+    return part?.type === "tool_result" ? { ...msg, text: part.content } : value;
+  }, message)),
+});
+const turnsResponse = listTurnsResponse.extend({ turns: z.array(turnResponse) });
+
 export function listTurns(
   token: string,
   sessionID: string,
@@ -855,14 +869,15 @@ export function listTurns(
     query.set("limit", String(params.limit));
   }
   const suffix = query.size > 0 ? `?${query.toString()}` : "";
-  return request(token, `/sessions/${encodeURIComponent(sessionID)}/turns${suffix}`, listTurnsResponse);
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/turns${suffix}`, turnsResponse, { headers: turnHeaders });
 }
 
 export function getTurn(token: string, sessionID: string, turnID: string): Promise<ConversationTurn> {
   return request(
     token,
     `/sessions/${encodeURIComponent(sessionID)}/turns/${encodeURIComponent(turnID)}`,
-    conversationTurn,
+    turnResponse,
+    { headers: turnHeaders },
   );
 }
 

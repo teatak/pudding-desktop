@@ -465,7 +465,9 @@ Pudding 启动的 agy 通过当前对话的宿主 MCP 使用 `discover_tools` �
 
 Pudding 工具使用 Core 的审批流程。Antigravity 原生的 `session/request_permission` 转成现有审批栏可处理的待决请求，保留来源、操作内容和实际选项，用户决策后回传 `optionId`，停止时回传取消。[审批栏](../web/src/components/ComposerApprovalBar.tsx)
 
-宿主 Pudding MCP 不重复询问 ACP 权限。Core 在当前托管连接、所属会话及活跃 Turn 均匹配时，精确识别本次生成的 `mcp_pudding_host_<id>_discover_tools`、`mcp_pudding_host_<id>_run_tool`，返回请求中实际提供的 `allow_once` 选项。这里信任官方 CLI 上报的工具标识来识别宿主入口；展示标题、近似名字或通用前缀不作为依据。这一步只省去入口确认，实际 MCP 请求仍须通过宿主凭证、Turn 和业务权限检查，修改、命令及其他需要批准的操作由 Core 决定。无活跃轮次、旧连接、原生工具或其他 MCP 不进入静默分支，不创建全局或长期授权。[ACP 工具与权限](https://agentclientprotocol.com/protocol/v1/tool-calls)
+Antigravity 和 Codex 统一使用 `pudding_host` 作为会话内的 MCP 名称，每条连接仍有独立凭证。旧记录中的 `pudding_host_<id>` 仅用于历史展示。
+
+Core 收到携带该连接凭证的 MCP `initialize` 后，才会对当前会话和活跃轮次的宿主入口返回 ACP 提供的 `allow_once`。直接调用须精确匹配 `mcp_pudding_host_discover_tools` 或 `mcp_pudding_host_run_tool`。通过 `call_mcp_tool` 调用时，Core 同时核对 `ServerName` 和 `ToolName`。这里只省去入口确认，实际操作仍须通过凭证、轮次和业务权限检查。[ACP 工具与权限](https://agentclientprotocol.com/protocol/v1/tool-calls)
 
 文件差异与撤销能力来自 Core。当前未获得可靠的单次调用对应关系，因此保留独立原始记录，在 UI 中将成功的宿主包装调用收进详情，主摘要展示实际业务工具；不依据近似名称、参数或时间把两次操作合并。Antigravity 原生操作保留自己的来源和输出。
 

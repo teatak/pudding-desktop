@@ -7,7 +7,7 @@ const { BrowserWebAuthn, browserInteractionGate } = require('./browser-webauthn.
 const { showWebAuthnAccounts } = require('./browser-webauthn-picker.cjs');
 const { checkCancellation, markInputDispatched, interruptOnDialog, interruptible, operationDelay, subscribeCancellation } = require('./browser-operation.cjs');
 const {acquireBrowserCaptureAwake, waitForBrowserPaint} = require('./browser-presentation.cjs');
-const { keyDefinition, pressKey, validateWait, waitForCondition, waitConditionScript } = require('./browser-actions.cjs');
+const { keyDefinition, pressKey, checkPopupFocus, validateWait, waitForCondition, waitConditionScript } = require('./browser-actions.cjs');
 const { frameContext, listFrames, evaluateFrameWait } = require('./browser-page-context.cjs');
 const { BrowserFileContexts, BrowserDownloads, uploadFiles } = require('./browser-files.cjs');
 const {BrowserPermissions} = require('./browser-permissions.cjs');
@@ -20,6 +20,7 @@ const { fileURLToPath, pathToFileURL } = require("node:url");
 
 const webviewReadyTimeoutMS = 10_000;
 const cdpCommandTimeoutMS = 8_000;
+const popupFocusIdleMS = 15_000;
 const navigationTimeoutMS = 15_000;
 const navigationSettlementDelayMS = 500;
 const screenshotMaxDimension = 16_384;
@@ -343,47 +344,52 @@ class BrowserHost {
     if (optionOffset !== undefined && (!Number.isSafeInteger(optionOffset) || optionOffset < 0)) throw new Error('invalid optionOffset');
     if (!Number.isSafeInteger(textOffset) || textOffset < 0) throw new Error('invalid textOffset');
     if (!['document', 'viewport'].includes(textMode)) throw new Error('invalid textMode');
-    let succeeded = false;
-    const automation = this.createAutomation(slot, "observe");
-    await this.noteAutomationStart(slot, automation);
-    try {
-      const script = observeScript(maxText, maxElements, offset, {
-        structure: true, text: include !== 'controls', controls: include !== 'text',
-        query, textOffset, textMode, optionOffset, tableIndex,
-      });
-      const result = await this.runCommand(slot, async () => evaluateJSON(await frameContext(slot, request.frameID), script));
-      succeeded = true;
-      return {
-        tab: snapshot(slot),
-        windowID: slot.windowID || '',
-        frameID: request.frameID || '',
-        frames: listFrames(slot.webContents),
-        windows: this.listWindows(slot),
-        ...(include !== 'both' ? {include} : {}),
-        ...(query ? {query: query.trim()} : {}),
-        title: String(result.title || ""),
-        url: String(result.url || ""),
-        readyState: String(result.readyState || ""),
-        viewport: result.viewport,
-        observationID: result.observationID ?? '',
-        coordinateSpace: request.frameID ? 'frame_viewport_css_pixels' : 'viewport_css_pixels',
-        text: String(result.text || ""),
-        textChars: Math.max(0, Math.round(Number(result.textChars) || 0)),
-        textMode: result.textMode,
-        textOffset: result.textOffset ?? 0,
-        nextTextOffset: result.nextTextOffset ?? null,
-        truncated: Boolean(result.truncated),
-        elements: Array.isArray(result.elements) ? result.elements : [],
-        controlTree: result.controlTree,
-        table: result.table,
-        totalElements: result.totalElements ?? 0,
-        nextOffset: result.nextOffset ?? null,
-        scrollContainers: result.scrollContainers ?? [],
-        unavailableFrames: result.unavailableFrames,
-      };
-    } finally {
-      await this.noteAutomationEnd(slot, automation, succeeded);
-    }
+    return withPopupFocus(slot, async renew => {
+      let succeeded = false;
+      const automation = this.createAutomation(slot, "observe");
+      await this.noteAutomationStart(slot, automation);
+      try {
+        const script = observeScript(maxText, maxElements, offset, {
+          structure: true, text: include !== 'controls', controls: include !== 'text',
+          query, textOffset, textMode, optionOffset, tableIndex,
+        });
+        const result = await this.runCommand(slot, async () => {
+          renew();
+          return evaluateJSON(await frameContext(slot, request.frameID), script);
+        });
+        succeeded = true;
+        return {
+          tab: snapshot(slot),
+          windowID: slot.windowID || '',
+          frameID: request.frameID || '',
+          frames: listFrames(slot.webContents),
+          windows: this.listWindows(slot),
+          ...(include !== 'both' ? {include} : {}),
+          ...(query ? {query: query.trim()} : {}),
+          title: String(result.title || ""),
+          url: String(result.url || ""),
+          readyState: String(result.readyState || ""),
+          viewport: result.viewport,
+          observationID: result.observationID ?? '',
+          coordinateSpace: request.frameID ? 'frame_viewport_css_pixels' : 'viewport_css_pixels',
+          text: String(result.text || ""),
+          textChars: Math.max(0, Math.round(Number(result.textChars) || 0)),
+          textMode: result.textMode,
+          textOffset: result.textOffset ?? 0,
+          nextTextOffset: result.nextTextOffset ?? null,
+          truncated: Boolean(result.truncated),
+          elements: Array.isArray(result.elements) ? result.elements : [],
+          controlTree: result.controlTree,
+          table: result.table,
+          totalElements: result.totalElements ?? 0,
+          nextOffset: result.nextOffset ?? null,
+          scrollContainers: result.scrollContainers ?? [],
+          unavailableFrames: result.unavailableFrames,
+        };
+      } finally {
+        await this.noteAutomationEnd(slot, automation, succeeded);
+      }
+    });
   }
 
   async readSelection(request) {
@@ -522,11 +528,12 @@ class BrowserHost {
     if (request.fullPage) throw new Error("Full-page screenshots are not supported. Capture the viewport and scroll for more content.");
     if (request.frameID) throw new Error('Screenshots use the window viewport. Omit frameID and use clip for a region.');
     const slot = this.requireLiveSlot(request);
-    const { viewport, dataBase64, observationID, x, y } = await this.runCommand(slot, async () => {
+    const { viewport, dataBase64, observationID, x, y } = await withPopupFocus(slot, renew => this.runCommand(slot, async () => {
       let succeeded = false;
       const automation = this.createAutomation(slot, "screenshot");
       const releaseAwake = acquireBrowserCaptureAwake(slot.webContents);
       try {
+        renew();
         const prepared = await interruptible(() => this.noteAutomationStart(slot, automation));
         checkCancellation();
         if (prepared === false) {
@@ -545,7 +552,7 @@ class BrowserHost {
         try { await this.noteAutomationEnd(slot, automation, succeeded); }
         finally { releaseAwake(); }
       }
-    });
+    }));
     const buffer = Buffer.from(dataBase64, "base64");
     const size = imageSize(buffer);
     return {
@@ -587,7 +594,7 @@ class BrowserHost {
     const slot = this.requireLiveSlot(request);
     normalizeClickMethod(request.method);
     clickOptions(request);
-    return this.runInputCommand(slot, async () => {
+    return this.runInputCommand(slot, async trackPopup => {
       let lifecycleStarted = false;
       let succeeded = false;
       const automation = this.createAutomation(slot, "click");
@@ -598,7 +605,8 @@ class BrowserHost {
           throw new Error("browser_webview_not_ready: click focus preparation failed");
         }
         const page = await frameContext(slot, request.frameID);
-        const target = await performClick(page, {...request, requireObservation:true});
+        const target = await performClick(page, {...request, requireObservation:true}, !slot.popupWindow);
+        trackPopup(page, target);
         Object.assign(target, {windowID:slot.windowID || '', frameID:request.frameID || ''});
         this.noteUpdated(slot);
         if (!request.frameID) this.noteCursor(slot, "click", target);
@@ -747,13 +755,15 @@ class BrowserHost {
   async pressKey(request) {
     const definition = keyDefinition(request);
     const slot = this.requireLiveSlot(request);
-    return this.runInputCommand(slot, async () => {
+    return this.runInputCommand(slot, async trackPopup => {
       let succeeded = false;
       const automation = this.createAutomation(slot, 'press-key');
       try {
         const prepared = await this.noteAutomationStart(slot, automation);
         if (prepared === false) throw new Error('browser_webview_not_ready: keyboard focus preparation failed');
-        const result = await pressKey(await frameContext(slot, request.frameID), request, definition);
+        const page = await frameContext(slot, request.frameID);
+        const result = await pressKey(page, request, definition, !slot.popupWindow);
+        trackPopup(page, result);
         succeeded = true;
         return {tab: snapshot(slot), action: 'press-key', result};
       } finally {
@@ -765,13 +775,15 @@ class BrowserHost {
   async hover(request) {
     const slot = this.requireLiveSlot(request);
     if (!request.selector && (!Number.isFinite(request.x) || !Number.isFinite(request.y))) throw new Error('selector or x/y required for hover');
-    return this.runInputCommand(slot, async () => {
+    return this.runInputCommand(slot, async trackPopup => {
       let succeeded = false;
       const automation = this.createAutomation(slot, 'hover');
       try {
         const prepared = await this.noteAutomationStart(slot, automation);
         if (prepared === false) throw new Error('browser_webview_not_ready: hover surface preparation failed');
-        const result = await performHover(await frameContext(slot, request.frameID), {...request, requireObservation:true});
+        const page = await frameContext(slot, request.frameID);
+        const result = await performHover(page, {...request, requireObservation:true}, !slot.popupWindow);
+        trackPopup(page, result);
         Object.assign(result, {windowID:slot.windowID || '', frameID:request.frameID || ''});
         if (!request.frameID) this.noteCursor(slot, 'hover', result);
         succeeded = true;
@@ -787,17 +799,20 @@ class BrowserHost {
     const slot = this.requireLiveSlot(request);
     const newTarget = ['newTab', 'newWindow'].includes(options.condition);
     const script = waitConditionScript(options);
-    const read = async () => {
-      this.requireLiveSlot(request);
-      if (newTarget) return this.newTargetResult(slot, request, options);
-      if (request.frameID && !options.selector?.startsWith('pudding-ref:')) {
-        const result = await evaluateFrameWait(slot, request.frameID, script);
-        return {...JSON.parse(result.value), frameID:result.frameID, windowID:slot.windowID || ''};
-      }
-      return evaluateJSON(await frameContext(slot, request.frameID), script);
-    };
-    const wait=()=>waitForCondition(slot, options, operation => this.runCommand(slot, operation), read);
-    const result = await (slot.runtime ? slot.runtime.run(wait) : wait());
+    const result = await withPopupFocus(slot, renew => {
+      const read = async () => {
+        this.requireLiveSlot(request);
+        renew();
+        if (newTarget) return this.newTargetResult(slot, request, options);
+        if (request.frameID && !options.selector?.startsWith('pudding-ref:')) {
+          const result = await evaluateFrameWait(slot, request.frameID, script);
+          return {...JSON.parse(result.value), frameID:result.frameID, windowID:slot.windowID || ''};
+        }
+        return evaluateJSON(await frameContext(slot, request.frameID), script);
+      };
+      const wait = () => waitForCondition(slot, options, operation => this.runCommand(slot, operation), read);
+      return slot.runtime ? slot.runtime.run(wait) : wait();
+    });
     return {tab: snapshot(slot), action: 'wait', result};
   }
 
@@ -1407,18 +1422,44 @@ class BrowserHost {
       const unsubscribe = interactions?.subscribe(error => {
         if (['browser_dialog_open','browser_authentication_required','browser_permission_required'].includes(error?.code)) reportDialog(error);
       });
-      // DOM focus alone does not keep a background Chromium widget active.
-      // Emulate page focus only for this input lease; never activate the OS window.
-      let resetFocus = false, callbackCompletion;
+      // Host focus is restored after every action. Only the guest's emulated
+      // focus can span actions on a menu or popover that closes on window blur.
+      const loaderID = slot.mainFrameLoaderID;
+      const continuing = takePopupFocus(slot);
+      const canKeepFocus = () => !slot.popupWindow && !slot.loading &&
+        loaderID === slot.mainFrameLoaderID && !slot.credentialUserGestureAt;
+      let resetFocus = Boolean(continuing), keepFocus, callbackCompletion;
+      let candidate;
+      const trackPopup = (page, result) => {
+        const id = result.popupCandidate;
+        delete result.popupCandidate;
+        if (id) candidate = {page, id};
+      };
       try {
-        return await interruptOnDialog(interactions, () => {
+        const {response, focus} = await interruptOnDialog(interactions, () => {
           callbackCompletion = (async () => {
-            await this.sendCDP(slot, 'Emulation.setFocusEmulationEnabled', {enabled:true}, {onDispatch:() => { resetFocus = true; }});
+            if (!continuing) {
+              await this.sendCDP(slot, 'Emulation.setFocusEmulationEnabled', {enabled:true}, {onDispatch:() => { resetFocus = true; }});
+            }
             checkCancellation();
-            return operation();
+            const response = await operation(trackPopup);
+            checkCancellation();
+            let focus;
+            if (canKeepFocus() && !(response?.action === 'press-key' && response.result.key === 'Escape')) {
+              if (candidate && await checkPopupFocus(candidate, {candidate:true, previousID:continuing?.id})) {
+                focus = candidate;
+              } else if (continuing && ['click', 'hover', 'press-key', 'type', 'select', 'scroll'].includes(response?.action) &&
+                  await checkPopupFocus(continuing, {settle:!candidate})) {
+                focus = continuing;
+              }
+            }
+            return {response, focus};
           })();
           return callbackCompletion;
         });
+        checkCancellation();
+        keepFocus = focus;
+        return response;
       } catch (error) {
         // The model must be able to respond while the renderer is suspended.
         // Only this page must wait for its deferred focus cleanup.
@@ -1433,9 +1474,13 @@ class BrowserHost {
           if (resetFocus && generation===slot.runtime?.generation) await interactions?.waitForClose();
           // Cleanup is independent of cancellation/dialogs. Detaching the debugger
           // already clears emulation; do not resurrect a closed renderer to reset it.
-          if (resetFocus && generation===slot.runtime?.generation && !contents.isDestroyed() && debug.isAttached()) {
-            await withTimeout(debug.sendCommand('Emulation.setFocusEmulationEnabled', {enabled:false}),
-              cdpCommandTimeoutMS, 'browser focus emulation cleanup timed out', interactions);
+          if (resetFocus && generation===slot.runtime?.generation && slot.webContents === contents && !contents.isDestroyed() && debug.isAttached()) {
+            if (keepFocus && canKeepFocus()) {
+              // Each input owns its renewal, even if it kept the same popup.
+              deferPopupBlur(slot, {...keepFocus});
+            } else {
+              await resetPageFocus(slot);
+            }
           }
         } finally {unsubscribe?.();releaseAwake();}
       }
@@ -1727,7 +1772,11 @@ class BrowserHost {
     lifetime.add(runtime.lease().subscribe(()=>{
       // A dead generation must not keep suppressing real user gestures while
       // its suspended automation callback is still waiting to run its finally.
-      if(current()) slot.automatedInputDepth=0;
+      if (slot.webContents === contents) {
+        slot.automatedInputDepth = 0;
+        if (runtime.error?.code === 'browser_renderer_unresponsive') releasePopupFocus(slot);
+        else takePopupFocus(slot);
+      }
     }));
     const publish=()=>slot.popupWindow ? this.noteUpdated(slot.parentSlot) : this.noteUpdated(slot);
     const fail=code=>{
@@ -1830,11 +1879,13 @@ class BrowserHost {
     });
     lifetime.on(webContents,"before-mouse-event", (_event, input) => {
       if (slot.webContents !== webContents || slot.automatedInputDepth > 0 || input?.type !== "mouseDown") return;
+      releasePopupFocus(slot);
       slot.credentialUserGestureAt = Date.now();
       this.onInteraction({ sessionID: slot.sessionID, tabID: slot.tabID, kind: "pointer" });
     });
     lifetime.on(webContents,"before-input-event", (_event, input) => {
       if (slot.webContents !== webContents || slot.automatedInputDepth > 0 || input?.type !== "keyDown") return;
+      releasePopupFocus(slot);
       slot.credentialUserGestureAt = Date.now();
       this.onInteraction({
         sessionID: slot.sessionID,
@@ -1898,6 +1949,7 @@ class BrowserHost {
       return normalizeURL(url, slot.fileRoots);
     };
     lifetime.on(webContents,"did-start-navigation", (_event, url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace && slot.webContents === webContents) releasePopupFocus(slot);
       const targetURL = noteNavigationTarget(url, isMainFrame);
       if (!targetURL) return;
       const alreadyPending = isUserNavigationPending(slot) && sameNormalizedURL(slot.displayURL, targetURL, slot.fileRoots);
@@ -2485,6 +2537,49 @@ async function captureScreenshot(slot, rect) {
     if (error.code) throw error;
     throw Object.assign(new Error(`browser_screenshot_capture_failed: ${error.message}`, {cause:error}), {code:'browser_screenshot_capture_failed'});
   }
+}
+
+async function withPopupFocus(slot, operation) {
+  let focus;
+  try {
+    const result = await operation(() => {
+      // Bind to the first read. Later polls cannot renew a newer input's lease.
+      if (focus === undefined) focus = slot.popupFocus ?? null;
+      if (focus && focus === slot.popupFocus) deferPopupBlur(slot, focus);
+    });
+    checkCancellation();
+    return result;
+  } catch (error) {
+    if (focus) releasePopupFocus(slot, focus);
+    throw error;
+  }
+}
+
+function deferPopupBlur(slot, focus) {
+  clearTimeout(slot.popupFocusTimer);
+  slot.popupFocus = focus;
+  slot.popupFocusTimer = setTimeout(() => releasePopupFocus(slot, focus), popupFocusIdleMS);
+  slot.popupFocusTimer.unref();
+}
+
+function takePopupFocus(slot) {
+  const focus = slot.popupFocus;
+  clearTimeout(slot.popupFocusTimer);
+  slot.popupFocusTimer = null;
+  slot.popupFocus = null;
+  return focus;
+}
+
+async function resetPageFocus(slot) {
+  await withTimeout(slot.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', {enabled:false}),
+    cdpCommandTimeoutMS, 'browser focus emulation cleanup timed out', slot.interactions || slot.dialogs);
+}
+
+function releasePopupFocus(slot, focus = slot.popupFocus) {
+  if (!focus || focus !== slot.popupFocus) return;
+  takePopupFocus(slot);
+  if (slot.webContents.isDestroyed() || !slot.webContents.debugger.isAttached()) return;
+  void resetPageFocus(slot).catch(error => console.error('browser popup focus cleanup failed', error));
 }
 
 function withTimeout(promise, ms, message, dialogs) {

@@ -2,8 +2,10 @@
 // their own document coordinates, including inside scaled same-origin frames.
 function browserViewport(page) {
   const clips = new WeakMap();
+  // With an explicit frameID, the embedding frame is in the parent's coordinates.
+  const rootFrame = window.frameElement;
   function childClip(el) {
-    if (!el) return viewport.bounds;
+    if (!el || el === rootFrame) return viewport.bounds;
     if (!clips.has(el)) {
       const outer = childClip(page.parent(el));
       clips.set(el, outer && viewport.clip(outer, el, page.viewOf(el).getComputedStyle(el)));

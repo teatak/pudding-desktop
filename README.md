@@ -33,6 +33,8 @@ make desktop-dev
 
 Set `PKG_CONFIG_PATH` again in each new shell. Development uses `~/.pudding-dev`, port `9679` for Core and port `5174` for Vite. To work on both projects, prepare Abseil in a sibling `../pudding-core` checkout, point `PKG_CONFIG_PATH` at its pkg-config directory, then run `make desktop-dev-local`.
 
+To edit Pudding without refreshing the running window, quit Pudding Dev and run `make desktop-local` with the same sibling Core setup. It builds the UI and Core once and starts Electron without the Vite dev server. Quit and rerun the command to pick up changes.
+
 On Windows, use a Windows checkout with Node.js 24, Go, MinGW and Bash. Install PowerShell 7 and put `pwsh.exe` on `PATH` for the agent's shell commands. After installing the dependencies and preparing Core, run `npm run desktop:dev`. An x64 build host can produce x64 and ARM64 Store packages. Technical setup and packaging commands are in the [build guide](docs/desktop-build.md).
 
 ## Tests

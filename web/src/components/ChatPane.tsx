@@ -271,7 +271,7 @@ export function ChatPane({
         </>} />
       <div className="flex min-h-0 flex-1 flex-col">
         {showDraft ? (
-          <DraftConversation {...draftApproval} key={draftWidgetID || "chat"} token={token} projectID={draftProjectID} widgetDraft={draftWidgetID} />
+          <DraftConversation {...draftApproval} key={draftScope} token={token} projectID={draftProjectID} widgetDraft={draftWidgetID} />
         ) : selectedSession ? (
           <Conversation
             composerOptions={assistantComposerOptions}

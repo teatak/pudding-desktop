@@ -29,6 +29,7 @@ function fixture(t: TestContext, sessionID: string) {
   const requests: ReturnType<typeof deferred<Response>>[] = [];
   t.mock.method(globalThis, "fetch", (input) => {
     if (!String(input).includes("/turns")) return Promise.resolve(Response.json({ approvals: [] }));
+    assert.equal(new URL(String(input), "http://localhost").searchParams.get("limit"), "5");
     const request = deferred<Response>();
     requests.push(request);
     return request.promise;
@@ -182,6 +183,49 @@ test("a completed refresh releases its slot for the next independent request", a
   f.reply(1);
   await second;
 });
+
+for (const addedTurn of [false, true]) {
+  test(`first connection checks the outline before reloading a fresh page (new turn: ${addedTurn})`, async (t) => {
+    const { openSessionEventSource } = await server.ssrLoadModule("/src/hooks/useSessionEvents.ts");
+    const sessionID = "initial-stream-" + addedTurn;
+    const f = fixture(t, sessionID);
+    f.client.removeQueries({ queryKey: queryKeys.turns(sessionID) });
+    const priorSource = Object.getOwnPropertyDescriptor(globalThis, "EventSource");
+    let stream!: { onopen: () => void; onerror: () => void };
+    Object.defineProperty(globalThis, "EventSource", { configurable: true, value: class {
+      onopen!: () => void;
+      onerror!: () => void;
+      constructor() { stream = this; }
+      addEventListener() {}
+      close() {}
+    } });
+    t.after(() => {
+      if (priorSource) Object.defineProperty(globalThis, "EventSource", priorSource);
+      else Reflect.deleteProperty(globalThis, "EventSource");
+    });
+    const source = openSessionEventSource({ queryClient: f.client, sessionID, token: "test", syncMessages: true, applyEvent() {} });
+    t.after(() => source.close());
+    f.client.setQueryData(queryKeys.turns(sessionID), { pages: [{ turns: [f.old], hasMore: false }], pageParams: [undefined] });
+    const outline = new QueryObserver(f.client, {
+      queryKey: queryKeys.turnOutline(sessionID), staleTime: 30_000,
+      initialData: { turns: [f.old] },
+      queryFn: async () => ({ turns: addedTurn ? [f.old, f.reset] : [f.old] }),
+    });
+    t.after(outline.subscribe(() => {}));
+    stream.onopen();
+    await tick();
+    assert.equal(f.requests.length, addedTurn ? 1 : 0);
+    if (!addedTurn) {
+      stream.onerror();
+      stream.onopen();
+      await tick();
+      assert.equal(f.requests.length, 1, "reconnect always recovers history");
+    }
+    f.reply(0);
+    await tick();
+    assert.deepEqual(f.ids(), ["old", "reset"]);
+  });
+}
 
 test("reconnect replay refreshes reset history and context usage without completion alerts", async (t) => {
   const { openSessionEventSource } = await server.ssrLoadModule("/src/hooks/useSessionEvents.ts");

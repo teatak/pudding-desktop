@@ -156,7 +156,7 @@
    - 将低频导航控制 `builtin_browser_back`、`builtin_browser_forward`、`builtin_browser_reload`、`builtin_browser_close` 合并为 `builtin_browser_navigate(action, tabID?, windowID?)`。
    - 评估将 `builtin_browser_hover` / `builtin_browser_press_key` 与高频交互归组（保留 `open / observe / screenshot / click / type / select / wait / scroll` 为独立高频工具，避免大枚举参数导致误传）。
 2. **文件工具群**
-   - 评估将 `builtin_file_read` 与 `builtin_file_slice` 合并为统一读取入口（支持可选行范围与二进制/文本分片预览），减少模型在“该调 read 还是 slice”之间的二选一纠结。
+   - 文本读取已统一为 `builtin_file_slice`。默认读取 200 行，最多 500 行，支持按行续读和按需获取整文件哈希。
    - 评估将 `builtin_file_move` / `builtin_file_copy` / `builtin_file_delete` 合并为 `builtin_file_manage(action, ...)`（保留各自独立审批与路径安全校验）。
 3. **Git 工具群**
    - 评估将 `builtin_git_stage` / `builtin_git_unstage` 合并为 `builtin_git_stage(paths, reset?)`。

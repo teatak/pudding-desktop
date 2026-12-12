@@ -44,9 +44,14 @@ desktop-dev:
 	@BUILDTAGS="$(BUILDTAGS)" node scripts/desktop-dev.cjs
 
 # 同级 core 工作区联调；复用完整开发流程，不修改 core.lock.json。
-.PHONY: desktop-dev-local
+.PHONY: desktop-dev-local desktop-local
 desktop-dev-local:
 	@$(MAKE) desktop-dev PUDDING_CORE_DIR="$(abspath ../pudding-core)"
+
+# 用同级 Core 构建并启动静态界面，修改源码时不触发热更新。
+desktop-local: export PUDDING_CORE_DIR := $(abspath ../pudding-core)
+desktop-local: desktop
+	@PUDDING_DEV_URL= npm --prefix web run desktop:dev
 
 .PHONY: windows-dev
 windows-dev:

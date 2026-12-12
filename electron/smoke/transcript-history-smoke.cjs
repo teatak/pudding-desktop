@@ -30,7 +30,7 @@ async function waitFor(code, label) {
   }
   throw new Error('Timed out: ' + label + ' ' + JSON.stringify(await js(`(() => {
     const nav=document.querySelector('.pudding-turn-navigation'),column=document.querySelector('.pudding-chat-column');
-    return {text:document.body.innerText.slice(0,250),requests:window.fixture?.requests,url:location.href,
+    return {text:document.body.innerText.slice(0,250),limits:window.fixture?.limits,url:location.href,
       navigation:nav && {visibility:getComputedStyle(nav).visibility,height:nav.clientHeight,rail:(()=>{const rail=nav.querySelector('.pudding-turn-navigation-scroll');return {scroll:rail.scrollTop,height:rail.clientHeight,total:rail.scrollHeight,top:rail.dataset.overflowTop,bottom:rail.dataset.overflowBottom,dots:nav.querySelectorAll('[data-navigation-turn]').length}})(),gutter:column.getBoundingClientRect().left-nav.getBoundingClientRect().right},
       focus:document.activeElement?.outerHTML.slice(0,700),preview:document.querySelector('.pudding-turn-navigation-preview')?.innerText.slice(0,200)};
   })()`)));
@@ -55,6 +55,7 @@ async function run() {
           import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
           import {createRootRoute, createRoute, createRouter, createMemoryHistory, RouterProvider} from '@tanstack/react-router';
           import {Transcript} from '/src/components/Transcript.tsx';
+          import {queryKeys} from '/src/api/queryKeys.ts';
           import {TooltipProvider} from '/src/components/ui/tooltip.tsx';
           import {setLocale} from '/src/i18n/index.ts';
           import '/src/styles.css';
@@ -79,7 +80,7 @@ async function run() {
             ]};
           });
           const originalFetch=window.fetch;
-          window.fixture={requests:0,release:null,autoRelease:false};
+          window.fixture={limits:[],release:null,autoRelease:false};
           window.fetch=(url,options)=>{
             const target=new URL(String(url),location.href);
             if(target.pathname==='/settings')return Promise.resolve(Response.json({settings:{}}));
@@ -89,16 +90,21 @@ async function run() {
             if(target.pathname==='/sessions/'+sessionID+'/turns'){
               const before=target.searchParams.get('before');
               const end=before ? turns.findIndex(turn=>turn.id===before) : turns.length;
-              const page={turns:turns.slice(Math.max(0,end-20),end),hasMore:end>20};
-              window.fixture.requests++;
+              const limit=Number(target.searchParams.get('limit'));
+              const page={turns:turns.slice(Math.max(0,end-limit),end),hasMore:end>limit};
+              window.fixture.limits.push(limit);
               if(!before || window.fixture.autoRelease)return Promise.resolve(Response.json(page));
               return new Promise(resolve=>{window.fixture.release=()=>{window.fixture.release=null;resolve(Response.json(page));};});
             }
             return originalFetch(url,options);
           };
           const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
+          // The touch tests need a full page already mounted for repeated swipes.
+          if(params.has('preloaded'))client.setQueryData(queryKeys.turns(sessionID),{
+            pages:[{turns:turns.slice(-20),hasMore:count>20}],pageParams:[undefined],
+          });
           window.fixture.client=client;
-          function Fixture(){return h('main',{className:'pudding-conversation',style:{height:short?'400px':'640px',display:'flex',flexDirection:'column',
+          function Fixture(){return h('main',{className:'pudding-conversation',style:{height:Number(params.get('height')) || (short?400:640),display:'flex',flexDirection:'column',
             '--pudding-composer-mask-height':'24px','--pudding-composer-overlay-height':'100px'}},
             h(Transcript,{sessionID,token:'fixture-token',searchSlot:'primary',searchState:{terms:[]}}));}
           const root=createRootRoute();
@@ -150,7 +156,7 @@ async function run() {
   const url = 'http://127.0.0.1:' + vite.httpServer.address().port + '/__fixture';
   for (const count of [1, 2, 3, 4, 15, 20, 40]) {
     await window.loadURL(url + '?count=' + count);
-    await waitFor(`window.fixture?.requests > 0 && document.querySelectorAll('[data-transcript-turn-id]').length > 0`, 'small conversation loads');
+    await waitFor(`window.fixture?.limits.length > 0 && document.querySelectorAll('[data-transcript-turn-id]').length > 0`, 'small conversation loads');
     await delay(200);
     if (count <= 3) assert.equal(await js(`document.querySelector('.pudding-turn-navigation')`), null, 'one to three turns hide the rail');
     else {
@@ -158,6 +164,24 @@ async function run() {
       assert.equal(await js(`document.querySelectorAll('[data-navigation-group], .pudding-turn-navigation-pager').length`), 0, 'no bars or scroll hints when all dots fit');
     }
   }
+  // Five short replies can leave a tall viewport with no way to scroll.
+  await window.loadURL(url + '?short&height=2000');
+  await waitFor(`document.querySelector('[data-transcript-turn-id="turn-59"]') && Boolean(window.fixture.release)`, 'short replies trigger automatic loading in a tall viewport');
+  assert.equal(await js('window.fixture.viewport().scrollHeight - window.fixture.viewport().clientHeight'), 0);
+  assert.deepEqual(await js('window.fixture.limits'), [5, 20], 'fill an unscrollable viewport without a gesture');
+  await js('window.fixture.release()');
+  await waitFor('window.fixture.viewport().scrollTop > 0 && Math.abs(window.fixture.sample().bottom) < 2', 'filling the viewport keeps the newest reply visible');
+  assert.deepEqual(await js('window.fixture.limits'), [5, 20], 'stop once the viewport can scroll');
+  await window.loadURL(url + '?short&height=600');
+  await waitFor(`document.querySelector('[data-transcript-turn-id="turn-59"]') && window.fixture.viewport().scrollTop > 0`, 'scrollable first page of short replies');
+  await delay(250);
+  const distance = await js('window.fixture.viewport().scrollTop');
+  assert.ok(distance > 120 && distance < 600, 'exercise the prefetch range at ' + distance + 'px from the top');
+  assert.deepEqual(await js('window.fixture.limits'), [5], 'a scrollable first page near the top must not prefetch at rest');
+  await js(`window.fixture.viewport().dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true}))`);
+  await waitFor('Boolean(window.fixture.release)', 'start prefetching on the first upward gesture');
+  assert.deepEqual(await js('window.fixture.limits'), [5, 20]);
+  await js('window.fixture.release()');
   // A clicked group near the lower edge must be visible as a whole. Otherwise
   // every subsequent turn scrolls the rail even though the expansion is fixed.
   await window.loadURL(url + '?short&count=200');
@@ -276,7 +300,7 @@ async function run() {
   // been loaded, using the production query/reveal/virtualizer chain.
   await window.loadURL(url);
   await waitFor(`document.querySelector('[data-navigation-group]') && document.querySelector('[data-navigation-turn="turn-59"][aria-current="step"]')`, 'outline with current turn');
-  assert.equal(await js('window.fixture.requests'), 1, 'outline must not load historical message pages');
+  assert.deepEqual(await js('window.fixture.limits'), [5], 'outline must not load historical message pages');
   const beforeFirstJump = await js('window.fixture.viewport().scrollTop');
   const firstPoint = await js(`(() => {const r=document.querySelector('[data-navigation-group="turn-0"]').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);
   window.webContents.sendInputEvent({type:'mouseMove',...firstPoint});
@@ -290,7 +314,9 @@ async function run() {
   assert.ok(await js(`Boolean(document.querySelector('[data-navigation-turn="turn-0"][aria-current="step"]'))`), 'pending history cannot revert the selected page');
   assert.ok(Math.abs(await js('window.fixture.viewport().scrollTop')-beforeFirstJump)<2,'body waits for history without jumping');
   await js('window.fixture.release()');
-  await waitFor('window.fixture.requests===3 && Boolean(window.fixture.release)', 'first-page click requests the oldest page');
+  await waitFor('window.fixture.limits.length===3 && Boolean(window.fixture.release)', 'first-page click requests the next page');
+  await js('window.fixture.release()');
+  await waitFor('window.fixture.limits.length===4 && Boolean(window.fixture.release)', 'first-page click requests the oldest page');
   await js('window.fixture.release()');
   await waitFor(`window.fixture.viewport().scrollTop<=1 && window.fixture.viewport().querySelector('[data-transcript-turn-id="turn-0"]')`, 'first turn reaches the top after history loads');
   assert.ok(await js(`Boolean(document.querySelector('[data-navigation-turn="turn-0"][aria-current="step"]'))`), 'selection stays on the first dot after loading');
@@ -304,13 +330,13 @@ async function run() {
   await window.loadURL(url);
   await waitFor(`document.querySelector('[data-navigation-turn="turn-59"][aria-current="step"]')`, 'reset after first-page click');
   const beforeBoundaryJump = await js('window.fixture.viewport().scrollTop');
-  await js(`document.querySelector('[data-navigation-turn="turn-40"]').click()`);
+  await js(`document.querySelector('[data-navigation-turn="turn-55"]').click()`);
   await waitFor('Boolean(window.fixture.release)', 'load context before the first loaded turn');
   assert.ok(Math.abs(await js('window.fixture.viewport().scrollTop') - beforeBoundaryJump) < 2, 'wait for leading history without jumping to the top');
   await js('window.fixture.release()');
-  await waitFor(`window.fixture.atTurn('turn-40') && document.querySelector('[data-navigation-turn="turn-40"][aria-current="step"]')`, 'reveal the first previously loaded turn');
+  await waitFor(`window.fixture.atTurn('turn-55') && document.querySelector('[data-navigation-turn="turn-55"][aria-current="step"]')`, 'reveal the first previously loaded turn');
   await delay(300);
-  const boundaryOffset = await js(`(() => {const v=window.fixture.viewport();return v.querySelector('[data-transcript-turn-id="turn-40"]').getBoundingClientRect().top-v.getBoundingClientRect().top;})()`);
+  const boundaryOffset = await js(`(() => {const v=window.fixture.viewport();return v.querySelector('[data-transcript-turn-id="turn-55"]').getBoundingClientRect().top-v.getBoundingClientRect().top;})()`);
   assert.ok(boundaryOffset > 100, 'leading history lets the target settle inside the reading area');
   await window.loadURL(url);
   await waitFor(`document.querySelector('[data-navigation-turn="turn-59"][aria-current="step"]')`, 'reset navigation fixture');
@@ -332,7 +358,7 @@ async function run() {
   window.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:Math.round(targetPoint.x),y:Math.round(targetPoint.y)});
   window.webContents.sendInputEvent({type:'mouseMove',x:700,y:100});
   await waitFor(`window.fixture.atTurn('turn-5') && document.querySelector('[data-navigation-turn="turn-5"][aria-current="step"]')`, 'jump to unloaded turn and expand group');
-  assert.equal(await js('window.fixture.requests'), 3, 'jump loads only the required history pages');
+  assert.deepEqual(await js('window.fixture.limits'), [5, 20, 20, 20], 'jump loads only the required history pages');
   const navigation = await js(`(() => {
     const viewport=window.fixture.viewport(), row=viewport.querySelector('[data-transcript-turn-id="turn-5"]');
     const active=document.querySelector('[aria-current="step"].pudding-turn-navigation-marker');
@@ -559,7 +585,7 @@ async function verifyTouchReading(url) {
     type, touchPoints: y === undefined ? [] : [{ x: 180, y }],
   });
   const load = async query => {
-    await window.loadURL(url + query);
+    await window.loadURL(url + query + '&preloaded');
     await driver.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: true });
     await waitFor('window.fixture?.viewport()?.scrollTop > 500 && !window.fixture.sample().jump', 'narrow transcript at latest');
   };
@@ -655,8 +681,12 @@ async function verifyMobileJump() {
   };
   try {
     await debuggerAPI.sendCommand('Emulation.setTouchEmulationEnabled', {enabled:true});
-    await swipe();
-    const gaps = await js(`(async () => {
+    const jumpDuringFling = async motion => {
+      await debuggerAPI.sendCommand('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: motion }],
+      });
+      await swipe();
+      return js(`(async () => {
       const viewport = window.fixture.viewport();
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       const lift = viewport.scrollTop, start = performance.now();
@@ -665,16 +695,29 @@ async function verifyMobileJump() {
         if (!document.querySelector('[data-transcript-jump-latest]') || viewport.scrollTop === 0) throw Error('no active fling');
         if (performance.now() - start > 1000) throw Error('no momentum after lift');
       }
-      document.querySelector('[data-transcript-jump-latest]').click();
       const gap = () => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-      const gaps = [];
+      const initial = gap(), gaps = [];
+      document.querySelector('[data-transcript-jump-latest]').click();
       const onScroll = event => { if (event.target === viewport) gaps.push(gap()); };
       document.addEventListener('scroll', onScroll, true);
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        while (gap() >= 2 && performance.now() - start < 1000) { await frame(); gaps.push(gap()); }
+      }
+      const settled = gaps.length;
       for (let i=0; i<20; i++) { await frame(); gaps.push(gap()); }
       document.removeEventListener('scroll', onScroll, true);
-      return gaps;
+      return { initial, gaps, settled };
     })()`);
-    assert.ok(gaps.every(gap => Math.abs(gap) < 2), 'no residual fling offsets after jump: '+gaps);
+    };
+    // Reduced motion jumps immediately. The default smooth jump must cancel
+    // momentum too, moving only toward the latest turn until it settles.
+    const smooth = await jumpDuringFling('no-preference');
+    assert.ok(smooth.gaps.some(gap => gap > 2 && gap < smooth.initial), 'smooth jump has intermediate frames');
+    assert.ok(smooth.gaps.every((gap, i) => gap <= (smooth.gaps[i-1] ?? smooth.initial) + 1), 'smooth jump never drifts backwards: '+smooth.gaps);
+    assert.ok(smooth.gaps.slice(smooth.settled).every(gap => Math.abs(gap) < 2), 'smooth jump stays at latest: '+smooth.gaps);
+    // The immediate drag below targets the thumb at its final position.
+    const instant = await jumpDuringFling('reduce');
+    assert.ok(instant.gaps.every(gap => Math.abs(gap) < 2), 'no residual fling offsets after jump: '+instant.gaps);
     await swipe();
     await waitFor('window.fixture.sample().bottom >= 100 && window.fixture.sample().jump', 'a fresh swipe can read history');
     await debuggerAPI.sendCommand('Emulation.setTouchEmulationEnabled', {enabled:false});

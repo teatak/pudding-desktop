@@ -10,7 +10,9 @@ import { ChevronDown, ChevronRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
+import { formatModelLabel } from "@/lib/model";
 import { cn } from "@/lib/utils";
+import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 
 type ContextUsageRingProps = {
   token: string;
@@ -18,6 +20,10 @@ type ContextUsageRingProps = {
 };
 
 const lastUsageLabels = { request: "usage.lastRequest", turn: "usage.lastTurnTotal" } as const;
+const roleUsageLabels = { planner: "picker.planner", executor: "picker.executor" } as const;
+
+type UsageTokens = NonNullable<SessionUsage["lastTurnUsage"]>;
+type RoleUsage = NonNullable<SessionUsage["lastTurnRoleUsage"]>[number];
 
 export function ContextUsageRing({ token, sessionID }: ContextUsageRingProps) {
   const { t } = useI18n();
@@ -95,6 +101,7 @@ function UsagePanel({
     outputContentTokens: usage.lastOutputContentTokens,
     outputReasoningTokens: usage.lastOutputReasoningTokens,
   } : usage.lastTurnUsage;
+  const lastTotal = last ? inputTokens(last) + outputTokens(last) : null;
   const lastLabel = usage.lastTurnUsage !== undefined ? "usage.lastTurnTotal"
     : usage.lastUsageScope ? lastUsageLabels[usage.lastUsageScope] : "usage.lastReported";
   const compactPercent =
@@ -172,7 +179,11 @@ function UsagePanel({
           ) : null}
         </div>
       </div>
-      <UsageSection label={t(lastLabel)} tokens={last} />
+      {usage.lastTurnRoleUsage?.length ? (
+        usage.lastTurnRoleUsage.map(role => <RoleUsageSection key={role.role} turnTotal={lastTotal} usage={role} />)
+      ) : (
+        <UsageSection label={t(lastLabel)} tokens={last} />
+      )}
       <UsageSection label={t("usage.sessionCumulative")} tokens={{
         inputUncachedTokens: usage.cumulativeInputUncachedTokens,
         inputCachedTokens: usage.cumulativeInputCachedTokens,
@@ -184,34 +195,107 @@ function UsagePanel({
   );
 }
 
-function UsageSection({ label, tokens }: { label: string; tokens: NonNullable<SessionUsage["lastTurnUsage"]> | null }) {
-  const { t } = useI18n();
-  if (tokens === null) {
-    return (
-      <section aria-label={label} className="border-t px-3 py-2.5">
-        <SectionHeader className="mb-1.5" value={null}>{label}</SectionHeader>
-        <p className="text-muted-foreground">{t("usage.notReported")}</p>
-      </section>
-    );
-  }
-  const input = tokens.inputUncachedTokens + tokens.inputCachedTokens + tokens.cacheCreationTokens;
-  const output = tokens.outputContentTokens + tokens.outputReasoningTokens;
+function UsageSection({ label, modelName, notReportedLabel, tokens, turnTotal }: {
+  label: string;
+  modelName?: string;
+  notReportedLabel?: string;
+  tokens: UsageTokens | null;
+  turnTotal?: number | null;
+}) {
+  const { locale, t } = useI18n();
+  const input = tokens ? inputTokens(tokens) : 0;
+  const output = tokens ? outputTokens(tokens) : 0;
+  const total = tokens ? input + output : null;
+  const share = total !== null && turnTotal !== undefined ? formatUsageShare(total, turnTotal, locale) : undefined;
   return (
-    <section aria-label={label} className="border-t px-3 py-2.5">
-      <SectionHeader className="mb-1.5" value={input + output}>{label}</SectionHeader>
-      <div className="space-y-0.5">
-        <CollapsibleUsageGroup label={t("usage.inputTotal")} value={input} subtle>
-          <UsageRow label={t("usage.cacheMiss")} value={tokens.inputUncachedTokens} muted indent />
-          {tokens.cacheCreationTokens > 0 && <UsageRow label={t("usage.cacheWrite")} value={tokens.cacheCreationTokens} muted indent />}
-          <UsageRow label={t("usage.cacheHit")} value={tokens.inputCachedTokens} muted indent />
-        </CollapsibleUsageGroup>
-        <CollapsibleUsageGroup label={t("usage.outputTotal")} value={output} subtle>
-          <UsageRow label={t("usage.outputContent")} value={tokens.outputContentTokens} muted indent />
-          <UsageRow label={t("usage.outputReasoning")} value={tokens.outputReasoningTokens} muted indent />
-        </CollapsibleUsageGroup>
-      </div>
+    <section aria-description={modelName} aria-label={label} className="border-t px-3 py-2.5">
+      <SectionHeader className="mb-1.5" share={share} value={total}>
+        {modelName ? <AppTooltip content={modelName} side="top"><span>{label}</span></AppTooltip> : label}
+      </SectionHeader>
+      {tokens ? (
+        <div className="space-y-0.5">
+          <CollapsibleUsageGroup label={t("usage.inputTotal")} value={input} subtle>
+            <InputUsageDetails tokens={tokens} />
+          </CollapsibleUsageGroup>
+          <CollapsibleUsageGroup label={t("usage.outputTotal")} value={output} subtle>
+            <OutputUsageDetails tokens={tokens} />
+          </CollapsibleUsageGroup>
+        </div>
+      ) : (
+        <p className="text-muted-foreground">{notReportedLabel ?? t("usage.notReported")}</p>
+      )}
     </section>
   );
+}
+
+function RoleUsageSection({ turnTotal, usage }: { turnTotal: number | null; usage: RoleUsage }) {
+  const { locale, t } = useI18n();
+  const { role, model, tokens } = usage;
+  const displayName = useModelDisplayNameStore(state => resolveModelDisplayName(state.byKey, usage.provider, model));
+  if (role === "other") {
+    if (!tokens) return null;
+    const input = inputTokens(tokens);
+    const output = outputTokens(tokens);
+    const total = input + output;
+    const share = formatUsageShare(total, turnTotal, locale);
+    return (
+      <div className="px-3 pb-2.5">
+        <CollapsibleUsageGroup label={`${t("usage.otherUsage")} ${share}`} value={total} subtle>
+          <UsageRow label={t("usage.inputTotal")} value={input} indent />
+          <InputUsageDetails tokens={tokens} />
+          <UsageRow label={t("usage.outputTotal")} value={output} indent />
+          <OutputUsageDetails tokens={tokens} />
+        </CollapsibleUsageGroup>
+      </div>
+    );
+  }
+  return (
+    <UsageSection
+      label={t("usage.roleLastTurnTotal", { role: t(roleUsageLabels[role]) })}
+      modelName={model ? formatModelLabel(model, displayName) : undefined}
+      notReportedLabel={t("usage.modelNotReported")}
+      tokens={tokens}
+      turnTotal={turnTotal}
+    />
+  );
+}
+
+function InputUsageDetails({ tokens }: { tokens: UsageTokens }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <UsageRow label={t("usage.cacheMiss")} value={tokens.inputUncachedTokens} muted indent />
+      {tokens.cacheCreationTokens > 0 && <UsageRow label={t("usage.cacheWrite")} value={tokens.cacheCreationTokens} muted indent />}
+      <UsageRow label={t("usage.cacheHit")} value={tokens.inputCachedTokens} muted indent />
+    </>
+  );
+}
+
+function OutputUsageDetails({ tokens }: { tokens: UsageTokens }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <UsageRow label={t("usage.outputContent")} value={tokens.outputContentTokens} muted indent />
+      <UsageRow label={t("usage.outputReasoning")} value={tokens.outputReasoningTokens} muted indent />
+    </>
+  );
+}
+
+function inputTokens(tokens: UsageTokens) {
+  return tokens.inputUncachedTokens + tokens.inputCachedTokens + tokens.cacheCreationTokens;
+}
+
+function outputTokens(tokens: UsageTokens) {
+  return tokens.outputContentTokens + tokens.outputReasoningTokens;
+}
+
+function formatUsageShare(value: number, total: number | null, locale: string) {
+  if (!total) return "—";
+  const share = value / total;
+  const percent = new Intl.NumberFormat(locale, { style: "percent" });
+  if (share > 0 && share < 0.01) return `<${percent.format(0.01)}`;
+  if (share > 0.99 && share < 1) return `>${percent.format(0.99)}`;
+  return percent.format(share);
 }
 
 function EmptyPanel({ loading }: { loading: boolean }) {
@@ -219,10 +303,23 @@ function EmptyPanel({ loading }: { loading: boolean }) {
   return <div className="p-3 text-xs text-muted-foreground">{loading ? t("common.loading") : t("usage.unavailable")}</div>;
 }
 
-function SectionHeader({ children, className, value }: { children: ReactNode; className?: string; value?: number | null }) {
+function SectionHeader({ children, className, share, value }: {
+  children: ReactNode;
+  className?: string;
+  share?: string;
+  value?: number | null;
+}) {
   return (
     <h3 className={cn("grid min-h-6 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm font-semibold text-foreground", className)}>
-      <span>{children}</span>
+      <span>
+        {children}
+        {share !== undefined && (
+          <>
+            {" "}
+            <span className="ml-1 whitespace-nowrap text-xs font-medium tabular-nums text-muted-foreground">{share}</span>
+          </>
+        )}
+      </span>
       {value !== undefined && <span className="text-right tabular-nums">{value === null ? "--" : <TokenValue value={value} />}</span>}
     </h3>
   );
@@ -237,29 +334,25 @@ function CollapsibleUsageGroup({ children, label, subtle = false, value }: {
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
 
-  const button = (
-    <button
-      aria-expanded={open}
-      className={cn(
-        "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm text-left leading-[18px] hover:text-foreground",
-        subtle && "text-foreground/70",
-      )}
-      type="button"
-      onClick={() => setOpen(current => !current)}
-    >
-      <span className="flex min-w-0 items-center gap-1.5 truncate">
-        <span className="truncate">{label}</span>
-        <Chevron aria-hidden="true" className="ml-1 size-3 shrink-0 text-muted-foreground" />
-      </span>
-      <span className={cn("text-right font-medium tabular-nums", subtle ? "text-foreground/70" : "text-foreground/90")}>
-        <TokenValue value={value} />
-      </span>
-    </button>
-  );
-
   return (
     <div className="space-y-0.5">
-      {button}
+      <button
+        aria-expanded={open}
+        className={cn(
+          "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm text-left leading-[18px] hover:text-foreground",
+          subtle && "text-foreground/70",
+        )}
+        type="button"
+        onClick={() => setOpen(current => !current)}
+      >
+        <span className="flex min-w-0 items-center gap-1.5 truncate">
+          <span className="truncate">{label}</span>
+          <Chevron aria-hidden="true" className="ml-1 size-3 shrink-0 text-muted-foreground" />
+        </span>
+        <span className={cn("text-right font-medium tabular-nums", subtle ? "text-foreground/70" : "text-foreground/90")}>
+          <TokenValue value={value} />
+        </span>
+      </button>
       {open && <dl className="space-y-0.5">{children}</dl>}
     </div>
   );

@@ -3269,6 +3269,290 @@ test('a dialog interrupts the queue and prevents resumed continuations from send
   assert.equal(await host.runCommand(slot,()=>42),42);
 });
 
+async function popupFixture(t, markup, {frame = false} = {}) {
+  const {JSDOM} = require('../../web/node_modules/jsdom');
+  const {host, contents, request} = await recoveryFixture(t);
+  const {window:mainWindow} = new JSDOM(frame ? `
+    <style>* { rotate:none; perspective:none; scale:none; transform:none; }</style>
+    <div role="dialog"><iframe></iframe></div>` : markup,
+  {url:contents.url, runScripts:'outside-only', pretendToBeVisual:true});
+  t.after(() => mainWindow.close());
+  const iframe = frame ? mainWindow.document.querySelector('iframe') : null;
+  const window = iframe ? iframe.contentWindow : mainWindow;
+  const {document} = window;
+  if (iframe) document.body.innerHTML = markup;
+  window.CSS = {escape:value => value};
+  window.focus = () => {};
+  window.HTMLElement.prototype.scrollIntoView = () => {};
+  window.HTMLElement.prototype.getBoundingClientRect = function () {
+    const x = Number(this.dataset.x ?? 0);
+    return {x, y:0, width:40, height:20, left:x, top:0, right:x+40, bottom:20};
+  };
+  document.elementFromPoint = x => [...document.querySelectorAll('[data-x]')]
+    .find(el => el.getBoundingClientRect().left <= x && x < el.getBoundingClientRect().right);
+  const reads = new EventEmitter();
+  const query = document.querySelectorAll.bind(document);
+  document.querySelectorAll = selector => {
+    const result = query(selector);
+    reads.emit(selector);
+    return result;
+  };
+  const debug = contents.debugger;
+  const send = debug.sendCommand.bind(debug);
+  let emulated = false, hostFocus = 'composer';
+  const ended = [];
+  host.onAutomationStart = event => {
+    if (['click', 'hover', 'press-key'].includes(event.action)) hostFocus = 'webview';
+    return true;
+  };
+  host.onAutomationEnd = event => {
+    hostFocus = 'composer';
+    ended.push(event.action);
+  };
+  Object.defineProperty(document, 'hasFocus', {value:() => emulated});
+  debug.sendCommand = async (method, params) => {
+    const result = await send(method, params);
+    if (method === 'Runtime.evaluate') return {result:{value:await mainWindow.eval(params.expression)}};
+    if (method === 'Emulation.setFocusEmulationEnabled') {
+      emulated = params.enabled;
+      if (!emulated) window.dispatchEvent(new window.Event('blur'));
+    }
+    if (method === 'Input.dispatchMouseEvent') {
+      assert.equal(hostFocus, 'webview');
+      assert.equal(emulated, true);
+      const x = params.x - (iframe?.getBoundingClientRect().left ?? 0);
+      const target = document.elementFromPoint(x, params.y);
+      if (params.type === 'mouseMoved') target.dispatchEvent(new window.MouseEvent('mousemove', {bubbles:true}));
+      if (params.type === 'mousePressed') target.focus();
+      if (params.type === 'mouseReleased') target.click();
+    }
+    if (method === 'Input.dispatchKeyEvent' && params.type !== 'keyUp') {
+      assert.equal(hostFocus, 'webview');
+      assert.equal(emulated, true);
+      document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', {key:params.key, bubbles:true}));
+    }
+    return result;
+  };
+  if (iframe) {
+    const rect = {x:100, y:0, left:100, top:0, right:400, bottom:200, width:300, height:200};
+    iframe.getBoundingClientRect = () => rect;
+    iframe.parentElement.getBoundingClientRect = () => rect;
+    iframe.scrollIntoView = () => {};
+    Object.defineProperties(iframe, {offsetWidth:{value:rect.width}, offsetHeight:{value:rect.height}});
+    mainWindow.document.elementFromPoint = (x, y) =>
+      x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom ? iframe : null;
+    const parent = {frameTreeNodeId:11, processId:5, routingId:3, isDestroyed:()=>false, executeJavaScript:expression=>mainWindow.eval(expression)};
+    const target = {frameTreeNodeId:12, processId:5, routingId:4, parent, isDestroyed:()=>false, executeJavaScript:expression=>window.eval(expression)};
+    parent.framesInSubtree = [parent, target];
+    contents.mainFrame = parent;
+    request.frameID = 'frame:12:5:4';
+  }
+  contents.executeJavaScript = async () => {};
+  const png = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47]).copy(png);
+  png.writeUInt32BE(800, 16);
+  png.writeUInt32BE(600, 20);
+  contents.capturePage = async () => ({toPNG:() => png});
+  const focus = () => debug.commands.filter(c => c.method === 'Emulation.setFocusEmulationEnabled').map(c => c.params.enabled);
+  const assertHostRestored = () => {
+    assert.equal(hostFocus, 'composer');
+    assert.equal(contents.getBackgroundThrottling(), true);
+    assert.equal(contents.hostWebContents.getBackgroundThrottling(), true);
+  };
+  const nextRead = selector => new Promise(resolve => reads.once(selector, resolve));
+  return {host, contents, request, document, window, focus, ended, assertHostRestored, nextRead};
+}
+
+async function menuFixture(t, options) {
+  const fixture = await popupFixture(t, `
+    <button id="disclosure" data-x="10" aria-expanded="false" aria-controls="details">Details</button>
+    <ol id="details" hidden><li>Local item</li></ol>
+    <button id="no-menu" data-x="60" aria-haspopup="menu">Unavailable menu</button>
+    <div role="menu" id="unrelated">Unrelated menu</div>
+    <button id="open-menu" data-x="110" aria-haspopup="menu" aria-expanded="false">Open menu</button>
+    <div role="menu" id="menu" hidden><button id="menu-item" role="menuitem" data-x="160">Choose</button></div>`, options);
+  const {document, window, host, request} = fixture;
+  const disclosure = document.querySelector('#disclosure'), details = document.querySelector('#details');
+  disclosure.onclick = () => {
+    details.hidden = !details.hidden;
+    disclosure.setAttribute('aria-expanded', String(!details.hidden));
+  };
+  const menu = document.querySelector('#menu'), opener = document.querySelector('#open-menu');
+  const item = document.querySelector('#menu-item');
+  const close = () => opener.setAttribute('aria-expanded', 'false');
+  opener.onclick = () => window.requestAnimationFrame(() => {
+    if (!menu.hidden) { close(); return; }
+    menu.hidden = false;
+    opener.setAttribute('aria-expanded', 'true');
+  });
+  item.onclick = () => { item.dataset.chosen = 'true'; close(); };
+  window.addEventListener('blur', () => { close(); menu.hidden = true; });
+  const open = () => host.click({...request, selector:'#open-menu'});
+  return {...fixture, open, menu, item};
+}
+
+test('explicit frame clicks inside an outer dialog only retain focus for the frame menu', async t => {
+  const {host, request, document, window, open, menu, item, focus, assertHostRestored} = await menuFixture(t, {frame:true});
+  const outerDialog = window.frameElement.closest('[role="dialog"]');
+  let clicks = 0;
+  document.querySelector('#disclosure').addEventListener('click', () => { clicks++; });
+
+  const {result} = await host.click({...request, selector:'#disclosure'});
+  assert.equal(result.delivered, true);
+  assert.equal(result.frameID, request.frameID);
+  assert.equal(clicks, 1);
+  assert.equal(document.querySelector('#details').hidden, false);
+  assert.equal(outerDialog.hidden, false);
+  assert.deepEqual(focus(), [true, false]);
+  assertHostRestored();
+
+  assert.equal((await open()).result.delivered, true);
+  assert.equal(menu.hidden, false);
+  assert.deepEqual(focus(), [true, false, true]);
+  assertHostRestored();
+
+  await host.click({...request, selector:'#menu-item'});
+  assert.equal(item.dataset.chosen, 'true');
+  assert.equal(menu.hidden, true);
+  assert.equal(outerDialog.hidden, false);
+  assert.deepEqual(focus(), [true, false, true, false]);
+  assertHostRestored();
+});
+
+test('only an open related menu can retain guest focus after click, hover and keyboard input', async t => {
+  const {host, request, document, open, menu, item, focus, assertHostRestored} = await menuFixture(t);
+  await host.click({...request, selector:'#disclosure'});
+  assert.equal(document.querySelector('#details').hidden, false);
+  await host.click({...request, selector:'#no-menu'});
+  assert.equal(document.querySelector('#unrelated').hidden, false);
+  assert.deepEqual(focus(), [true, false, true, false]);
+
+  const click = await open();
+  assert.equal(click.result.delivered, true);
+  assert.equal('popupCandidate' in click.result, false);
+  assert.equal(menu.hidden, false);
+  assertHostRestored();
+  let hovered = false;
+  item.addEventListener('mousemove', () => { hovered = true; });
+  await host.hover({...request, selector:'#menu-item'});
+  assert.equal(hovered, true);
+  assertHostRestored();
+  await host.pressKey({...request, key:'ArrowDown'});
+  assertHostRestored();
+  assert.deepEqual(focus(), [true, false, true, false, true]);
+  const choice = (await host.observe({...request, include:'controls'})).elements.find(el => el.selector === '#menu-item');
+  await host.click({...request, selector:choice.ref});
+  assert.equal(item.dataset.chosen, 'true');
+  assert.equal(menu.hidden, true);
+  assert.deepEqual(focus(), [true, false, true, false, true, false]);
+  assertHostRestored();
+
+  await open();
+  await open();
+  assert.equal(menu.hidden, true, 'toggling the trigger shut releases guest focus');
+  assert.deepEqual(focus().slice(-2), [true, false]);
+});
+
+test('observe, screenshot and successful wait extend only guest focus to the next idle deadline', async t => {
+  const {host, request, open, focus, ended, assertHostRestored} = await menuFixture(t);
+  await open();
+  t.mock.timers.enable({apis:['setTimeout','Date'], now:Date.now()});
+  const observe = () => host.observe({...request, include:'controls'});
+  await observe();
+  t.mock.timers.tick(10_000);
+  await observe();
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(focus(), [true]);
+  assert.equal((await host.screenshot(request)).width, 800);
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(focus(), [true]);
+  assert.equal((await host.wait({...request, condition:'visible', selector:'#menu-item'})).result.matched, true);
+  t.mock.timers.tick(14_999);
+  assert.deepEqual(focus(), [true]);
+  assert.deepEqual(ended, ['click', 'observe', 'observe', 'screenshot']);
+  assertHostRestored();
+  t.mock.timers.tick(1);
+  assert.deepEqual(focus(), [true, false]);
+});
+
+test('keyboard popup focus in an explicit frame clears on Escape, input failure and user takeover', async t => {
+  const {host, contents, request, document, window, focus, assertHostRestored} = await popupFixture(t, `
+    <button id="combo" role="combobox" aria-expanded="false" aria-controls="choices">Choices</button>
+    <div id="choices" role="listbox" hidden><div role="option">First</div></div>`, {frame:true});
+  const combo = document.querySelector('#combo'), list = document.querySelector('#choices');
+  const show = open => { combo.setAttribute('aria-expanded', String(open)); list.hidden = !open; };
+  combo.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) show(true); });
+  window.addEventListener('blur', () => show(false));
+  const key = key => host.pressKey({...request, selector:'#combo', key});
+  await key('Enter');
+  assert.equal(list.hidden, false);
+  assert.deepEqual(focus(), [true]);
+  assertHostRestored();
+  await key('Escape');
+  assert.deepEqual(focus(), [true, false]);
+  await key('Space');
+  const prepare = host.onAutomationStart;
+  host.onAutomationStart = () => false;
+  await assert.rejects(host.hover({...request, selector:'#missing'}), /preparation failed/);
+  assert.deepEqual(focus(), [true, false, true, false]);
+  host.onAutomationStart = prepare;
+  await key('Enter');
+  contents.emit('before-mouse-event', {}, {type:'mouseDown'});
+  assert.deepEqual(focus(), [true, false, true, false, true, false]);
+});
+
+test('failed waits release the popup focus they extended and preserve the reported error', async t => {
+  const {host, request, open, focus, nextRead, assertHostRestored} = await menuFixture(t);
+  const wait = options => host.wait({...request, condition:'visible', selector:'#missing', ...options});
+  await open();
+  await assert.rejects(wait({timeoutMs:60}), {code:'browser_wait_timeout'});
+  assert.deepEqual(focus(), [true, false]);
+
+  await open();
+  const controller = new AbortController();
+  const read = nextRead('#missing');
+  const pending = runBrowserOperation(controller.signal, () => wait());
+  const rejected = assert.rejects(pending, {code:'browser_operation_cancelled'});
+  await read;
+  controller.abort();
+  await rejected;
+  assert.deepEqual(focus(), [true, false, true, false]);
+
+  await open();
+  await assert.rejects(wait({selector:'['}), /invalid selector/);
+  assert.deepEqual(focus(), [true, false, true, false, true, false]);
+  assertHostRestored();
+});
+
+test('an older wait cannot release guest focus retained by later input', async t => {
+  const {host, request, open, focus, nextRead} = await menuFixture(t);
+  await open();
+  const controller = new AbortController();
+  const firstRead = nextRead('#missing');
+  const pending = runBrowserOperation(controller.signal, () => host.wait({...request, condition:'visible', selector:'#missing'}));
+  const rejected = assert.rejects(pending, {code:'browser_operation_cancelled'});
+  await firstRead;
+  await host.pressKey({...request, key:'ArrowDown'});
+  await nextRead('#missing');
+  controller.abort();
+  await rejected;
+  assert.deepEqual(focus(), [true]);
+  await host.pressKey({...request, key:'Escape'});
+  assert.deepEqual(focus(), [true, false]);
+});
+
+test('observation and screenshot failures release retained guest focus', async t => {
+  const {host, contents, request, open, focus, assertHostRestored} = await menuFixture(t);
+  await open();
+  await assert.rejects(host.observe({...request, frameID:'frame:13:5:4'}), {code:'browser_frame_expired'});
+  assert.deepEqual(focus(), [true, false]);
+  await open();
+  contents.capturePage = async () => { throw new Error('capture backend rejected'); };
+  await assert.rejects(host.screenshot(request), {code:'browser_screenshot_capture_failed'});
+  assert.deepEqual(focus(), [true, false, true, false]);
+  assertHostRestored();
+});
+
 test('page focus emulation is released on errors, cancellation and partial setup failure', async () => {
   const {runBrowserOperation,checkCancellation}=require('../browser-operation.cjs');
   for(const mode of ['success','failure','cancel','setup-failure','destroyed']) {

@@ -1,5 +1,5 @@
 import { currentContentToolName } from "./contentToolCompat";
-import { acpToolDisplayMetadata, ANTIGRAVITY_EXIT_PLAN_MODE, PUDDING_EXIT_PLAN_MODE } from "./acpToolPresentation";
+import { acpToolDisplayMetadata } from "./acpToolPresentation";
 import {
   Archive,
   RotateCcw,
@@ -82,10 +82,14 @@ type ToolDisplayMetadata = {
   descriptionKey?: ToolDescriptionKey;
 };
 
+export const PUDDING_HANDOFF_EXECUTION = "builtin_handoff_execution";
+export const PUDDING_SUBMIT_REVIEW = "builtin_submit_review";
+
 // UI-only metadata. Never send these descriptions to the model or MCP server.
 export const toolDisplayMetadata: Record<string, ToolDisplayMetadata> = {
   ...acpToolDisplayMetadata,
-  [PUDDING_EXIT_PLAN_MODE]: acpToolDisplayMetadata[ANTIGRAVITY_EXIT_PLAN_MODE],
+  [PUDDING_HANDOFF_EXECUTION]: { icon: FileOutput, nameKey: "transcript.toolHandoffExecution" },
+  [PUDDING_SUBMIT_REVIEW]: { icon: FileInput, nameKey: "transcript.toolSubmitReview" },
   builtin_graphql_request: { icon: GraphQLIcon, nameKey: "transcript.toolGraphQLRequest", descriptionKey: "tools.description.builtin_graphql_request" },
   builtin_graphql_introspect: { icon: ScanSearch, nameKey: "transcript.toolGraphQLIntrospect", descriptionKey: "tools.description.builtin_graphql_introspect" },
   builtin_graphql_search: { icon: Search, nameKey: "transcript.toolGraphQLSearch", descriptionKey: "tools.description.builtin_graphql_search" },
@@ -116,7 +120,7 @@ export const toolDisplayMetadata: Record<string, ToolDisplayMetadata> = {
   builtin_attachment_export: { icon: FileOutput, nameKey: "transcript.toolAttachmentExport", descriptionKey: "tools.description.builtin_attachment_export" },
   builtin_attachment_present: { icon: Paperclip, nameKey: "transcript.toolAttachmentPresent", descriptionKey: "tools.description.builtin_attachment_present" },
   builtin_file_search: { icon: Search, nameKey: "transcript.toolFileSearch", descriptionKey: "tools.description.builtin_file_search" },
-  builtin_file_slice: { icon: BookOpenCheck, nameKey: "transcript.toolFileSlice", descriptionKey: "tools.description.builtin_file_slice" },
+  builtin_file_slice: { icon: BookOpenCheck, nameKey: "transcript.toolFileRead", descriptionKey: "tools.description.builtin_file_slice" },
   builtin_file_stat: { icon: Info, nameKey: "transcript.toolFileStat", descriptionKey: "tools.description.builtin_file_stat" },
   builtin_file_write: { icon: FilePenLine, nameKey: "transcript.toolFileWrite", descriptionKey: "tools.description.builtin_file_write" },
   builtin_media_read: { icon: Paperclip, nameKey: "transcript.toolMediaRead", descriptionKey: "tools.description.builtin_media_read" },
@@ -218,6 +222,7 @@ export const toolDisplayMetadata: Record<string, ToolDisplayMetadata> = {
 
 // Display existing canonical history; these are not callable-tool aliases.
 const historicalToolNames: Record<string, string> = {
+  builtin_exit_plan_mode: PUDDING_HANDOFF_EXECUTION,
   request_capability: "builtin_request_capability",
   builtin_app_load: "builtin_plugin_load",
   builtin_app_unload: "builtin_plugin_unload",
@@ -271,8 +276,10 @@ function metadataFor(name: string | undefined) {
   return current ? toolDisplayMetadata[current] : undefined;
 }
 
-const puddingHostServerPattern = /^pudding_host_(?:[0-9a-f]{16}|[0-9a-hjkmnp-tv-z]{12})$/;
-const puddingHostToolNamePattern = /^(?:codex\.|antigravity\.mcp_pudding_host_(?:[0-9a-f]{16}|[0-9a-hjkmnp-tv-z]{12})_)(\w+)$/;
+// Older Antigravity transcripts include a connection ID in the host name.
+const puddingHostServer = "pudding_host(?:_(?:[0-9a-f]{16}|[0-9a-hjkmnp-tv-z]{12}))?";
+const puddingHostServerPattern = new RegExp(`^${puddingHostServer}$`);
+const puddingHostToolNamePattern = new RegExp(String.raw`^(?:codex\.|antigravity\.mcp_${puddingHostServer}_)(\w+)$`);
 
 function recordArg(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === "string") {

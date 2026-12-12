@@ -71,8 +71,8 @@ import { AntigravityWarningRow, parseAntigravityWarning } from "./TurnErrorRow";
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
-import { currentDisplayToolName, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
-import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, PUDDING_EXIT_PLAN_MODE, antigravityPlanMarkdown } from "@/lib/acpToolPresentation";
+import { currentDisplayToolName, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
+import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, markdownToolSummary } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
 
@@ -688,7 +688,9 @@ export function isToolActivityPhase(phase: TurnPhaseState["phase"] | undefined) 
 }
 
 function canCarryToolFollowup(tool: { name?: string; phase?: string; resultOk?: boolean; summaryKind?: string }) {
-  return tool.name !== PUDDING_EXIT_PLAN_MODE && tool.phase !== "error" && tool.resultOk !== false && tool.summaryKind !== "cancelled";
+  const name = currentDisplayToolName(tool.name);
+  return name !== PUDDING_HANDOFF_EXECUTION && name !== PUDDING_SUBMIT_REVIEW &&
+    tool.phase !== "error" && tool.resultOk !== false && tool.summaryKind !== "cancelled";
 }
 
 export function partsFromOverlay(
@@ -741,7 +743,7 @@ export function partsFromOverlay(
         const unblocked = !pending || pending.status === "approved";
         // Core keeps this call open for the executor's receipt. Show the plan
         // immediately and leave activity and elapsed time to the actual work.
-        const phase = part.name === PUDDING_EXIT_PLAN_MODE && part.phase === "running" ? undefined : part.phase;
+        const phase = part.phase === "running" && currentDisplayToolName(part.name) === PUDDING_HANDOFF_EXECUTION ? undefined : part.phase;
         const carriesTurnActivity = index === lastToolIndex && isToolActivityPhase(activePhaseName) && unblocked && canCarryToolFollowup(part);
         const active = activePhaseName !== undefined && unblocked &&
           (phase === "running" || phase === "streaming_args" || ((activePhaseName === "awaiting_followup" || hiddenToolActive) && carriesTurnActivity));
@@ -1397,6 +1399,20 @@ function processToolGroupLabel(group: ProcessToolGroup, t: (key: string) => stri
   return translated && translated !== group.i18nKey ? translated : group.fallbackName || t("transcript.tool");
 }
 
+function toolMarkdown(name: string, args: unknown, output: unknown, t: (key: string) => string) {
+  if (name === ANTIGRAVITY_EXIT_PLAN_MODE || currentDisplayToolName(name) === PUDDING_HANDOFF_EXECUTION) {
+    return antigravityPlanMarkdown(normalizeRawToolValue(args), output);
+  }
+  if (name !== PUDDING_SUBMIT_REVIEW) return;
+  const input = asPlainRecord(normalizeRawToolValue(args));
+  const summary = input?.summary;
+  const text = Array.isArray(summary) && summary.every(line => typeof line === "string") ? summary.join("\n") : summary;
+  if (typeof text !== "string" || !text.trim()) return;
+  const remaining = input?.remaining;
+  if (!Array.isArray(remaining) || !remaining.length || !remaining.every(item => typeof item === "string")) return text;
+  return `${text}\n\n### ${t("transcript.handoffRemaining")}\n\n- ${remaining.join("\n- ")}`;
+}
+
 function ToolUsePart({
   defaultOpen,
   part,
@@ -1419,9 +1435,7 @@ function ToolUsePart({
   const result = useMemo(() => formatToolResult(part.resultContent), [part.resultContent]);
   const liveResult = result;
   const toolName = part.name || part.resultName || "";
-  const plan = toolName === ANTIGRAVITY_EXIT_PLAN_MODE || toolName === PUDDING_EXIT_PLAN_MODE
-    ? antigravityPlanMarkdown(normalizeRawToolValue(part.argsText || part.args), result?.value)
-    : undefined;
+  const markdown = toolMarkdown(toolName, part.argsText || part.args, result?.value, t);
   const mcpCall = part.mcpCall ?? (partHostToolKind(part) ? part : undefined);
   const baseTitle = toolDisplayName(toolName, t("transcript.tool"), t, part.argsText || part.args);
   const codeTool = isCodeToolName(toolName);
@@ -1431,7 +1445,7 @@ function ToolUsePart({
   const elapsed = useElapsedDuration(part.startedAt, locale);
   const Icon = toolPartIcon(part);
   const appID = computerToolAppID(part);
-  const title = toolTitle(part, liveResult, baseTitle, elapsed, t, plan);
+  const title = toolTitle(part, liveResult, baseTitle, elapsed, t, markdown);
   const activityActive = isExecutingTool(part) || (showActivitySpinner ?? part.active ?? false);
   const failed = toolFailed(part);
   const missingPath = codeTool && isMissingPathResult(result?.value);
@@ -1443,7 +1457,7 @@ function ToolUsePart({
     if (!computerUseProcessToolNames.has(toolName)) return "";
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);
-  const showDetails = codeTool || hasMediaPreview || Boolean(observationDetails) || Boolean(plan);
+  const showDetails = codeTool || hasMediaPreview || Boolean(observationDetails) || Boolean(markdown);
   const nativeQuestionPending = toolName === "antigravity.ask_question" && part.resultOk === undefined && !result && !failed;
   if ((toolName === "builtin_request_user_input" || nativeQuestionPending) && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
@@ -1487,16 +1501,16 @@ function ToolUsePart({
       open={open}
       shimmerTitle={activityActive}
       summary={title.summary || undefined}
-      summaryTabIndex={plan ? 0 : undefined}
+      summaryTabIndex={markdown ? 0 : undefined}
       title={title.label}
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
       onToggle={handleToggle}
     >
       <div className="grid min-w-0 max-w-full gap-2">
-        {plan ? (
+        {markdown ? (
           <div className="pudding-markdown">
-            <MarkdownCodeBlock allowHtmlImages={false} sessionID={sessionID} text={plan} token={token} />
+            <MarkdownCodeBlock allowHtmlImages={false} sessionID={sessionID} text={markdown} token={token} />
           </div>
         ) : null}
         {hasMediaPreview ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
@@ -2231,7 +2245,7 @@ function toolTitle(
   baseTitle: string,
   elapsed: string,
   t: (key: string) => string,
-  plan?: string,
+  markdown?: string,
 ) {
   if (part.phase === "streaming_args") {
     return { label: t("transcript.toolPreparingName").replace("{name}", baseTitle), summary: "" };
@@ -2251,6 +2265,12 @@ function toolTitle(
   const exitCode = (result?.value as { exitCode?: unknown } | undefined)?.exitCode;
   if (name === "codex.commandExecution" && typeof exitCode === "number" && exitCode >= 0) {
     return { label: baseTitle, summary: acpToolSummary(name, part.args, result?.value, t) };
+  }
+  if (currentDisplayToolName(name) === PUDDING_HANDOFF_EXECUTION || name === PUDDING_SUBMIT_REVIEW) {
+    const status = asPlainRecord(result?.value)?.status;
+    if (status === "blocked") return { label: baseTitle, summary: t("transcript.handoffBlocked") };
+    if (status === "failed" || toolFailed(part)) return { label: baseTitle, summary: t("transcript.toolFailed") };
+    return { label: baseTitle, summary: markdown ? markdownToolSummary(markdown) : "" };
   }
   const semanticSummary = semanticToolSummary(part, result);
   if (toolFailed(part)) {
@@ -2272,8 +2292,8 @@ function toolTitle(
   if (name.startsWith("codex.")) {
     return { label: baseTitle, summary: acpToolSummary(name, normalizeRawToolValue(part.argsText || part.args), result?.value, t) };
   }
-  if (name === PUDDING_EXIT_PLAN_MODE || name.startsWith("antigravity.")) {
-    const args = plan ? { plan } : normalizeRawToolValue(part.argsText || part.args);
+  if (name.startsWith("antigravity.")) {
+    const args = markdown ? { plan: markdown } : normalizeRawToolValue(part.argsText || part.args);
     const value = result?.value as { rawOutput?: unknown } | null;
     return { label: baseTitle, summary: acpToolSummary(name, args, normalizeRawToolValue(value?.rawOutput), t) };
   }

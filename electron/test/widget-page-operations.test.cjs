@@ -201,14 +201,17 @@ test('viewport priority respects nested clips across a scaled frame and retains 
   const {window}=new JSDOM('<main style="overflow-x:hidden"><iframe id="frame" tabindex="0"></iframe></main>',{runScripts:'outside-only'});
   const frame=window.document.querySelector('iframe'),doc=frame.contentDocument;
   doc.body.innerHTML='<section style="overflow-y:auto"><button id="above">Above</button><button id="right">Right</button><button id="below">Below</button><button id="partial">Partial</button><button id="inside">Inside</button></section>';
-  window.CSS={escape:value=>value};
+  window.CSS=frame.contentWindow.CSS={escape:value=>value};
   const box=(el,x,y,width,height,scale=1)=>{
     el.getBoundingClientRect=()=>({x,y,left:x,top:y,right:x+width*scale,bottom:y+height*scale,width:width*scale,height:height*scale});
     Object.defineProperties(el,{offsetWidth:{value:width},offsetHeight:{value:height},clientWidth:{value:width},clientHeight:{value:height}});
   };
   box(window.document.querySelector('main'),0,0,200,300);
   box(frame,40,40,150,80,2);
-  box(doc.querySelector('section'),0,20,150,80);
+  const scroller=doc.querySelector('section');
+  scroller.id='scroller';
+  box(scroller,0,20,150,80);
+  Object.defineProperty(scroller,'scrollHeight',{value:300});
   box(doc.querySelector('#above'),0,10,30,10);
   box(doc.querySelector('#right'),80,20,30,10);
   box(doc.querySelector('#below'),0,80,30,10);
@@ -221,6 +224,14 @@ test('viewport priority respects nested clips across a scaled frame and retains 
     const rest=read(first.nextOffset,3);
     assert.deepEqual(rest.elements.map(el=>el.selector),['#above','#right','#below']);
     assert.equal(rest.nextOffset,null);
+
+    // An explicit frame observation starts at the frame's own viewport.
+    const inner=frame.contentWindow;
+    inner.innerWidth=150;
+    inner.innerHeight=80;
+    const local=JSON.parse(inner.eval(observeScript(0,3,0,{structure:true,text:false})));
+    assert.deepEqual(local.elements.map(el=>el.selector),['#right','#partial','#inside']);
+    assert.deepEqual(local.scrollContainers.map(el=>el.selector),['#scroller']);
   } finally {window.close();}
 });
 
@@ -627,6 +638,9 @@ test('coordinate validation tracks the clicked area across new observations with
   window.document.elementFromPoint=left=>left>=x && left<x+100 ? moving : fixed;
   try {
     const original=targets().observationID();
+    // Like an absolutely positioned ::after, the extended hit area belongs
+    // to a stable button even though its own rectangle ends at x=100.
+    assert.throws(()=>targets().validateObservation(original,220,20),/coordinate outside target bounds.*element ref/);
     x=200;
     assert.doesNotThrow(()=>targets().validateObservation(original,50,20));
     const updated=targets().observationID();

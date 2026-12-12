@@ -19,6 +19,7 @@ import {
   type PendingApproval,
   type QueuedInput,
   type Session,
+  type TurnOutlineEntry,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import {
@@ -153,6 +154,9 @@ export function openSessionEventSource({
     if (!closed) notifyApproval(data);
   }, token, sessionID);
   const after = useOverlayStore.getState().lastEventSeqs[sessionID];
+  const turnsKey = queryKeys.turns(sessionID);
+  const updatesAtSubscribe = queryClient.getQueryState(turnsKey)?.dataUpdateCount ?? 0;
+  let firstConnection = !after;
   // Native EventSource preserves Last-Event-ID on reconnect; after resumes a new subscription.
   const source = new EventSource(apiURL(sessionEventsPath(sessionID, token, after)), { withCredentials: usesCookieAuthentication() });
   source.onopen = () => {
@@ -163,11 +167,26 @@ export function openSessionEventSource({
     const state = useOverlayStore.getState();
     const turnID = state.runningTurns[sessionID] || state.turnPhases[sessionID]?.turnID;
     const recoverTurn = Boolean(turnID && isTurnPhaseActive(state.turnPhases[sessionID]));
-    const refreshHistory = () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.turnOutline(sessionID) });
-      if (syncMessages || usesCookieAuthentication()) void refreshLatestTurns(queryClient, token, sessionID).catch(error => console.warn("failed to refresh session turns", error));
+    const checkInitialPage = firstConnection && syncMessages && !recoverTurn;
+    firstConnection = false;
+    const refreshHistory = async () => {
+      const outlineKey = queryKeys.turnOutline(sessionID);
+      const outlineRefresh = queryClient.invalidateQueries({ queryKey: outlineKey });
+      if (!syncMessages && !usesCookieAuthentication()) return;
+      // On an idle stream the first open can arrive a heartbeat after the
+      // initial GET. Check the small outline for turns added during setup.
+      const history = queryClient.getQueryState<TurnsInfiniteData>(turnsKey);
+      const recent = history?.data?.pages[0]?.turns;
+      if (checkInitialPage && history?.status === "success" && history.dataUpdateCount > updatesAtSubscribe
+        && recent && !recent.some(turn => turn.status === "running")) {
+        await outlineRefresh;
+        if (closed) return;
+        const outline = queryClient.getQueryState<{ turns: TurnOutlineEntry[] }>(outlineKey);
+        if (outline?.status === "success" && !outline.isInvalidated && outline.data?.turns.at(-1)?.id === recent.at(-1)?.id) return;
+      }
+      await refreshLatestTurns(queryClient, token, sessionID).catch(error => console.warn("failed to refresh session turns", error));
     };
-    if (!recoverTurn) refreshHistory();
+    if (!recoverTurn) void refreshHistory();
     void queryClient.invalidateQueries({ queryKey: queryKeys.children(sessionID) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.approvals(sessionID) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.backgroundProcesses(sessionID) });
@@ -188,10 +207,10 @@ export function openSessionEventSource({
       void getTurn(token, sessionID, turnID!).then(turn => {
         if (closed) return;
         reconcileBackgroundSessionTurn(queryClient, turn);
-        refreshHistory();
+        void refreshHistory();
       }).catch(error => {
         console.warn("failed to reconcile reconnected turn", error);
-        if (!closed) refreshHistory();
+        if (!closed) void refreshHistory();
       });
     }
   };
@@ -323,6 +342,7 @@ export function openSessionEventSource({
     }
   });
   source.onerror = () => {
+    firstConnection = false;
     batch.flush();
     if (usesCookieAuthentication()) window.dispatchEvent(new CustomEvent("pudding-remote-stream", { detail: { sessionID, state: "disconnected" } }));
   };

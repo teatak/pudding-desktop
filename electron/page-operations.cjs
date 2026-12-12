@@ -1,4 +1,4 @@
-const { pageTargets } = require('./page-targets.cjs');
+const { pageTargets, pagePopupFocus } = require('./page-targets.cjs');
 const { browserControlTree } = require('./browser-control-tree.cjs');
 const { browserTable } = require('./browser-table.cjs');
 const { browserPageText, browserViewport } = require('./browser-page-text.cjs');
@@ -224,7 +224,7 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
 })()`;
 }
 
-function clickTargetScript(input, method) {
+function clickTargetScript(input, method, trackPopup = false) {
   return `(async () => {
   const page = (${pageTargets.toString()})();
   const selector = ${JSON.stringify(String(input.selector || ""))};
@@ -251,7 +251,8 @@ function clickTargetScript(input, method) {
   if (${method !== 'hover'}) {
     page.state.click = {ref, rect: page.bounds(el), ...point, forClick};
   }
-  return JSON.stringify({ok: true, ref, tag: el.tagName.toLowerCase(), text: page.text(el).slice(0,160), ...point, cursorX: point.x, cursorY: point.y, method: ${JSON.stringify(method)}});
+  const popupCandidate = ${trackPopup ? `(${pagePopupFocus.toString()})(page).prepare(el)` : 'undefined'};
+  return JSON.stringify({ok: true, ref, tag: el.tagName.toLowerCase(), text: page.text(el).slice(0,160), ...point, cursorX: point.x, cursorY: point.y, method: ${JSON.stringify(method)}, popupCandidate});
 })()`;
 }
 
@@ -269,9 +270,9 @@ function clickValidateScript() {
   })()`;
 }
 
-async function performClick(slot, input) {
+async function performClick(slot, input, trackPopup = false) {
   const options=clickOptions(input);
-  const target = await evaluateJSON(slot, clickTargetScript(input, "pointer"));
+  const target = await evaluateJSON(slot, clickTargetScript(input, "pointer", trackPopup));
   await slot.sendCDP("Input.dispatchMouseEvent", {type:"mouseMoved",button:"none",buttons:0,clickCount:0,x:target.x,y:target.y,pointerType:"mouse"});
   // Hover can reveal an overlay or move the target. No button event has been
   // sent yet, so an invalid target can fail without replaying a side effect.
@@ -288,8 +289,8 @@ async function performClick(slot, input) {
   return {...target, button:options.button, clickCount:options.clickCount, delivered:true, effect:"unverified"};
 }
 
-async function performHover(slot, input) {
-  const target = await evaluateJSON(slot, clickTargetScript(input, 'hover'));
+async function performHover(slot, input, trackPopup = false) {
+  const target = await evaluateJSON(slot, clickTargetScript(input, 'hover', trackPopup));
   checkCancellation();
   await slot.sendCDP('Input.dispatchMouseEvent', {
     type:'mouseMoved', button:'none', buttons:0, clickCount:0,

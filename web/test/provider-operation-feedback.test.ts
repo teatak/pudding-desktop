@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
+import type { ExecutionModel } from "../contracts/api.ts";
 import type { OAuthReturnPayload } from "../src/lib/desktopBridge.ts";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
-for (const name of ["window", "document", "navigator", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "HTMLFormElement", "HTMLSelectElement", "HTMLOptionElement", "NodeFilter", "Event", "Element", "Node", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+for (const name of ["window", "self", "document", "navigator", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "HTMLFormElement", "HTMLSelectElement", "HTMLOptionElement", "NodeFilter", "Event", "Element", "Node", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
@@ -48,6 +49,154 @@ test("a desktop picker restricted to Antigravity lets the user select its model 
     client.clear();
     container.remove();
   }
+});
+
+test("unsupported planning models let users pause an active handoff and preserve the paused executor", async (t) => {
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useReasoningEffortPreferenceStore } = await server.ssrLoadModule("/src/state/reasoningEffortPreferenceStore.ts");
+  const preferences = useReasoningEffortPreferenceStore.getState().byModel;
+  const client = new QueryClient();
+  const provider = "local_agent:antigravity";
+  const flash = { id: "flash", displayName: "Flash", reasoningOptions: [], defaultReasoning: "", canPlan: true };
+  const orchestrator = { id: "gemini-pro-orchestrator-neon", displayName: "Orchestrator (Neon)", reasoningOptions: [], defaultReasoning: "" };
+  const pausedExecutor = { provider: profile.id, model: profile.models[0].id, reasoningEffort: "high", disabled: true as const };
+  const changeExecution = t.mock.fn();
+  client.setQueryData(queryKeys.providers(), { providers: [profile] });
+  client.setQueryData(queryKeys.localAgentCatalog(), {
+    status: "ready", image: true, audio: false, embeddedContext: false, models: [flash, orchestrator],
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear();
+    container.remove();
+    useReasoningEffortPreferenceStore.setState({ byModel: preferences });
+  });
+
+  function Fixture() {
+    const [value, onChange] = useState({ provider, model: flash.id });
+    const [executionValue, setExecutionValue] = useState<ExecutionModel>(pausedExecutor);
+    return createElement(ModelReasoningPicker, {
+      token: "", allowLocalAgents: "antigravity", allowExecution: true, value, onChange,
+      executionValue, onExecutionChange(next: ExecutionModel) { changeExecution(next); setExecutionValue(next); },
+      reasoningValue: "", onReasoningChange() {},
+    });
+  }
+
+  const openPicker = () => act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+  const pick = async (id: string) => {
+    const option = document.querySelector<HTMLButtonElement>(`[data-model-option="${provider}:${id}"]`);
+    assert.equal(option?.disabled, false);
+    await act(() => option!.click());
+    await openPicker();
+  };
+  const footer = () => document.querySelector("[data-execution-actions]")!;
+  const executionPicker = () => footer().querySelector<HTMLButtonElement>("[data-execution-picker]");
+  const toggle = () => footer().querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${translate("picker.executor")}"]`);
+
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null, createElement(Fixture)))));
+  await openPicker();
+  assert.equal(executionPicker()?.disabled, false);
+  assert.equal(toggle()?.getAttribute("aria-checked"), "false");
+
+  await pick(orchestrator.id);
+  assert.equal(footer().querySelector('[role="status"]')?.textContent, translate("picker.handoffUnsupported"));
+  assert.equal(footer().querySelector("button, [tabindex]"), null);
+  assert.equal(changeExecution.mock.callCount(), 0);
+
+  await pick(flash.id);
+  assert.equal(footer().querySelector('[role="status"]'), null);
+  assert.equal(executionPicker()?.disabled, false);
+  assert.equal(toggle()?.disabled, false);
+  assert.equal(toggle()?.getAttribute("aria-checked"), "false");
+  await act(() => toggle()!.click());
+  assert.deepEqual(changeExecution.mock.calls.map(call => call.arguments), [[{ ...pausedExecutor, disabled: undefined }]]);
+
+  // A catalog refresh can revoke the current planner's capability mid-conversation.
+  await act(async () => {
+    client.setQueryData(queryKeys.localAgentCatalog(), {
+      status: "ready", image: true, audio: false, embeddedContext: false, models: [{ ...flash, canPlan: false }, orchestrator],
+    });
+    await tick();
+  });
+  assert.equal(footer().querySelector('[role="status"]')?.textContent, translate("picker.handoffUnsupported"));
+  assert.equal(executionPicker(), null);
+  assert.equal(toggle()?.getAttribute("aria-checked"), "true");
+  await act(() => toggle()!.click());
+  assert.deepEqual(changeExecution.mock.calls[1].arguments, [pausedExecutor]);
+  assert.equal(toggle(), null);
+  await pick(orchestrator.id);
+});
+
+test("the executor effort is visible and editable while handoff is off", async (t) => {
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useReasoningEffortPreferenceStore } = await server.ssrLoadModule("/src/state/reasoningEffortPreferenceStore.ts");
+  const preferences = useReasoningEffortPreferenceStore.getState();
+  const executor = { provider: profile.id, model: "fixture-executor", reasoningEffort: "max" };
+  const preferenceKey = `execution:${executor.provider}:${executor.model}`;
+  const changeExecution = t.mock.fn<(next: ExecutionModel) => void>();
+  const changePlanningEffort = t.mock.fn();
+  const client = new QueryClient();
+  client.setQueryData(queryKeys.providers(), { providers: [{ ...profile, models: [...profile.models, { id: executor.model }] }] });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear();
+    container.remove();
+    preferences.setForModel(preferenceKey, preferences.byModel[preferenceKey] || "");
+  });
+
+  function Fixture() {
+    const [executionValue, setExecutionValue] = useState<ExecutionModel>(executor);
+    return createElement(ModelReasoningPicker, {
+      token: "", allowLocalAgents: false, allowExecution: true,
+      value: { provider: profile.id, model: profile.models[0].id },
+      reasoningValue: "low", onReasoningChange: changePlanningEffort,
+      executionValue, onExecutionChange(next: ExecutionModel) {
+        changeExecution(next);
+        setExecutionValue(next);
+      },
+    });
+  }
+
+  const toggle = () => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${translate("picker.executor")}"]`)!;
+  const effortLabel = (effort: string) => translate(`provider.reasoningEffort.${effort}`);
+  const button = (name: string) => document.querySelector<HTMLButtonElement>(`[role="dialog"] button[aria-label="${name}"]`)!;
+  const effortButton = (effort: string) => button(`${translate("picker.executor")} · ${translate("provider.reasoningEffort")} · ${effortLabel(effort)}`);
+  const back = () => act(() => document.querySelector<HTMLButtonElement>("[data-execution-back]")!.click());
+  const assertFooter = (effort: string, enabled: boolean) => {
+    assert.equal(document.querySelector("[data-execution-picker]")?.textContent, `${translate("picker.executor")}Fixture Executor`);
+    assert.equal(effortButton(effort)?.textContent, effortLabel(effort));
+    assert.equal(toggle()?.getAttribute("aria-checked"), String(enabled));
+  };
+
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null, createElement(Fixture)))));
+  await act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+  assertFooter("max", true);
+  await act(() => toggle().click());
+  assertFooter("max", false);
+
+  await act(() => effortButton("max").click());
+  await act(() => button(effortLabel("high")).click());
+  await back();
+  assertFooter("high", false);
+
+  await act(() => effortButton("high").click());
+  await act(() => button(translate("provider.reasoningEffort.reset")).click());
+  await back();
+  assertFooter("medium", false);
+  await act(() => toggle().click());
+  assertFooter("medium", true);
+
+  assert.deepEqual(changeExecution.mock.calls.map(call => call.arguments[0]), [
+    { ...executor, disabled: true },
+    { ...executor, disabled: true, reasoningEffort: "high" },
+    { ...executor, disabled: true, reasoningEffort: "medium" },
+    { ...executor, disabled: undefined, reasoningEffort: "medium" },
+  ]);
+  assert.equal(changePlanningEffort.mock.callCount(), 0);
 });
 
 for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antigravity refresh preserves the selection and reports a failed refresh`, async (t) => {
@@ -162,6 +311,229 @@ test("remote Antigravity quota opens the native popover over the remote API inst
   const refreshBtn = dialog!.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.quotaRefresh")}"]`)!;
   await act(async () => { refreshBtn.click(); await tick(); });
   assert.deepEqual(quotaPaths, ["/d/fixture/api/remote/quota/antigravity", "/d/fixture/api/remote/quota/antigravity?refresh=1"]);
+});
+
+async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation }: { codex?: boolean; waitForCreation?: Promise<void> } = {}) {
+  const { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } = await import("@tanstack/react-router");
+  const { ChatPane } = await server.ssrLoadModule("/src/components/ChatPane.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useDraftStore, defaultDraftKey, emptyDraftContent } = await server.ssrLoadModule("/src/state/draftStore.ts");
+  const { useReasoningEffortPreferenceStore } = await server.ssrLoadModule("/src/state/reasoningEffortPreferenceStore.ts");
+  const previous = useDraftStore.getState();
+  const preferences = useReasoningEffortPreferenceStore.getState();
+  const model = codex ? { provider: "local_agent:codex", model: "fixture" } : { provider: profile.id, model: profile.models[0].id };
+  const executionModel = codex ? undefined : { ...model, disabled: true };
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  if (codex) {
+    const account = { id: "personal", email: "me@example.test", signedIn: true, planEnabled: true };
+    client.setQueryData(queryKeys.codexAccount(), { installed: true, active: account.id, accounts: [account] });
+    client.setQueryData(queryKeys.codexModels(account.id), { models: [{ id: model.model, displayName: "Fixture", reasoningOptions: [], defaultReasoning: "", canPlan: true }] });
+  }
+  client.setQueryData(queryKeys.providers(), { providers: [profile] });
+  client.setQueryData(queryKeys.starterPrompts(), { items: [] });
+  client.setQueryData(queryKeys.userMessages(), { items: [] });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear(); container.remove(); toast.dismiss();
+    useDraftStore.setState(previous);
+    useReasoningEffortPreferenceStore.setState(preferences);
+  });
+  useDraftStore.setState({ model, drafts: { [defaultDraftKey]: { ...emptyDraftContent, text: "unsent", executionModel } } });
+  const now = new Date().toISOString();
+  const session = { id: "voice", title: "", ...model, executionModel, activeMode: "code", modeLease: "session", approvalMode: "auto",
+    pinned: false, pinnedOrder: 0, running: false, backgroundProcessCount: 0, createdAt: now, updatedAt: now, lastActivityAt: now };
+  const runtime = Promise.withResolvers<void>();
+  let bindings = { inputOwner: "", inputMode: "" };
+  const audio = { failStart: false };
+  const projects: string[] = [];
+  const changes: boolean[] = [];
+  const deleted: string[] = [];
+  const patches: { path: string; body: unknown }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url, "http://localhost").pathname;
+    if (path === "/settings/audio/runtime") {
+      await runtime.promise;
+      return Response.json({ ok: true, installed: true, running: false, state: "ready", release: "", profile: "", platformKey: "", required: [], missing: [] });
+    }
+    if (path === "/sessions") {
+      const { projectID } = JSON.parse(String(init.body));
+      projects.push(projectID);
+      await waitForCreation;
+      session.id = `voice-${projectID}`;
+      return Response.json({ ...session, projectID });
+    }
+    const sessionPath = `/sessions/${session.id}`;
+    if (path === sessionPath && init.method === "PATCH") {
+      const body = JSON.parse(String(init.body));
+      patches.push({ path, body });
+      return Response.json({ ...session, ...body });
+    }
+    if (path === sessionPath && init.method === "DELETE") {
+      deleted.push(path);
+      bindings = { inputOwner: "", inputMode: "" };
+      return new Response(null, { status: 204 });
+    }
+    if (path === `${sessionPath}/audio/input`) {
+      const { enabled, mode } = JSON.parse(String(init.body));
+      changes.push(enabled);
+      if (enabled && audio.failStart) return Response.json({ error: "audio_binding_failed" }, { status: 500 });
+      bindings = enabled ? { inputOwner: session.id, inputMode: mode } : { inputOwner: "", inputMode: "" };
+      return Response.json({ ok: true, bindings });
+    }
+    assert.equal(path, `${sessionPath}/audio/bindings`);
+    return Response.json({ bindings });
+  });
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  const renderContent = (content: React.ReactNode) => act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+    createElement(RouterContextProvider, { router }, content)))));
+  const render = (projectID?: string) => renderContent(projectID ? createElement(ChatPane, {
+    token: "", role: "primary", draftActive: true, draftProjectID: projectID,
+  }) : null);
+  await render("a");
+  const picker = () => container.querySelector<HTMLButtonElement>(`button[aria-label^="${translate("session.model")}:"]`)!;
+  const microphone = (active: boolean) => container.querySelector<HTMLButtonElement>(`button[aria-label="${translate(active ? "voice.inputASROn" : "voice.inputASROff")}"]`)!;
+  return { client, router, session, container, render, renderContent, picker, microphone, runtime, audio, projects, changes, deleted, patches };
+}
+
+test("the first Codex voice turn keeps the conversation and leaves unsent text alone", async (t) => {
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const { container, render, router, microphone, runtime, deleted } = await setupVoiceDraft(t, { codex: true });
+  t.after(() => useOverlayStore.getState().clearSession("voice-a"));
+  runtime.resolve();
+  await act(async () => { microphone(false).click(); await tick(); });
+  await act(async () => {
+    useOverlayStore.getState().applyEvent({ kind: "turn.started", seq: 1, sessionID: "voice-a", turnID: "first", clientMessageID: "spoken", text: "hello" });
+    await tick();
+  });
+  assert.equal(new URLSearchParams(router.history.location.search).get("session"), "voice-a");
+  await render();
+  await render("b");
+  assert.deepEqual(deleted, []);
+  assert.equal(container.querySelector("textarea")?.value, "unsent");
+});
+
+test("a Codex conversation can stop its microphone and start it again", async (t) => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { client, session, renderContent, microphone, runtime, changes } = await setupVoiceDraft(t, { codex: true });
+  client.setQueryData(queryKeys.audioBindings(), { bindings: { inputOwner: session.id, inputMode: "transcribe" } });
+  await renderContent(createElement(Composer, { token: "", session }));
+  await act(async () => { microphone(true).click(); await tick(); });
+  assert.deepEqual(changes, [false]);
+  assert.equal(microphone(false).disabled, false);
+  runtime.resolve();
+  await act(async () => { microphone(false).click(); await tick(); });
+  assert.deepEqual(changes, [false, true]);
+});
+
+test("Codex handles text-only rename and clear locally through Enter and the send button", async (t) => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const { useSessionDraftStore } = await server.ssrLoadModule("/src/state/sessionDraftStore.ts");
+  const { session, container, renderContent, router, patches } = await setupVoiceDraft(t, { codex: true });
+  const { drafts } = useSessionDraftStore.getState();
+  t.after(() => useSessionDraftStore.setState({ drafts }));
+  const onSubmitStart = t.mock.fn();
+  await renderContent(createElement(Composer, { token: "", session, onSubmitStart }));
+
+  const input = container.querySelector<HTMLTextAreaElement>("textarea")!;
+  const send = () => container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("composer.send")}"]`)!;
+  const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value")!.set!;
+  const type = (text: string) => act(() => {
+    input.focus();
+    setValue.call(input, text);
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+  const enter = () => act(async () => {
+    input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await tick();
+  });
+  const click = () => act(async () => { send().click(); await tick(); });
+
+  await type("/cl");
+  assert.ok(container.querySelector('[role="listbox"] [role="option"]'));
+  const reference = { id: "ref", rootID: "root", path: "README.md", name: "README.md", kind: "file" };
+  await act(() => useSessionDraftStore.getState().setProjectReferences(session.id, [reference]));
+  assert.equal(container.querySelector('[role="listbox"]'), null);
+  assert.equal(input.value, "/cl");
+  assert.deepEqual(useSessionDraftStore.getState().drafts[session.id]?.projectReferences, [reference]);
+  await act(() => useSessionDraftStore.getState().setProjectReferences(session.id, []));
+
+  const routeSearch = () => router.options.parseSearch(router.history.location.search);
+  for (const [title, submit] of [["Keyboard review", enter], ["Button review", click]] as const) {
+    await type(`/rename ${title}`);
+    assert.equal(send().disabled, false);
+    await submit();
+    assert.equal(input.value, "");
+
+    await act(() => router.navigate({ to: "/", search: { session: session.id } }));
+    assert.equal(routeSearch().session, session.id);
+    await type("/clear");
+    assert.equal(send().disabled, false);
+    await submit();
+    assert.equal(input.value, "");
+    const search = routeSearch();
+    assert.equal(search.draft, "1");
+    assert.equal(Object.hasOwn(search, "session"), false);
+  }
+  assert.equal(onSubmitStart.mock.callCount(), 0);
+  assert.deepEqual(patches, ["Keyboard review", "Button review"].map(title => ({ path: `/sessions/${session.id}`, body: { title } })));
+});
+
+test("a voice draft locks model, effort and handoff choices until its microphone session stops", async (t) => {
+  const { container, picker, microphone, runtime, audio, changes, deleted } = await setupVoiceDraft(t);
+  assert.equal(picker().disabled, false);
+  assert.ok(picker().querySelector("[data-effort-trigger]"));
+  await act(() => microphone(false).click());
+  assert.equal(picker().disabled, true);
+  await act(async () => { runtime.resolve(); await tick(); });
+  assert.equal(microphone(true).getAttribute("aria-pressed"), "true");
+  assert.equal(picker().disabled, true);
+  assert.equal(picker().querySelector('[role="button"][tabindex="0"]'), null);
+  await act(() => picker().click());
+  assert.equal(document.querySelector("[data-execution-actions]"), null);
+  await act(async () => { microphone(true).click(); await tick(); });
+  assert.deepEqual(changes, [true, false]);
+  assert.equal(picker().disabled, false);
+
+  audio.failStart = true;
+  await act(async () => { microphone(false).click(); await tick(); });
+  assert.deepEqual(deleted, ["/sessions/voice-a"]);
+  assert.equal(picker().disabled, true);
+  const stop = container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("voice.stopInput")}"]`)!;
+  await act(async () => { stop.click(); await tick(); });
+  assert.deepEqual(deleted, ["/sessions/voice-a", "/sessions/voice-a"]);
+  assert.deepEqual(changes, [true, false, true]);
+  assert.equal(picker().disabled, false);
+  await act(() => picker().click());
+  assert.equal(document.querySelector(`[role="switch"][aria-label="${translate("picker.executor")}"]`)?.getAttribute("aria-checked"), "false");
+});
+
+test("switching draft projects releases the previous microphone and preserves the text", async (t) => {
+  const { container, render, microphone, runtime, projects, deleted } = await setupVoiceDraft(t);
+  runtime.resolve();
+  await act(async () => { microphone(false).click(); await tick(); });
+  assert.equal(microphone(true).getAttribute("aria-pressed"), "true");
+  await render("b");
+  assert.deepEqual(deleted, ["/sessions/voice-a"]);
+  assert.equal(microphone(false).getAttribute("aria-pressed"), "false");
+  assert.equal(container.querySelector("textarea")?.value, "unsent");
+  await act(async () => { microphone(false).click(); await tick(); });
+  assert.deepEqual(projects, ["a", "b"]);
+  assert.equal(microphone(true).getAttribute("aria-pressed"), "true");
+});
+
+test("leaving a draft during session creation discards the late session without starting audio", async (t) => {
+  const creation = Promise.withResolvers<void>();
+  const { render, microphone, runtime, projects, changes, deleted } = await setupVoiceDraft(t, { waitForCreation: creation.promise });
+  runtime.resolve();
+  await act(async () => { microphone(false).click(); await tick(); });
+  assert.deepEqual(projects, ["a"]);
+  await render();
+  await act(async () => { creation.resolve(); await tick(); });
+  assert.deepEqual(changes, []);
+  assert.deepEqual(deleted, ["/sessions/voice-a"]);
 });
 
 test("connecting an Agent waits for the remembered model and creates the session with that model", async (t) => {

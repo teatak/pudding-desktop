@@ -52,6 +52,7 @@ const agyInstallURL = "https://antigravity.google/download/";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
 
 type ModelReasoningPickerProps = {
+  disabled?: boolean;
   token: string;
   session?: Session;
   value?: { provider?: string; model?: string };
@@ -68,6 +69,7 @@ type ModelReasoningPickerProps = {
 };
 
 export function ModelReasoningPicker({
+  disabled = false,
   token,
   session,
   value,
@@ -84,6 +86,7 @@ export function ModelReasoningPicker({
 }: ModelReasoningPickerProps) {
   const { t } = useI18n();
   const capabilities = useClientCapabilities();
+  const pickerDisabled = disabled || Boolean(session && !capabilities.modelSettings);
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [showOrchestration, setShowOrchestration] = useState(false);
@@ -156,6 +159,13 @@ export function ModelReasoningPicker({
 
   useEffect(() => clearFlyoutTimers, [clearFlyoutTimers]);
 
+  useLayoutEffect(() => {
+    if (pickerDisabled && open) {
+      closeFlyoutNow();
+      setOpen(false);
+    }
+  }, [closeFlyoutNow, open, pickerDisabled]);
+
   const providersQuery = useModelCatalog(token, allowLocalAgents, open);
   const codexAction = useCodexAction(token);
   const profiles = providersQuery.profiles;
@@ -191,13 +201,12 @@ export function ModelReasoningPicker({
   const executionName = savedExecutor ? formatModelLabel(savedExecutor.model, executionDisplayName) : "";
   const executionBrand = savedExecutor ? modelBrandKey(savedExecutor.model, executionDisplayName, executionProfile) : "";
   const executionReasoning = resolveReasoningEffortForSelection(executionSelection, savedExecutor?.reasoningEffort);
-  const executionLabel = executor && reasoningEffortOptionsForSelection(executionSelection).length
-    ? reasoningOptionLabel(executionReasoning, executionSelection, t) : "";
   const project = !session || Boolean(session.projectID);
   const planningAvailable = canUseModelRole(resolvedSelection, "plan", project);
   const executionAvailable = canUseModelRole(executionSelection, "execute", project);
   const showSavedExecutor = Boolean(executor || (planningAvailable && executionAvailable));
-  const executionControlsDisabled = modelSettingsPending || (!planningAvailable && !executor);
+  const executionLabel = showSavedExecutor && reasoningEffortOptionsForSelection(executionSelection).length
+    ? reasoningOptionLabel(executionReasoning, executionSelection, t) : "";
   const canPick = (choice: ResolvedModelSelection | null) => editingExecution
     ? planningAvailable && canUseModelRole(choice, "execute", project)
     : !executor || canUseModelRole(choice, "plan", project);
@@ -291,18 +300,24 @@ export function ModelReasoningPicker({
     t("picker.orchestration"), `${t("picker.planner")} · ${planningText}`, `${t("picker.executor")} · ${executionText}`,
   ].join("\n") : planningText;
 
-  useEffect(() => {
-    if (open && showSlider && sliderOptions.length === 0) {
-      setPopoverMode("catalog");
-    }
-  }, [open, showSlider, sliderOptions.length]);
-
   const openCatalog = useCallback((execution: boolean) => {
     closeFlyoutNow();
     setPopoverMode(execution ? "execution" : "catalog");
     const target = showSavedExecutor && executionProfile ? executionProfile.id : selectedProvider;
     setViewedProfileID(execution ? target : selectedProvider);
   }, [closeFlyoutNow, executionProfile, selectedProvider, showSavedExecutor]);
+
+  useLayoutEffect(() => {
+    if (open && !planningAvailable && (editingExecution || executionSlider)) {
+      openCatalog(false);
+    }
+  }, [editingExecution, executionSlider, open, openCatalog, planningAvailable]);
+
+  useEffect(() => {
+    if (open && showSlider && sliderOptions.length === 0) {
+      setPopoverMode("catalog");
+    }
+  }, [open, showSlider, sliderOptions.length]);
 
   const saveExecution = useCallback(async (next: ExecutionModel) => {
     if (session) {
@@ -329,9 +344,11 @@ export function ModelReasoningPicker({
 
   const handleReasoningSelect = useCallback(
     (next: string) => {
-      if (executionSlider && executor) {
-        setSelectedReasoning(next);
-        void saveExecution({ ...executor, reasoningEffort: next || undefined });
+      if (executionSlider) {
+        if (savedExecutor) {
+          setSelectedReasoning(next);
+          void saveExecution({ ...savedExecutor, reasoningEffort: next || undefined });
+        }
         return;
       }
       if (!resolvedSelection) {
@@ -340,7 +357,7 @@ export function ModelReasoningPicker({
       setSelectedReasoning(next);
       onReasoningChange(resolvedSelection, next);
     },
-    [executionSlider, executor, onReasoningChange, resolvedSelection, saveExecution],
+    [executionSlider, onReasoningChange, resolvedSelection, savedExecutor, saveExecution],
   );
 
   const handleModelPick = useCallback(
@@ -587,7 +604,7 @@ export function ModelReasoningPicker({
       <PopoverTrigger asChild>
         <Button
           ref={triggerButtonRef}
-          disabled={Boolean(session && !capabilities.modelSettings)}
+          disabled={pickerDisabled}
           aria-busy={modelSettingsPending}
           aria-label={`${t("session.model")}: ${triggerText}`}
           title={open || executor ? undefined : triggerText}
@@ -619,9 +636,13 @@ export function ModelReasoningPicker({
             </PopoverAnchor>
           )}
           {executor ? (
-            <span aria-hidden data-orchestration className="inline-flex shrink-0 items-center gap-0.5">
-              <PickerBrandIcon name={activeBrand || selectedProvider} sizeClassName="size-3.5" />
-              <PickerBrandIcon name={executionBrand} sizeClassName="size-3.5" />
+            <span aria-hidden data-orchestration className="relative inline-block size-4 shrink-0">
+              <PickerBrandIcon
+                name={activeBrand || selectedProvider}
+                sizeClassName="absolute top-0 left-0 size-3.25 [mask-image:radial-gradient(circle_at_0.6875rem_0.6875rem,transparent_0.3125rem,black_0.375rem)]"
+                iconClassName="text-[10px]"
+              />
+              <PickerBrandIcon name={executionBrand} sizeClassName="absolute right-0 bottom-0 size-2.5" iconClassName="text-[8px]" />
             </span>
           ) : visibleModel ? (
             activeBrand
@@ -633,8 +654,8 @@ export function ModelReasoningPicker({
               <span className="pudding-composer-model-label min-w-0 flex-1 truncate">{label}</span>
               {reasoningLabel ? (
                 <span
-                  role="button"
-                  tabIndex={0}
+                  role={pickerDisabled ? undefined : "button"}
+                  tabIndex={pickerDisabled ? undefined : 0}
                   data-effort-trigger
                   data-effort-level={activeReasoning}
                   title={t("provider.reasoningEffort")}
@@ -645,7 +666,7 @@ export function ModelReasoningPicker({
                   onPointerDown={(event) => {
                     event.stopPropagation();
                   }}
-                  onClick={(event) => {
+                  onClick={pickerDisabled ? undefined : (event) => {
                     event.stopPropagation();
                     event.preventDefault();
                     closeFlyoutNow();
@@ -657,7 +678,7 @@ export function ModelReasoningPicker({
                       setOpen(true);
                     }
                   }}
-                  onKeyDown={(event) => {
+                  onKeyDown={pickerDisabled ? undefined : (event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.stopPropagation();
                       event.preventDefault();
@@ -883,7 +904,7 @@ export function ModelReasoningPicker({
         )}
         {allowExecution && (!showSlider || executionSlider) && (
           <div data-execution-actions className="shrink-0 border-t border-border/50 p-1.5 text-xs">
-            {editingExecution || executionSlider ? (
+            {planningAvailable && (editingExecution || executionSlider) ? (
               <button
                 type="button"
                 data-execution-back
@@ -896,35 +917,58 @@ export function ModelReasoningPicker({
               </button>
             ) : (
               <>
-                <div className="flex items-center gap-0.5">
-                  <div className="flex min-w-0 flex-1 items-center rounded-md hover:bg-interactive-hover">
-                    <button type="button" data-execution-picker className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 disabled:opacity-60"
-                      disabled={executionControlsDisabled} onClick={() => openCatalog(true)}>
-                      <span className="shrink-0">{t("picker.executor")}</span>
-                      <span className="ml-auto flex min-w-0 items-center gap-1 text-muted-foreground">
-                        {showSavedExecutor && <PickerBrandIcon name={executionBrand} sizeClassName="size-3.5" />}
-                        <span className="truncate">{showSavedExecutor ? executionName : t("picker.notConfigured")}</span>
-                      </span>
-                      {!executionLabel && <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-                    </button>
-                    {executionLabel && <button type="button" data-execution-effort aria-label={`${t("picker.executor")} · ${t("provider.reasoningEffort")} · ${executionLabel}`}
-                      disabled={modelSettingsPending} className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                      onClick={() => { closeFlyoutNow(); setPopoverMode("executionEffort"); }}>
-                      {executionLabel}<ChevronRight aria-hidden className="size-3.5" />
-                    </button>}
-                  </div>
-                  <Switch
-                    size="sm"
-                    className="mx-2 after:-inset-x-2"
-                    aria-label={t("picker.executor")}
-                    checked={Boolean(executor)}
-                    disabled={executionControlsDisabled}
-                    onCheckedChange={toggleExecution}
-                  />
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-0.5">
+                  {/* Reserve the status height even while the execution picker is visible. */}
+                  <p
+                    role={planningAvailable ? undefined : "status"}
+                    aria-hidden={planningAvailable || undefined}
+                    className={cn(
+                      "row-start-1 flex min-h-8 min-w-0 items-center wrap-anywhere px-2 text-muted-foreground",
+                      !planningAvailable && executor ? "col-start-1" : "col-span-full",
+                      planningAvailable && "invisible",
+                    )}
+                  >
+                    {t("picker.handoffUnsupported")}
+                  </p>
+                  {planningAvailable && (
+                    <div className="col-start-1 row-start-1 flex min-w-0 items-center">
+                      <div className="relative flex min-w-0 flex-1 items-center gap-1 rounded-md pr-2 hover:bg-interactive-hover">
+                        <button type="button" data-execution-picker className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md pl-2"
+                          disabled={modelSettingsPending} onClick={() => openCatalog(true)}>
+                          <span className="shrink-0">{t("picker.executor")}</span>
+                          <span className="ml-auto flex min-w-0 items-center gap-1 text-muted-foreground">
+                            {showSavedExecutor && <PickerBrandIcon name={executionBrand} sizeClassName="size-3.5" />}
+                            <span className="truncate">{showSavedExecutor ? executionName : t("picker.notConfigured")}</span>
+                          </span>
+                          <span aria-hidden className="absolute inset-0" />
+                        </button>
+                        {executionLabel && <button type="button" data-execution-effort aria-label={`${t("picker.executor")} · ${t("provider.reasoningEffort")} · ${executionLabel}`}
+                          disabled={modelSettingsPending} className="relative shrink-0 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                          onClick={() => { closeFlyoutNow(); setPopoverMode("executionEffort"); }}>
+                          {executionLabel}
+                        </button>}
+                        <ChevronRight aria-hidden className="pointer-events-none size-3.5 shrink-0 text-muted-foreground" />
+                      </div>
+                    </div>
+                  )}
+                  {(planningAvailable || executor) && (
+                    <Switch
+                      size="sm"
+                      className="col-start-2 row-start-1 mx-2 after:-inset-x-2"
+                      aria-label={t("picker.executor")}
+                      checked={Boolean(executor)}
+                      disabled={modelSettingsPending}
+                      onCheckedChange={toggleExecution}
+                    />
+                  )}
                 </div>
-                {(!planningAvailable || (executor && !executionAvailable)) && (
-                  <p role="status" className="px-2 pt-1 pb-0.5 text-muted-foreground">
-                    {executor && !executionSelection ? `${t("picker.executor")} · ${t("models.unavailable")}` : pairHint}
+                {executor && !executionAvailable && (
+                  <p
+                    role={planningAvailable ? "status" : undefined}
+                    aria-hidden={!planningAvailable || undefined}
+                    className={cn("px-2 pt-1 pb-0.5 text-muted-foreground", !planningAvailable && "invisible")}
+                  >
+                    {!executionSelection ? `${t("picker.executor")} · ${t("models.unavailable")}` : pairHint}
                   </p>
                 )}
               </>

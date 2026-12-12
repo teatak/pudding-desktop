@@ -1302,6 +1302,27 @@ async function checkBrowserHover(tab, baseURL) {
   abort.abort();release();await rejected;
   assert.equal(await guest.executeJavaScript('getComputedStyle(document.querySelector("#item").parentElement).display'),'none');
   console.log('hover: trusted move without buttons, menu reveal, disabled tooltip, focus restoration, coordinate validation and queued cancellation verified');
+
+  currentCheck = 'popup stays open across browser actions that restore host focus';
+  await guest.executeJavaScript(`(() => {
+    document.body.innerHTML = '<button id="open-menu" aria-haspopup="menu">Open menu</button><div role="menu" hidden><button id="choose">Choose</button></div>';
+    const menu = document.querySelector('[role="menu"]');
+    document.querySelector('#open-menu').onclick = () => { menu.hidden = false; };
+    document.querySelector('#choose').onclick = event => {
+      if (event.isTrusted) { menu.textContent = 'Chosen'; menu.hidden = true; }
+    };
+    window.addEventListener('blur', () => { menu.hidden = true; }, {once:true});
+  })()`);
+  await host.click({...request, selector:'#open-menu'});
+  await host.wait({...request, condition:'visible', selector:'#choose'});
+  await host.hover({...request, selector:'#choose'});
+  assert.equal(await window.webContents.executeJavaScript('document.activeElement.id'), 'host-composer');
+  const choice = (await host.observe(request)).elements.find(el => el.selector === '#choose');
+  assert.ok(choice);
+  await host.click({...request, selector:choice.ref});
+  assert.equal(await guest.executeJavaScript('document.querySelector("[role=menu]").textContent'), 'Chosen');
+  await waitUntil(() => guest.executeJavaScript('document.querySelector("[role=menu]").hidden && !document.hasFocus()'));
+  assert.equal(await window.webContents.executeJavaScript('document.activeElement.id'), 'host-composer');
 }
 
 async function checkBrowserKeysAndWait(tab, baseURL) {

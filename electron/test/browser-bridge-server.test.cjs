@@ -108,6 +108,8 @@ test("classifies transient CDP and webview failures as retryable", () => {
 test("target changes require fresh observation rather than replaying input", () => {
   for (const [message, code, status] of [
     ["target reference expired or changed; observe again", "element_stale", 409],
+    ["coordinate observation expired", "observation_stale", 409],
+    ["coordinate outside target bounds. Use an element ref.", "coordinate_target_mismatch", 422],
     ['browser frame document changed; observe again', 'browser_frame_expired', 409],
     ['browser popup not found or closed', 'browser_window_not_found', 404],
     ['browser frame is obscured or outside the viewport', 'element_not_interactable', 422],

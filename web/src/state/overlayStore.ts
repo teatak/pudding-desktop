@@ -606,26 +606,40 @@ export const useOverlayStore = create<OverlayState>((set) => ({
       }
       if (event.kind === "turn.started") {
         // A retry keeps the failed attempt until its canonical history arrives.
-        const assistants = Object.fromEntries(
-          Object.entries(state.assistants).filter(
-            ([, overlay]) => Boolean(event.retryOfTurnID) || overlay.sessionID !== event.sessionID || overlay.status === "streaming",
-          ),
-        );
+        const assistants = { ...state.assistants };
+        let pendingUsers = state.pendingUsers;
+        if (!event.retryOfTurnID) {
+          const retired = new Set<string>();
+          for (const overlay of Object.values(assistants)) {
+            if (overlay.sessionID !== event.sessionID || overlay.status === "streaming") continue;
+            retired.add(overlay.turnID);
+            delete assistants[overlay.turnID];
+          }
+          // Background chats don't load every turn. Retire accepted inputs with their
+          // replies so older inputs can't reappear below the latest history page.
+          const inputs = pendingUsers[event.sessionID];
+          if (retired.size && inputs?.length) {
+            pendingUsers = { ...pendingUsers, [event.sessionID]: inputs.filter(input =>
+              !input.turnID || !retired.has(input.turnID) || input.failure ||
+              (input.status !== "submitting" && input.status !== "steered"),
+            ) };
+          }
+        }
         const current = overlayWithDefaults(assistants[event.turnID], event.turnID, event.sessionID);
-        const pendingUsers =
-          (event.text || event.parts?.length)
-            ? upsertPendingUser(state.pendingUsers, {
-                clientMessageID: event.clientMessageID,
-                createdAt: new Date().toISOString(),
-                sessionID: event.sessionID,
-                text: event.text || "",
-                parts: event.parts,
-                metadata: "payload" in event ? event.payload : undefined,
-              })
-            : state.pendingUsers;
+        if (event.text || event.parts?.length) {
+          pendingUsers = upsertPendingUser(pendingUsers, {
+            clientMessageID: event.clientMessageID,
+            createdAt: new Date().toISOString(),
+            sessionID: event.sessionID,
+            text: event.text || "",
+            parts: event.parts,
+            metadata: event.payload,
+          });
+        }
+        assistants[event.turnID] = { ...current, clientMessageID: event.clientMessageID, retryOfTurnID: event.retryOfTurnID };
         return {
           nextPrompts: { ...state.nextPrompts, [event.sessionID]: { turnID: event.turnID } },
-          assistants: { ...assistants, [event.turnID]: { ...current, clientMessageID: event.clientMessageID, retryOfTurnID: event.retryOfTurnID } },
+          assistants,
           lastEventSeqs: recordEventSeq(state.lastEventSeqs, event),
           pendingUsers: markPendingStarted(pendingUsers, event.sessionID, event.clientMessageID, event.turnID),
           runningTurns: { ...state.runningTurns, [event.sessionID]: event.turnID },

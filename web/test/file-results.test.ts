@@ -52,6 +52,17 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) {
   });
 }
 
+test("file previews distinguish complete reads from partial ranges and preserve old results", () => {
+  const output = { ok: true, content: "line", start: 1, end: 1, truncated: false };
+  const slice = (extra: object) => details("builtin_file_slice", { ...output, ...extra }).textContent;
+  assert.ok(slice({ hasMore: false })?.includes(t("transcript.codeReadOnlySnapshot")));
+  for (const extra of [{}, { hasMore: true }, { hasMore: false, start: 4, end: 4 }, { hasMore: false, order: "reverse" }]) {
+    assert.ok(slice(extra)?.includes(t("transcript.codePartialContent")));
+  }
+  assert.ok(details("builtin_file_read", output).textContent?.includes(t("transcript.codeReadOnlySnapshot")));
+  assert.ok(details("builtin_file_read", { ...output, truncated: true }).textContent?.includes(t("transcript.codePartialContent")));
+});
+
 test("successful existence checks and zero matches carry no warning or error", () => {
   for (const [name, result] of [
     ["builtin_file_stat", { ok: true, exists: false }],

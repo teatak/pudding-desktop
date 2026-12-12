@@ -33,6 +33,8 @@ make desktop-dev
 
 每次新开终端都要设置 `PKG_CONFIG_PATH`。开发数据默认放在 `~/.pudding-dev`，Core 使用端口 `9679`，Vite 使用端口 `5174`。跨仓联调时，在同级 `../pudding-core` 准备 Abseil，把 `PKG_CONFIG_PATH` 指向该副本的 pkg-config 目录，再运行 `make desktop-dev-local`。
 
+用 Pudding 修改自身代码时，想让窗口保持不刷新，可以沿用上面的同级 Core 配置，退出 Pudding Dev 后运行 `make desktop-local`。它会构建一次界面和 Core，然后启动 Electron，不开启 Vite 开发服务器。想看最新改动时，退出后重新运行这条命令即可。
+
 在 Windows 上使用独立的源码目录，准备 Node.js 24、Go、MinGW 和 Bash。Agent 执行终端命令还需要 PowerShell 7，确保 `PATH` 能找到 `pwsh.exe`。安装依赖并准备 Core 后，运行 `npm run desktop:dev`。一台 x64 Windows 主机可以生成 x64 和 ARM64 两种商店包。环境配置和打包命令见[构建指南](docs/desktop-build.md)。
 
 ## 测试

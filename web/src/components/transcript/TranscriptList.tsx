@@ -18,7 +18,7 @@ import {
   type TurnDisclosureState,
 } from "./types";
 
-const HISTORY_LOAD_SCROLL_TOP_PX = 120;
+const HISTORY_LOAD_SCROLL_TOP_PX = 600;
 const LIST_PADDING_TOP_PX = 24;
 const TURN_GAP_PX = 18;
 const TURN_OVERSCAN = 3;
@@ -496,10 +496,11 @@ export const TranscriptList = memo(function TranscriptList({
         }
       }
       reportViewportState();
+      historyLoader.fillViewport();
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [reportViewportState, virtualizer]);
+  }, [historyLoader, reportViewportState, virtualizer]);
 
   useEffect(() => {
     if (!scrollElement) {
@@ -556,13 +557,14 @@ export const TranscriptList = memo(function TranscriptList({
         virtualizer.scrollToEnd({ behavior: "auto" });
       }
       reportViewportState();
+      historyLoader.fillViewport();
     });
     observer.observe(scrollElement, { box: "border-box" });
     return () => {
       observer.disconnect();
       anchoredWidthRef.current = null;
     };
-  }, [reportViewportState, scrollElement, touchAnchor, virtualizer]);
+  }, [historyLoader, reportViewportState, scrollElement, touchAnchor, virtualizer]);
 
   useEffect(() => {
     const node = scrollElement;
@@ -630,10 +632,9 @@ export const TranscriptList = memo(function TranscriptList({
       if (atLatest || !followLatestRef.current) {
         setLatestState(atLatest);
       }
-      if (isNearTop()) {
+      // At the latest reply a short page can also be within 600px of the top.
+      if (!atLatest) {
         historyLoader.request();
-      } else {
-        historyLoader.check();
       }
     };
     const readEarlier = (event: Event) => {
@@ -698,7 +699,7 @@ export const TranscriptList = memo(function TranscriptList({
       node.removeEventListener("transcript:detach-follow", onDetachFollow);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [cancelJumpAnimation, hasMoreHistory, historyLoader.check, historyLoader.request, isNearTop, reportViewportState, scrollElement, setLatestState, virtualizer]);
+  }, [cancelJumpAnimation, hasMoreHistory, historyLoader, reportViewportState, scrollElement, setLatestState, virtualizer]);
 
   useLayoutEffect(() => {
     if (!scrollElement || !turnReveal || !turnRevealReady || revealedTurnSerialRef.current === turnReveal.serial) {
@@ -1214,7 +1215,7 @@ function useHistoryLoadController({
   loadMore: () => Promise<unknown> | unknown;
 }) {
   const optionsRef = useRef({ getScrollElement, hasMore, isLoading, isNearTop, loadMore });
-  const pendingMoreRef = useRef(false);
+  const pendingMoreRef = useRef<"fill" | "read" | null>(null);
   const pumpRef = useRef<() => void>(() => {});
   const stateRef = useRef<HistoryLoadState>("idle");
 
@@ -1226,11 +1227,14 @@ function useHistoryLoadController({
     if (stateRef.current !== "idle" || !pendingMoreRef.current) {
       return;
     }
+    const reason = pendingMoreRef.current;
+    pendingMoreRef.current = null;
     const options = optionsRef.current;
-    if (!options.hasMore || options.isLoading || !options.isNearTop()) {
+    const node = options.getScrollElement();
+    if (!options.hasMore || options.isLoading || !node?.clientHeight) {
       return;
     }
-    pendingMoreRef.current = false;
+    if (reason === "fill" ? node.scrollHeight > node.clientHeight : !options.isNearTop()) return;
     stateRef.current = "loading";
     void Promise.resolve(options.loadMore())
       .catch(() => undefined)
@@ -1248,15 +1252,20 @@ function useHistoryLoadController({
     pumpRef.current = pump;
   }, [pump]);
 
-  const check = useCallback(() => pump(), [pump]);
+  // A page can still be too short. Remember the resize even if the previous
+  // request is settling, and check the final geometry before fetching again.
+  const fillViewport = useCallback(() => {
+    pendingMoreRef.current = "fill";
+    pump();
+  }, [pump]);
   const request = useCallback(() => {
     if (stateRef.current !== "idle") {
       return;
     }
-    pendingMoreRef.current = true;
+    pendingMoreRef.current = "read";
     pump();
   }, [pump]);
-  return useMemo(() => ({ check, request }), [check, request]);
+  return useMemo(() => ({ fillViewport, request }), [fillViewport, request]);
 }
 
 function waitForScrollSettle(getScrollElement: () => HTMLElement | null) {

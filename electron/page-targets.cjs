@@ -269,7 +269,15 @@ function pageTargets() {
         found = true;
       }
     }
-    if (target && !found) throw expired();
+    if (target && !found) {
+      // A pseudo-element can make its owner clickable beyond its layout box.
+      // Only diagnose this when the original target itself is still unchanged.
+      const saved = tracking.layout.find(entry => entry.node.deref() === target);
+      if (saved && sameRect(saved.rect, bounds(target)) && saved.toggle === toggleState(target)) {
+        throw new Error('coordinate outside target bounds. Use the intended control’s element ref from observe instead of retrying these coordinates.');
+      }
+      throw expired();
+    }
     return target;
   };
   const query = selector => allRoots().flatMap(root => Array.from(root.querySelectorAll(selector)));
@@ -412,4 +420,92 @@ function pageTargets() {
   return { state, attr, matches, property, viewOf, localRect, editingHost, parent, query, ref, resolve, resolveForWait, resolveAllForWait, bounds, visible, disabled, hit, contains, point, scroll, active, text, ariaName, accessibleName, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation, hasAction };
 }
 
-module.exports = { pageTargets };
+// The candidate and the currently tracked popup are separate. An action inside
+// a menu can dismiss it, or open a different popup such as a submenu.
+function pagePopupFocus(page) {
+  const {state, attr, matches, parent, viewOf, visible} = page;
+  const selectors = {
+    menu: '[role~="menu"]', listbox: '[role~="listbox"]',
+    dialog: 'dialog,[role~="dialog"],[role~="alertdialog"]',
+    tree: '[role~="tree"]', grid: '[role~="grid"]',
+  };
+  const surfaces = [selectors.menu, selectors.listbox, selectors.dialog, '[popover]'].join(',');
+  const rootOf = el => Node.prototype.getRootNode.call(el);
+  const shown = el => {
+    if (!el?.isConnected || (el.tagName === 'DIALOG' && !el.open) || attr(el, 'data-state') === 'closed') return false;
+    if (matches(el, '[popover]') &&
+        !(viewOf(el).CSS?.supports?.('selector(:popover-open)') && matches(el, ':popover-open'))) return false;
+    for (let node = el; node; node = parent(node)) {
+      if (matches(node, '[hidden],[aria-hidden="true"],[inert]')) return false;
+    }
+    return visible(el);
+  };
+  const isOpen = ({surface, trigger}) => {
+    const owner = trigger?.deref();
+    return !(owner?.isConnected && attr(owner, 'aria-expanded') === 'false') && shown(surface.deref());
+  };
+  const links = (el, selector) => {
+    const ids = [attr(el, 'popovertarget'), attr(el, 'aria-controls'), attr(el, 'aria-owns')]
+      .filter(Boolean).join(' ').match(/\S+/g) || [];
+    const nodes = ids.map(id => rootOf(el).getElementById(id));
+    return {
+      linked: nodes.length > 0,
+      missing: nodes.includes(null),
+      surfaces: nodes.filter(node => node && matches(node, selector ? surfaces + ',' + selector : surfaces)),
+    };
+  };
+  // An explicit frame can see its same-origin embedding element, but popup
+  // candidates must belong to this viewport or one of its descendants.
+  const rootFrame = window.frameElement;
+  const prepare = el => {
+    const ancestors = [];
+    let trigger;
+    for (let node = el; node && node !== rootFrame; node = parent(node)) {
+      if (matches(node, surfaces)) ancestors.push(new WeakRef(node));
+      if (trigger) continue;
+      const declared = attr(node, 'aria-haspopup');
+      const role = declared === 'true' ? 'menu' : declared;
+      const selector = Object.hasOwn(selectors, role) ? selectors[role]
+        : matches(node, '[role~="combobox"]') ? selectors.listbox : '';
+      if (!selector && !matches(node, '[popovertarget],[aria-expanded][aria-controls]')) continue;
+      const related = links(node, selector);
+      if (!selector && !related.missing && !related.surfaces.length) continue;
+      // An unlinked trigger may open a portaled popup. Only consider a popup
+      // of the advertised kind that becomes visible in this DOM scope.
+      const before = selector && !related.linked
+        ? new WeakSet(Array.from(rootOf(node).querySelectorAll(selector)).filter(shown))
+        : null;
+      trigger = {node: new WeakRef(node), selector, before};
+    }
+    if (!trigger && !ancestors.length) return;
+    const id = state.prefix + ':' + ++state.next;
+    state.popupCandidate = {id, trigger, ancestors};
+    return id;
+  };
+  const adopt = (id, previousID) => {
+    const candidate = state.popupCandidate;
+    if (candidate?.id !== id) return false;
+    state.popupCandidate = null;
+    const previous = state.openPopup && state.openPopup.id === previousID ? state.openPopup.surfaces : [];
+    const panels = candidate.ancestors.map(surface =>
+      previous.find(panel => panel.surface.deref() === surface.deref()) || {surface});
+    const trigger = candidate.trigger;
+    const owner = trigger?.node.deref();
+    if (owner?.isConnected && attr(owner, 'aria-expanded') !== 'false') {
+      const related = links(owner, trigger.selector);
+      if (!related.linked && trigger.before) {
+        const opened = Array.from(rootOf(owner).querySelectorAll(trigger.selector))
+          .filter(node => !trigger.before.has(node) && shown(node));
+        if (opened.length === 1) related.surfaces = opened;
+      }
+      for (const surface of related.surfaces) panels.push({surface: new WeakRef(surface), trigger: trigger.node});
+    }
+    const opened = panels.filter(isOpen);
+    if (!opened.length) return false;
+    state.openPopup = {id, surfaces: opened};
+    return true;
+  };
+  return {prepare, adopt, isOpen: id => state.openPopup?.id === id && state.openPopup.surfaces.some(isOpen)};
+}
+
+module.exports = { pageTargets, pagePopupFocus };

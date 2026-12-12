@@ -8,7 +8,8 @@ called directly unless debugging the pipeline itself.
 | Goal | Command |
 | --- | --- |
 | Run the desktop app in development | `make desktop-dev` |
-| Develop with the sibling `../pudding-core` checkout | `make desktop-dev-local` |
+| Run with the sibling `../pudding-core` checkout and hot reload | `make desktop-dev-local` |
+| Build and run with the sibling `../pudding-core` checkout without hot reload | `make desktop-local` |
 | Sync committed code to the ARM64 VM and leave the development app open | `make windows-dev` |
 | Build the macOS Computer Use C0 helper | `make computer-use-helper-dev` |
 | Test the macOS Computer Use C0 helper | `make computer-use-helper-test` |

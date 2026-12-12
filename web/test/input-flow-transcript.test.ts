@@ -59,6 +59,25 @@ function viewTurns(turns, sessionRunning = true) {
   renderToString(React.createElement(Probe));
   return result.turnVMs;
 }
+
+test("opening a background chat shows only the latest page until older turns are loaded", () => {
+  const store = useOverlayStore.getState();
+  store.clearSession(sessionID);
+  const turns = Array.from({ length: 6 }, (_, index) => {
+    const id = `background-${index}`, clientMessageID = `input-${index}`;
+    const user = { ...initial, id: `user-${index}`, turnID: id, clientMessageID };
+    apply({ kind: "turn.started", seq: 2 * index + 1, turnID: id, clientMessageID, userMessageID: user.id, text: "测试提问" });
+    apply({ kind: "turn.completed", seq: 2 * index + 2, turnID: id, assistantMessageID: `reply-${index}` });
+    return { id, sessionID, clientMessageID, status: "completed", messages: [user], createdAt: user.createdAt, updatedAt: user.createdAt };
+  });
+  for (const page of [turns.slice(-5), turns]) {
+    store.reconcileMessages(sessionID, page.flatMap(turn => turn.messages));
+    store.reconcileTurns(sessionID, page, false);
+    assert.deepEqual(viewTurns(page, false).map(item => item.user?.clientMessageID), page.map(turn => turn.clientMessageID));
+  }
+  store.clearSession(sessionID);
+});
+
 function bubbleHTML(user) {
   return renderToString(React.createElement(TooltipProvider, null, React.createElement(UserInput, { disclosureKey: "k", token: "", user })));
 }

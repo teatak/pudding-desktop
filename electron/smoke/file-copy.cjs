@@ -15,7 +15,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
     ['builtin_file_write', { scope: 'temp', path: 'page.html', content: html }],
     ['builtin_file_copy', { from: { scope: 'temp', path: 'page.html' }, to: { path: path.join(projectRoot, 'page.html') } }],
     ['builtin_file_copy', { from: { path: path.join(projectRoot, 'page.html') }, to: { scope: 'temp', path: 'export.html' } }],
-    ['builtin_file_read', { scope: 'temp', path: 'export.html' }],
+    ['builtin_file_slice', { scope: 'temp', path: 'export.html' }],
     ['builtin_file_copy', { from: { path: path.join(projectRoot, 'page.html') }, to: { path: externalPath }, overwrite: true }],
     ['builtin_file_copy', { from: { path: externalPath }, to: { path: path.join(projectRoot, 'import.html') } }],
   ];
@@ -75,7 +75,8 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
     }, 'cross-scope copy completes');
     assert.equal(executions.length, 6);
     assert.equal(approved.size, 2, 'one approval for each external copy');
-    assert.equal(executions[3].content, html);
+    assert.equal(executions[3].numberedContent, `1: ${html}`);
+    assert.equal(executions[3].hasMore, false);
     assert.equal(fs.readFileSync(path.join(projectRoot, 'page.html'), 'utf8'), html);
     const turn = await api(route);
     assert.equal(turn.fileChanges.length, 2);

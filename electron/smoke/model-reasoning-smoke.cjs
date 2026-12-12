@@ -881,8 +881,9 @@ async function run() {
   assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).selection, initial.selection);
   console.log("PASS executor picks close on success, remain open on failure, and preserve bottom navigation, efforts and off/on");
 
-  currentCheck = "two same-brand model icons";
+  currentCheck = "same-brand execution badge";
   await loadFixture("deepseek-pair");
+  await evaluate('window.modelReasoningSmoke.setTheme("light")');
   await clickSelector(catalogTrigger);
   const singlePosition = await menuPosition();
   await clickSelector("[data-execution-picker]");
@@ -892,13 +893,20 @@ async function run() {
     const marks = await evaluate(`Array.from(document.querySelectorAll('[data-orchestration] [data-brand-icon="deepseek"]'), icon => icon.getBoundingClientRect().toJSON())`);
     const button = await evaluate('document.querySelector(".pudding-composer-model-picker").getBoundingClientRect().toJSON()');
     assert.equal(marks.length, 2);
-    assert.ok(marks[0].height > 0 && marks[0].height === marks[1].height && marks[0].top === marks[1].top && marks[0].right < marks[1].left, JSON.stringify(marks));
-    assert.ok(marks[0].left >= button.left && marks[1].right <= button.right);
+    const [planner, badge] = marks;
+    assert.ok(badge.height >= 10 && badge.height < planner.height, JSON.stringify(marks));
+    assert.ok(planner.left < badge.left && badge.left < planner.right && planner.right < badge.right, JSON.stringify(marks));
+    assert.ok(planner.top < badge.top && badge.top < planner.bottom && planner.bottom < badge.bottom, JSON.stringify(marks));
+    assert.ok(planner.left >= button.left && planner.top >= button.top && badge.right <= button.right && badge.bottom <= button.bottom);
     return button.width;
   };
   const fullWidth = await checkMarks();
   const doublePosition = await menuPosition();
   await saveScreenshot("orchestration-deepseek.png", true);
+  await evaluate('window.modelReasoningSmoke.setTheme("dark")');
+  await frames();
+  assert.equal(await checkMarks(), fullWidth);
+  await saveScreenshot("orchestration-deepseek-dark.png", true);
   await evaluate('document.querySelector("#composer-a").parentElement.style.containerType = "inline-size"');
   await frames();
   assert.ok(await checkMarks() < fullWidth);
@@ -912,7 +920,7 @@ async function run() {
   await waitFor('!document.querySelector("[data-execution-actions]")');
   await clickSelector(catalogTrigger);
   assert.deepEqual(await menuPosition(), singlePosition);
-  console.log("PASS same-brand planning and execution icons are aligned and separated");
+  console.log("PASS same-brand executor badge overlaps the planner at bottom right in full and compact layouts");
 
   currentCheck = "Antigravity planning with a dedicated Codex executor";
   await loadFixture("local-agent-pair");
@@ -946,7 +954,32 @@ async function run() {
   await clickSelector(toggle);
   await waitFor('!document.querySelector("[data-orchestration]") && window.modelReasoningSmoke.snapshot().session.executionModel?.disabled');
   assert.equal(await evaluate('document.querySelector(\'[data-model-option="local_agent:antigravity:orchestrator"]\').disabled'), false);
-  console.log("PASS Antigravity → Codex, independent efforts and native Orchestrator exclusion");
+  const measureHandoffLayout = async () => {
+    const footer = 'document.querySelector("[data-execution-actions]")';
+    const dialog = `${footer}.closest('[role="dialog"]')`;
+    await evaluate(`Promise.all(${dialog}.getAnimations().map(animation => animation.finished))`);
+    return evaluate(`(() => {
+      const footer = ${footer}.getBoundingClientRect();
+      const dialog = ${dialog};
+      const header = dialog.querySelector("[data-model-profile-header]").getBoundingClientRect();
+      return {
+        footer: footer.height,
+        popover: dialog.getBoundingClientRect().height,
+        list: Math.round(footer.top - header.bottom),
+      };
+    })()`);
+  };
+  const supportedLayout = await measureHandoffLayout();
+  for (const model of ["orchestrator", "flash"]) {
+    await clickSelector(`[data-model-option="local_agent:antigravity:${model}"]`);
+    await waitFor(`window.modelReasoningSmoke.snapshot().session.model === "${model}"
+      && !window.modelReasoningSmoke.snapshot().pending && !document.querySelector("[data-execution-actions]")`);
+    await clickSelector(catalogTrigger);
+    await waitFor('Boolean(document.querySelector("[data-execution-actions]"))');
+    assert.deepEqual(await measureHandoffLayout(), supportedLayout, `handoff layout after selecting ${model}`);
+    assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().session.executionModel"), { ...pair.executionModel, disabled: true });
+  }
+  console.log("PASS Antigravity → Codex, Orchestrator exclusion and stable handoff layout");
 
   currentCheck = "change either role without resetting the other";
   await clickSelector(toggle);

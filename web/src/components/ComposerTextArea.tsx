@@ -264,7 +264,7 @@ export const ComposerTextArea = forwardRef<ComposerTextAreaHandle, ComposerTextA
   const canSend = Boolean(trimmedDraftText || uploadedAttachmentsCount || hasLocalFolders || hasProjectReferences || hasStudioReferences) && !hasPendingAttachments && !hasFailedAttachments;
   const allowCompact = slashCommands.some((command) => command.id === "compact");
   const draftSlashCommand = hasNonTextContent ? null : parseSlashSubmitCommand(trimmedDraftText, { allowCompact });
-  const slashQuery = slashCommandQuery(trimmedDraftText, slashCommands);
+  const slashQuery = hasNonTextContent ? null : slashCommandQuery(trimmedDraftText, slashCommands);
   const visibleSlashCommands =
     !disabled && textFocused && slashQuery !== null
       ? slashCommands.filter((command) => command.command.startsWith("/" + slashQuery))

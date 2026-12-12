@@ -6,22 +6,34 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { resolveCore, prepareContracts } = require('../../scripts/core-dependency.cjs');
 
-test('desktop-dev-local selects the sibling core for every development prerequisite', t => {
+test('local desktop targets use the sibling Core and desktop-local launches without a dev server', t => {
   const workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pudding-local-dev-')));
   t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
   const desktop = path.join(workspace, 'desktop with spaces');
   fs.mkdirSync(path.join(desktop, 'scripts'), { recursive: true });
   fs.copyFileSync(path.resolve(__dirname, '../../Makefile'), path.join(desktop, 'Makefile'));
   // Run the actual Make graph with harmless stubs, never restart a dev daemon.
-  fs.writeFileSync(path.join(desktop, 'scripts/core-dependency.cjs'), 'console.log("selected:" + (process.env.PUDDING_CORE_DIR || "locked"));\n');
+  fs.writeFileSync(path.join(desktop, 'scripts/core-dependency.cjs'), `
+    const step = process.argv.slice(2, 5).join(' ');
+    if (step === 'launch' && process.env.PUDDING_DEV_URL) throw new Error('Unexpected Vite URL');
+    console.log('selected:' + process.env.PUDDING_CORE_DIR + ':' + step);
+  `);
   fs.writeFileSync(path.join(desktop, 'scripts/desktop-dev.cjs'), 'console.log("selected:" + (process.env.PUDDING_CORE_DIR || "locked"));\n');
+  fs.mkdirSync(path.join(desktop, 'web'));
+  fs.writeFileSync(path.join(desktop, 'web/package.json'), JSON.stringify({
+    private: true,
+    scripts: { build: 'node ../scripts/core-dependency.cjs build', 'desktop:dev': 'node ../scripts/core-dependency.cjs launch' },
+  }));
   const run = (target, core) => execFileSync('make', ['-C', desktop, target], {
     encoding: 'utf8',
-    env: { ...process.env, SDKROOT: '', PUDDING_CORE_DIR: core, MAKEFLAGS: '', MFLAGS: '' },
+    env: { ...process.env, SDKROOT: '', PUDDING_CORE_DIR: core, PUDDING_DEV_URL: 'http://127.0.0.1:5174', MAKEFLAGS: '', MFLAGS: '' },
   }).split('\n').filter(line => line.startsWith('selected:'));
   // GNU make's abspath uses forward slashes on Windows as well.
   const selected = 'selected:' + path.join(workspace, 'pudding-core').replaceAll('\\', '/');
   assert.deepEqual(run('desktop-dev-local', '/ignored-core'), [selected]);
+  assert.deepEqual(run('desktop-local', '/ignored-core'), [
+    selected + ':prepare', selected + ':build', selected + ':run make daemon', selected + ':launch',
+  ]);
   assert.deepEqual(run('desktop-dev', ''), ['selected:locked']);
   const customCore = path.join(workspace, 'custom core').replaceAll('\\', '/');
   assert.deepEqual(run('desktop-dev', customCore), ['selected:' + customCore]);

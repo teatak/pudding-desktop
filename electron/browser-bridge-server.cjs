@@ -267,6 +267,9 @@ function classifyError(error) {
   if (message.includes("coordinate observation expired")) {
     return { status: 409, code: "observation_stale", retryable: false, message };
   }
+  if (message.includes("coordinate outside target bounds")) {
+    return { status: 422, code: "coordinate_target_mismatch", retryable: false, message };
+  }
   if (message.includes("select option is ambiguous")) {
     return { status: 422, code: "option_ambiguous", retryable: false, message };
   }

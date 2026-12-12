@@ -601,7 +601,7 @@ test("thinking, file summaries, fallback phases and compaction share activity st
     send({ kind: "turn.delta", part: "thought", delta: "Inspect the files" });
     check(translate("transcript.thinking", "en"));
     for (const [name, key, args] of [
-      ["builtin_file_slice", "transcript.toolFileSlice", { path: "internal/api/external_agents.go" }],
+      ["builtin_file_slice", "transcript.toolFileRead", { path: "internal/api/external_agents.go" }],
       ["builtin_file_search", "transcript.toolFileSearch", { path: "internal/api", pattern: "external" }],
       ["builtin_file_list", "transcript.toolFileList", { path: "cmd/puddingd" }],
     ] as const) {
@@ -734,7 +734,13 @@ for (const live of [false, true]) {
   });
 }
 
-test("puddingHostToolKind recognizes 12-char Base32 and legacy 16-hex host tool names without matching demo names", () => {
+test("puddingHostToolKind recognizes the shared host and both historical ID formats without matching external servers", () => {
+  assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_discover_tools"), "tools");
+  assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_run_tool"), "call");
+  assert.equal(puddingHostToolKind("antigravity.mcp_pudding_run_tool"), undefined);
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding_host", ToolName: "discover_tools" }), "tools");
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding_host", ToolName: "run_tool" }), "call");
+  assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding", ToolName: "run_tool" }), undefined);
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_7k3m9p2q4r8x_discover_tools"), "tools");
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_7k3m9p2q4r8x_run_tool"), "call");
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_e40da5cc3d9d00dc_run_tool"), "call");
@@ -847,14 +853,14 @@ test("streamed MCP calls show the target immediately and keep the same row and o
     assert.equal(host.textContent, "");
     const named = await send({ ...wrapper, argsText: JSON.stringify({ tool: "builtin_file_slice" }) });
     assert.equal(named[0].name, "builtin_file_slice", "the target name is enough to display the tool while arguments arrive");
-    assert.ok(host.textContent?.includes(t("transcript.toolFileSlice")));
+    assert.ok(host.textContent?.includes(t("transcript.toolFileRead")));
     const pending = await send({ ...wrapper, argsText: JSON.stringify({ tool: "builtin_file_slice", arguments: args }) });
     assert.equal(pending.length, 1);
     assert.equal(pending[0].key, named[0].key);
     assert.equal(pending[0].name, "builtin_file_slice");
     assert.equal(pending[0].phase, "streaming_args", "transport preparation is not actual tool execution");
     assert.deepEqual(pending[0].args, args);
-    assert.ok(host.textContent?.includes(t("transcript.toolFileSlice")));
+    assert.ok(host.textContent?.includes(t("transcript.toolFileRead")));
     const [button] = detailButtons(host, "transcript.mcpCallRecord");
     assert.ok(button);
     await act(async () => button.click());
@@ -1233,7 +1239,7 @@ test("an Antigravity plan stays in its tool group and offers Markdown preview an
 });
 
 test("a native handoff shows the same single expandable plan live and on replay", () => {
-  const name = "builtin_exit_plan_mode", id = "handoff", plan = "# Isolate execution\n\n## Verify\n\nRun tests.";
+  const name = "builtin_handoff_execution", id = "handoff", plan = "# Isolate execution\n\n## Verify\n\nRun tests.";
   const live = partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: "", parts: [
     { type: "tool", callID: id, name, argsText: JSON.stringify({ plan }), phase: "running" },
   ] }, "", "executing_tool");
@@ -1241,19 +1247,50 @@ test("a native handoff shows the same single expandable plan live and on replay"
     { type: "tool_use", id, name, args: { plan } },
     { type: "tool_result", id, name, ok: true, content: JSON.stringify({ status: "completed" }) },
   ] }]);
-  for (const parts of [live, saved]) {
+  const legacy = partsFromMessages([{ id: "p", turnID: "t", parts: [
+    { type: "tool_use", id, name: "builtin_exit_plan_mode", args: { plan } },
+    { type: "tool_result", id, name: "builtin_exit_plan_mode", ok: true, content: '{"status":"completed"}' },
+  ] }]);
+  for (const parts of [live, saved, legacy]) {
     assert.equal(render(parts).querySelector("h2"), null);
     const opened = render(parts, true);
     assert.deepEqual([...opened.querySelectorAll("h2")].map(node => node.textContent), ["Verify"]);
-    assert.ok(opened.querySelector("summary")?.textContent?.includes(translate("transcript.toolAgentExitPlanMode", "en")));
+    assert.ok(opened.querySelector("summary")?.textContent?.includes(translate("transcript.toolHandoffExecution", "en")));
   }
   assert.ok(render(saved).querySelector("summary")?.textContent?.includes("Isolate execution"));
 });
 
+test("submission shows one review with its summary and outstanding work, using the checked status", () => {
+  const name = "builtin_submit_review", id = "review";
+  const args = { status: "completed", summary: ["Checked the manifest", "Updated the tests."], verification: ["read"], remaining: ["Check on Windows"] };
+  const live = partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: "", parts: [
+    { type: "tool", callID: "wrapper", name: "codex.run_tool", argsText: JSON.stringify({ tool: name, arguments: args }), phase: "ok", resultOk: true },
+    { type: "tool", callID: id, name, argsText: JSON.stringify(args), phase: "ok", resultOk: true, resultContent: '{"status":"completed"}' },
+  ] }, "", "awaiting_followup");
+  const replay = (status: string) => partsFromMessages([{ id: "p", turnID: "t", parts: [
+    { type: "tool_use", id, name, args: { ...args, summary: args.summary.join("\n") } },
+    { type: "tool_result", id, name, ok: status === "completed", content: JSON.stringify({ status }) },
+  ] }]);
+  for (const parts of [live, replay("completed")]) {
+    const output = render(parts, true);
+    assert.equal(output.querySelector('[data-slot="spinner"]'), null);
+    const label = translate("transcript.toolSubmitReview", "en");
+    assert.equal([...output.querySelectorAll("summary")].filter(node => node.textContent?.includes(label)).length, 1);
+    assert.ok(output.querySelector("summary")?.textContent?.includes("Checked the manifest"));
+    assert.ok(output.textContent?.includes("Updated the tests."));
+    assert.ok(output.textContent?.includes(translate("transcript.handoffRemaining", "en")));
+    assert.ok(output.textContent?.includes("Check on Windows"));
+  }
+  const blocked = render(replay("blocked"));
+  assert.ok(blocked.querySelector("summary")?.textContent?.includes(translate("transcript.handoffBlocked", "en")));
+  const failed = render(replay("failed"));
+  assert.ok(failed.querySelector("summary")?.textContent?.includes(translate("transcript.toolFailed", "en")));
+});
+
 test("a submitted plan leaves activity to the executor while its receipt is pending", async () => {
   const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
-  const name = "builtin_exit_plan_mode", args = { plan: "# Check the project\n\nRead package.json" };
-  const toolName = translate("transcript.toolAgentExitPlanMode", "en");
+  const name = "builtin_handoff_execution", args = { plan: "# Check the project\n\nRead package.json" };
+  const toolName = translate("transcript.toolHandoffExecution", "en");
   const running = translate("transcript.toolRunningName", "en");
   for (const viaHost of [false, true]) {
     const sessionID = "handoff-" + viaHost, turnID = sessionID + "-turn";
@@ -1290,7 +1327,7 @@ test("a submitted plan leaves activity to the executor while its receipt is pend
       send({ kind: "turn.completed", seq: 2 });
       const ended = view(true);
       assert.equal(ended.querySelector('[data-slot="spinner"]'), null);
-      assert.ok(ended.textContent?.includes(translate("transcript.toolFailed", "en")));
+      assert.ok(ended.textContent?.includes(translate("transcript.handoffBlocked", "en")));
     } finally {
       useOverlayStore.getState().clearSession(sessionID);
     }

@@ -1045,14 +1045,16 @@ function FileDetails({
   }
   if (compactPreviewTool) {
     const fileType = fileTypeLabel(path);
+    // Older slices have no EOF information. Only a forward read from the
+    // first line can confirm that the preview covers the whole file.
+    const partial = readBoolean(output, "truncated") || (name === "builtin_file_slice" &&
+      (output.hasMore !== false || lineStart !== 1 || order === "reverse"));
     const metadata = name === "builtin_file_write"
       ? [fileType, formatOptionalBytes(readNumber(output, "bytes")), t("transcript.codeSaved")]
       : [
           fileType,
           formatCount(readNumber(output, "chars") ?? Array.from(content).length, t("transcript.codeCharacters"), locale),
-          name === "builtin_file_slice" || readBoolean(output, "truncated")
-            ? t("transcript.codePartialContent")
-            : t("transcript.codeReadOnlySnapshot"),
+          partial ? t("transcript.codePartialContent") : t("transcript.codeReadOnlySnapshot"),
         ];
     return (
       <div className="flex min-w-0 items-center justify-between gap-3">
@@ -1074,7 +1076,7 @@ function FileDetails({
                   path,
                   sessionID: sessionID!,
                   source: name === "builtin_file_slice" ? "slice" : name === "builtin_file_write" ? "write" : "read",
-                  truncated: name === "builtin_file_write" ? false : readBoolean(output, "truncated"),
+                  truncated: name !== "builtin_file_write" && partial,
                 },
                 line: name === "builtin_file_write" ? 1 : lineStart,
                 relativePath: readString(output, "relativePath"),

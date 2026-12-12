@@ -465,7 +465,7 @@ export function SessionItem({
             onPointerMove={handlePointerMove}
             onPointerUp={finishPointerDrag}
           >
-            {/* 标题前的 16px 位：有定时任务时放时钟标记，否则留空，标题左缘始终与画布项名称对齐。 */}
+            {/* 共用标题前的图标位，保持左缘对齐。 */}
             {session.assistantTaskActive ? <AssistantTaskSourceBadge iconOnly /> : scheduledTaskCount > 0 ? (
               <Tooltip>
                 <TooltipTrigger asChild>

@@ -1,4 +1,4 @@
-const { pageTargets } = require('./page-targets.cjs');
+const { pageTargets, pagePopupFocus } = require('./page-targets.cjs');
 const { evaluateJSON, inputModifiers } = require('./page-operations.cjs');
 const { checkCancellation, operationDelay, releaseInput, interruptible } = require('./browser-operation.cjs');
 
@@ -23,28 +23,33 @@ function keyDefinition(input, platform = process.platform) {
   return {key: printable, code, windowsVirtualKeyCode: keys[key] ?? key.toUpperCase().charCodeAt(0), modifiers: mask, text, commands};
 }
 
-function keyFocusScript(selector) {
+function keyFocusScript(selector, trackPopup) {
   return `(async () => {
     const page = (${pageTargets.toString()})();
     const selector = ${JSON.stringify(selector || '')};
+    const popup = ${trackPopup ? `(${pagePopupFocus.toString()})(page)` : 'null'};
+    let popupCandidate;
     if (selector) {
       const el = page.resolve(selector);
       if (!el) throw new Error('target element not found');
       if (!page.visible(el) || page.disabled(el)) throw new Error('target element is not interactable');
       const ref = page.ref(el);
+      popupCandidate = popup?.prepare(el);
       page.scroll(el); el.focus();
       // Let focus handlers finish before dispatching the key.
       await new Promise(resolve => setTimeout(resolve, 0));
       page.resolve(ref);
       if (!page.visible(el) || page.disabled(el)) throw new Error('target element is not interactable');
       if (page.active() !== el) throw new Error('target could not be focused');
+    } else {
+      popupCandidate = popup?.prepare(page.active());
     }
-    return JSON.stringify({ok: true});
+    return JSON.stringify({ok: true, popupCandidate});
   })()`;
 }
 
-async function pressKey(slot, input, definition = keyDefinition(input)) {
-  await evaluateJSON(slot, keyFocusScript(input.selector));
+async function pressKey(slot, input, definition = keyDefinition(input), trackPopup = false) {
+  const focused = await evaluateJSON(slot, keyFocusScript(input.selector, trackPopup && input.key !== 'Escape'));
   checkCancellation();
   const {text, commands, ...event} = definition;
   let pressed = false;
@@ -57,7 +62,33 @@ async function pressKey(slot, input, definition = keyDefinition(input)) {
     if (pressed) await releaseInput(() => slot.sendCDP('Input.dispatchKeyEvent', {...event, type: 'keyUp'}));
   }
   checkCancellation();
-  return {key: input.key, modifiers: input.modifiers || [], delivered: true, effect: 'unverified'};
+  return {key: input.key, modifiers: input.modifiers || [], delivered: true, effect: 'unverified',
+    ...(focused.popupCandidate ? {popupCandidate: focused.popupCandidate} : {})};
+}
+
+async function checkPopupFocus({page, id}, {candidate = false, previousID, settle = true} = {}) {
+  const script = `(async () => {
+    const page = (${pageTargets.toString()})();
+    const focus = (${pagePopupFocus.toString()})(page);
+    ${settle ? `await new Promise(resolve => {
+      // Let the event's render run, even if the page cannot deliver a frame.
+      const frame = globalThis.requestAnimationFrame?.(() => { clearTimeout(timer); resolve(); });
+      const timer = setTimeout(() => {
+        if (frame !== undefined) globalThis.cancelAnimationFrame(frame);
+        resolve();
+      }, 25);
+    });` : ''}
+    return JSON.stringify(${candidate
+      ? `focus.adopt(${JSON.stringify(id)}, ${JSON.stringify(previousID)})`
+      : `focus.isOpen(${JSON.stringify(id)})`});
+  })()`;
+  try {
+    return await evaluateJSON(page, script) === true;
+  } catch (error) {
+    // A delivered input can replace its document. Its popup cannot continue.
+    if (error.code === 'browser_frame_expired' || /browser frame document changed|Execution context was destroyed|Cannot find context with specified id|Cannot find default execution context/.test(error.message)) return false;
+    throw error;
+  }
 }
 
 function validateWait(input) {
@@ -153,4 +184,4 @@ async function waitForCondition(slot, input, enqueue, readCondition) {
   }
 }
 
-module.exports = { keyDefinition, pressKey, validateWait, waitConditionScript, waitForCondition };
+module.exports = { keyDefinition, pressKey, checkPopupFocus, validateWait, waitConditionScript, waitForCondition };

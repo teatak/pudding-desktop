@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { listTurns, type ConversationTurn } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 
+// Tool-heavy turns can be several MB each. Keep the initial snapshot small
+// without making history navigation fetch a page for every few turns.
+const LATEST_TURNS_LIMIT = 5;
 const TURNS_PAGE_SIZE = 20;
 type TurnsPage = { turns: ConversationTurn[]; hasMore: boolean };
 export type TurnsInfiniteData = InfiniteData<TurnsPage, string | undefined>;
@@ -15,7 +18,10 @@ const latestTurnsRefreshes = new WeakMap<QueryClient, Map<string, LatestTurnsRef
 export function useTranscriptTurnsQuery(token: string, sessionID: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: queryKeys.turns(sessionID),
-    queryFn: ({ pageParam }) => listTurns(token, sessionID, { before: pageParam, limit: TURNS_PAGE_SIZE }),
+    queryFn: ({ pageParam }) => listTurns(token, sessionID, {
+      before: pageParam,
+      limit: pageParam ? TURNS_PAGE_SIZE : LATEST_TURNS_LIMIT,
+    }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => {
       if (!lastPage?.hasMore || !lastPage.turns?.length) {
@@ -152,7 +158,7 @@ export function refreshLatestTurns(queryClient: QueryClient, token: string, sess
       do {
         refresh.pending = false;
         try {
-          const latestPage = await listTurns(token, sessionID, { limit: TURNS_PAGE_SIZE });
+          const latestPage = await listTurns(token, sessionID, { limit: LATEST_TURNS_LIMIT });
           queryClient.setQueryData<TurnsInfiniteData>(queryKeys.turns(sessionID), (previous) =>
             mergeLatestTurnPage(previous, latestPage),
           );

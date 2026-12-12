@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createTestViteServer } from "./vite-test-server.ts";
@@ -18,7 +18,31 @@ const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTo
 const { getSessionUsage } = await server.ssrLoadModule("/src/api/client.ts");
 const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
 const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
+const { modelDisplayNameKey, useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
 setLocale("en");
+
+async function openUsagePanel(t: TestContext) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  await client.fetchQuery({ queryKey: queryKeys.sessionUsage("usage"), queryFn: () => getSessionUsage("token", "usage") });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const unmount = async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    host.remove();
+  };
+  t.after(async () => {
+    if (host.isConnected) await unmount();
+  });
+  await act(async () => root.render(createElement(QueryClientProvider, { client },
+    createElement(AppTooltipProvider, null, createElement(ContextUsageRing, { token: "token", sessionID: "usage" })))));
+  const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${translate("usage.contextWindow")}"]`);
+  assert.ok(trigger);
+  await act(async () => trigger.click());
+  const panel = document.querySelector('[role="dialog"]');
+  assert.ok(panel);
+  return { panel, unmount };
+}
 
 const reported = {
   sessionID: "usage", contextWindow: 1048576, contextEstimatedTokens: 194000, contextRawEstimatedTokens: 194000,
@@ -33,6 +57,27 @@ const reported = {
 const estimated = { ...reported, messageEstimatedTokens: 190000, promptOverheadEstimatedTokens: 4000, systemPromptEstimatedTokens: 4000,
   inputCalibrationSamples: 1, inputCalibrationFactor: 1.25, contextRawEstimatedTokens: 155200, autoCompactThresholdTokens: 524288 };
 const turn = { inputUncachedTokens: 9000, inputCachedTokens: 25000, cacheCreationTokens: 1000, outputContentTokens: 1500, outputReasoningTokens: 500 };
+const plannerTokens = { inputUncachedTokens: 22000, inputCachedTokens: 20000, cacheCreationTokens: 2000, outputContentTokens: 5000, outputReasoningTokens: 3000 };
+const executorTokens = { inputUncachedTokens: 29000, inputCachedTokens: 60000, cacheCreationTokens: 1000, outputContentTokens: 8000, outputReasoningTokens: 2000 };
+const handoffTotal = { inputUncachedTokens: 51000, inputCachedTokens: 80000, cacheCreationTokens: 3000, outputContentTokens: 13000, outputReasoningTokens: 5000 };
+const zero = { inputUncachedTokens: 0, inputCachedTokens: 0, cacheCreationTokens: 0, outputContentTokens: 0, outputReasoningTokens: 0 };
+
+function usageSection(panel: Element, label: string) {
+  const section = panel.querySelector(`section[aria-label="${label}"]`);
+  assert.ok(section, label);
+  return section;
+}
+
+function roleUsageLabel(key: "picker.planner" | "picker.executor") {
+  return translate("usage.roleLastTurnTotal", { role: translate(key) });
+}
+
+function usageButton(container: Element, label: string, total: string) {
+  const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"))
+    .find(control => displayedText(control) === label + total);
+  assert.ok(button, label);
+  return button;
+}
 
 // JSDOM has no layout; omit the standard visually-hidden reading text when checking the displayed format.
 function displayedText(element: Element | null | undefined) {
@@ -53,9 +98,7 @@ function usageValue(container: Element, key: string) {
 }
 
 async function checkBreakdown(container: Element, key: string, total: string, details: Record<string, string | undefined>) {
-  const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"))
-    .find(button => displayedText(button) === translate(key) + total);
-  assert.ok(button, key);
+  const button = usageButton(container, translate(key), total);
   assert.equal(button.getAttribute("aria-expanded"), "false");
   for (const name of Object.keys(details)) assert.equal(usageValue(container, name), undefined);
 
@@ -101,6 +144,7 @@ async function checkExactTokens(container: Element, formatted: string, value: nu
 for (const [scenario, payload, estimate, heading, total, context = "reported"] of [
   ["Antigravity", { ...reported, contextSource: "agent", contextUsedTokens: 194000, lastUsageScope: "turn", lastTurnUsage: turn }, false, "usage.lastTurnTotal", "37K"],
   ["Codex", { ...reported, contextSource: "agent", contextUsedTokens: 194000, lastUsageScope: "request", lastTurnUsage: turn }, false, "usage.lastTurnTotal", "37K"],
+  ["an empty role breakdown", { ...reported, lastTurnUsage: turn, lastTurnRoleUsage: [] }, false, "usage.lastTurnTotal", "37K"],
   ["API measured context", { ...estimated, contextSource: "estimate", contextUsedTokens: 120000, lastUsageScope: "request", lastTurnUsage: turn }, true, "usage.lastTurnTotal", "37K", "api measured"],
   ["API selected after Antigravity", { ...estimated, contextSource: "estimate", contextUsedTokens: null, lastUsageScope: "turn", lastTurnUsage: turn }, true, "usage.lastTurnTotal", "37K", "unmeasured"],
   ["API without a usage report", { ...estimated, contextSource: "estimate", contextUsedTokens: null, lastUsageScope: "request", lastTurnUsage: null }, true, "usage.lastTurnTotal", "--", "unmeasured"],
@@ -117,18 +161,7 @@ for (const [scenario, payload, estimate, heading, total, context = "reported"] o
 ] as const) {
   test(`context popover shows the available breakdown and accounting unit for ${scenario}`, async t => {
     t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json(payload)));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    await client.fetchQuery({ queryKey: queryKeys.sessionUsage("usage"), queryFn: () => getSessionUsage("token", "usage") });
-    const host = document.body.appendChild(document.createElement("div"));
-    const root = createRoot(host);
-    t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
-    await act(async () => root.render(createElement(QueryClientProvider, { client },
-      createElement(AppTooltipProvider, null, createElement(ContextUsageRing, { token: "token", sessionID: "usage" })))));
-    const trigger = host.querySelector<HTMLButtonElement>(`button[aria-label="${translate("usage.contextWindow")}"]`);
-    assert.ok(trigger);
-    await act(async () => trigger.click());
-    const panel = document.querySelector('[role="dialog"]');
-    assert.ok(panel);
+    const { panel } = await openUsagePanel(t);
     const progress = panel.querySelector('[role="progressbar"]');
     assert.ok(progress, "keep the track visible even before a context report");
     const contextUnknown = ["unavailable", "unknown capacity", "unmeasured"].includes(context);
@@ -221,3 +254,163 @@ for (const [scenario, payload, estimate, heading, total, context = "reported"] o
     }
   });
 }
+
+for (const sharedModel of [false, true]) {
+  test(`handoff usage keeps separate expandable roles with ${sharedModel ? "one model" : "different models"}`, async t => {
+    const provider = "handoff-profile";
+    const plannerModel = "planner-id";
+    const executorModel = sharedModel ? plannerModel : "executor-id";
+    const plannerName = "Planner display name";
+    const executorName = sharedModel ? plannerName : "Executor display name";
+    const { byKey } = useModelDisplayNameStore.getState();
+    useModelDisplayNameStore.setState({ byKey: {
+      ...byKey,
+      [modelDisplayNameKey(provider, plannerModel)]: plannerName,
+      [modelDisplayNameKey(provider, executorModel)]: executorName,
+    } });
+    t.after(async () => { await act(async () => useModelDisplayNameStore.setState({ byKey })); });
+    const payload = {
+      ...estimated, contextSource: "estimate", contextUsedTokens: 120000, lastTurnUsage: handoffTotal,
+      lastTurnRoleUsage: [
+        { role: "planner", provider, model: plannerModel, tokens: plannerTokens },
+        { role: "executor", provider, model: executorModel, tokens: executorTokens },
+      ],
+    };
+    const fetchUsage = t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json(payload)));
+    const { panel, unmount } = await openUsagePanel(t);
+    const plannerLabel = roleUsageLabel("picker.planner");
+    const executorLabel = roleUsageLabel("picker.executor");
+    const cumulativeLabel = translate("usage.sessionCumulative");
+    assert.deepEqual(
+      Array.from(panel.querySelectorAll("section[aria-label]"), section => section.getAttribute("aria-label")),
+      [plannerLabel, executorLabel, cumulativeLabel],
+    );
+    const planner = usageSection(panel, plannerLabel);
+    const executor = usageSection(panel, executorLabel);
+    assert.equal(displayedText(planner.querySelector("h3")), plannerLabel + " 34%52K");
+    assert.equal(displayedText(executor.querySelector("h3")), executorLabel + " 66%100K");
+    assert.equal(planner.getAttribute("aria-description"), plannerName);
+    assert.equal(executor.getAttribute("aria-description"), executorName);
+
+    const plannerInput = usageButton(planner, translate("usage.inputTotal"), "44K");
+    const plannerOutput = usageButton(planner, translate("usage.outputTotal"), "8K");
+    const executorInput = usageButton(executor, translate("usage.inputTotal"), "90K");
+    const executorOutput = usageButton(executor, translate("usage.outputTotal"), "10K");
+    assert.deepEqual(tabStops(planner), [plannerInput, plannerOutput]);
+    assert.deepEqual(tabStops(executor), [executorInput, executorOutput]);
+    assert.equal(panel.querySelector('button[aria-expanded="true"]'), null);
+
+    await checkBreakdown(planner, "usage.inputTotal", "44K", {
+      "usage.cacheMiss": "22K", "usage.cacheWrite": "2K", "usage.cacheHit": "20K",
+    });
+    await checkBreakdown(planner, "usage.outputTotal", "8K", {
+      "usage.outputContent": "5K", "usage.outputReasoning": "3K",
+    });
+    await checkBreakdown(executor, "usage.inputTotal", "90K", {
+      "usage.cacheMiss": "29K", "usage.cacheWrite": "1K", "usage.cacheHit": "60K",
+    });
+    await checkBreakdown(executor, "usage.outputTotal", "10K", {
+      "usage.outputContent": "8K", "usage.outputReasoning": "2K",
+    });
+
+    await act(async () => plannerInput.focus());
+    assert.equal(document.activeElement, plannerInput);
+    await act(async () => plannerInput.click());
+    assert.equal(executorInput.getAttribute("aria-expanded"), "false");
+    await act(async () => executorInput.click());
+    await act(async () => plannerOutput.click());
+    assert.equal(plannerInput.getAttribute("aria-expanded"), "true");
+    await act(async () => plannerInput.click());
+    assert.equal(usageValue(planner, "usage.cacheMiss"), undefined);
+    assert.equal(usageValue(planner, "usage.outputContent"), "5K");
+    assert.equal(usageValue(executor, "usage.cacheMiss"), "29K");
+    assert.equal(executorOutput.getAttribute("aria-expanded"), "false");
+    await act(async () => {
+      plannerOutput.click();
+      executorInput.click();
+    });
+    assert.equal(panel.querySelector('button[aria-expanded="true"]'), null);
+
+    const progress = panel.querySelector('[role="progressbar"]');
+    assert.equal(Number(progress?.getAttribute("aria-valuenow")), 120000 / payload.contextWindow * 100);
+    await checkBreakdown(panel, "usage.nextEstimate", "194K", {
+      "usage.rawEstimate": "155K", "usage.calibrationFactor": "1.25×", "usage.conversationHistory": "190K",
+      "usage.systemPrompt": "4K", "usage.toolsSchema": "0",
+    });
+    const cumulative = usageSection(panel, cumulativeLabel);
+    assert.equal(displayedText(cumulative.querySelector("h3")), cumulativeLabel + "223M");
+    await checkBreakdown(cumulative, "usage.inputTotal", "221M", {
+      "usage.cacheMiss": "31M", "usage.cacheHit": "190M", "usage.cacheWrite": undefined,
+    });
+
+    if (!sharedModel) {
+      await unmount();
+      const previousCalls = fetchUsage.mock.callCount();
+      const { panel: reopened } = await openUsagePanel(t);
+      assert.ok(fetchUsage.mock.callCount() > previousCalls);
+      assert.equal(displayedText(usageSection(reopened, plannerLabel).querySelector("h3")), plannerLabel + " 34%52K");
+      assert.equal(displayedText(usageSection(reopened, executorLabel).querySelector("h3")), executorLabel + " 66%100K");
+      assert.equal(reopened.querySelector('button[aria-expanded="true"]'), null);
+    }
+  });
+}
+
+test("handoff shares use the unrounded token counts", async t => {
+  t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({
+    ...reported,
+    lastTurnUsage: { ...zero, inputUncachedTokens: 201400 },
+    lastTurnRoleUsage: [
+      { role: "planner", provider: "fixture", model: "planner", tokens: { ...zero, inputUncachedTokens: 101600 } },
+      { role: "executor", provider: "fixture", model: "worker", tokens: { ...zero, inputUncachedTokens: 99800 } },
+    ],
+  })));
+  const { panel } = await openUsagePanel(t);
+  const plannerLabel = roleUsageLabel("picker.planner");
+  const executorLabel = roleUsageLabel("picker.executor");
+  // 102K / 201K would round to 51%. The exact counts round to 50%.
+  assert.equal(displayedText(usageSection(panel, plannerLabel).querySelector("h3")), plannerLabel + " 50%102K");
+  assert.equal(displayedText(usageSection(panel, executorLabel).querySelector("h3")), executorLabel + " 50%99.8K");
+});
+
+test("handoff usage distinguishes reported zero, missing and unassigned usage", async t => {
+  const other = { ...zero, inputUncachedTokens: 10, outputReasoningTokens: 3 };
+  t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({
+    ...reported,
+    lastTurnUsage: other,
+    lastTurnRoleUsage: [
+      { role: "planner", provider: "fixture", model: "planner", tokens: zero },
+      { role: "executor", provider: "fixture", model: "worker", tokens: null },
+      { role: "other", provider: "", model: "", tokens: other },
+    ],
+  })));
+  const { panel } = await openUsagePanel(t);
+  const plannerLabel = roleUsageLabel("picker.planner");
+  const executorLabel = roleUsageLabel("picker.executor");
+  const planner = usageSection(panel, plannerLabel);
+  const executor = usageSection(panel, executorLabel);
+  assert.equal(displayedText(planner.querySelector("h3")), plannerLabel + " 0%0");
+  assert.equal(displayedText(executor.querySelector("h3")), executorLabel + "--");
+  assert.ok(displayedText(executor)?.includes(translate("usage.modelNotReported")));
+  assert.equal(executor.querySelector("button"), null);
+  assert.equal(tabStops(planner).length, 2);
+
+  const unassigned = usageButton(panel, translate("usage.otherUsage") + " 100%", "13");
+  assert.equal(unassigned.closest("section"), null);
+  await act(async () => unassigned.click());
+  assert.equal(usageValue(panel, "usage.cacheMiss"), "10");
+  assert.equal(usageValue(panel, "usage.outputReasoning"), "3");
+});
+
+test("handoff usage shows a dash for the share when the turn total is zero", async t => {
+  t.mock.method(globalThis, "fetch", () => Promise.resolve(Response.json({
+    ...reported,
+    lastTurnUsage: zero,
+    lastTurnRoleUsage: [
+      { role: "planner", provider: "fixture", model: "planner", tokens: zero },
+      { role: "executor", provider: "fixture", model: "worker", tokens: null },
+    ],
+  })));
+  const { panel } = await openUsagePanel(t);
+  const label = roleUsageLabel("picker.planner");
+  assert.equal(displayedText(usageSection(panel, label).querySelector("h3")), label + " —0");
+});
