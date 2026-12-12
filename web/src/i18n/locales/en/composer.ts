@@ -61,7 +61,7 @@ export default {
   "composer.projectApproval.ask": "Ask",
   "composer.projectApproval.ask.desc": "Allow low-risk project reads; ask before writes and command execution.",
   "composer.projectApproval.auto": "Auto",
-  "composer.projectApproval.auto.desc": "Reads and low-risk writes and commands are allowed automatically. Other writes, deletions, and commands require approval.",
+  "composer.projectApproval.auto.desc": "Pudding allows low-risk actions automatically. The current model can approve individual actions, including deletions and commands outside the sandbox. You decide on the rest and on folder and app access.",
   "composer.projectApproval.full": "Full access",
   "composer.projectApproval.full.desc": "Files and commands run without individual approval; commands bypass the sandbox. First access to an app and file copies involving paths outside authorized folders still require approval.",
   "composer.backgroundProcessesCount": "{count} background tasks",

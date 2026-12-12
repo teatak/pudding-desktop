@@ -49,6 +49,7 @@ export default {
   "provider.reasoningEffort.xhigh": "非常に高い",
   "provider.reasoningEffort.max": "最大",
   "provider.reasoningEffort.ultra": "ウルトラ",
+  "provider.reasoningEffort.persistent": "持続",
   "provider.reasoningEffort.reset": "推奨の推論強度に戻す",
   "provider.reasoningEffort.selectEffort": "推論強度を選択",
   "provider.temperature": "温度",

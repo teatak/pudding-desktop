@@ -694,116 +694,6 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     }
 }
 
-/* The hand is the fixed end of the tow line. Its swing lifts the harness and deer together. */
-@keyframes christmas-sleigh-pull {
-    0%, 100% { transform: rotate(-3.8deg); }
-    32% { transform: rotate(-2deg); }
-    60% { transform: rotate(-1.2deg); }
-}
-
-@keyframes christmas-sleigh-reindeer-run {
-    0%, 100% { transform: rotate(-1.5deg); }
-    32% { transform: rotate(3.5deg); }
-    56% { transform: rotate(0.6deg); }
-    82% { transform: rotate(-3deg); }
-}
-
-@keyframes christmas-sleigh-rein {
-    0%, 100% { transform: scaleY(0.42); }
-    38% { transform: scaleY(1.05); }
-    78% { transform: scaleY(0.25); }
-}
-
-@keyframes christmas-sleigh-carriage-bob {
-    0%, 100% { transform: rotate(0.6deg); }
-    44% { transform: rotate(-0.6deg); }
-    72% { transform: rotate(-0.2deg); }
-}
-
-@keyframes christmas-sleigh-hat-bob {
-    0%, 100% { transform: rotate(4deg); }
-    54% { transform: rotate(-3deg); }
-}
-
-@keyframes christmas-sleigh-tail-wag {
-    0%, 100% { transform: rotate(-8deg); }
-    40% { transform: rotate(5deg); }
-    78% { transform: rotate(-12deg); }
-}
-
-/* Reach, bear weight, and sweep back before folding the foreleg for recovery. */
-@keyframes christmas-sleigh-front-upper {
-    0%, 100% { transform: rotate(-18deg); }
-    17% { transform: rotate(12deg); }
-    46% { transform: rotate(58deg); }
-    64% { transform: rotate(24deg); }
-    86% { transform: rotate(-32deg); }
-}
-
-@keyframes christmas-sleigh-front-lower {
-    0%, 100% { transform: rotate(10deg); }
-    24% { transform: rotate(4deg); }
-    46% { transform: rotate(30deg); }
-    68% { transform: rotate(96deg); }
-    86% { transform: rotate(62deg); }
-}
-
-/* Gather the hind hoof under the belly, plant it, then extend through push-off. */
-@keyframes christmas-sleigh-back-upper {
-    0%, 100% { transform: rotate(7deg); }
-    32% { transform: rotate(-51deg); }
-    46% { transform: rotate(-45deg); }
-    64% { transform: rotate(-15deg); }
-    82% { transform: rotate(40deg); }
-}
-
-@keyframes christmas-sleigh-back-lower {
-    0%, 100% { transform: rotate(-27deg); }
-    18% { transform: rotate(-40deg); }
-    46% { transform: rotate(-10deg); }
-    66% { transform: rotate(2deg); }
-    85% { transform: rotate(4deg); }
-}
-
-@keyframes christmas-sleigh-nose-pulse {
-    0%,
-    100% {
-        opacity: 0.35;
-        transform: scale(0.86);
-    }
-    50% {
-        opacity: 0.96;
-        transform: scale(1.22);
-    }
-}
-
-@keyframes christmas-sleigh-star-twinkle {
-    0%,
-    100% {
-        opacity: 0.22;
-        transform: scale(0.75);
-    }
-    50% {
-        opacity: 0.95;
-        transform: scale(1.12);
-    }
-}
-
-@keyframes christmas-sleigh-star-trail {
-    0% {
-        opacity: 0;
-        transform: translate3d(2px, 0, 0) scale(0.65);
-    }
-    30% {
-        opacity: 0.92;
-        transform: translate3d(0, -0.4px, 0) scale(1.05);
-    }
-    100% {
-        opacity: 0;
-        transform: translate3d(-4px, 0.8px, 0) scale(0.55);
-    }
-}
-
 .pudding-composer-shell {
     container-type: inline-size;
     box-shadow: 0 10px 28px -18px rgb(0 0 0 / 0.2);
@@ -813,6 +703,11 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     --pudding-composer-bottom-dock-gap: 0.5rem;
     --pudding-composer-bottom-dock-inline-safe: 0px;
     --pudding-composer-mask-height: 1.5rem;
+}
+
+/* The antlers extend above the SVG. The queue hides the sleigh and the mascot already reserves more space. */
+.pudding-conversation:has([data-composer-christmas="sleigh"]):not([data-assistant-appearance], :has([data-composer-queue])) {
+    --pudding-composer-mask-height: 2rem;
 }
 
 .pudding-conversation[data-assistant-appearance] {
@@ -873,6 +768,7 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
 }
 
 @container (max-width: 28rem) {
+    .pudding-composer-pair-detail,
     .pudding-composer-model-label,
     .pudding-composer-reasoning-detail {
         display: none;
@@ -1029,7 +925,7 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     position: absolute;
     top: -2px;
     left: 24px;
-    width: 84px;
+    width: 76px;
     height: 4px;
     z-index: 13;
     filter: blur(0.4px);
@@ -1042,131 +938,12 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
 }
 
 .pudding-composer-christmas-sleigh {
-    --sleigh-stride: 1.05s;
-    --sleigh-leg-easing: cubic-bezier(0.35, 0.16, 0.65, 0.84);
     position: absolute;
-    top: -27px;
+    top: -24px;
     left: 20px;
-    width: 100px;
-    height: 30px;
+    width: 90px;
+    height: 27px;
     z-index: 14;
-}
-
-.xmas-sleigh-carriage,
-.xmas-sleigh-hat-tail,
-.xmas-sleigh-pull,
-.xmas-sleigh-rein,
-.xmas-sleigh-reindeer {
-    transform-box: view-box;
-}
-
-.xmas-sleigh-carriage {
-    transform-origin: 39.8px 16.5px;
-    animation: christmas-sleigh-carriage-bob var(--sleigh-stride) ease-in-out infinite;
-}
-
-.xmas-sleigh-hat-tail {
-    transform-origin: 27px 5.7px;
-    animation: christmas-sleigh-hat-bob var(--sleigh-stride) ease-in-out infinite;
-}
-
-.xmas-sleigh-pull {
-    transform-origin: 38.82px 18.15px;
-    animation: christmas-sleigh-pull var(--sleigh-stride) ease-in-out infinite;
-}
-
-.xmas-sleigh-rein {
-    transform-origin: 0 0;
-    animation: christmas-sleigh-rein var(--sleigh-stride) ease-in-out infinite;
-}
-
-.xmas-sleigh-reindeer {
-    transform-origin: 88.4px 19.8px;
-    animation: christmas-sleigh-reindeer-run var(--sleigh-stride) ease-in-out infinite;
-}
-
-.xmas-sleigh-leg,
-.xmas-sleigh-shin {
-    transform-box: view-box;
-}
-
-.xmas-sleigh-leg-front-near {
-    transform-origin: 90.6px 21.2px;
-    animation: christmas-sleigh-front-upper var(--sleigh-stride) var(--sleigh-leg-easing) infinite;
-}
-
-.xmas-sleigh-shin-front-near {
-    transform-origin: 95.2px 25.8px;
-    animation: christmas-sleigh-front-lower var(--sleigh-stride) var(--sleigh-leg-easing) infinite;
-}
-
-.xmas-sleigh-leg-front-far {
-    transform-origin: 91.8px 21.0px;
-    animation: christmas-sleigh-front-upper var(--sleigh-stride) var(--sleigh-leg-easing) -0.11s infinite;
-}
-
-.xmas-sleigh-shin-front-far {
-    transform-origin: 96.0px 25.0px;
-    animation: christmas-sleigh-front-lower var(--sleigh-stride) var(--sleigh-leg-easing) -0.11s infinite;
-}
-
-.xmas-sleigh-leg-back-near {
-    transform-origin: 76.6px 19.3px;
-    animation: christmas-sleigh-back-upper var(--sleigh-stride) var(--sleigh-leg-easing) infinite;
-}
-
-.xmas-sleigh-shin-back-near {
-    transform-origin: 73px 26px;
-    animation: christmas-sleigh-back-lower var(--sleigh-stride) var(--sleigh-leg-easing) infinite;
-}
-
-.xmas-sleigh-leg-back-far {
-    transform-origin: 76.35px 19.45px;
-    animation: christmas-sleigh-back-upper var(--sleigh-stride) var(--sleigh-leg-easing) -0.11s infinite;
-}
-
-.xmas-sleigh-shin-back-far {
-    transform-origin: 72px 26.25px;
-    animation: christmas-sleigh-back-lower var(--sleigh-stride) var(--sleigh-leg-easing) -0.11s infinite;
-}
-
-.xmas-sleigh-tail {
-    transform-box: view-box;
-    transform-origin: 75px 19px;
-    animation: christmas-sleigh-tail-wag var(--sleigh-stride) ease-in-out infinite;
-}
-
-.xmas-sleigh-nose-glow {
-    transform-box: view-box;
-    transform-origin: 106px 11.8px;
-    animation: christmas-sleigh-nose-pulse 2.2s ease-in-out infinite;
-}
-
-.xmas-sleigh-star {
-    transform-box: view-box;
-}
-
-.xmas-sleigh-star-1 {
-    transform-origin: 3.6px 23.6px;
-    animation: christmas-sleigh-star-trail 2.2s ease-out infinite;
-}
-
-.xmas-sleigh-star-2 {
-    transform-origin: 61.8px 12.7px;
-    animation: christmas-sleigh-star-twinkle 2.5s ease-in-out -0.8s infinite;
-}
-
-.xmas-sleigh-star-3 {
-    transform-origin: 112.4px 8.9px;
-    animation: christmas-sleigh-star-twinkle 1.9s ease-in-out -0.3s infinite;
-}
-
-.xmas-sleigh-svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    filter: drop-shadow(0 2px 3px var(--xmas-sleigh-shadow));
 }
 
 .pudding-composer-new-year {
@@ -1262,17 +1039,7 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
 
 @media (prefers-reduced-motion: reduce) {
     .pudding-composer-shell.is-mic-active,
-    .xmas-flake,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-pull,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-carriage,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-hat-tail,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-rein,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-reindeer,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-leg,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-shin,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-tail,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-nose-glow,
-    .pudding-composer-christmas-sleigh .xmas-sleigh-star {
+    .xmas-flake {
         animation: none;
     }
 

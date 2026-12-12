@@ -37,6 +37,7 @@
   "quitApp": "{app} を終了",
   "file": "ファイル",
   "newSession": "新しい会話",
+  "reopenBrowserTab": "閉じたブラウザタブを再度開く",
   "searchSessions": "会話を検索…",
   "searchConversation": "この会話を検索…",
   "closeWindow": "ウインドウを閉じる",

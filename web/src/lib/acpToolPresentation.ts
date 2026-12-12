@@ -80,6 +80,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 }
 
 export const ANTIGRAVITY_EXIT_PLAN_MODE = "antigravity.exit_plan_mode";
+export const PUDDING_EXIT_PLAN_MODE = "builtin_exit_plan_mode";
 
 export function antigravityPlanMarkdown(input: unknown, result?: unknown): string | undefined {
   // A saved result can be displayed without the original tool call.
@@ -100,7 +101,7 @@ function compact(value: unknown, keepEnd = false) {
 }
 
 export function acpToolSummary(name: string, args: unknown, output: unknown, t: (key: string) => string): string | undefined {
-  if (!name.startsWith("antigravity.") && !name.startsWith("codex.")) return undefined;
+  if (name !== PUDDING_EXIT_PLAN_MODE && !name.startsWith("antigravity.") && !name.startsWith("codex.")) return undefined;
   const display = acpToolDisplayMetadata[name];
   const exitCode = name === "codex.commandExecution" ? record(output)?.exitCode : record(output)?.exit_code;
   if (name === "codex.fileChange") {
@@ -120,7 +121,7 @@ export function acpToolSummary(name: string, args: unknown, output: unknown, t: 
       .replace("{done}", String(steps.filter(step => step.status === "done").length))
       .replace("{total}", String(steps.length));
   }
-  if (name === ANTIGRAVITY_EXIT_PLAN_MODE && typeof input?.plan === "string") {
+  if ((name === ANTIGRAVITY_EXIT_PLAN_MODE || name === PUDDING_EXIT_PLAN_MODE) && typeof input?.plan === "string") {
     const firstLine = input.plan
       .split(/\r?\n/)
       .map(line => line.trim().replace(/^#+\s*/, "").replace(/^[-*]\s+/, ""))

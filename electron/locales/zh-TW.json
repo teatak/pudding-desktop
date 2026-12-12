@@ -37,6 +37,7 @@
   "quitApp": "結束 {app}",
   "file": "檔案",
   "newSession": "新對話",
+  "reopenBrowserTab": "重新開啟已關閉的瀏覽器分頁",
   "searchSessions": "搜尋對話…",
   "searchConversation": "搜尋目前對話…",
   "closeWindow": "關閉視窗",

@@ -1,5 +1,7 @@
 const { pageTargets } = require('./page-targets.cjs');
 const { browserControlTree } = require('./browser-control-tree.cjs');
+const { browserTable } = require('./browser-table.cjs');
+const { browserPageText, browserViewport } = require('./browser-page-text.cjs');
 const { checkCancellation, markInputDispatched, releaseInput, operationDelay } = require('./browser-operation.cjs');
 // Fixed page operations shared by browser and Widget guests. Callers own scope and lifecycle.
 async function evaluateJSON(slot, script, options = {}) {
@@ -49,138 +51,173 @@ async function dispatchMouseClick(slot, x, y, move = true, {button='left',clickC
   checkCancellation();
 }
 
-function observeScript(maxText, maxElements, offset = 0, {text = true, controls = true, structure = false} = {}) {
-  return `(() => {
+function observeScript(maxText, maxElements, offset = 0, {text = true, controls = true, structure = false, query = '', textOffset = 0, textMode = 'document', optionOffset, tableIndex} = {}) {
+  // Search a literal phrase, including when a table or line break splits it.
+  const pattern = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const setup = `
   const page = (${pageTargets.toString()})();
-  const maxText = ${JSON.stringify(maxText)};
   const maxElements = ${JSON.stringify(maxElements)};
   const offset = ${JSON.stringify(offset)};
+  const keyword = ${pattern ? `new RegExp(${JSON.stringify(pattern)}, 'iu')` : 'null'};
+  const info = {
+    title: document.title,
+    url: location.href,
+    readyState: document.readyState,
+    viewport: {width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY},
+  };`;
+  if (tableIndex !== undefined) {
+    return `(() => {
+      ${setup}
+      const result = (${browserTable.toString()})(page, ${JSON.stringify(tableIndex)}, offset, maxElements, keyword);
+      return JSON.stringify({...info, ...result});
+    })()`;
+  }
+  return `(() => {
+  ${setup}
+  const maxText = ${JSON.stringify(maxText)};
   const includeText = ${JSON.stringify(text)};
   const includeControls = ${JSON.stringify(controls)};
-  const isPasswordInput = (el) => el instanceof el.ownerDocument.defaultView.HTMLInputElement && ['password','file'].includes(String(el.type || "").toLowerCase());
-  const pickText = (el) => ((el.innerText || (isPasswordInput(el) ? "" : el.value) || el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\\s+/g, " "));
+  const viewport = (${browserViewport.toString()})(page);
   const visible = page.visible;
-  const selectorFor = (el) => {
-    if (!el || !el.tagName) return "";
+  const selectState = el => {
+    const optionCount = el.options.length;
+    const state = {multiple: el.multiple, optionCount};
+    const offset = ${JSON.stringify(optionOffset)};
+    let options;
+    if (!${structure}) {
+      // Widget observations have no option cursor. Keep their bounded preview.
+      options = Array.from(el.options).filter((option,i) => i < 50 || option.selected);
+    } else if (offset !== undefined) {
+      state.optionOffset = Math.min(offset, optionCount);
+      options = Array.prototype.slice.call(el.options, offset, offset + 50);
+      if (offset + options.length < optionCount) state.nextOptionOffset = offset + options.length;
+    } else if (optionCount > 10) {
+      options = Array.from(el.querySelectorAll('option:checked'));
+      state.nextOptionOffset = 0;
+    } else options = Array.from(el.options);
+    state.options = options.map(option => ({label: option.label, value: option.value, selected: option.selected, disabled: page.disabled(option)}));
+    return state;
+  };
+  // Repeated rows often share the same name or aria-label. Check each CSS
+  // candidate only once per observation, across all reachable roots.
+  const uniqueTargets = new Map();
+  const selectorFor = (el, ref) => {
+    const tagName = page.property(el, 'tagName').toLowerCase();
     const unique = (selector) => {
-      const matches = page.query(selector);
-      return matches.length === 1 && matches[0] === el;
+      if (!uniqueTargets.has(selector)) {
+        const matches = page.query(selector);
+        uniqueTargets.set(selector, matches.length === 1 ? matches[0] : null);
+      }
+      return uniqueTargets.get(selector) === el;
     };
-    if (el.id && unique("#" + CSS.escape(el.id))) return "#" + CSS.escape(el.id);
+    const id = page.attr(el, 'id');
+    if (id && unique("#" + CSS.escape(id))) return "#" + CSS.escape(id);
     for (const attr of ["name", "aria-label"]) {
-      const value = el.getAttribute(attr);
+      const value = page.attr(el, attr);
       if (!value || value.length > 160) continue;
-      const selector = el.tagName.toLowerCase() + "[" + attr + "=" + CSS.escape(value) + "]";
+      const selector = tagName + "[" + attr + "=" + CSS.escape(value) + "]";
       if (unique(selector)) return selector;
     }
+    // In the browser, prefer the observed node to an expensive, unstable
+    // nth-of-type path. Widgets still expose positional CSS when possible.
+    if (${structure}) return ref;
     const parts = [];
-    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
-      if (node.id) {
-        const anchored = ["#" + CSS.escape(node.id), ...parts].join(" > ");
+    for (let node = el; node; node = page.property(node, 'parentElement')) {
+      const anchor = page.attr(node, 'id');
+      if (anchor) {
+        const anchored = ["#" + CSS.escape(anchor), ...parts].join(" > ");
         if (unique(anchored)) return anchored;
       }
-      const tag = node.tagName.toLowerCase();
+      const tag = page.property(node, 'tagName').toLowerCase();
       const simple = [tag, ...parts].join(" > ");
       if (unique(simple)) return simple;
-      const siblings = Array.from(node.parentNode?.children || [node]).filter(s => s.tagName === node.tagName);
-      parts.unshift(tag + ":nth-of-type(" + (siblings.indexOf(node) + 1) + ")");
+      let position = 1;
+      for (let sibling = page.property(node, 'previousElementSibling'); sibling; sibling = page.property(sibling, 'previousElementSibling')) {
+        if (page.property(sibling, 'tagName') === page.property(node, 'tagName')) position++;
+      }
+      parts.unshift(tag + ":nth-of-type(" + position + ")");
       if (unique(parts.join(" > "))) return parts.join(" > ");
     }
-    return page.ref(el);
-  };
-  const controls = "a,button,input,textarea,select,canvas,[role=button],[role=link],[role=tab],[role=menuitem],[role=gridcell],[role=checkbox],[role=radio],[role=slider],[role=combobox],[role=listbox],[role=option],[contenteditable=true]";
-  const atomicControls = "a,button,input,textarea,select,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=radio],[role=option]";
-  const isInheritedPointerOnly = (el) => {
-    for (let anc = page.parent(el), pointerBroken = false; anc; anc = page.parent(anc)) {
-      if (anc.nodeType !== 1) continue;
-      if (anc.matches(atomicControls) && visible(anc)) return true;
-      if (!pointerBroken) {
-        if (anc.ownerDocument.defaultView.getComputedStyle(anc).cursor !== "pointer") pointerBroken = true;
-        else if (visible(anc)) return true;
-      }
-    }
-    return false;
+    return ref;
   };
   const nodes = includeControls ? page.query("*") : [];
   const viewportNodes = [];
   const offscreenNodes = [];
   for (const el of nodes) {
-    const explicit = el.matches(controls) || el.tabIndex >= 0 || typeof el.onclick === "function" || /(^|;)\\s*click\\s*:/.test(el.getAttribute("jsaction") || "");
-    if (!explicit && el.ownerDocument.defaultView.getComputedStyle(el).cursor !== "pointer") continue;
-    if (!visible(el) && !el.matches('input[type="file"]')) continue;
-    if (!explicit && isInheritedPointerOnly(el)) continue;
-    const rect = page.bounds(el);
-    const inViewport = rect.right > 0 && rect.bottom > 0 && rect.left < innerWidth && rect.top < innerHeight;
-    (inViewport ? viewportNodes : offscreenNodes).push(el);
+    if (!page.matches(el, '[role=gridcell]') && !page.hasAction(el)) continue;
+    if (!visible(el) && !page.matches(el, 'input[type="file"]')) continue;
+    (viewport.intersects(el) ? viewportNodes : offscreenNodes).push(el);
   }
   // Keep DOM order within each group and retain offscreen targets for selector
   // clicks, but do not let collapsed, translated menus consume the first page.
   const orderedNodes = viewportNodes.concat(offscreenNodes);
-  const totalElements = orderedNodes.length;
-  const observedNodes = orderedNodes.slice(offset, offset + maxElements);
-  const activeControl = ${structure ? 'page.active()' : 'null'};
+  const {observedNodes, totalElements, controlTree} = ${structure && controls
+    ? `(${browserControlTree.toString()})(page, orderedNodes, offset, maxElements, keyword)`
+    : '{observedNodes: orderedNodes.slice(offset, offset + maxElements), totalElements: orderedNodes.length}'};
+  const activeControl = ${structure && controls ? 'page.active()' : 'null'};
   const elements = [];
   for (const el of observedNodes) {
     const index = offset + elements.length;
-    const text = pickText(el).slice(0, 160);
+    const tag = page.property(el, 'tagName').toLowerCase();
+    const text = page.text(el).slice(0, 160);
     const href = typeof el.href === "string" ? el.href : typeof el.href?.baseVal === "string" ? el.href.baseVal : "";
-    const ariaLabel = (el.getAttribute("aria-label") || "").trim().replace(/\\s+/g, " ").slice(0, 160);
-    const role = el.getAttribute("role");
-    const inputType = el.getAttribute("type");
+    const ariaLabel = (page.attr(el, "aria-label") || "").trim().replace(/\\s+/g, " ").slice(0, 160);
+    const role = page.attr(el, "role") || (page.editingHost(el) ? 'textbox' : '');
+    const inputType = page.attr(el, "type");
     const disabled = page.disabled(el);
     const accessibleName = page.accessibleName(el).slice(0,160);
-    const placeholder = (el.getAttribute('placeholder') || '').slice(0,160);
+    const placeholder = (page.attr(el, 'placeholder') || '').slice(0,160);
     const value = page.controlValue(el);
     const rect = page.bounds(el);
+    const ref = page.ref(el);
     const round = (n) => Math.round(n * 100) / 100;
     elements.push({
       index,
-      tag: el.tagName.toLowerCase(),
+      tag,
       ...(text ? {text} : {}),
       ...(href ? {href} : {}),
-      ...(role && role !== el.tagName.toLowerCase() ? {role} : {}),
+      ...(role && role !== tag ? {role} : {}),
       ...(ariaLabel && ariaLabel !== text ? {ariaLabel} : {}),
       ...(accessibleName ? {accessibleName} : {}),
       ...(placeholder ? {placeholder} : {}),
       ...page.controlState(el),
-      ...(el.matches('input[type="file"]') ? {multiple:el.multiple, hidden:!visible(el), accept:el.accept,
+      ...(page.matches(el, 'input[type="file"]') ? {multiple:el.multiple, hidden:!visible(el), accept:el.accept,
         directory:el.webkitdirectory, files:Array.from(el.files).slice(0,10).map(file=>({name:file.name,size:file.size,type:file.type}))} : {}),
       ...(value !== undefined ? {value: value.slice(0,160), ...(value.length > 160 ? {valueTruncated:true} : {})} : {}),
-      selector: selectorFor(el),
-      ref: page.ref(el),
+      selector: selectorFor(el, ref),
+      ref,
       ...(el === activeControl ? {focused: true} : {}),
       ...(inputType ? {inputType} : {}),
-      ...(el.hasAttribute('aria-selected') ? {selected: el.getAttribute('aria-selected') === 'true'} : {}),
-      ...(el.tagName === 'SELECT' ? {optionCount: el.options.length,
-        options: Array.from(el.options).slice(0,50).map(option => ({label: option.label, value: option.value, selected: option.selected, disabled: page.disabled(option)}))} : {}),
+      ...(page.attr(el, 'aria-selected') !== null ? {selected: page.attr(el, 'aria-selected') === 'true'} : {}),
+      ...(tag === 'select' ? selectState(el) : {}),
       bounds: {x: round(rect.x), y: round(rect.y), width: round(rect.width), height: round(rect.height)},
       ...(disabled ? {disabled: true} : {})
     });
   }
-  const fullText = includeText && document.body ? document.body.innerText.trim() : "";
-  const text = fullText.slice(0, maxText);
+  const textResult = !includeText ? {} : ${structure
+    ? `(${browserPageText.toString()})(page, viewport, maxText, ${JSON.stringify(textOffset)}, ${JSON.stringify(textMode)}, keyword)`
+    : `(() => {
+      const fullText = document.body ? document.body.innerText.trim() : "";
+      return {text: fullText.slice(0, maxText), textChars: fullText.length, truncated: fullText.length > maxText};
+    })()`};
   const scrollContainers = [];
-  if (includeControls) for (const el of page.query("*")) {
+  for (const el of nodes) {
     const maxScrollX = Math.max(0, el.scrollWidth - el.clientWidth);
     const maxScrollY = Math.max(0, el.scrollHeight - el.clientHeight);
-    if ((!maxScrollX && !maxScrollY) || !visible(el)) continue;
-    const rect = page.bounds(el);
-    if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) continue;
-    const style = el.ownerDocument.defaultView.getComputedStyle(el);
-    if (el !== el.ownerDocument.scrollingElement && !((maxScrollX && /^(auto|scroll)$/.test(style.overflowX)) || (maxScrollY && /^(auto|scroll)$/.test(style.overflowY)))) continue;
-    scrollContainers.push({selector: selectorFor(el), ref: page.ref(el), bounds: {x: rect.x, y: rect.y, width: rect.width, height: rect.height}, scrollX: el.scrollLeft, scrollY: el.scrollTop, maxScrollX, maxScrollY});
+    if ((!maxScrollX && !maxScrollY) || !visible(el) || !viewport.intersects(el)) continue;
+    const style = page.viewOf(el).getComputedStyle(el);
+    if (el !== page.property(el, 'ownerDocument').scrollingElement && !((maxScrollX && /^(auto|scroll)$/.test(style.overflowX)) || (maxScrollY && /^(auto|scroll)$/.test(style.overflowY)))) continue;
+    const rect = page.bounds(el), ref = page.ref(el);
+    scrollContainers.push({selector: selectorFor(el, ref), ref, bounds: {x: rect.x, y: rect.y, width: rect.width, height: rect.height}, scrollX: el.scrollLeft, scrollY: el.scrollTop, maxScrollX, maxScrollY});
     if (scrollContainers.length >= maxElements) break;
   }
   return JSON.stringify({
-    title: document.title,
-    url: location.href,
-    readyState: document.readyState,
-    viewport: {width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY},
+    ...info,
     ...(includeControls ? {coordinateSpace: 'viewport_css_pixels', observationID: page.observationID()} : {}),
-    ...(includeText ? {text, textChars: fullText.length, truncated: fullText.length > text.length} : {}),
+    ...textResult,
     ...(includeControls ? {
       elements, totalElements, scrollContainers, unavailableFrames: page.unavailableFrames,
-      ${structure ? `controlTree: (${browserControlTree.toString()})(page, observedNodes, offset),` : ''}
+      controlTree,
       nextOffset: offset + elements.length < totalElements ? offset + elements.length : null
     } : {})
   });
@@ -192,8 +229,9 @@ function clickTargetScript(input, method) {
   const page = (${pageTargets.toString()})();
   const selector = ${JSON.stringify(String(input.selector || ""))};
   const x = ${JSON.stringify(input.x ?? null)}, y = ${JSON.stringify(input.y ?? null)};
-  if (!selector && ${JSON.stringify(Boolean(input.requireObservation))}) page.validateObservation(${JSON.stringify(input.observationID || '')});
-  const el = selector ? page.resolve(selector) : page.hit(x, y);
+  const forClick = ${method === 'pointer'};
+  const el = selector ? page.resolve(selector) : ${input.requireObservation
+    ? `page.validateObservation(${JSON.stringify(input.observationID || '')}, x, y)` : 'page.hit(x, y)'};
   if (!el) throw new Error("target element not found");
   if (${method !== 'hover'} && page.disabled(el)) throw new Error("target element is not interactable");
   if (selector) page.scroll(el);
@@ -207,13 +245,11 @@ function clickTargetScript(input, method) {
     previous = rect;
   }
   if (!stable) throw new Error("target element is moving; observe again");
-  const point = selector ? page.point(el) : {x,y};
+  const point = selector ? page.point(el, forClick) : {x,y};
   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new Error("target coordinates not found");
-  if (!page.visible(el) || !page.contains(el, page.hit(point.x, point.y))) throw new Error("target element is not hittable");
+  if (!page.visible(el) || !page.contains(el, page.hit(point.x, point.y), forClick)) throw new Error("target element is not hittable");
   if (${method !== 'hover'}) {
-    page.state.click = {ref, rect: page.bounds(el), ...point};
-    const editableTarget = el.closest?.('input,textarea,[contenteditable]:not([contenteditable="false"])') || el;
-    globalThis[Symbol.for("pudding.page.lastClickTarget")] = editableTarget;
+    page.state.click = {ref, rect: page.bounds(el), ...point, forClick};
   }
   return JSON.stringify({ok: true, ref, tag: el.tagName.toLowerCase(), text: page.text(el).slice(0,160), ...point, cursorX: point.x, cursorY: point.y, method: ${JSON.stringify(method)}});
 })()`;
@@ -228,7 +264,7 @@ function clickValidateScript() {
     if (page.disabled(el)) throw new Error("target element is not interactable");
     if (!["x","y","width","height"].every(key => Math.abs(rect[key] - target.rect[key]) < .5))
       throw new Error("target moved before click; observe again");
-    if (!page.visible(el) || !page.contains(el, page.hit(target.x, target.y))) throw new Error("target element is not hittable");
+    if (!page.visible(el) || !page.contains(el, page.hit(target.x, target.y), target.forClick)) throw new Error("target element is not hittable");
     return JSON.stringify({ok:true});
   })()`;
 }
@@ -263,6 +299,15 @@ async function performHover(slot, input) {
   return {...target, delivered:true, effect:'unverified'};
 }
 
+function inputFingerprint(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 function typePrepareScript(input) {
   return `(() => {
   const page = (${pageTargets.toString()})();
@@ -276,31 +321,23 @@ function typePrepareScript(input) {
   const normalizeEditable = (value) => String(value || "").replace(/\uFEFF/g, "").replace(/\u200B/g, "").replace(/\\r\\n?/g, "\\n").replace(/\\n+$/g, "");
   const collapseNewlines = (value) => normalizeEditable(value).replace(/\\n+/g, "\\n");
   const editableText = (node) => normalizeEditable(typeof node?.innerText === "string" ? node.innerText : node?.textContent);
-  const fingerprint = (value) => {
-    let hash = 2166136261;
-    for (let index = 0; index < value.length; index += 1) {
-      hash ^= value.charCodeAt(index);
-      hash = Math.imul(hash, 16777619);
-    }
-    return (hash >>> 0).toString(16).padStart(8, "0");
-  };
-  const lastClickTargetKey = Symbol.for("pudding.page.lastClickTarget");
-  const lastClickTarget = globalThis[lastClickTargetKey];
-  if (!selector) globalThis[lastClickTargetKey] = null;
-  let el = selector ? page.resolve(selector) : (lastClickTarget?.isConnected ? lastClickTarget : page.active());
+  const fingerprint = ${inputFingerprint.toString()};
+  const el = selector ? page.resolve(selector) : page.active();
   if (!el || el === document.body) throw new Error("target input not found");
   if (!isEditable(el)) throw new Error("target is not editable");
   if (page.disabled(el) || el.readOnly || el.getAttribute("aria-readonly") === "true") {
     throw new Error("target is not editable");
   }
   const ref = page.ref(el);
+  // Take the baseline before focus handlers can restore a different draft.
+  const contentEditable = !isTextInput(el) && Boolean(el.isContentEditable);
+  const originalValue = contentEditable ? editableText(el) : el.value;
   page.scroll(el);
   el.focus();
   page.resolve(ref);
   if (page.active() !== el) throw new Error("target input could not be focused");
+  if (!contentEditable && el.value !== originalValue) throw new Error("target reference expired: input value changed on focus; observe again");
   page.state.typing = ref;
-  const contentEditable = !isTextInput(el) && Boolean(el.isContentEditable);
-  const originalValue = contentEditable ? editableText(el) : String(el.value || "");
   const expectedValue = contentEditable
     ? (clear ? normalizeEditable(text) : normalizeEditable(originalValue + text))
     : (clear ? text : originalValue + text);
@@ -334,6 +371,13 @@ function typePrepareScript(input) {
         selection.removeAllRanges();
         selection.addRange(range);
       }
+    } else if (originalValue.length) {
+      // Select only this editor. The subsequent native edit replaces the
+      // selection without deleting a draft if the page cancels beforeinput.
+      const range = el.ownerDocument.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
     } else if (!hasInnerSelection) {
       let firstText = null;
       const walker = el.ownerDocument.createTreeWalker(el, 4);
@@ -362,6 +406,7 @@ function typePrepareScript(input) {
     tag: el.tagName.toLowerCase(),
     isContentEditable: contentEditable,
     hasExistingText: originalValue.length > 0,
+    ...(!contentEditable && {originalLength:originalValue.length, originalHash:fingerprint(originalValue)}),
     cursorX: cx,
     cursorY: cy,
     expectedValueLength: expectedValue.length,
@@ -372,7 +417,7 @@ function typePrepareScript(input) {
 })()`;
 }
 
-function typeTargetInputScript(input) {
+function typeTargetInputScript(input, expectation) {
   return `(() => {
   const page = (${pageTargets.toString()})();
   const selector = ${JSON.stringify(String(input.selector || ""))};
@@ -382,16 +427,37 @@ function typeTargetInputScript(input) {
   const isTextInput = (node) => node instanceof node.ownerDocument.defaultView.HTMLTextAreaElement ||
     (node instanceof node.ownerDocument.defaultView.HTMLInputElement && textInputTypes.has(String(node.type || "text").toLowerCase()));
   const isEditable = (node) => isTextInput(node) || Boolean(node?.isContentEditable);
-  const el = page.resolve(page.state.typing || selector);
+  if (!page.state.typing) throw new Error("target reference expired before typing; observe again");
+  const el = page.resolve(page.state.typing);
   if (!el || el === document.body) throw new Error("target input not found");
   if (!isEditable(el)) throw new Error("target is not editable");
   const ref = page.ref(el);
+  const currentValue = isTextInput(el) ? el.value : "";
+  // A microtask between the two renderer calls can change the value without
+  // touching the DOM or the element reference. Stop before any input events.
+  if (isTextInput(el) && (currentValue.length !== ${JSON.stringify(expectation.originalLength)} ||
+      (${inputFingerprint.toString()})(currentValue) !== ${JSON.stringify(expectation.originalHash)})) {
+    throw new Error("target reference expired: input value changed before typing; observe again");
+  }
+  const nextValue = clear ? text : currentValue + text;
   const validate = () => {
     page.resolve(ref);
     if (page.active() !== el) throw new Error("target input could not be focused");
     if (page.disabled(el) || el.readOnly || el.getAttribute("aria-readonly") === "true") throw new Error("target is not editable");
+    if (!isTextInput(el)) return;
+    if (el.value !== currentValue) throw new Error("target reference expired: input value changed before typing; observe again");
+    // The native value setter bypasses maxlength. Check before and after beforeinput.
+    if (el.maxLength >= 0 && ["textarea", "text", "search", "email", "tel", "url", "password"].includes(el.type) &&
+        nextValue.length > el.maxLength) {
+      throw new Error("invalid input: text exceeds target maxlength");
+    }
+    // Native setters silently clear invalid dates/numbers or strip characters.
+    // Probe the same kind of control off-document before changing the real one.
+    const probe = el.cloneNode(false);
+    probe.value = nextValue;
+    if (probe.value !== nextValue) throw new Error("invalid input: target would discard or change the supplied value");
   };
-  if (page.active() !== el || !el.ownerDocument.hasFocus()) el.focus();
+  if (selector && (page.active() !== el || !el.ownerDocument.hasFocus())) el.focus();
   validate();
   const inputEvent = (type, cancelable) => {
     let event;
@@ -403,14 +469,12 @@ function typeTargetInputScript(input) {
     return event;
   };
   const accepted = el.dispatchEvent(inputEvent("beforeinput", true));
-  if (!accepted) return JSON.stringify({ok: true, tag: el.tagName.toLowerCase(), canceled: true});
+  if (!accepted) throw new Error("browser input did not produce the expected value: beforeinput was canceled");
   // Page focus/beforeinput handlers can recycle or lock this same DOM node.
   // Revalidate the original record before applying the requested value.
   validate();
   const dispatchInput = () => el.dispatchEvent(inputEvent("input", false));
   if (isTextInput(el)) {
-    const currentValue = String(el.value || "");
-    const nextValue = clear ? text : currentValue + text;
     let proto = Object.getPrototypeOf(el);
     let setter = null;
     while (proto && !setter) {
@@ -475,14 +539,18 @@ function typeCommitScript(input, expectation) {
   return `(() => {
     // Check in the same renderer task as change/blur, so a page cannot reject
     // the value between a host-side result check and the commit command.
-    const before = JSON.parse(${typeResultScript(input, 'target', expectation)});
-    if (!before.matchesExpected) throw new Error('browser input did not produce the expected value');
+    const verify = () => {
+      const result = JSON.parse(${typeResultScript(input, 'target', expectation)});
+      if (!result.matchesExpected) throw new Error('browser input did not produce the expected value');
+    };
+    verify();
     const page = (${pageTargets.toString()})();
     const ref = page.state.typing;
     const el = page.resolveForWait(ref);
     if (!el) throw new Error('target input not found');
     el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', {bubbles:true, composed:true}));
     if (!page.resolveForWait(ref)) throw new Error('target input was removed during change');
+    verify();
     el.blur();
     return JSON.stringify({committed:true});
   })()`;
@@ -510,7 +578,7 @@ function selectScript(input) {
   const chosen=items.map(item=>{
     const found=all.filter(option=>byLabel?option.label.trim()===item.trim():option.value===item);
     if(!found.length) throw new Error('select option not found');
-    if(found.length!==1) throw new Error('select option is ambiguous; use a unique value');
+    if(found.length!==1) throw new Error('select option is ambiguous; use a unique label or value');
     if(page.disabled(found[0])) throw new Error('select option is not interactable');
     return found[0];
   });
@@ -520,6 +588,7 @@ function selectScript(input) {
   const values=expected.map(option=>option.value),labels=expected.map(option=>option.label);
   const ref=page.ref(el);
   page.scroll(el);el.focus();
+  await Promise.resolve();
   page.resolve(ref);
   if (!page.visible(el) || page.disabled(el)) throw new Error('target element is not interactable');
   if (page.active() !== el) throw new Error('target select could not be focused');
@@ -527,19 +596,25 @@ function selectScript(input) {
       expected.some((option,index)=>option.value!==values[index] || option.label!==labels[index]))
     throw new Error('select options changed before input; observe again');
   if (chosen.some(page.disabled)) throw new Error('select option is not interactable');
+  // Select the matched option itself: distinct labels can share a value.
+  const set=Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLOptionElement.prototype,'selected').set;
   if(el.multiple) {
-    const set=Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLOptionElement.prototype,'selected').set;
     for(const option of all) set.call(option,chosen.includes(option));
-  } else Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLSelectElement.prototype,'value').set.call(el,values[0]);
-  for(const type of ['input','change']) {
-    if (!page.resolveForWait(ref)) throw new Error('target select was removed during input');
-    el.dispatchEvent(new el.ownerDocument.defaultView.Event(type,{bubbles:true,composed:true}));
-  }
+  } else set.call(chosen[0],true);
+  const verify = type => {
+    if (!page.resolveForWait(ref)) throw new Error('target select was removed during ' + type);
+    const actual=Array.from(el.selectedOptions);
+    if(actual.length!==expected.length || actual.some((option,index)=>option!==expected[index] || option.value!==values[index] || option.label!==labels[index]))
+      throw new Error('browser select did not produce the expected value; observe again before retrying');
+  };
+  const dispatch = type => el.dispatchEvent(new el.ownerDocument.defaultView.Event(type,{bubbles:true,composed:true}));
+  dispatch('input');
+  // Allow a controlled select to restore its value before publishing change.
+  await Promise.resolve();
+  verify('input');
+  dispatch('change');
   await new Promise(resolve=>setTimeout(resolve,0));
-  if (!page.resolveForWait(ref)) throw new Error('target select was removed during change');
-  const actual=Array.from(el.selectedOptions);
-  if(!el.isConnected || actual.length!==expected.length || actual.some((option,index)=>option!==expected[index] || option.value!==values[index] || option.label!==labels[index]))
-    throw new Error('browser select did not produce the expected value; observe again before retrying');
+  verify('change');
   return JSON.stringify({ok:true,value:el.value,label:labels[0] ?? '',values,labels,multiple:el.multiple,delivered:true,effect:'unverified'});
 })()`;
 }
@@ -560,14 +635,7 @@ function typeResultScript(input, method, expectation) {
   const normalizeEditable = (value) => String(value || "").replace(/\uFEFF/g, "").replace(/\u200B/g, "").replace(/\\r\\n?/g, "\\n").replace(/\\n+$/g, "");
   const collapseNewlines = (value) => normalizeEditable(value).replace(/\\n+/g, "\\n");
   const editableText = (node) => normalizeEditable(typeof node?.innerText === "string" ? node.innerText : node?.textContent);
-  const fingerprint = (value) => {
-    let hash = 2166136261;
-    for (let index = 0; index < value.length; index += 1) {
-      hash ^= value.charCodeAt(index);
-      hash = Math.imul(hash, 16777619);
-    }
-    return (hash >>> 0).toString(16).padStart(8, "0");
-  };
+  const fingerprint = ${inputFingerprint.toString()};
   const el = page.resolveForWait(page.state.typing || selector);
   if (!el || el === document.body) throw new Error("target input not found after typing");
   if (!isEditable(el)) throw new Error("target is not editable after typing");
@@ -655,62 +723,55 @@ async function waitForScrollResult(slot, input, target) {
   return latest;
 }
 
-async function dispatchCDPKey(slot, event) {
-  const { text, commands, ...base } = event;
-  let pressed = false;
-  try {
-    await slot.sendCDP('Input.dispatchKeyEvent', {
-      ...base,
-      type: text ? 'keyDown' : 'rawKeyDown',
-      ...(text ? { text, unmodifiedText: text } : {}),
-      ...(commands?.length ? { commands } : {}),
-    }, { onDispatch: () => { pressed = true; } });
-  } finally {
-    if (pressed) {
-      await releaseInput(() => slot.sendCDP('Input.dispatchKeyEvent', { ...base, type: 'keyUp' }));
-    }
-  }
-  checkCancellation();
-}
-
-async function performContentEditableInput(slot, input, expectation, platform = process.platform) {
-  const clear = Boolean(input.clear);
-  const text = String(input.text || '');
-  if (clear && expectation?.hasExistingText) {
-    const selectAllModifiers = platform === 'darwin' ? 4 : 2;
-    await dispatchCDPKey(slot, {
-      key: 'a',
-      code: 'KeyA',
-      windowsVirtualKeyCode: 65,
-      modifiers: selectAllModifiers,
-      commands: platform === 'darwin' ? ['selectAll'] : [],
-    });
-    await dispatchCDPKey(slot, {
-      key: 'Backspace',
-      code: 'Backspace',
-      windowsVirtualKeyCode: 8,
-      modifiers: 0,
-    });
-  }
-  if (!text) return { ok: true, tag: expectation?.tag || '' };
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  for (let i = 0; i < lines.length; i += 1) {
+async function performContentEditableInput(slot, input, expectation) {
+  const text = String(input.text || '').replace(/\r\n?/g, '\n');
+  if (text || (input.clear && expectation.hasExistingText)) {
     checkCancellation();
-    if (lines[i]) {
-      await slot.sendCDP('Input.insertText', { text: lines[i] });
+    await evaluateJSON(slot, `(() => {
+      const page = (${pageTargets.toString()})();
+      const el = page.resolve(page.state.typing);
+      if (page.active() !== el) throw new Error("target input could not be focused before typing");
+      const guard = new AbortController();
+      let beforeInput;
+      page.state.editGuard = () => {
+        const redirected = guard.signal.aborted;
+        guard.abort();
+        return {redirected, canceled: beforeInput?.defaultPrevented};
+      };
+      // Chromium applies insertText to the focus *after* beforeinput. Cancel
+      // the native edit if a handler blurs the editor during that event.
+      el.ownerDocument.defaultView.addEventListener("beforeinput", event => {
+        if (!event.isTrusted) return;
+        beforeInput = event;
+        const cancel = () => {
+          if (event.eventPhase === Event.NONE) return; // A later input handler may move focus normally.
+          event.preventDefault();
+          guard.abort();
+        };
+        if (event.composedPath()[0] !== el || page.active() !== el) return cancel();
+        el.addEventListener("blur", cancel, {once:true, signal:guard.signal});
+      }, {once:true, capture:true, signal:guard.signal});
+      return true;
+    })()`);
+    let edit;
+    try {
+      // Enter can send a message. Insert the entire edit (including newlines)
+      // at once so an input handler cannot redirect the remaining lines.
+      checkCancellation();
+      await slot.sendCDP('Input.insertText', { text });
+    } finally {
+      edit = await releaseInput(() => evaluateJSON(slot, `(() => {
+        const state = globalThis[Symbol.for('pudding.page.targets')];
+        const result = state?.editGuard?.();
+        delete state?.editGuard;
+        return result;
+      })()`));
     }
-    if (i < lines.length - 1) {
-      await dispatchCDPKey(slot, {
-        key: 'Enter',
-        code: 'Enter',
-        windowsVirtualKeyCode: 13,
-        modifiers: 0,
-        text: '\r',
-      });
-    }
+    checkCancellation();
+    if (edit.redirected) throw new Error("target input could not be focused: focus changed during beforeinput");
+    if (edit.canceled) throw new Error("browser input did not produce the expected value: beforeinput was canceled");
   }
-  checkCancellation();
-  return { ok: true, tag: expectation?.tag || '' };
+  return { ok: true, tag: expectation.tag };
 }
 
 module.exports = { inputModifiers, clickOptions, selectInput, performHover, performClick, performContentEditableInput, clickValidateScript, evaluateJSON, dispatchMouseClick, observeScript, observationScript, selectScript, clickTargetScript, typePrepareScript, typeTargetInputScript, typeCommitScript, typeResultScript, scrollTargetScript, scrollResultScript, waitForScrollResult };

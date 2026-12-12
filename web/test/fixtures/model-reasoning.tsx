@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { StrictMode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { type AudioBindings, type AudioInputMode, type ProviderProfile, type Session } from "@/api/client";
@@ -18,7 +18,9 @@ import "@/styles.css";
 const mode = new URLSearchParams(window.location.search).get("mode") || "draft";
 const localAgentMode = mode.startsWith("local-agent");
 const offlineBuzzHive = mode.startsWith("deepseek-offline-");
-const sessionMode = mode === "session" || mode === "session-slow-usage" || mode === "deepseek-offline-session" || mode === "local-agent-session";
+const deepSeekPair = mode === "deepseek-pair";
+const orchestration = mode === "orchestration" || mode === "local-agent-pair" || deepSeekPair;
+const sessionMode = mode === "session" || mode === "session-slow-usage" || mode === "deepseek-offline-session" || mode === "local-agent-session" || orchestration;
 const effortTestModel: Record<string, string> = {
   mimo: "mimo-v2.6-pro",
   "mimo-chat": "mimo-v2.6-flash",
@@ -26,6 +28,7 @@ const effortTestModel: Record<string, string> = {
   glm: "glm-5.2",
   gpt: "gpt-5.5",
   deepseek: "deepseek-flash",
+  "deepseek-pair": "deepseek-flash",
   "deepseek-chat": "deepseek-flash",
   "deepseek-anthropic": "deepseek-flash",
   "deepseek-offline-draft": "deepseek-v4-pro",
@@ -57,7 +60,8 @@ const providers: ProviderProfile[] = [
       { id: "kimi-k3", displayName: "Kimi smoke" },
       { id: "glm-5.2", displayName: "GLM smoke" },
       { id: "gpt-5.5", displayName: "GPT smoke", costMultiplier: 2.4 },
-      { id: "deepseek-flash", displayName: "DeepSeek smoke" },
+      { id: "deepseek-flash", displayName: deepSeekPair ? "DeepSeek Flash" : "DeepSeek smoke" },
+      ...(deepSeekPair ? [{ id: "deepseek-v4-pro", displayName: "DeepSeek-V4-Pro" }] : []),
       ...(offlineBuzzHive ? [
         { id: "deepseek-v4-flash", displayName: "DeepSeek V4 Flash smoke" },
         { id: "deepseek-v4-pro", displayName: "DeepSeek V4 Pro smoke" },
@@ -87,8 +91,9 @@ const initialSession: Session = {
   ...initialModel,
   reasoningEffort: offlineBuzzHive ? "high" : "max",
   reasoningModelKey: `${initialModel.provider}:${initialModel.model}`,
-  activeMode: "chat",
-  modeLease: "none",
+  activeMode: orchestration ? "code" : "chat",
+  modeLease: orchestration ? "session" : "none",
+  projectID: orchestration ? "smoke-project" : undefined,
   pinned: false,
   pinnedOrder: 0,
   createdAt: "2026-01-01T00:00:00Z",
@@ -109,7 +114,7 @@ const initialAudioBindings: AudioBindings = {
   inputLevel: 0,
 };
 queryClient.setQueryData(queryKeys.audioBindings(), { bindings: initialAudioBindings });
-setLocale(mode === "local-agent-codex" ? "zh-CN" : "en");
+setLocale(mode === "local-agent-codex" || deepSeekPair ? "zh-CN" : "en");
 useReasoningEffortPreferenceStore.setState({ byModel: {
   [originalKey]: "max",
   [targetKey]: "low",
@@ -121,7 +126,7 @@ useReasoningEffortPreferenceStore.setState({ byModel: {
   "buzzhive-smoke:deepseek-flash": "xhigh",
 } });
 
-type Patch = { provider?: string; model?: string; reasoningEffort?: string };
+type Patch = { provider?: string; model?: string; reasoningEffort?: string; executionModel?: Session["executionModel"] };
 const patches: Patch[] = [];
 const reasoningChanges: { modelKey: string; effort: string }[] = [];
 const audioRequests: { enabled: boolean; mode?: AudioInputMode }[] = [];
@@ -148,7 +153,7 @@ let activeCodexAccount = "fixture";
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
   if (url.pathname === "/desktop/codex/account") {
-    const hasAccounts = mode === "local-agent-codex";
+    const hasAccounts = mode === "local-agent-codex" || mode === "local-agent-pair";
     return Response.json({ installed: mode !== "local-agent-missing", active: hasAccounts ? activeCodexAccount : "", pending: false, accounts: hasAccounts ? codexAccounts : [] });
   }
   const isCodexLogin = url.pathname === "/desktop/codex/account/login";
@@ -169,10 +174,13 @@ window.fetch = async (input, init) => {
     return Response.json({});
   }
   if (url.pathname === "/desktop/codex/models" && url.searchParams.get("account") === activeCodexAccount) {
-    return Response.json({ models: [{ id: activeCodexAccount + "-model", displayName: "Codex fixture model",
+    return Response.json({ models: [{ id: activeCodexAccount + "-model", displayName: "Codex fixture model", canPlan: true, canExecute: true,
       reasoningOptions: [{ value: "low", name: "low" }, { value: "ultra", name: "ultra" }], defaultReasoning: "low" }] });
   }
   if (url.pathname === "/desktop/local-agent-quota") {
+    // StrictMode unmounts the first observer before fetch can reach the server.
+    await Promise.resolve();
+    init?.signal?.throwIfAborted();
     const refresh = url.searchParams.get("refresh") === "1";
     quotaRequests.push(refresh);
     const resetIn = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
@@ -191,8 +199,8 @@ window.fetch = async (input, init) => {
     if (mode === "local-agent-error") return Response.json({ error: "local_agent_unavailable", detail: "Authentication required: run agy to sign in" }, { status: 400 });
     return Response.json({ status: mode === "local-agent-missing" ? "not_installed" : "ready", image: true, audio: false, embeddedContext: true,
       models: mode === "local-agent-missing" ? [] : [
-        { id: "flash", displayName: "ACP Flash", defaultReasoning: "high", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"}] },
-        { id: "pro", displayName: "ACP Pro", defaultReasoning: "", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"},{value:"max",name:"Maximum"}] },
+        { id: "flash", displayName: "ACP Flash", canPlan: true, canExecute: true, defaultReasoning: "high", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"}] },
+        { id: "pro", displayName: "ACP Pro", canExecute: true, defaultReasoning: "", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"},{value:"max",name:"Maximum"}] },
         { id: "orchestrator", displayName: "ACP Orchestrator", defaultReasoning: "", reasoningOptions: [] },
       ] });
   }
@@ -226,7 +234,7 @@ window.fetch = async (input, init) => {
     serverSession = {
       ...serverSession,
       ...patch,
-      reasoningModelKey: patch.reasoningEffort
+      reasoningModelKey: patch.executionModel ? serverSession.reasoningModelKey : patch.reasoningEffort
         ? `${patch.provider || serverSession.provider}:${patch.model || serverSession.model}`
         : "",
     };
@@ -381,9 +389,10 @@ function Fixture() {
         </div>
       ) : null}
       <div style={{ display: "flex", gap: 48, padding: 24, paddingTop: mode === "palette" ? 0 : 360 }}>
-        <div style={{ width: 340 }}>
+        <div style={{ width: 340 }} className={orchestration ? "flex flex-col items-end" : undefined}>
           <textarea id="composer-a" ref={textareaRef} aria-label="Composer A" style={{ border: "1px solid", width: "100%" }} />
           <ModelReasoningPicker
+            allowExecution={orchestration}
             allowLocalAgents={localAgentMode}
             token="fixture-token"
             session={sessionMode ? currentSession : undefined}
@@ -412,9 +421,11 @@ function Fixture() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Fixture />
-    </TooltipProvider>
-  </QueryClientProvider>,
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Fixture />
+      </TooltipProvider>
+    </QueryClientProvider>
+  </StrictMode>,
 );

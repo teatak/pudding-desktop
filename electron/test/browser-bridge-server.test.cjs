@@ -3,6 +3,28 @@ const test = require("node:test");
 
 const { BrowserBridgeServer, classifyError } = require("../browser-bridge-server.cjs");
 
+test("batch close reports confirmed tabs on veto and keeps forced session disposal separate", async (t) => {
+  const released = [];
+  const server = new BrowserBridgeServer({
+    async closeSession({sessionID}) {
+      assert.equal(sessionID, "drafts");
+      throw Object.assign(new Error("browser tab close cancelled"), {code:"browser_close_cancelled", closedTabIDs:["first"]});
+    },
+    releaseSession({sessionID}) { released.push(sessionID); },
+  });
+  t.after(() => server.stop());
+  const {url, token} = await server.start();
+  const post = path => fetch(url + "/browser/session/" + path, {
+    method:"POST", headers:{authorization:"Bearer " + token}, body:JSON.stringify({sessionID:"drafts"}),
+  });
+  const result = await post("close");
+  assert.equal(result.status, 409);
+  assert.deepEqual(await result.json(), {error:"browser tab close cancelled",code:"browser_close_cancelled",retryable:false,closedTabIDs:["first"]});
+  assert.deepEqual(released, []);
+  assert.deepEqual(await (await post("release")).json(), {ok:true});
+  assert.deepEqual(released, ["drafts"]);
+});
+
 test("rejected opens use the identity-checked rollback route, not ordinary close", () => {
   const request = {sessionID:"session",tabID:"tab",openID:"open"};
   const server = new BrowserBridgeServer({

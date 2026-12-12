@@ -1,5 +1,5 @@
 import { currentContentToolName } from "./contentToolCompat";
-import { acpToolDisplayMetadata } from "./acpToolPresentation";
+import { acpToolDisplayMetadata, ANTIGRAVITY_EXIT_PLAN_MODE, PUDDING_EXIT_PLAN_MODE } from "./acpToolPresentation";
 import {
   Archive,
   RotateCcw,
@@ -85,6 +85,7 @@ type ToolDisplayMetadata = {
 // UI-only metadata. Never send these descriptions to the model or MCP server.
 export const toolDisplayMetadata: Record<string, ToolDisplayMetadata> = {
   ...acpToolDisplayMetadata,
+  [PUDDING_EXIT_PLAN_MODE]: acpToolDisplayMetadata[ANTIGRAVITY_EXIT_PLAN_MODE],
   builtin_graphql_request: { icon: GraphQLIcon, nameKey: "transcript.toolGraphQLRequest", descriptionKey: "tools.description.builtin_graphql_request" },
   builtin_graphql_introspect: { icon: ScanSearch, nameKey: "transcript.toolGraphQLIntrospect", descriptionKey: "tools.description.builtin_graphql_introspect" },
   builtin_graphql_search: { icon: Search, nameKey: "transcript.toolGraphQLSearch", descriptionKey: "tools.description.builtin_graphql_search" },

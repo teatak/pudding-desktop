@@ -219,6 +219,7 @@ export default {
   "project.browserUnsavedCloseTitle": "Schließen Sie nicht gespeicherte Dateien?",
   "project.browserUnsupportedFile": "Dieser Dateityp kann noch nicht vorhergesehen werden.",
   "project.browserZoomFit": "An Fenster anpassen",
+  "project.browserZoomFitWidth": "An Breite anpassen",
   "project.browserZoomIn": "Vergrößern",
   "project.browserZoomOut": "Verkleinern",
   "project.browserZoomReset": "Zurückgesetzt auf 100%",

@@ -37,6 +37,7 @@
   "quitApp": "{app} beenden",
   "file": "Datei",
   "newSession": "Neue Unterhaltung",
+  "reopenBrowserTab": "Geschlossenen Browser-Tab wieder öffnen",
   "searchSessions": "Unterhaltungen suchen…",
   "searchConversation": "Diese Unterhaltung durchsuchen…",
   "closeWindow": "Fenster schließen",

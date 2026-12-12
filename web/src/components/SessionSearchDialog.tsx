@@ -122,6 +122,9 @@ export function SessionSearchDialog({
   }
 
   const waitingForMessageResults = messageSearch.waiting;
+  const searchNotice = messageSearch.isError
+    ? "rail.searchFailed"
+    : messageSearch.isPartial ? "rail.searchPartial" : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -161,6 +164,9 @@ export function SessionSearchDialog({
           />
           {waitingForMessageResults ? <Spinner className="size-4 shrink-0 text-muted-foreground" /> : null}
         </div>
+        {searchNotice && results.length > 0 ? (
+          <p role="status" className="px-5 pt-2 text-sm text-muted-foreground">{t(searchNotice)}</p>
+        ) : null}
         <div ref={resultListRef} className="min-h-0 overflow-y-auto p-2" role="listbox">
           <div className="px-3 pt-2.5 pb-1.5 text-sm font-medium text-muted-foreground">
             {t(normalizedQuery ? "rail.searchResultsSection" : "rail.searchRecentSection")}
@@ -226,10 +232,8 @@ export function SessionSearchDialog({
             </div>
           ) : (
             <div className="flex h-32 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-              <span>
-                {messageSearch.isError && normalizedQuery
-                  ? t("rail.searchFailed")
-                  : t(normalizedQuery ? "rail.searchEmpty" : "rail.searchNoSessions")}
+              <span role={searchNotice ? "status" : undefined}>
+                {t(searchNotice ?? (normalizedQuery ? "rail.searchEmpty" : "rail.searchNoSessions"))}
               </span>
               {normalizedQuery ? (
                 <Button size="sm" type="button" variant="outline" onClick={clearSearch}>

@@ -13,6 +13,7 @@ import {
   type Session,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
+import type { ExecutionModel } from "@/contracts/api";
 import { AntigravityQuota } from "@/components/AntigravityQuota";
 import { CodexAccountMenu, CodexAccountStatus } from "@/components/CodexAccountMenu";
 import { BrandIcon } from "@/components/BrandIcons";
@@ -23,7 +24,7 @@ import {
   appPopoverItemStateClassName,
   appPopoverSelectedItemStateClassName,
 } from "@/components/AppPopover";
-import { modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
+import { canUseModelRole, modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
 import { antigravityProfileID, codexProfileID, resolveCatalogModel, type ModelCatalogProfile } from "@/lib/modelCatalog";
 import { useModelCatalog, type LocalAgentChoices } from "@/hooks/useModelCatalog";
 import { useCodexAction } from "@/hooks/useCodexAccount";
@@ -37,7 +38,8 @@ import {
 } from "@/lib/reasoningEffort";
 import { getEffortColor, SteppedSlider } from "@/components/SteppedSlider";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverAnchor, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
 import { useSessionModelSettings } from "@/hooks/useSessionModelSettings";
 import { formatModelLabel } from "@/lib/model";
@@ -53,6 +55,9 @@ type ModelReasoningPickerProps = {
   token: string;
   session?: Session;
   value?: { provider?: string; model?: string };
+  allowExecution?: boolean;
+  executionValue?: ExecutionModel;
+  onExecutionChange?: (value: ExecutionModel) => void;
   reasoningValue: string;
   onChange?: (value: { provider: string; model: string }) => void;
   onAfterClose?: () => void;
@@ -66,6 +71,9 @@ export function ModelReasoningPicker({
   token,
   session,
   value,
+  allowExecution = false,
+  executionValue,
+  onExecutionChange,
   reasoningValue,
   onAfterClose,
   onChange,
@@ -78,9 +86,14 @@ export function ModelReasoningPicker({
   const capabilities = useClientCapabilities();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [popoverMode, setPopoverMode] = useState<"catalog" | "effort">("catalog");
+  const [showOrchestration, setShowOrchestration] = useState(false);
+  const [popoverMode, setPopoverMode] = useState<"catalog" | "effort" | "execution" | "executionEffort">("catalog");
+  const editingExecution = popoverMode === "execution";
+  const executionSlider = popoverMode === "executionEffort";
+  const showSlider = executionSlider || popoverMode === "effort";
   const interactedOutsideRef = useRef(false);
   const triggerButtonRef = useRef<HTMLButtonElement>(null);
+  const catalogAnchorRef = useRef<HTMLSpanElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
   const flyoutOpenTimerRef = useRef<number | null>(null);
   const flyoutCloseTimerRef = useRef<number | null>(null);
@@ -163,17 +176,33 @@ export function ModelReasoningPicker({
       selectedModel &&
       activeProfile?.models.some((model) => model.id === selectedModel),
   );
-  const localAgentSelected = Boolean(activeProfile?.localAgent);
   const visibleModel = currentModelAvailable || selectedProvider.startsWith("local_agent:") ? selectedModel : "";
   const resolvedSelection = useMemo(
     () => (currentModelAvailable ? resolveSelection(selectedProvider, selectedModel) : null),
     [currentModelAvailable, resolveSelection, selectedModel, selectedProvider],
   );
   const reasoningOptions = useMemo(() => reasoningEffortOptionsForSelection(resolvedSelection), [resolvedSelection]);
-  const recommendedReasoning = useMemo(
-    () => recommendedReasoningEffortForSelection(resolvedSelection),
-    [resolvedSelection],
-  );
+  const configured = session ? session.executionModel : executionValue;
+  const savedExecutor = allowExecution && configured && "provider" in configured ? configured : undefined;
+  const executor = savedExecutor?.disabled ? undefined : savedExecutor;
+  const executionSelection = savedExecutor ? resolveSelection(savedExecutor.provider, savedExecutor.model) : null;
+  const executionProfile = profiles.find(p => p.id === savedExecutor?.provider);
+  const executionDisplayName = executionProfile?.models.find(model => model.id === savedExecutor?.model)?.displayName;
+  const executionName = savedExecutor ? formatModelLabel(savedExecutor.model, executionDisplayName) : "";
+  const executionBrand = savedExecutor ? modelBrandKey(savedExecutor.model, executionDisplayName, executionProfile) : "";
+  const executionReasoning = resolveReasoningEffortForSelection(executionSelection, savedExecutor?.reasoningEffort);
+  const executionLabel = executor && reasoningEffortOptionsForSelection(executionSelection).length
+    ? reasoningOptionLabel(executionReasoning, executionSelection, t) : "";
+  const project = !session || Boolean(session.projectID);
+  const planningAvailable = canUseModelRole(resolvedSelection, "plan", project);
+  const executionAvailable = canUseModelRole(executionSelection, "execute", project);
+  const showSavedExecutor = Boolean(executor || (planningAvailable && executionAvailable));
+  const executionControlsDisabled = modelSettingsPending || (!planningAvailable && !executor);
+  const canPick = (choice: ResolvedModelSelection | null) => editingExecution
+    ? planningAvailable && canUseModelRole(choice, "execute", project)
+    : !executor || canUseModelRole(choice, "plan", project);
+  const pairHint = t("picker.orchestrationPairs");
+  const catalogSelection = editingExecution ? executionSelection : resolvedSelection;
   const effectiveReasoning = resolveReasoningEffortForSelection(resolvedSelection, reasoningValue);
   const [selectedReasoning, setSelectedReasoning] = useState<string | null>(null);
 
@@ -219,7 +248,7 @@ export function ModelReasoningPicker({
     if (!modelSettingsPending) {
       setSelectedReasoning(null);
     }
-  }, [reasoningValue, visibleModel, open, modelSettingsPending]);
+  }, [reasoningValue, executionReasoning, visibleModel, open, popoverMode, modelSettingsPending]);
 
   const viewedProfile = selectableProfiles.find((profile) => profile.id === viewedProfileID) || selectableProfiles[0];
   const viewingCodex = viewedProfile?.id === codexProfileID;
@@ -233,8 +262,11 @@ export function ModelReasoningPicker({
     (providersQuery.isLoading && !selectableProfiles.some(profile => profile.models.length > 0));
   const showAgentPlaceholder = !remoteAgents && viewingAntigravity && agentStatus.data?.status !== "ready";
 
-  const activeReasoning = selectedReasoning ?? effectiveReasoning;
-  const sliderOptions = reasoningOptions.length > 0 && !recommendedReasoning ? ["", ...reasoningOptions] : reasoningOptions;
+  const activeReasoning = executionSlider ? effectiveReasoning : selectedReasoning ?? effectiveReasoning;
+  const sliderSelection = executionSlider ? executionSelection : resolvedSelection;
+  const sliderOptions = effortOptionsForSelection(sliderSelection);
+  const sliderValue = executionSlider ? selectedReasoning ?? executionReasoning : activeReasoning;
+  const recommendedReasoning = recommendedReasoningEffortForSelection(sliderSelection);
   const activeModelEntry = visibleModel
     ? activeProfile?.models.find((model) => model.id === visibleModel)
     : undefined;
@@ -248,32 +280,67 @@ export function ModelReasoningPicker({
   const label = visibleModel
     ? formatModelLabel(visibleModel, activeDisplayName)
     : t("picker.selectModel");
-  const effortLabel = (value: string) => reasoningOptionLabel(value, resolvedSelection, t);
-  const reasoningLabel = reasoningOptions.length > 0 ? effortLabel(activeReasoning) : "";
-  const activeReasoningIndex = reasoningOptions.length > 0
-    ? Math.max(0, sliderOptions.indexOf(activeReasoning))
-    : -1;
-  const reasoningEffortColor = reasoningLabel
-    ? getEffortColor(activeReasoningIndex, sliderOptions.length)
-    : null;
-  const modelLabel = localAgentSelected ? `${activeProfile?.displayName} · ${label}` : label;
-  const triggerText = reasoningLabel ? `${modelLabel} · ${reasoningLabel}` : modelLabel;
+  const effortLabel = (value: string) => reasoningOptionLabel(value, sliderSelection, t);
+  const reasoningLabel = reasoningOptions.length > 0 ? reasoningOptionLabel(activeReasoning, resolvedSelection, t) : "";
+  const reasoningEffortColor = sliderOptions.length
+    ? getEffortColor(Math.max(0, sliderOptions.indexOf(sliderValue)), sliderOptions.length) : null;
+  const sliderBrand = executionSlider ? executionBrand : activeBrand;
+  const planningText = modelTooltipText(activeProfile, label, reasoningLabel);
+  const executionText = modelTooltipText(executionProfile, executionName, executionLabel);
+  const triggerText = executor ? [
+    t("picker.orchestration"), `${t("picker.planner")} · ${planningText}`, `${t("picker.executor")} · ${executionText}`,
+  ].join("\n") : planningText;
 
   useEffect(() => {
-    if (open && popoverMode === "effort" && reasoningOptions.length === 0) {
+    if (open && showSlider && sliderOptions.length === 0) {
       setPopoverMode("catalog");
     }
-  }, [open, popoverMode, reasoningOptions.length]);
+  }, [open, showSlider, sliderOptions.length]);
+
+  const openCatalog = useCallback((execution: boolean) => {
+    closeFlyoutNow();
+    setPopoverMode(execution ? "execution" : "catalog");
+    const target = showSavedExecutor && executionProfile ? executionProfile.id : selectedProvider;
+    setViewedProfileID(execution ? target : selectedProvider);
+  }, [closeFlyoutNow, executionProfile, selectedProvider, showSavedExecutor]);
+
+  const saveExecution = useCallback(async (next: ExecutionModel) => {
+    if (session) {
+      const remotePair = remoteAgents && "provider" in next && next.provider.startsWith("local_agent:");
+      try { await updateModelSettings({ executionModel: next, ...(remotePair ? { provider: session.provider, model: session.model, reasoningEffort: reasoningValue } : {}) }); }
+      catch { return false; } // Keep the previous selection on a failed PATCH.
+    } else {
+      onExecutionChange?.(next);
+    }
+    if ("provider" in next && !next.disabled) {
+      useReasoningEffortPreferenceStore.getState().setForModel(`execution:${modelSelectionKey(next)}`, next.reasoningEffort || "");
+    }
+    return true;
+  }, [onExecutionChange, reasoningValue, remoteAgents, session, updateModelSettings]);
+
+  const toggleExecution = (enabled: boolean) => {
+    if (!savedExecutor || !showSavedExecutor) {
+      openCatalog(true);
+      return;
+    }
+    const { provider, model, reasoningEffort } = savedExecutor;
+    void saveExecution({ provider, model, reasoningEffort, disabled: enabled ? undefined : true });
+  };
 
   const handleReasoningSelect = useCallback(
     (next: string) => {
+      if (executionSlider && executor) {
+        setSelectedReasoning(next);
+        void saveExecution({ ...executor, reasoningEffort: next || undefined });
+        return;
+      }
       if (!resolvedSelection) {
         return;
       }
       setSelectedReasoning(next);
       onReasoningChange(resolvedSelection, next);
     },
-    [onReasoningChange, resolvedSelection],
+    [executionSlider, executor, onReasoningChange, resolvedSelection, saveExecution],
   );
 
   const handleModelPick = useCallback(
@@ -287,11 +354,14 @@ export function ModelReasoningPicker({
       const nextModelKey = modelSelectionKey(nextSelection);
       const preferredReasoning = explicitReasoning !== undefined
         ? explicitReasoning
-        : resolvedSelection && modelSelectionKey(resolvedSelection) === nextModelKey
-          ? reasoningValue
-          : useReasoningEffortPreferenceStore.getState().byModel[nextModelKey] || "";
+        : catalogSelection && modelSelectionKey(catalogSelection) === nextModelKey
+          ? (editingExecution ? executionReasoning : reasoningValue)
+          : useReasoningEffortPreferenceStore.getState().byModel[editingExecution ? `execution:${nextModelKey}` : nextModelKey] || "";
       const nextReasoning = resolveReasoningEffortForSelection(nextSelection, preferredReasoning);
-      if (session && capabilities.modelSettings) {
+      if (editingExecution) {
+        const saved = await saveExecution({ provider: profile.id, model, reasoningEffort: nextReasoning || undefined });
+        if (!saved) return;
+      } else if (session && capabilities.modelSettings) {
         try { await updateModelSettings({ provider: profile.id, model, reasoningEffort: nextReasoning }); }
         catch { return; } // The mutation reports the failure; keep the catalog and previous selection.
       } else {
@@ -300,7 +370,7 @@ export function ModelReasoningPicker({
       }
       setOpen(false);
     },
-    [capabilities.modelSettings, closeFlyoutNow, onChange, onReasoningChange, reasoningValue, resolvedSelection, resolveSelection, session, updateModelSettings],
+    [capabilities.modelSettings, catalogSelection, closeFlyoutNow, editingExecution, executionReasoning, onChange, onReasoningChange, reasoningValue, resolveSelection, saveExecution, session, updateModelSettings],
   );
 
   const handleSyncProfile = useCallback(
@@ -328,7 +398,7 @@ export function ModelReasoningPicker({
         await patchProvider(token, profile.id, { models: nextModels });
         await queryClient.invalidateQueries({ queryKey: queryKeys.providers() });
         toast.success(t("provider.prunedSuccess").replace("{count}", String(unavailableCount)));
-        if (currentModelAvailable && selectedProvider === profile.id) {
+        if (!editingExecution && !executor && currentModelAvailable && selectedProvider === profile.id) {
           const isSelectedUnavailable = profile.models.some(
             (m) => m.unavailable && m.id === selectedModel,
           );
@@ -343,7 +413,7 @@ export function ModelReasoningPicker({
         setPruningProfileID(null);
       }
     },
-    [currentModelAvailable, handleModelPick, pruningProfileID, queryClient, selectedModel, selectedProvider, t, token],
+    [currentModelAvailable, editingExecution, executor, handleModelPick, pruningProfileID, queryClient, selectedModel, selectedProvider, t, token],
   );
 
   const renderProfileHeader = (catalogProfile: ModelCatalogProfile) => {
@@ -512,15 +582,17 @@ export function ModelReasoningPicker({
         setOpen(next);
       }}
     >
+      <Tooltip open={Boolean(executor && !open && showOrchestration)} onOpenChange={setShowOrchestration}>
+      <TooltipTrigger asChild>
       <PopoverTrigger asChild>
         <Button
           ref={triggerButtonRef}
           disabled={Boolean(session && !capabilities.modelSettings)}
           aria-busy={modelSettingsPending}
           aria-label={`${t("session.model")}: ${triggerText}`}
-          title={open ? undefined : triggerText}
+          title={open || executor ? undefined : triggerText}
           className={cn(
-            "pudding-composer-model-picker group/model-picker h-8 shrink rounded-full border-0 bg-transparent py-0 text-xs font-normal text-[var(--composer-control-foreground)] transition-none",
+            "pudding-composer-model-picker group/model-picker relative h-8 shrink rounded-full border-0 bg-transparent py-0 text-xs font-normal text-[var(--composer-control-foreground)] transition-none",
             iconOnly
               ? "w-8 max-w-8 flex-none justify-center p-0"
               : cn(
@@ -535,21 +607,29 @@ export function ModelReasoningPicker({
           size="sm"
           variant="ghost"
           onClick={(event) => {
-            if (open && popoverMode === "effort") {
+            if (open && showSlider) {
               event.preventDefault();
-              closeFlyoutNow();
-              setPopoverMode("catalog");
-              setViewedProfileID(selectedProvider);
+              openCatalog(false);
             }
           }}
         >
-          {visibleModel ? (
+          {allowExecution && (
+            <PopoverAnchor asChild>
+              <span ref={catalogAnchorRef} aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-full" />
+            </PopoverAnchor>
+          )}
+          {executor ? (
+            <span aria-hidden data-orchestration className="inline-flex shrink-0 items-center gap-0.5">
+              <PickerBrandIcon name={activeBrand || selectedProvider} sizeClassName="size-3.5" />
+              <PickerBrandIcon name={executionBrand} sizeClassName="size-3.5" />
+            </span>
+          ) : visibleModel ? (
             activeBrand
               ? <PickerBrandIcon name={activeBrand} sizeClassName="size-4" />
               : <span className="grid size-4 shrink-0 place-items-center rounded-[5px] bg-background/60 text-[10px] text-foreground">{(activeProfile?.displayName || selectedProvider).slice(0, 1).toUpperCase()}</span>
           ) : null}
           {iconOnly ? null : (
-            <span className={cn("flex h-5 min-w-0 flex-1 items-center gap-0.5 overflow-hidden", !visibleModel && "text-warning")}>
+            <span className={cn("flex h-5 min-w-0 flex-1 items-center gap-0.5 overflow-hidden", executor && "pudding-composer-pair-detail", !visibleModel && "text-warning")}>
               <span className="pudding-composer-model-label min-w-0 flex-1 truncate">{label}</span>
               {reasoningLabel ? (
                 <span
@@ -600,18 +680,27 @@ export function ModelReasoningPicker({
           )}
         </Button>
       </PopoverTrigger>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-[min(24rem,var(--radix-tooltip-content-available-width))] rounded-lg whitespace-pre-line break-words">
+        {triggerText}
+      </TooltipContent>
+      </Tooltip>
       <PopoverContent
         ref={contentRef}
         align="center"
         className={cn(
           "max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0",
-          !(popoverMode === "effort" && reasoningOptions.length > 0) && "sm:w-80",
+          !showSlider && "sm:w-80",
         )}
         collisionPadding={8}
         side="top"
         sideOffset={8}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
+          // Keep the right-aligned anchor at its opening width while the button
+          // itself can switch between one and two icons.
+          const anchor = catalogAnchorRef.current;
+          if (anchor && triggerButtonRef.current) anchor.style.width = `${triggerButtonRef.current.getBoundingClientRect().width}px`;
           contentRef.current?.focus({ preventScroll: true });
         }}
         onPointerDownOutside={(event) => {
@@ -631,6 +720,7 @@ export function ModelReasoningPicker({
           }
         }}
         onCloseAutoFocus={(event) => {
+          catalogAnchorRef.current?.style.removeProperty("width");
           if (onAfterClose) {
             event.preventDefault();
             if (!interactedOutsideRef.current) {
@@ -639,13 +729,13 @@ export function ModelReasoningPicker({
           }
         }}
       >
-        {popoverMode === "effort" && reasoningOptions.length > 0 ? (
+        {showSlider && sliderOptions.length > 0 ? (
           <div className="w-full p-2.5">
             <div className="flex h-7 items-center justify-between gap-1.5 border-b border-border/60 pb-1.5">
               <div className="flex min-w-0 items-center gap-1.5 px-1">
-                {activeBrand ? <PickerBrandIcon name={activeBrand} sizeClassName="size-4" /> : null}
+                {sliderBrand ? <PickerBrandIcon name={sliderBrand} sizeClassName="size-4" /> : null}
                 <span className="min-w-0 truncate text-xs font-medium text-foreground">
-                  {label}
+                  {executionSlider ? `${t("picker.executor")} · ${executionName}` : label}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -654,18 +744,18 @@ export function ModelReasoningPicker({
                     "text-xs whitespace-nowrap transition-colors select-none",
                     reasoningEffortColor?.text,
                   )}
-                  data-effort-heading={activeReasoning}
+                  data-effort-heading={sliderValue}
                 >
-                  {reasoningLabel}
+                  {effortLabel(sliderValue)}
                 </span>
                 <AppTooltip content={t("provider.reasoningEffort.reset")}>
                   <button
                     type="button"
                     aria-label={t("provider.reasoningEffort.reset")}
-                    disabled={modelSettingsPending || activeReasoning === recommendedReasoning}
+                    disabled={modelSettingsPending || sliderValue === recommendedReasoning}
                     className={cn(
                       "flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors cursor-default",
-                      activeReasoning !== recommendedReasoning
+                      sliderValue !== recommendedReasoning
                         ? "hover:bg-interactive-hover hover:text-foreground"
                         : "opacity-35",
                     )}
@@ -681,7 +771,7 @@ export function ModelReasoningPicker({
                 options={sliderOptions}
                 optionLabel={effortLabel}
                 showLabels
-                value={activeReasoning}
+                value={sliderValue}
                 onChange={handleReasoningSelect}
                 onPreviewChange={(next) => {
                   setSelectedReasoning(next);
@@ -690,7 +780,7 @@ export function ModelReasoningPicker({
             </div>
           </div>
         ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {waitingForModels ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
                 <div role="status" className="px-2.5 py-1.5 text-xs text-muted-foreground">{t("common.loading")}</div>
@@ -739,6 +829,9 @@ export function ModelReasoningPicker({
                   className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   onScroll={closeFlyoutNow}
                 >
+                  {(editingExecution || executor) && viewedProfile.models.length > 0 && !viewedProfile.models.some(m => canPick(resolveSelection(viewedProfile.id, m.id))) && (
+                    <p role="status" className="px-2 py-1.5 text-xs text-muted-foreground">{pairHint}</p>
+                  )}
                   {showCodexAccount && <CodexAccountStatus catalog={codex} action={codexAction} manageAccounts={capabilities.configuration} />}
                   {showAgentPlaceholder ? (
                     <div role="status" className="space-y-2 p-2.5 text-xs text-muted-foreground">
@@ -761,12 +854,14 @@ export function ModelReasoningPicker({
                   ) : (!viewingCodex || viewedProfile.models.length > 0) && (
                     <>
                       <ProfileModels
-                        activeModelKey={resolvedSelection ? modelSelectionKey(resolvedSelection) : ""}
-                        activeReasoning={activeReasoning}
-                        currentModel={currentModelAvailable && selectedProvider === viewedProfile.id ? selectedModel : ""}
+                        activeModelKey={catalogSelection ? modelSelectionKey(catalogSelection) : ""}
+                        activeReasoning={editingExecution ? executionReasoning : activeReasoning}
+                        currentModel={catalogSelection?.model || ""}
+                        editingExecution={editingExecution}
+                        canPick={canPick}
                         disabled={modelSettingsPending}
                         hoveredModelID={hoveredFlyout?.profile.id === viewedProfile.id ? hoveredFlyout.modelID : null}
-                        isCurrentProfile={currentModelAvailable && selectedProvider === viewedProfile.id}
+                        isCurrentProfile={catalogSelection?.provider === viewedProfile.id}
                         profile={viewedProfile}
                         resolveSelection={resolveSelection}
                         onHoverLeave={scheduleFlyoutClose}
@@ -786,24 +881,75 @@ export function ModelReasoningPicker({
             ) : null}
           </div>
         )}
+        {allowExecution && (!showSlider || executionSlider) && (
+          <div data-execution-actions className="shrink-0 border-t border-border/50 p-1.5 text-xs">
+            {editingExecution || executionSlider ? (
+              <button
+                type="button"
+                data-execution-back
+                className={cn("flex h-8 w-full items-center gap-1 rounded-md px-2", appPopoverItemStateClassName)}
+                onClick={() => openCatalog(false)}
+              >
+                <ChevronRight aria-hidden className="size-3.5 shrink-0 rotate-180" />
+                <span className="truncate">{t("common.back")}</span>
+                {editingExecution && <span className="ml-auto truncate text-muted-foreground">{t("picker.selectExecutor")}</span>}
+              </button>
+            ) : (
+              <>
+                <div className="flex items-center gap-0.5">
+                  <div className="flex min-w-0 flex-1 items-center rounded-md hover:bg-interactive-hover">
+                    <button type="button" data-execution-picker className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 disabled:opacity-60"
+                      disabled={executionControlsDisabled} onClick={() => openCatalog(true)}>
+                      <span className="shrink-0">{t("picker.executor")}</span>
+                      <span className="ml-auto flex min-w-0 items-center gap-1 text-muted-foreground">
+                        {showSavedExecutor && <PickerBrandIcon name={executionBrand} sizeClassName="size-3.5" />}
+                        <span className="truncate">{showSavedExecutor ? executionName : t("picker.notConfigured")}</span>
+                      </span>
+                      {!executionLabel && <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+                    </button>
+                    {executionLabel && <button type="button" data-execution-effort aria-label={`${t("picker.executor")} · ${t("provider.reasoningEffort")} · ${executionLabel}`}
+                      disabled={modelSettingsPending} className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                      onClick={() => { closeFlyoutNow(); setPopoverMode("executionEffort"); }}>
+                      {executionLabel}<ChevronRight aria-hidden className="size-3.5" />
+                    </button>}
+                  </div>
+                  <Switch
+                    size="sm"
+                    className="mx-2 after:-inset-x-2"
+                    aria-label={t("picker.executor")}
+                    checked={Boolean(executor)}
+                    disabled={executionControlsDisabled}
+                    onCheckedChange={toggleExecution}
+                  />
+                </div>
+                {(!planningAvailable || (executor && !executionAvailable)) && (
+                  <p role="status" className="px-2 pt-1 pb-0.5 text-muted-foreground">
+                    {executor && !executionSelection ? `${t("picker.executor")} · ${t("models.unavailable")}` : pairHint}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {/* Keep the portal in this React subtree so Radix treats a flyout selection as an inside click. */}
+        {open && !showSlider && hoveredFlyout ? (
+          <ModelEffortFlyout
+            key={`${hoveredFlyout.profile.id}:${hoveredFlyout.modelID}`}
+            flyout={hoveredFlyout}
+            flyoutRef={flyoutRef}
+            popoverRect={contentRef.current?.getBoundingClientRect() ?? null}
+            disabled={modelSettingsPending}
+            onPick={(option) => void handleModelPick(hoveredFlyout.profile, hoveredFlyout.modelID, option)}
+            onPointerEnter={() => {
+              if (flyoutCloseTimerRef.current !== null) {
+                window.clearTimeout(flyoutCloseTimerRef.current);
+                flyoutCloseTimerRef.current = null;
+              }
+            }}
+            onPointerLeave={scheduleFlyoutClose}
+          />
+        ) : null}
       </PopoverContent>
-      {open && popoverMode === "catalog" && hoveredFlyout ? (
-        <ModelEffortFlyout
-          key={`${hoveredFlyout.profile.id}:${hoveredFlyout.modelID}`}
-          flyout={hoveredFlyout}
-          flyoutRef={flyoutRef}
-          popoverRect={contentRef.current?.getBoundingClientRect() ?? null}
-          disabled={modelSettingsPending}
-          onPick={(option) => void handleModelPick(hoveredFlyout.profile, hoveredFlyout.modelID, option)}
-          onPointerEnter={() => {
-            if (flyoutCloseTimerRef.current !== null) {
-              window.clearTimeout(flyoutCloseTimerRef.current);
-              flyoutCloseTimerRef.current = null;
-            }
-          }}
-          onPointerLeave={scheduleFlyoutClose}
-        />
-      ) : null}
     </Popover>
   );
 }
@@ -884,6 +1030,10 @@ function PickerBrandIcon({
   return <BrandIcon className={cn("shrink-0", sizeClassName)} iconClassName={iconClassName} name={name} variant="mark" />;
 }
 
+function modelTooltipText(profile: ModelCatalogProfile | undefined, name: string, effort: string) {
+  return [profile?.localAgent && profile.displayName, name, effort].filter(Boolean).join(" · ");
+}
+
 function providerBrandKey(profile?: ModelCatalogProfile) {
   if (profile?.id === codexProfileID) return "codex";
   if (profile?.localAgent) return profile.brand || "antigravity";
@@ -892,7 +1042,9 @@ function providerBrandKey(profile?: ModelCatalogProfile) {
 
 function reasoningOptionLabel(value: string, selection: ResolvedModelSelection | null, t: (key: string) => string) {
   if (!value) return t("provider.reasoningEffort.auto");
-  if (selection?.provider === codexProfileID && value === "ultra") return t("provider.reasoningEffort.ultra");
+  if (selection?.provider === codexProfileID && (value === "ultra" || value === "persistent")) {
+    return t(`provider.reasoningEffort.${value}`);
+  }
   return (STANDARD_REASONING_EFFORT_OPTIONS as readonly string[]).includes(value)
     ? t(`provider.reasoningEffort.${value}`)
     : selection?.localAgent?.reasoningOptions.find(option => option.value === value)?.name || value;
@@ -1016,6 +1168,8 @@ function ProfileModels({
   activeModelKey,
   activeReasoning,
   currentModel,
+  editingExecution,
+  canPick,
   disabled,
   hoveredModelID,
   isCurrentProfile,
@@ -1028,6 +1182,8 @@ function ProfileModels({
   activeModelKey: string;
   activeReasoning: string;
   currentModel: string;
+  editingExecution: boolean;
+  canPick: (selection: ResolvedModelSelection | null) => boolean;
   disabled: boolean;
   hoveredModelID: string | null;
   isCurrentProfile: boolean;
@@ -1049,16 +1205,17 @@ function ProfileModels({
       {models.map((model) => {
         const configuration = model.configuration;
         const selected = isCurrentProfile && currentModel === model.id;
-        const unavailable = Boolean(configuration?.unavailable);
+        const resolved = resolveSelection(profile.id, model.id);
+        const unavailable = Boolean(configuration?.unavailable || !canPick(resolved));
         const label = formatModelLabel(model.id, model.displayName);
         const costBadge = formatModelCostMultiplier(configuration?.costMultiplier, t("models.cost_free"));
-        const selection = unavailable ? null : resolveSelection(profile.id, model.id);
+        const selection = unavailable ? null : resolved;
         const options = effortOptionsForSelection(selection);
         const hasEffortFlyout = Boolean(selection && options.length > 0);
         const rowModelKey = selection ? modelSelectionKey(selection) : "";
         const rowPreferred = rowModelKey && rowModelKey === activeModelKey
           ? activeReasoning
-          : (rowModelKey ? preferredByModel[rowModelKey] || "" : "");
+          : (rowModelKey ? preferredByModel[editingExecution ? `execution:${rowModelKey}` : rowModelKey] || "" : "");
         const rowActiveEffort = selection ? resolveReasoningEffortForSelection(selection, rowPreferred) : "";
         const rowEffortLabel = hasEffortFlyout ? reasoningOptionLabel(rowActiveEffort, selection, t) : "";
         const rowEffortIndex = hasEffortFlyout ? Math.max(0, options.indexOf(rowActiveEffort)) : -1;
@@ -1069,6 +1226,7 @@ function ProfileModels({
           <button
             key={model.id}
             data-model-option={`${profile.id}:${model.id}`}
+            title={unavailable && !configuration?.unavailable ? t("picker.orchestrationPairs") : undefined}
             aria-current={selected ? "true" : undefined}
             className={cn(
               "group/model-row flex h-[30px] w-full min-w-0 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-[13px] cursor-default",

@@ -72,6 +72,9 @@ export function ArchivedSessionsSettings({ token }: { token: string }) {
   const projects = projectsQuery.data?.projects || [];
   const sessions = sessionsQuery.data?.sessions || [];
   const messageSearch = useSessionMessageSearch({ active: true, query, sessions, token });
+  const searchNotice = messageSearch.isError
+    ? "rail.searchFailed"
+    : messageSearch.isPartial ? "rail.searchPartial" : null;
   const matchingSessionIDs = useMemo(() => {
     if (!messageSearch.normalizedQuery) {
       return null;
@@ -180,6 +183,9 @@ export function ArchivedSessionsSettings({ token }: { token: string }) {
         </Button>
       </div>
 
+      {searchNotice && groups.length > 0 ? (
+        <p role="status" className="text-sm text-muted-foreground">{t(searchNotice)}</p>
+      ) : null}
       {sessionsQuery.isError || projectsQuery.isError ? (
         <Alert variant="destructive">
           <AlertDescription>{t("archivedSessions.loadFailed")}</AlertDescription>
@@ -196,10 +202,8 @@ export function ArchivedSessionsSettings({ token }: { token: string }) {
         ) : (
           <div className={cn(SETTINGS_CARD_CLASS, "grid justify-items-center gap-2 px-4 py-12 text-sm text-muted-foreground")}>
             <Archive className="size-5" />
-            <span>
-              {messageSearch.isError && messageSearch.normalizedQuery
-                ? t("rail.searchFailed")
-                : t(messageSearch.normalizedQuery ? "rail.searchEmpty" : "archivedSessions.empty")}
+            <span role={searchNotice ? "status" : undefined}>
+              {t(searchNotice ?? (messageSearch.normalizedQuery ? "rail.searchEmpty" : "archivedSessions.empty"))}
             </span>
           </div>
         )

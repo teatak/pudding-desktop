@@ -61,7 +61,7 @@ export default {
   "composer.projectApproval.ask": "請求核准",
   "composer.projectApproval.ask.desc": "專案低風險唯讀操作自動允許，寫入與命令執行前詢問。",
   "composer.projectApproval.auto": "替我核准",
-  "composer.projectApproval.auto.desc": "讀取和低風險寫入、命令自動允許；其他寫入、刪除和命令需核准。",
+  "composer.projectApproval.auto.desc": "Pudding 自動允許低風險操作。目前的模型可逐次核准刪除、沙箱外指令等操作。未通過時會詢問你，目錄和應用程式授權仍由你確認。",
   "composer.projectApproval.full": "完全存取",
   "composer.projectApproval.full.desc": "檔案與命令不再逐項核准，命令繞過沙箱。首次存取應用程式、複製涉及授權目錄外的路徑時仍需核准。",
   "composer.backgroundProcessesCount": "背景工作 {count}",

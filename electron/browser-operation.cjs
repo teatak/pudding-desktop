@@ -47,7 +47,7 @@ function markInputDispatched() {
   if (operation) operation.inputDispatched = true;
 }
 
-// Only for balancing mouse/key releases after a press, never for new input.
+// Only for releasing pressed keys/buttons or removing input guards, never for new input.
 function releaseInput(callback) {
   return interruptions.run(undefined, () => operations.run(undefined, callback));
 }

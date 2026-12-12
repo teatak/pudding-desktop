@@ -63,6 +63,7 @@ Core 需要桌面端提供的私有加密桥接，系统凭据库不可用时不
 | [让外部 Agent 使用指定会话的工具](external-agent-mcp-design.md) | 会话邀请、工具与权限继承、MCP 工具实测、Skill 热加载及首版验收 |
 | [在 Pudding 对话里使用 Antigravity](antigravity-acp-plan.md) | 五步实施计划，前四步核心链路已验证；包含 ACP 对话、MCP 工具、双栏选择器、实际限制与待做的真实修 bug 验收 |
 | [在 Pudding 对话里使用 Codex](codex-app-server-plan.md) | 开源本地版的 ChatGPT 授权、与 agy ACP 共用的能力、App Server 适配及五步验收计划 |
+| [接力模式设计与实施计划](execution-delegation-design.md) | API、AGY 和 Codex 可分别担任规划和执行角色，涵盖计划交接、会话隔离、验收和用量对照 |
 | [小组件运行时授权](widget-permissions-design.md) | 剪贴板只写与系统通知的独立授权、权限管理、通用通知 API 和原生投递生命周期 |
 | [Studio 与对话工作区融合实施方案](studio-workspace-unification-plan.md) | 左侧统一内容导航与内容库、切内容保持会话、原地并排与专注小窗；实施范围与回归记录 |
 | [Markdown 编辑器选型与 AI 局部编辑](markdown-editor-and-ai-editing-design.md) | Tiptap／Milkdown／CodeMirror 早期评估、Agent editor 交互、Markdown 保真、笔记范围锁与事务修改；Studio Page 当前接入见上方 Crepe 实现说明 |

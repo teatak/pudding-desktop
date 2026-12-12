@@ -55,14 +55,18 @@ async function execute(frame, expression, userGesture = false) {
 // URL/name matching (both may be duplicated by a page).
 function ownerScript(index, point, scroll) {
   return `(() => {
+    // A frame may be inside a form whose controls shadow DOM properties.
+    const property = (el, name) => Reflect.get(Element.prototype, name, el);
+    const parent = el => property(el, 'assignedSlot') || property(el, 'parentElement') || Node.prototype.getRootNode.call(el).host;
     const roots = [document]; let owner;
     for (const root of roots) for (const el of root.querySelectorAll('*')) {
-      if (el.shadowRoot) roots.push(el.shadowRoot);
+      const shadow = property(el, 'shadowRoot');
+      if (shadow) roots.push(shadow);
       if ((el.tagName === 'IFRAME' || el.tagName === 'FRAME') && el.contentWindow === window.frames[${index}]) owner = el;
     }
     if (!owner) throw new Error('browser frame owner disappeared; observe again');
     if (${scroll}) owner.scrollIntoView({behavior:'instant', block:'center', inline:'center'});
-    for (let el = owner; el; el = el.assignedSlot || el.parentElement || el.getRootNode()?.host) {
+    for (let el = owner; el; el = parent(el)) {
       const style = getComputedStyle(el);
       if (style.rotate !== 'none' || style.perspective !== 'none' ||
           (style.scale !== 'none' && style.scale.split(/\\s+/).some(value => Number(value) <= 0))) {
@@ -78,7 +82,11 @@ function ownerScript(index, point, scroll) {
     const p = ${JSON.stringify(point)};
     const x = r.left + (owner.clientLeft + p.x) * sx, y = r.top + (owner.clientTop + p.y) * sy;
     let hit = document.elementFromPoint(x, y);
-    while (hit?.shadowRoot) { const next = hit.shadowRoot.elementFromPoint(x,y); if (!next || next === hit) break; hit = next; }
+    while (hit) {
+      const next = property(hit, 'shadowRoot')?.elementFromPoint(x,y);
+      if (!next || next === hit) break;
+      hit = next;
+    }
     if (hit !== owner) throw new Error('browser frame is obscured or outside the viewport');
     return {x, y};
   })()`;

@@ -47,6 +47,10 @@ module.exports = async ({api, js, waitFor, click, check, window, sessionID, repo
   };
 
   await capture('visible');
+  const page = await api(`${route}/${tab.id}/observe`, 'POST', {include:'table', tableIndex:0, query:'indexed'});
+  assert.deepEqual(page.table.rows, [['/example', 'Indexed', '5']]);
+  assert.equal(page.table.totalRows, 1);
+  check('structured table reaches the browser API with the filtered row intact');
   window.hide(); await visibility('hidden');
   await capture('hidden-first'); await visibility('hidden');
   await capture('hidden-repeat'); await visibility('hidden');
@@ -143,5 +147,13 @@ module.exports = async ({api, js, waitFor, click, check, window, sessionID, repo
   const hit = await guest.executeJavaScript('window.edgeClick');
   assert.ok(hit?.trusted && Math.abs(hit.x - x) <= 1 && Math.abs(hit.y - y) <= 1, 'trusted click on captured bottom-right marker');
   check('a 1920×1080 background tab in a 900×700 window captures and clicks its bottom-right corner');
+  const detail = await api(`${route}/${tab.id}/screenshot`, 'POST', {clip:{x:1888, y:1048, width:48, height:48}});
+  assert.deepEqual(detail.captureBounds, {x:1888, y:1048, width:32, height:32});
+  assert.equal(detail.width, 32 * wide.deviceScaleFactor);
+  assert.equal(detail.height, 32 * wide.deviceScaleFactor);
+  const pixels = nativeImage.createFromBuffer(Buffer.from(detail.dataBase64, 'base64')).toBitmap();
+  assert.deepEqual([...pixels.subarray(0, 3)], [255,0,255]);
+  restored();
+  check('the API clips to the viewport and retains the original pixel density and correct origin');
   fs.writeFileSync(path.join(reportDir, 'browser-screenshot.metrics.json'), JSON.stringify(measurements,null,2)+'\n');
 };

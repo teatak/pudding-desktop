@@ -88,7 +88,8 @@ export function ApprovalModePicker({
   function describeMode(mode: ApprovalMode) {
     if (!agent) return t(`composer.projectApproval.${mode}.desc`);
     if (mode === "full") return t("composer.localAgentApproval.full", { agent });
-    return t(`composer.${agent === "Codex" ? "codexApproval" : "agyApproval"}.${mode}`);
+    const native = t(`composer.${agent === "Codex" ? "codexApproval" : "agyApproval"}.${mode}`);
+    return mode === "auto" ? `${native} ${t("composer.projectApproval.auto.desc")}` : native;
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>

@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { toast } from "@/lib/notifications";
 
 import { updateSession, type Session } from "@/api/client";
+import type { ExecutionModel } from "@/contracts/api";
 import { queryKeys } from "@/api/queryKeys";
 import { useI18n } from "@/i18n";
 import { modelSelectionKey } from "@/lib/modelSelection";
@@ -13,7 +14,7 @@ type SessionModelSettingsBody = {
   provider: string;
   model: string;
   reasoningEffort: string;
-};
+} | { executionModel: ExecutionModel };
 
 type SessionModelSettingsRequest = {
   sessionID: string | undefined;
@@ -37,13 +38,14 @@ export function useSessionModelSettings(token: string, sessionID?: string) {
       }
       return updateSession(token, targetSessionID, body);
     },
-    onSuccess: (updated) => {
+    onSuccess: (updated, { body }) => {
       queryClient.setQueryData<{ sessions: Session[] }>(queryKeys.sessions(), (previous) =>
         previous
           ? { ...previous, sessions: previous.sessions.map((item) => item.id === updated.id ? updated : item) }
           : previous,
       );
       queryClient.setQueryData(queryKeys.session(updated.id), updated);
+      if ("executionModel" in body) return;
       useDraftStore.getState().setModel({ provider: updated.provider, model: updated.model });
       useReasoningEffortPreferenceStore.getState().setForModel(
         modelSelectionKey(updated),

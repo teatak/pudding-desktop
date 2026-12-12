@@ -219,6 +219,7 @@ export default {
   "project.browserUnsavedCloseTitle": "¿Cerrar archivos no guardados?",
   "project.browserUnsupportedFile": "Este tipo de archivo aún no se puede consultar.",
   "project.browserZoomFit": "Ajustar a la ventana",
+  "project.browserZoomFitWidth": "Ajustar al ancho",
   "project.browserZoomIn": "Acercar",
   "project.browserZoomOut": "Alejar",
   "project.browserZoomReset": "Se restablece al 100%",

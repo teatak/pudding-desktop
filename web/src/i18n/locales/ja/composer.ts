@@ -61,7 +61,7 @@ export default {
   "composer.projectApproval.ask": "毎回確認",
   "composer.projectApproval.ask.desc": "低リスクのプロジェクト読み取りを許可します。書き込みとコマンド実行の前には確認します。",
   "composer.projectApproval.auto": "自動",
-  "composer.projectApproval.auto.desc": "読み取りと低リスクの書き込み・コマンドは自動で許可します。その他の書き込み、削除、コマンドには承認が必要です。",
+  "composer.projectApproval.auto.desc": "Pudding は低リスクの操作を自動で許可します。現在のモデルは削除やサンドボックス外のコマンドなどをその都度承認できます。モデルが承認しない操作とフォルダやアプリへのアクセスはユーザーが判断します。",
   "composer.projectApproval.full": "完全アクセス",
   "composer.projectApproval.full.desc": "ファイル操作とコマンドは個別の承認なしで実行され、コマンドはサンドボックス外で動作します。アプリへの初回アクセスと許可されたフォルダーの外へのコピーには、引き続き承認が必要です。",
   "composer.backgroundProcessesCount": "{count} 背景の課題",

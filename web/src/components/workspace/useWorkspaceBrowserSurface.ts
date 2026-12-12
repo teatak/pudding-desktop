@@ -10,6 +10,7 @@ import {
   electronBrowserBridge,
 } from "@/browser/electronBridge";
 import { useSessionBrowserTabs } from "@/browser/useSessionBrowserTabs";
+import { browserURLIsBlank } from "@/browser/helpers";
 import { useOpenBrowserTab } from "@/browser/useOpenBrowserTab";
 import type { BrowserTabsData } from "@/browser/types";
 import { useI18n } from "@/i18n";
@@ -18,6 +19,9 @@ import {
   browserWorkspaceTabKey,
   mergeWorkspaceTabOrder,
   closeWorkspaceTab,
+  finishBrowserTabRestore,
+  lastClosedBrowserTab,
+  rememberClosedBrowserTab,
   setWorkspaceActiveTab,
   useWorkspaceActiveTab,
   useWorkspaceTabOrder,
@@ -186,6 +190,7 @@ export function useWorkspaceBrowserSurface({
       const queryKey = queryKeys.browserTabs(targetSessionID);
       await queryClient.cancelQueries({ queryKey });
       for (const tabID of tabIDs) {
+        const tab = queryClient.getQueryData<BrowserTabsData>(queryKey)?.tabs.find(tab => tab.id === tabID);
         setReleasingBrowserTabID(tabID);
         try {
           await releaseBrowserTab(token, targetSessionID, tabID);
@@ -193,6 +198,7 @@ export function useWorkspaceBrowserSurface({
           if (error instanceof APIError && error.code === "browser_close_cancelled") return false;
           throw error;
         }
+        if (tab && !browserURLIsBlank(tab.url)) rememberClosedBrowserTab(targetSessionID, tabID, tab.url);
         closeWorkspaceTab(targetSessionID, browserWorkspaceTabKey(tabID));
         queryClient.setQueryData<BrowserTabsData>(queryKey, (current) => ({
           tabs: (current?.tabs || []).filter((tab) => tab.id !== tabID),
@@ -218,6 +224,14 @@ export function useWorkspaceBrowserSurface({
     return closeBrowserTabsMutation.mutateAsync({ targetSessionID, tabIDs: [...new Set(tabIDs)] });
   }, [closeBrowserTabsMutation.isPending, closeBrowserTabsMutation.mutateAsync]);
 
+  const reopenBrowserTab = useCallback(() => {
+    const entry = lastClosedBrowserTab(sessionID);
+    if (!entry || createBrowserTabMutation.isPending || closeBrowserTabsMutation.isPending) return;
+    createBrowserTabMutation.mutate({ targetSessionID: sessionID, url: entry.url, newTab: true }, {
+      onSuccess: tabID => { if (tabID) finishBrowserTabRestore(sessionID, entry, tabID); },
+    });
+  }, [sessionID, createBrowserTabMutation.mutate, createBrowserTabMutation.isPending, closeBrowserTabsMutation.isPending]);
+
   return {
     browserTabsQuery,
     activeBrowserSelection,
@@ -231,6 +245,7 @@ export function useWorkspaceBrowserSurface({
     browserTabsReady,
     browserTabsResolved,
     closeBrowserTabs,
+    reopenBrowserTab,
     closingBrowserTabIDs: closeBrowserTabsMutation.isPending && closeBrowserTabsMutation.variables?.targetSessionID === sessionID
       ? closeBrowserTabsMutation.variables.tabIDs
       : [],

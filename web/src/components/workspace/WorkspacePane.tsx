@@ -2,7 +2,7 @@ import { useAppSearch } from "@/hooks/useAppSearch";
 import { FloatingLayerScope } from "@/components/ui/floating-layer";
 import { closeWidgetPages } from "@/studio/widgetPageClient";
 import { closeWidgetPreview } from "@/studio/previewRuntime";
-import { openExternalURL } from "@/lib/desktopBridge";
+import { onDesktopMenuCommand, openExternalURL } from "@/lib/desktopBridge";
 import { hasAPIAuthentication } from "@/state/apiTransport";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { Conversation } from "@/components/Conversation";
@@ -227,6 +227,7 @@ export const WorkspacePane = memo(function WorkspacePane({
     browserSurfaceError,
     retryBrowserTabs,
     closeBrowserTabs,
+    reopenBrowserTab,
     closingBrowserTabIDs,
     createNewBrowserTab,
     creatingBrowserTab,
@@ -237,6 +238,13 @@ export const WorkspacePane = memo(function WorkspacePane({
     token,
   });
   useRetainBrowserRuntimeTabs(actorSessionID, browserTabs, browserTabsReady, capabilities.embeddedBrowser);
+  const childWorkspaceOpen = useWorkspaceOpen(activeChildID);
+  useEffect(() => {
+    if (!presented || childWorkspaceOpen || !capabilities.embeddedBrowser) return;
+    return onDesktopMenuCommand(command => {
+      if (command === "reopen-browser-tab") reopenBrowserTab();
+    });
+  }, [presented, childWorkspaceOpen, capabilities.embeddedBrowser, reopenBrowserTab]);
   const browserSurfaceTabs = browserTabsReady ? browserTabs : [];
   const availableWorkspaceTabs = useMemo<WorkspaceTabKey[]>(() => [
     "project", ...filePreviews.map((preview) => fileWorkspaceTabKey(preview.id)),

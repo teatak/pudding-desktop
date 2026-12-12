@@ -49,6 +49,7 @@ export default {
   "provider.reasoningEffort.xhigh": "매우 높음",
   "provider.reasoningEffort.max": "최대",
   "provider.reasoningEffort.ultra": "울트라",
+  "provider.reasoningEffort.persistent": "지속",
   "provider.reasoningEffort.reset": "권장 추론 강도로 복원",
   "provider.reasoningEffort.selectEffort": "추론 강도 선택",
   "provider.temperature": "온도",

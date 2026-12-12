@@ -49,6 +49,7 @@ export default {
   "provider.reasoningEffort.xhigh": "Sehr hoch",
   "provider.reasoningEffort.max": "Maximum",
   "provider.reasoningEffort.ultra": "Ultra",
+  "provider.reasoningEffort.persistent": "Dauerhaft",
   "provider.reasoningEffort.reset": "Empfohlene Reasoning-Intensität wiederherstellen",
   "provider.reasoningEffort.selectEffort": "Reasoning-Intensität wählen",
   "provider.temperature": "Temperatur",

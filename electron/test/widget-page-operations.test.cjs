@@ -139,6 +139,26 @@ test('observed selectors resolve to the exact control across shadow roots and sa
   }
 });
 
+test('browser selectors for identical row actions stay with the observed row after inserts',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {observeScript}=require('../page-operations.cjs');
+  const row=id=>'<div data-id="'+id+'"><button aria-label="Edit">Edit</button></div>';
+  const {window}=new JSDOM('<body>'+row('one')+row('two')+row('three')+'</body>',{runScripts:'outside-only'});
+  window.CSS={escape:value=>value};
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:1,y:1,left:1,top:1,right:101,bottom:21,width:100,height:20});
+  const read=offset=>JSON.parse(window.eval(observeScript(0,2,offset,{structure:true,text:false})));
+  try {
+    const first=read(0),last=read(first.nextOffset);
+    const entries=first.elements.concat(last.elements);
+    assert.equal(entries.length,3);
+    const buttons=Array.from(window.document.querySelectorAll('button'));
+    window.document.body.insertAdjacentHTML('afterbegin',row('new'));
+    const page=window.eval(`(${pageTargets.toString()})()`);
+    entries.forEach((entry,index)=>assert.equal(page.resolve(entry.selector),buttons[index]));
+    assert.equal(read(0).elements[1].ref,first.elements[0].ref);
+  } finally {window.close();}
+});
+
 test('observations prioritize viewport controls and paginate all offscreen targets without gaps', async()=>{
   const menus=Array.from({length:125},(_,i)=>`<button id="menu${i}">Menu ${i}</button>`).join('');
   const dom=new JSDOM(`<body>${menus}<button id="create">Create certificate</button><button id="partial">Partly visible</button><button id="hidden" style="display:none">Hidden</button></body>`,{runScripts:'outside-only'});
@@ -176,6 +196,119 @@ test('observations prioritize viewport controls and paginate all offscreen targe
   } finally {window.close();}
 });
 
+test('viewport priority respects nested clips across a scaled frame and retains partially visible controls',()=>{
+  const {observeScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<main style="overflow-x:hidden"><iframe id="frame" tabindex="0"></iframe></main>',{runScripts:'outside-only'});
+  const frame=window.document.querySelector('iframe'),doc=frame.contentDocument;
+  doc.body.innerHTML='<section style="overflow-y:auto"><button id="above">Above</button><button id="right">Right</button><button id="below">Below</button><button id="partial">Partial</button><button id="inside">Inside</button></section>';
+  window.CSS={escape:value=>value};
+  const box=(el,x,y,width,height,scale=1)=>{
+    el.getBoundingClientRect=()=>({x,y,left:x,top:y,right:x+width*scale,bottom:y+height*scale,width:width*scale,height:height*scale});
+    Object.defineProperties(el,{offsetWidth:{value:width},offsetHeight:{value:height},clientWidth:{value:width},clientHeight:{value:height}});
+  };
+  box(window.document.querySelector('main'),0,0,200,300);
+  box(frame,40,40,150,80,2);
+  box(doc.querySelector('section'),0,20,150,80);
+  box(doc.querySelector('#above'),0,10,30,10);
+  box(doc.querySelector('#right'),80,20,30,10);
+  box(doc.querySelector('#below'),0,80,30,10);
+  box(doc.querySelector('#partial'),79,15,30,10);
+  box(doc.querySelector('#inside'),40,25,30,10);
+  const read=(offset,count)=>JSON.parse(window.eval(observeScript(0,count,offset,{text:false})));
+  try {
+    const first=read(0,3);
+    assert.deepEqual(first.elements.map(el=>el.selector),['#frame','#partial','#inside']);
+    const rest=read(first.nextOffset,3);
+    assert.deepEqual(rest.elements.map(el=>el.selector),['#above','#right','#below']);
+    assert.equal(rest.nextOffset,null);
+  } finally {window.close();}
+});
+
+test('control names and action refs follow composed captions, assigned slots and associated labels',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {observeScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM(`<button id="save">Save <span>unused</span></button>
+    <span id="label"></span><button id="external" aria-labelledby="label"></button>
+    <label for="field"><span></span></label><input id="field">
+    <div id="host"><span slot="title">Publish</span></div>`,{runScripts:'outside-only'});
+  window.CSS={escape:value=>value};
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
+  window.Range.prototype.getClientRects=()=>[{width:10,height:10}];
+  const shadow=(selector,markup)=>{
+    const root=window.document.querySelector(selector).attachShadow({mode:'open'});
+    root.innerHTML=markup;
+    return root;
+  };
+  const caption=shadow('#save span','<b>draft</b><i style="display:none">hidden</i>');
+  shadow('#label','<strong>Archive</strong>');
+  shadow('label span','<b>Address</b>');
+  shadow('#host','<button id="slotted"><slot name="title">unused</slot></button>');
+  const page=window.eval(`(${pageTargets.toString()})()`);
+  const observe=()=>JSON.parse(window.eval(observeScript(0,10,0,{text:false}))).elements;
+  try {
+    const first=observe();
+    const byID=id=>first.find(el=>el.selector===id);
+    assert.equal(byID('#save').accessibleName,'Save draft');
+    assert.equal(byID('#save').text,'Save draft');
+    assert.equal(byID('#slotted').accessibleName,'Publish');
+    assert.equal(byID('#slotted').text,'Publish');
+    assert.equal(byID('#external').accessibleName,'Archive');
+    assert.equal(byID('#field').accessibleName,'Address');
+    assert.equal(page.resolve('button:contains("Save draft")'),window.document.querySelector('#save'));
+    caption.querySelector('b').textContent='changes';
+    assert.throws(()=>page.resolve(byID('#save').ref),/reference expired/);
+    assert.equal(observe().find(el=>el.selector==='#save').text,'Save changes');
+    const slotted=page.resolve(byID('#slotted').ref);
+    slotted.setAttribute('aria-label','Action');
+    const action=page.ref(slotted);
+    window.document.querySelector('[slot="title"]').textContent='Delete';
+    assert.throws(()=>page.resolve(action),/reference expired/);
+  } finally {window.close();}
+});
+
+test('long selects report live selections beyond the option preview in document order',()=>{
+  const {observeScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<select id="cities" multiple></select>',{runScripts:'outside-only'});
+  window.CSS={escape:value=>value};
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
+  const select=window.document.querySelector('select');
+  for(let i=0;i<90;i++) select.add(new window.Option('City '+i,i===88?'c67':'c'+i,false,[4,67,88].includes(i)));
+  select.options[67].disabled=true;
+  const read=()=>JSON.parse(window.eval(observeScript(0,10,0,{text:false}))).elements[0];
+  const browserRead=optionOffset=>JSON.parse(window.eval(observeScript(0,10,0,{structure:true,text:false,optionOffset}))).elements[0];
+  try {
+    const cities=read();
+    assert.equal(cities.multiple,true);
+    assert.equal(cities.optionCount,90);
+    assert.deepEqual(cities.options.filter(o=>o.selected).map(o=>[o.label,o.value,o.disabled]),
+      [['City 4','c4',false],['City 67','c67',true],['City 88','c67',false]]);
+    assert.equal(cities.options.some(o=>o.label==='City 70'),false);
+    const summary=browserRead();
+    assert.deepEqual(summary.options,cities.options.filter(o=>o.selected));
+    assert.equal(summary.nextOptionOffset,0);
+    assert.ok(!summary.text?.includes('City 0'));
+    const first=browserRead(0),last=browserRead(first.nextOptionOffset);
+    assert.equal(first.nextOptionOffset,50);
+    assert.equal(last.optionOffset,50);
+    assert.equal(last.nextOptionOffset,undefined);
+    assert.equal(first.ref,last.ref);
+    assert.deepEqual([...first.options,...last.options].map(o=>[o.label,o.value,o.selected,o.disabled]),
+      Array.from(select.options,o=>[o.label,o.value,o.selected,o.disabled]));
+    assert.deepEqual(browserRead(90).options,[]);
+    select.multiple=false;
+    select.selectedIndex=77;
+    const single=read();
+    assert.equal(single.multiple,false);
+    assert.deepEqual(single.options.filter(o=>o.selected).map(o=>o.label),['City 77']);
+    select.selectedIndex=-1;
+    assert.equal(read().options.length,50);
+    assert.deepEqual(browserRead().options,[]);
+    select.length=10;
+    assert.equal(browserRead().options.length,10);
+    assert.equal(browserRead().nextOptionOffset,undefined);
+  } finally {window.close();}
+});
+
 test('form observations expose live names and states without exposing password values', async()=>{
   const dom=new JSDOM(`<body>
     <label for="email">Work email</label><input id="email" placeholder="name@example.test">
@@ -187,6 +320,12 @@ test('form observations expose live names and states without exposing password v
     <input id="named" aria-labelledby="first second" aria-label="ignored">
     <input id="secret" type="password" value="never-expose-this">
     <div id="custom" role="checkbox" aria-checked="mixed" aria-readonly="true">Custom</div>
+    <div id="edit" contenteditable=""><span id="child">Draft</span></div>
+    <div id="plaintext" contenteditable="plaintext-only" aria-label="Notes"></div>
+    <div id="static" contenteditable="false">Read only</div>
+    <div id="switch" role="switch" tabindex="-1" aria-checked="false"></div>
+    <div id="mixedmenu" role="menuitemcheckbox" aria-checked="mixed"></div>
+    <div id="radiomenu" role="menuitemradio" aria-checked="true"></div>
     <div id="shadow"></div>
   </body>`,{runScripts:'outside-only'});
   const {window}=dom, doc=window.document;
@@ -213,6 +352,13 @@ test('form observations expose live names and states without exposing password v
     assert.equal(element('#custom').indeterminate,true);
     assert.equal(element('#custom').checked,undefined);
     assert.equal(element('#custom').readOnly,true);
+    assert.equal(element('#edit').role,'textbox');
+    assert.equal(element('#plaintext').accessibleName,'Notes');
+    assert.equal(element('#child'),undefined);
+    assert.equal(element('#static'),undefined);
+    assert.equal(element('#switch').checked,false);
+    assert.equal(element('#mixedmenu').indeterminate,true);
+    assert.equal(element('#radiomenu').checked,true);
     assert.equal(element('#expanded').expanded,false);
     assert.equal(element('#readonly').readOnly,true);
     assert.equal(element('#named').accessibleName,[doc.querySelector('#first').textContent,doc.querySelector('#second').textContent].join(' '));
@@ -253,6 +399,23 @@ test('form waits distinguish false, mixed and missing states and reject unreadab
     assert.equal(wait('valueChanged','#value',{value:''}),true);
     assert.equal(wait('value','#missing',{value:''}),false);
     for(const selector of ['#secret','#file','#plain']) assert.throws(()=>wait('valueChanged',selector,{value:''}),/readable form value/);
+  } finally {window.close();}
+});
+
+test('the first legend of a disabled fieldset exempts its controls only from that fieldset',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {window}=new JSDOM(`<fieldset disabled>
+    <legend><span><input id="enabled"></span><button id="explicit" disabled></button>
+      <span aria-disabled="true"><input id="aria"></span><span inert><input id="inert"></span>
+    </legend>
+    <legend><input id="later"></legend>
+    <fieldset disabled><legend><input id="nested"></legend></fieldset>
+    <button id="ordinary"></button></fieldset>`,{runScripts:'outside-only'});
+  const page=window.eval(`(${pageTargets.toString()})()`);
+  try {
+    assert.equal(page.disabled(window.document.getElementById('enabled')),false);
+    for (const id of ['explicit','aria','inert','later','nested','ordinary'])
+      assert.equal(page.disabled(window.document.getElementById(id)),true,id);
   } finally {window.close();}
 });
 
@@ -420,6 +583,238 @@ test('shadow host hit testing terminates and slotted controls inherit their rend
   } finally {window.close();}
 });
 
+test('click hit testing skips independent descendants even when they appear on hover',async()=>{
+  const {clickTargetScript,clickValidateScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<div role="row" tabindex="0" id="card"><span id="title"></span><div id="child"><span id="icon"></span></div></div>',{runScripts:'outside-only'});
+  const {document}=window;
+  const card=document.querySelector('#card'),title=document.querySelector('#title');
+  const child=document.querySelector('#child'),icon=document.querySelector('#icon');
+  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,width:100,height:60});
+  let hit=title;
+  document.elementFromPoint=()=>hit;
+  try {
+    await window.eval(clickTargetScript({selector:'#card'},'pointer'));
+    hit=icon;
+    assert.doesNotThrow(()=>window.eval(clickValidateScript()),'decoration belongs to the card');
+    child.setAttribute('role','button');
+    assert.throws(()=>window.eval(clickValidateScript()),/not hittable/);
+    child.removeAttribute('role');
+    child.onclick=event=>event.stopPropagation();
+    assert.throws(()=>window.eval(clickValidateScript()),/not hittable/);
+    child.onclick=null;
+    child.setAttribute('role','gridcell');
+    assert.doesNotThrow(()=>window.eval(clickValidateScript()),'plain grid text belongs to the row');
+    child.style.cursor='pointer';
+    assert.throws(()=>window.eval(clickValidateScript()),/not hittable/,'a separate pointer target owns the click');
+    child.style.cursor='';
+    const host=card.attachShadow({mode:'open'});
+    host.innerHTML='<a href="#other"><slot></slot></a>';
+    hit=card;
+    host.elementFromPoint=()=>icon;
+    await assert.rejects(window.eval(clickTargetScript({selector:'#card'},'pointer')),/not hittable/);
+  } finally {window.close();}
+});
+
+test('coordinate validation tracks the clicked area across new observations without blocking unrelated animation',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {window}=new JSDOM('<button id="fixed">Fixed</button><button id="moving">Moving</button>',{runScripts:'outside-only'});
+  const targets=()=>window.eval(`(${pageTargets.toString()})()`);
+  const {fixed,moving}=window;
+  let x=100;
+  fixed.getBoundingClientRect=()=>({x:0,y:0,width:100,height:40});
+  moving.getBoundingClientRect=()=>({x,y:0,width:100,height:40});
+  window.document.elementFromPoint=left=>left>=x && left<x+100 ? moving : fixed;
+  try {
+    const original=targets().observationID();
+    x=200;
+    assert.doesNotThrow(()=>targets().validateObservation(original,50,20));
+    const updated=targets().observationID();
+    assert.notEqual(updated,original,'fresh observation must not silently rebind old coordinates');
+    assert.throws(()=>targets().validateObservation(original,150,20),/observation expired/);
+    x=0;
+    assert.throws(()=>targets().validateObservation(updated,50,20),/observation expired/,'another target entered the point');
+    const covered=targets().observationID();
+    x=200;
+    assert.throws(()=>targets().validateObservation(covered,50,20),/observation expired/,'previous target moved away');
+  } finally {window.close();}
+});
+
+test('submit references bind the actual owner, destination and submitter value without locking form edits',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {window}=new JSDOM(`
+    <form id="one" action="/save"><input id="note"></form><form id="two"></form>
+    <button form="one" name="operation" value="save"><span tabindex="0">Confirm</span></button>
+    <input type="submit" form="one" value="Confirm">`,{runScripts:'outside-only',url:'https://example.test/'});
+  const page=window.eval(`(${pageTargets.toString()})()`);
+  const {document}=window;
+  try {
+    const button=document.querySelector('button'),submit=document.querySelector('[type=submit]');
+    const original=page.ref(button);
+    document.querySelector('#note').value='Edited';
+    assert.equal(page.resolve(original),button);
+    for(const [el,change] of [
+      [button.firstElementChild,()=>{button.setAttribute('formmethod','post');}],
+      [button,()=>{button.value='publish';}],
+      [button,()=>{button.form.action='/publish';}],
+      [submit,()=>{submit.form.method='post';}],
+      [button,()=>{button.setAttribute('formaction','/submit');}],
+      [button,()=>{button.setAttribute('form','two');}],
+      [button,()=>{button.form.replaceWith(button.form.cloneNode());}],
+      [submit,()=>{submit.setAttribute('formtarget','_blank');}],
+      [submit,()=>{submit.setAttribute('formaction','/other');}],
+    ]) {
+      const ref=page.ref(el);
+      change();
+      assert.throws(()=>page.resolve(ref),/reference expired/);
+      assert.equal(page.resolve(page.ref(el)),el);
+    }
+  } finally {window.close();}
+});
+
+test('a changed toggle invalidates actions on it and its label while waits can see the new state',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {waitConditionScript}=require('../browser-actions.cjs');
+  const {window}=new JSDOM(`<label for="check"><span>Accept</span></label><input id="check" type="checkbox">
+    <input type="radio"><div role="switch" aria-checked="false"><span>Switch</span></div>`,{runScripts:'outside-only'});
+  const page=window.eval(`(${pageTargets.toString()})()`);
+  const get=selector=>window.document.querySelector(selector);
+  try {
+    const check=get('#check'),radio=get('[type=radio]'),toggle=get('[role=switch]');
+    for(const [control,nodes,change,condition] of [
+      [check,[check,get('label'),get('label span')],()=>{check.checked=true;},'checked'],
+      [check,[check,get('label')],()=>{check.indeterminate=true;}],
+      [radio,[radio],()=>{radio.checked=true;},'checked'],
+      [toggle,[toggle,get('div span')],()=>toggle.setAttribute('aria-checked','true'),'checked'],
+    ]) {
+      const refs=nodes.map(page.ref);
+      change();
+      if(condition) assert.equal(JSON.parse(window.eval(waitConditionScript({condition,selector:refs[0]}))).matched,true);
+      for (const ref of refs) assert.throws(()=>page.resolve(ref),/reference expired/);
+      assert.equal(page.resolve(page.ref(control)),control);
+    }
+  } finally {window.close();}
+});
+
+test('action references track external names and button captions without locking live field values',()=>{
+  const {pageTargets}=require('../page-targets.cjs');
+  const {window}=new JSDOM(`
+    <span id="verb">Save</span><span id="object">draft</span><button aria-labelledby="verb object"></button>
+    <label for="address">Shipping address</label><input id="address">
+    <input type="button" value="Save draft"><input type="submit" aria-label="Action" value="Save">
+    <input type="reset" value="Clear filters">`,{runScripts:'outside-only'});
+  const page=window.eval(`(${pageTargets.toString()})()`);
+  const get=selector=>window.document.querySelector(selector);
+  try {
+    const address=get('#address'), addressRef=page.ref(address);
+    address.value='edited';
+    assert.equal(page.resolve(addressRef),address);
+    for(const [el,change] of [
+      [get('button'),()=>{get('#verb').textContent='Publish';}],
+      [address,()=>{get('label').textContent='Billing address';}],
+      ...['button','submit','reset'].map(type=>[get('[type='+type+']'),node=>{node.value='Publish';}]),
+    ]) {
+      const ref=page.ref(el);
+      change(el);
+      assert.equal(page.resolveForWait(ref),el);
+      assert.throws(()=>page.resolve(ref),/reference expired/);
+      const fresh=page.ref(el);
+      assert.notEqual(fresh,ref);
+      assert.equal(page.resolve(fresh),el);
+    }
+  } finally {window.close();}
+});
+
+test('typing rejects values the control would rewrite before touching the original or firing form events',()=>{
+  const {typePrepareScript,typeTargetInputScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<input id="field">',{runScripts:'outside-only'});
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,width:100,height:20});
+  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  const field=window.document.querySelector('#field'),events=[];
+  for(const name of ['beforeinput','input','change']) field.addEventListener(name,()=>events.push(name));
+  const type=(text,clear=true)=>{
+    const input={selector:'#field',text,clear};
+    const expectation=JSON.parse(window.eval(typePrepareScript(input)));
+    window.eval(typeTargetInputScript(input,expectation));
+  };
+  try {
+    for(const [kind,original,text,clear] of [
+      ['number','42','12,5',true],['number','42','e',false],['date','2026-12-12','2026-02-31',true],
+      ['text','draft','line1\nline2',true],['email','user@example.test',' name@example.test ',true],
+    ]) {
+      field.type=kind;
+      field.value=original;
+      assert.throws(()=>type(text,clear),/invalid input/,kind);
+      assert.equal(field.value,original,kind);
+      assert.deepEqual(events,[],kind);
+    }
+    field.type='number';
+    type('12.5');
+    type('6',false);
+    assert.equal(field.value,'12.56');
+    type('');
+    assert.equal(field.value,'');
+    assert.deepEqual(events,['beforeinput','input','beforeinput','input','beforeinput','input']);
+    field.type='text';
+    events.length=0;
+    field.addEventListener('beforeinput',()=>{field.value='restored draft';},{once:true});
+    assert.throws(()=>type('replacement'),/reference expired/);
+    assert.equal(field.value,'restored draft');
+    assert.deepEqual(events,['beforeinput']);
+  } finally {window.close();}
+});
+
+test('typing stops before editing a draft restored on focus or between preparation and dispatch',async()=>{
+  const {typePrepareScript,typeTargetInputScript}=require('../page-operations.cjs');
+  for(const clear of [false,true]) for(const control of ['input','textarea']) {
+    const {window}=new JSDOM('<input><textarea></textarea>',{runScripts:'outside-only'});
+    const field=window.document.querySelector(control),events=[];
+    field.getBoundingClientRect=()=>({x:0,y:0,width:100,height:20});
+    field.scrollIntoView=()=>{};
+    field.value='initial';
+    for(const name of ['beforeinput','input','change']) field.addEventListener(name,()=>events.push(name));
+    field.onfocus=()=>{
+      if(control==='input') field.value='restore';
+      else window.queueMicrotask(()=>{field.value='restore';});
+    };
+    const input={selector:control,text:'new',clear};
+    try {
+      await assert.rejects(async()=>{
+        const expectation=JSON.parse(window.eval(typePrepareScript(input)));
+        await Promise.resolve();
+        window.eval(typeTargetInputScript(input,expectation));
+      },/reference expired/);
+      assert.equal(field.value,'restore');
+      assert.deepEqual(events,[]);
+    } finally {window.close();}
+  }
+});
+
+test('typing respects textarea UTF-16 limits, ignored maxlength on numbers and changes in beforeinput',()=>{
+  const {typePrepareScript,typeTargetInputScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<textarea id="note" maxlength="3">a</textarea><input id="count" type="number" maxlength="1"><input id="short">',{runScripts:'outside-only'});
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
+  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  const type=(selector,text,clear=false)=>{
+    const input={selector,text,clear};
+    const expectation=JSON.parse(window.eval(typePrepareScript(input)));
+    window.eval(typeTargetInputScript(input,expectation));
+  };
+  try {
+    const {note,count,short}=window;
+    type('#note','🙂');
+    assert.throws(()=>type('#note','b'),/maxlength/);
+    assert.equal(note.value,'a🙂');
+    type('#note','hey',true);
+    assert.equal(note.value,'hey');
+    type('#count','12');
+    assert.equal(count.value,'12');
+    short.addEventListener('beforeinput',()=>{short.maxLength=0;});
+    assert.throws(()=>type('#short','x'),/maxlength/);
+    assert.equal(short.value,'');
+  } finally {window.close();}
+});
+
 test('form input never continues into a record or editable state changed by page event handlers',async()=>{
   const {pageTargets}=require('../page-targets.cjs');
   const {typePrepareScript,typeTargetInputScript,selectScript}=require('../page-operations.cjs');
@@ -450,7 +845,8 @@ test('form input never continues into a record or editable state changed by page
           events.push(params.type);return {};
         }},{selector,key:'Enter'});
         const input={selector,text:'changed',clear:true};
-        window.eval(typePrepareScript(input));return window.eval(typeTargetInputScript(input));
+        const expectation=JSON.parse(window.eval(typePrepareScript(input)));
+        return window.eval(typeTargetInputScript(input,expectation));
       },/expired|not editable|not interactable|select options changed/,`${kind}/${event}/${mutation}`);
       assert.equal(el.value,original,`${kind}/${event}/${mutation} must not change the value`);
       assert.deepEqual(events,[],`${kind}/${event}/${mutation} must not dispatch input`);
@@ -479,7 +875,7 @@ test('form commits stop if input or change handlers recycle or remove their targ
         if(kind==='select') return window.eval(selectScript({selector,value:'b'}));
         const input={selector,text:'changed',clear:true};
         const expectation=JSON.parse(window.eval(typePrepareScript(input)));
-        window.eval(typeTargetInputScript(input));
+        window.eval(typeTargetInputScript(input,expectation));
         window.eval(typeCommitScript(input,expectation));
       },/reference expired|removed during/,`${kind}/${event}/${mutation}`);
       assert.equal(el.value,kind==='type'?'changed':'b','the first input was delivered and must not be replayed');
@@ -505,6 +901,124 @@ test('observation serializes SVGAnimatedString href as a string rather than an o
     assert.equal(typeof bySelector('#svg-link')?.href,'string');
     assert.equal(bySelector('#svg-empty')?.href,undefined);
   } finally {window.close();}
+});
+
+test('browser text pages stop at the end of the current document and count whole Unicode characters', () => {
+  const {observeScript} = require('../page-operations.cjs');
+  const {window} = new JSDOM('<body></body>', {runScripts:'outside-only'});
+  const body = window.document.body;
+  Object.defineProperty(body, 'innerText', {get() { return this.textContent; }});
+  const read = textOffset => JSON.parse(window.eval(observeScript(1, 30, 0, {structure:true, textOffset})));
+  try {
+    assert.equal(read(0).nextTextOffset, null);
+    body.textContent = '🚲中🚴';
+    const pages = [read(0), read(1), read(2)];
+    assert.deepEqual(pages.map(p => [p.text, p.textChars, p.nextTextOffset, p.truncated]), [
+      ['🚲', 3, 1, true], ['中', 3, 2, true], ['🚴', 3, null, false],
+    ]);
+    body.textContent = '短';
+    const pastEnd = read(2);
+    assert.equal(pastEnd.text, '');
+    assert.equal(pastEnd.textOffset, 1);
+    assert.equal(pastEnd.nextTextOffset, null);
+    assert.equal(pastEnd.truncated, false);
+  } finally { window.close(); }
+});
+
+test('browser search filters literal row and control matches before paging', () => {
+  const {observeScript} = require('../page-operations.cjs');
+  const {window} = new JSDOM(`<body><table>
+    <tr><td>Ax4</td><td><button>Edit</button></td></tr>
+    <tr><td>A.[42]</td><td><button>Edit</button><button aria-label="Remove"></button></td></tr>
+    </table><ul><li>Receipt 77 <button>Download</button></li></ul>
+    <input type="password" value="secret"><input aria-label="Billing" placeholder="Your city">
+    </body>`, {runScripts:'outside-only'});
+  window.CSS = {escape: value => value};
+  window.HTMLElement.prototype.getBoundingClientRect = () => ({left:1, top:1, right:101, bottom:21, width:100, height:20});
+  window.Range.prototype.getClientRects = () => [{width:10, height:10}];
+  Object.defineProperty(window.HTMLElement.prototype, 'innerText', {get() { return this.textContent; }});
+  const read = (query, offset=0, limit=30) => JSON.parse(window.eval(
+    observeScript(6000, limit, offset, {structure:true, text:false, query})));
+  try {
+    const all = read('').elements;
+    const first = read(' a.[42] ', 0, 1);
+    assert.equal(first.text, undefined);
+    assert.equal(first.totalElements, 2);
+    assert.equal(first.nextOffset, 1);
+    assert.equal(first.elements[0].ref, all[1].ref);
+    const second = read('A.[42]', first.nextOffset, 1);
+    assert.equal(second.nextOffset, null);
+    assert.equal(second.elements[0].ref, all[2].ref);
+    assert.ok(second.controlTree.some(n => n.role === 'row' && n.name.includes('A.[42]')));
+    assert.ok(second.controlTree.some(n => n.elementIndex === 1));
+    assert.deepEqual(read('edit').elements.map(el => el.ref), all.slice(0, 2).map(el => el.ref));
+    assert.equal(read('remove').elements[0].ref, all[2].ref);
+    assert.equal(read('receipt 77').elements[0].accessibleName, 'Download');
+    assert.equal(read('YOUR CITY').elements[0].accessibleName, 'Billing');
+    assert.equal(read('secret').totalElements, 0);
+  } finally { window.close(); }
+});
+
+test('table reads align spanning headers and rows, filter before paging and keep tables separate', () => {
+  const {observeScript} = require('../page-operations.cjs');
+  const {window} = new JSDOM(`<body>
+    <table hidden><tr><td>Hidden</td></tr></table>
+    <table><caption>账单</caption>
+      <thead><tr><th rowspan="2">日期</th><th colspan="2">金额</th></tr><tr><th>收入</th><th>支出</th></tr></thead>
+      <tbody><tr><th scope="row" rowspan="2">周一</th><td>10</td><td></td></tr>
+        <tr><td>12<input type="password" value="secret"></td><td>3</td></tr>
+        <tr><th scope="row">周二</th><td>17</td><td>1<table><tr><td>nested</td></tr></table></td></tr>
+      </tbody>
+    </table><div id="shadow"></div></body>`, {runScripts:'outside-only'});
+  window.document.getElementById('shadow').attachShadow({mode:'open'}).innerHTML =
+    '<div role="grid" aria-label="Orders"><div role="row"><span role="columnheader">ID</span></div>' +
+    '<div role="row"><span role="gridcell">AB-123</span></div></div>';
+  window.HTMLElement.prototype.getBoundingClientRect = () => ({left:0, top:0, width:100, height:20});
+  window.Range.prototype.getClientRects = () => [{width:10, height:10}];
+  const read = (tableIndex, query='', offset=0) => JSON.parse(window.eval(
+    observeScript(6000, 1, offset, {structure:true, tableIndex, query})));
+  try {
+    const first = read(0, '周一');
+    assert.deepEqual(first.table, {index:0, count:3, name:'账单', headers:['日期','金额 / 收入','金额 / 支出'],
+      offset:0, totalRows:2, rows:[['周一','10','']]});
+    assert.equal(first.nextOffset, 1);
+    const second = read(0, '周一', first.nextOffset);
+    assert.deepEqual(second.table.rows, [['周一','12','3']]);
+    assert.equal(second.nextOffset, null);
+    assert.deepEqual(read(0, '周二').table.rows, [['周二','17','1']]);
+    assert.deepEqual(read(0, 'secret').table.rows, []);
+    assert.deepEqual(read(1).table.rows, [['nested']]);
+    assert.deepEqual(read(2, 'ab-123').table, {index:2, count:3, name:'Orders', headers:['ID'],
+      offset:0, totalRows:1, rows:[['AB-123']]});
+    assert.throws(() => read(3), /tableIndex/);
+    window.document.body.replaceChildren();
+    assert.equal(read(0).table.count, 0);
+  } finally { window.close(); }
+});
+
+test('browser search pages merged excerpts and can resume in the unfiltered Unicode text', () => {
+  const {observeScript} = require('../page-operations.cjs');
+  const {window} = new JSDOM('<body></body>', {runScripts:'outside-only'});
+  const text = '🚲'.repeat(101) + 'A.[42]\nOK A.[42] OK' + '中'.repeat(201) + 'a.[42] OK';
+  Object.defineProperty(window.document.body, 'innerText', {value:text});
+  const read = (query, textOffset=0, limit=6000) => JSON.parse(window.eval(
+    observeScript(limit, 30, 0, {structure:true, controls:false, query, textOffset})));
+  try {
+    const query = 'a.[42] ok';
+    const hits = read(query);
+    assert.equal(hits.elements, undefined);
+    assert.equal(hits.observationID, undefined);
+    const excerpts = [...hits.text.matchAll(/^\[(\d+)\] /gm)];
+    assert.equal(excerpts.length, 2);
+    assert.equal(excerpts[0][1], '69');
+    assert.ok(read('', Number(excerpts[1][1])).text.endsWith('a.[42] OK'));
+    assert.equal(read('', Number(excerpts[1][1])).text, hits.text.slice(excerpts[1].index + excerpts[1][0].length));
+    const page = read(query, 0, 14);
+    assert.equal(page.nextTextOffset, 14);
+    assert.equal(page.text + read(query, page.nextTextOffset).text, hits.text);
+    assert.equal(read('absent').text, '');
+    assert.equal(read('absent').nextTextOffset, null);
+  } finally { window.close(); }
 });
 
 test('observeScript filters inherited cursor:pointer layout noise while preserving interactive controls',()=>{
@@ -579,7 +1093,7 @@ test('typing validation and commit tolerate dynamic surrounding reflow on the sa
   const ref=page.ref(editor), input={selector:ref,text:'https://example.com',clear:false};
   try {
     const expectation=JSON.parse(window.eval(typePrepareScript(input)));
-    window.eval(typeTargetInputScript(input));
+    window.eval(typeTargetInputScript(input,expectation));
     // Simulate async framework reflow (link preview card rendered inside the row + updated aria-label) after typing.
     editor.setAttribute('aria-label','Post text with preview');
     const preview=window.document.createElement('div');
@@ -655,10 +1169,14 @@ test('contenteditable prepare preserves nested editor blocks and validates multi
   const page=window.eval(`(${pageTargets.toString()})()`);
   const ref=page.ref(editor);
   try {
+    window.eval(typePrepareScript({selector:ref,text:'replacement',clear:true}));
+    const sel=window.getSelection();
+    assert.equal(sel.toString(),'hello');
+    assert.equal(editor.textContent,'hello','preparing a replacement must not delete the draft');
+
     const appendExpectation=JSON.parse(window.eval(typePrepareScript({selector:ref,text:'\nworld',clear:false})));
     assert.equal(appendExpectation.isContentEditable,true);
     assert.equal(appendExpectation.hasExistingText,true);
-    const sel=window.getSelection();
     assert.equal(sel.isCollapsed,true);
     assert.equal(sel.anchorNode,textLeaf);
     assert.equal(sel.anchorOffset,5);

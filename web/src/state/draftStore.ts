@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { ApprovalMode } from "@/contracts/api";
+import type { ApprovalMode, ExecutionModel } from "@/contracts/api";
 import type { ContentPart } from "@/api/client";
 import type { DraftAttachment } from "@/lib/attachmentUploads";
 import { newClientID } from "@/lib/id";
@@ -17,6 +17,7 @@ export type DraftSubmitInput = {
   parts: ContentPart[];
   provider: string;
   model: string;
+  executionModel?: ExecutionModel;
   projectID?: string;
   approvalMode?: ApprovalMode;
   widgetDraft?: string;
@@ -31,6 +32,7 @@ export type DraftSubmission = {
 };
 
 export type DraftContent = {
+  executionModel?: ExecutionModel;
   attachments: DraftAttachment[];
   localFolders: LocalFolderPath[];
   partOrder: DraftPartOrderItem[];
@@ -46,6 +48,7 @@ type DraftState = {
   setPartOrder: (key: string, update: DraftListUpdate<DraftPartOrderItem>) => void;
   setText: (key: string, text: string) => void;
   setModel: (model: DraftModelValue) => void;
+  setExecutionModel: (key: string, executionModel: ExecutionModel) => void;
   clear: (key: string) => void;
   prepareSubmission: (key: string, input: DraftSubmitInput) => DraftSubmission;
   acknowledgeSubmission: (key: string, submission: DraftSubmission) => DraftContent | undefined;
@@ -104,6 +107,9 @@ export const useDraftStore = create<DraftState>((set, get) => ({
   setLocalFolders: (key, update) => set((state) => ({ drafts: { ...state.drafts, [key]: { ...(state.drafts[key] || emptyDraftContent), localFolders: applyDraftListUpdate(state.drafts[key]?.localFolders || [], update) } } })),
   setPartOrder: (key, update) => set((state) => ({ drafts: { ...state.drafts, [key]: { ...(state.drafts[key] || emptyDraftContent), partOrder: applyDraftListUpdate(state.drafts[key]?.partOrder || [], update) } } })),
   setText: (key, text) => set((state) => ({ drafts: { ...state.drafts, [key]: { ...(state.drafts[key] || emptyDraftContent), text } } })),
+  setExecutionModel: (key, executionModel) => set((state) => ({
+    drafts: { ...state.drafts, [key]: { ...(state.drafts[key] || emptyDraftContent), executionModel } },
+  })),
   setModel: (model) => {
     writeLastModel(model);
     set({ model });
@@ -140,6 +146,7 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     };
     const draft = {
       attachments, localFolders,
+      ...(current.executionModel !== snapshot.executionModel ? { executionModel: current.executionModel } : {}),
       text: current.text === snapshot.text ? "" : current.text,
       partOrder: current.partOrder.filter((item) => remaining[item.type].has(item.id)),
     };

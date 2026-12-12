@@ -2,6 +2,7 @@ import type { Attachment, ContentPart, LocalFolder, Message, ProjectReference, T
 import type { TranscriptDisplaySettings } from "@/lib/appSettings";
 import type { AssistantOverlay, CompactRun, PendingUserMessage, TurnPhaseState } from "@/state/overlayStore";
 import type { UIContextPart } from "@/state/uiContextStore";
+import type { ToolApproval } from "@/contracts/api";
 
 export type { TranscriptDisplaySettings };
 
@@ -106,6 +107,10 @@ export type TranscriptSearchState = {
   terms: string[];
 };
 
+export type ToolApprovalVM = Omit<ToolApproval, "status"> & {
+  status: ToolApproval["status"] | "pending" | "expired";
+};
+
 export type TurnPartVM =
   | { active?: boolean; key?: string; messageID?: string; type: "text"; text: string }
   | { attachment: Attachment; key?: string; type: "attachment" }
@@ -128,6 +133,7 @@ export type TurnPartVM =
       attachments?: Attachment[];
       args?: unknown;
       argsText?: string;
+      approval?: ToolApprovalVM;
       carriesTurnActivity?: boolean;
       id?: string;
       key?: string;
@@ -148,6 +154,7 @@ export type TurnPartVM =
   | {
       attachments?: Attachment[];
       content?: string;
+      approval?: ToolApprovalVM;
       id?: string;
       key?: string;
       name?: string;

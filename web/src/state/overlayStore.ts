@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import type { Attachment, ContentPart, ConversationTurn, Message, SubmitResult } from "@/api/client";
 import type { SessionEvent } from "@/contracts/events";
+import type { ToolApproval } from "@/contracts/api";
 import type { CompactFailure } from "@/lib/compactError";
 
 import { nextPromptForTurn, nextPromptFromParts, type NextPrompt } from "./nextPrompt";
@@ -67,6 +68,7 @@ export type AssistantOverlayPart =
     }
   | {
       type: "tool";
+      approval?: ToolApproval;
       callID: string;
       name?: string;
       argsText: string;
@@ -324,6 +326,7 @@ function upsertToolPart(
         : current.liveStderr,
     summaryKind: event.summaryKind || current.summaryKind,
     summaryCount: event.summaryCount ?? current.summaryCount,
+    approval: event.approval ?? current.approval,
     attachments: mergeToolAttachments(current.attachments, event.attachments),
     argsText: event.argsText ?? (current.argsText + (event.argsDelta || "")),
   };

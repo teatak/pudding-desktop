@@ -219,6 +219,7 @@ export default {
   "project.browserUnsavedCloseTitle": "Close unsaved files?",
   "project.browserUnsupportedFile": "This file type cannot be previewed yet.",
   "project.browserZoomFit": "Fit to window",
+  "project.browserZoomFitWidth": "Fit to width",
   "project.browserZoomIn": "Zoom in",
   "project.browserZoomOut": "Zoom out",
   "project.browserZoomReset": "Reset to 100%",

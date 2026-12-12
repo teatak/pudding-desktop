@@ -257,6 +257,7 @@ async function run() {
     return;
   }
   currentCheck = "beforeunload preserves the original form";
+  const first = await host.ensure({ sessionID: "smoke-form", tabID: "first", url: `${pageBaseURL}/one` });
   const form = await host.ensure({ sessionID: "smoke-form", tabID: "form", url: `${pageBaseURL}/one` });
   const formRequest = { sessionID: form.sessionID, tabID: form.tabID };
   const formContents = host.getSlot(formRequest).webContents;
@@ -265,11 +266,21 @@ async function run() {
   assert.equal(leaveConfirmations, 1);
   assert.equal(host.getSlot(formRequest).webContents, formContents);
   assert.equal(await formContents.executeJavaScript("document.querySelector('#draft').value"), "unsaved draft");
+  const last = await host.ensure({ sessionID: form.sessionID, tabID: "last", url: `${pageBaseURL}/two` });
+  const lastContents = host.getSlot(last).webContents;
+  await assert.rejects(host.closeSession({sessionID: form.sessionID}), {code:"browser_close_cancelled", closedTabIDs:[first.tabID]});
+  assert.equal(leaveConfirmations, 2);
+  assert.equal(host.getSlot(first), null);
+  assert.equal(host.getSlot(formRequest).webContents, formContents);
+  assert.equal(await formContents.executeJavaScript("document.querySelector('#draft').value"), "unsaved draft");
+  assert.equal(host.getSlot(last).webContents, lastContents);
   leaveForm = true;
-  await host.closeTab(formRequest);
+  await host.closeSession({sessionID: form.sessionID});
+  assert.equal(leaveConfirmations, 3);
+  assert.equal(lastContents.isDestroyed(), true);
   assert.equal(formContents.isDestroyed(), true);
   assert.equal(host.getSlot(formRequest), null);
-  console.log("beforeunload: cancelled form retained; confirmed close destroyed the original guest");
+  console.log("beforeunload: single and batch cancellation preserved the draft; confirmed close released the remaining tabs");
   if (process.env.PUDDING_SMOKE_SCENARIO === "browser-close") { finish(); return; }
   const runtimeID = webTab.runtimeID;
   await host.loadURL({ sessionID: webTab.sessionID, tabID: webTab.tabID, url: `${pageBaseURL}/two` });
@@ -579,8 +590,13 @@ async function run() {
   await waitUntil(async () => /blob popup ready/.test(await blobPopup.webContents.executeJavaScript("document.body?.innerText || ''")));
   assert.match(blobPopup.webContents.getURL(), /^blob:http:\/\/127\.0\.0\.1:/);
   const blobClosed = new Promise((resolve) => blobPopup.once("closed", resolve));
+  const blobTarget = host.listWindows(host.getSlot(webTab)).find(item => item.url === blobPopup.webContents.getURL());
+  const waitClosed = assert.rejects(host.wait({
+    sessionID: webTab.sessionID, tabID: webTab.tabID, windowID: blobTarget.windowID,
+    condition: "visible", selector: "#never-created",
+  }), {code: "browser_page_closed"});
   blobPopup.close();
-  await blobClosed;
+  await Promise.all([blobClosed, waitClosed]);
 
   currentCheck = "window.open popup creation";
   const popupPromise = nextPopupWindow();
@@ -646,6 +662,12 @@ async function checkBrowserFormValues(tab, baseURL) {
   await guest.executeJavaScript(`(() => {
     document.body.innerHTML='<select id="dns"><option value="TLSA">TLS</option><option value="MX">Mail</option></select><input type="datetime-local" id="when"><input id="controlled"><input id="blocked" value="original"><div role="combobox" id="combo" tabindex="0">Choose</div><div role="listbox"><div role="option" id="option" aria-selected="false">Option A</div></div><div style="height:1500px"></div>';
     window.selected='';window.committed='';window.blockedCommits=[];
+    document.querySelector('#dns').insertAdjacentHTML('afterend','<select id="group"><option>Choose</option><option value="grp">A</option><option value="grp">B</option></select><input id="short" maxlength="4" value="ab">');
+    window.formEvents=[];
+    for (const type of ['beforeinput','input','change']) {
+      document.querySelector('#short').addEventListener(type,e=>window.formEvents.push([type,e.target.value]));
+      document.querySelector('#group').addEventListener(type,e=>window.formEvents.push([type,e.target.selectedOptions[0].label]));
+    }
     document.querySelector('#dns').addEventListener('change',event=>window.selected=event.target.value);
     document.querySelector('#when').addEventListener('change',event=>window.committed=event.target.value);
     document.querySelector('#controlled').addEventListener('change',event=>event.target.value='rejected');
@@ -660,6 +682,15 @@ async function checkBrowserFormValues(tab, baseURL) {
   assert.equal(selected.result.value,'MX');
   assert.equal(selected.result.effect,'unverified');
   assert.equal(await guest.executeJavaScript('window.selected'),'MX');
+  await assert.rejects(host.type({...request,selector:ref('#short'),text:'123456',clear:true,commit:true}),/maxlength/);
+  await assert.rejects(host.type({...request,selector:ref('#short'),text:'123',commit:true}),/maxlength/);
+  await assert.rejects(host.select({...request,selector:ref('#group'),value:'grp'}),/ambiguous/);
+  assert.deepEqual(await guest.executeJavaScript('[document.querySelector("#short").value,document.querySelector("#group").selectedIndex,window.formEvents]'),['ab',0,[]]);
+  const group=await host.select({...request,selector:ref('#group'),label:'B'});
+  assert.equal(group.result.label,'B');
+  assert.deepEqual(await guest.executeJavaScript('window.formEvents'),[['input','B'],['change','B']]);
+  await host.type({...request,selector:ref('#short'),text:'12',commit:true});
+  assert.equal(await guest.executeJavaScript('document.querySelector("#short").value'),'ab12');
   const typed=await host.type({...request,selector:ref('#when'),text:'2026-11-06T10:30',clear:true,commit:true});
   assert.equal(typed.result.committed,true);
   assert.equal(await guest.executeJavaScript('window.committed'),'2026-11-06T10:30');
@@ -667,6 +698,7 @@ async function checkBrowserFormValues(tab, baseURL) {
   assert.equal(await guest.executeJavaScript('window.committed'),'');
   await assert.rejects(host.type({...request,selector:ref('#controlled'),text:'desired',clear:true,commit:true}),/expected value/);
   await assert.rejects(host.type({...request,selector:ref('#blocked'),text:'desired',clear:true,commit:true}),/expected value/);
+  await assert.rejects(host.type({...request,selector:ref('#blocked'),text:'original',clear:true,commit:true}),/expected value/);
   assert.deepEqual(await guest.executeJavaScript('[document.querySelector("#blocked").value,window.blockedCommits]'),['original',[]]);
   await assert.rejects(host.select({...request,selector:ref('#combo'),label:'Option A'}),/native select/);
   assert.ok(observed.elements.some(e=>e.role==='listbox'));
@@ -678,7 +710,132 @@ async function checkBrowserFormValues(tab, baseURL) {
   assert.equal(await guest.executeJavaScript('window.selected'),'MX','stale coordinates must not change the form');
   await host.select({...request,selector:'#dns',value:'TLSA'});
   assert.equal(await guest.executeJavaScript('window.selected'),'TLSA');
-  console.log('browser form values: selected labels/values, committed datetime, rejected controlled value, custom option refs and stale coordinate refusal verified');
+
+  currentCheck = "preserve form values when Chromium would discard or rewrite input";
+  await guest.executeJavaScript(`(() => {
+    document.body.innerHTML='<input id="amount" type="number" value="42"><input id="day" type="date" value="2026-12-12"><input id="subject" value="draft">';
+    window.formEvents=[];
+    for (const field of document.querySelectorAll('input')) {
+      for (const type of ['beforeinput','input','change']) field.addEventListener(type,()=>window.formEvents.push(type));
+    }
+  })()`);
+  for (const [selector,text] of [['#amount','12,5'],['#day','2026-02-31'],['#subject','first\nsecond']]) {
+    await assert.rejects(host.type({...request,selector,text,clear:true,commit:true}),/invalid input/);
+  }
+  assert.deepEqual(await guest.executeJavaScript('[...Array.from(document.querySelectorAll("input"),el=>el.value),window.formEvents]'),
+    ['42','2026-12-12','draft',[]]);
+  await host.type({...request,selector:'#amount',text:'12.5',clear:true,commit:true});
+  assert.equal(await guest.executeJavaScript('document.querySelector("#amount").value'),'12.5');
+
+  currentCheck = "draft restored asynchronously on focus";
+  await guest.executeJavaScript(`(() => {
+    window.formEvents=[];
+    const input=document.querySelector('#subject');
+    input.onfocus=()=>queueMicrotask(()=>{input.value='restored draft';});
+  })()`);
+  await assert.rejects(host.type({...request,selector:'#subject',text:'replacement',clear:true,commit:true}),/reference expired/);
+  assert.deepEqual(await guest.executeJavaScript('[document.querySelector("#subject").value,window.formEvents]'),['restored draft',[]]);
+
+  currentCheck = "multi-select becomes single during focus";
+  await guest.executeJavaScript(`(() => {
+    document.body.innerHTML='<select id="choices" multiple><option selected>A</option><option>B</option><option>C</option></select>';
+    const choices=document.querySelector('#choices');
+    choices.onfocus=()=>queueMicrotask(()=>{choices.multiple=false;});
+    window.formEvents=[];
+    for (const type of ['input','change']) choices.addEventListener(type,()=>window.formEvents.push(type));
+  })()`);
+  const choices=(await host.observe(request)).elements.find(el=>el.selector==='#choices');
+  await assert.rejects(host.select({...request,selector:choices.ref,values:['B','C']}),/reference expired/);
+  assert.deepEqual(await guest.executeJavaScript('[document.querySelector("#choices").value,window.formEvents]'),['A',[]]);
+
+  currentCheck = "form controls named after DOM methods and parent properties";
+  await guest.executeJavaScript(`(() => {
+    document.body.innerHTML='<form id="draft" aria-label="Draft"><input id="secret" type="password" name="getAttribute" value="private-test-value"><input id="note" name="matches"><button id="save">Save</button></form>';
+    const form = document.querySelector('form');
+    for (const name of ['getRootNode','getBoundingClientRect','parentElement','assignedSlot','ownerDocument','tagName','nodeType','shadowRoot','childNodes','action','method','target']) {
+      const field=document.createElement('input');
+      field.type='hidden'; field.name=name; form.append(field);
+    }
+    window.saved=0;
+    form.onsubmit=e=>{e.preventDefault();window.saved++;};
+  })()`);
+  const draft = await host.observe({...request,textMode:'viewport'});
+  assert.ok(draft.text.includes('Save'));
+  assert.ok(draft.controlTree.some(n=>n.role==='form' && n.name==='Draft'));
+  assert.ok(!JSON.stringify(draft).includes('private-test-value'));
+  const save = draft.elements.find(e=>e.selector==='#save').ref;
+  await host.type({...request,selector:draft.elements.find(e=>e.selector==='#note').ref,text:'note'});
+  await host.click({...request,selector:save});
+  assert.equal(await guest.executeJavaScript('window.saved'),1);
+
+  currentCheck = "editable hosts and ARIA actions without tab stops";
+  await guest.executeJavaScript(`(() => {
+    document.body.innerHTML='<div id="empty" contenteditable><b id="nested">Draft</b></div><div id="plain" contenteditable="plaintext-only">Text</div><div id="toggle" role="switch" aria-checked="false" tabindex="-1">Switch</div><div role="menuitemcheckbox" aria-checked="mixed" tabindex="-1">Mark</div><div role="menuitemradio" aria-checked="true" tabindex="-1">Pick</div>';
+    document.querySelector('#toggle').addEventListener('click',e=>e.currentTarget.setAttribute('aria-checked','true'));
+  })()`);
+  const controls = (await host.observe(request)).elements;
+  assert.ok(controls.some(e=>e.selector==='#empty'));
+  assert.ok(!controls.some(e=>e.selector==='#nested'));
+  assert.equal(controls.find(e=>e.role==='menuitemcheckbox').indeterminate,true);
+  assert.equal(controls.find(e=>e.role==='menuitemradio').checked,true);
+  const toggle = controls.find(e=>e.role==='switch');
+  assert.equal(toggle.checked,false);
+  await host.click({...request,selector:toggle.ref});
+  assert.equal((await host.observe(request)).elements.find(e=>e.role==='switch').checked,true);
+  await host.type({...request,selector:controls.find(e=>e.selector==='#plain').ref,text:'Edited',clear:true});
+  assert.equal(await guest.executeJavaScript('document.querySelector("#plain").innerText'),'Edited');
+
+  currentCheck = "selections beyond the option preview";
+  await guest.executeJavaScript(`(() => {
+    document.body.innerHTML='<label>Region<select id="cities" multiple></select></label><p>Delivery available Friday</p>';
+    const cities=document.querySelector('#cities');
+    for(let i=0;i<90;i++) cities.add(new Option('City '+i,'c'+i));
+  })()`);
+  const values=['c4','c67','c88'];
+  await host.select({...request,selector:'#cities',values});
+  const regionPage=await host.observe({...request,maxTextChars:50});
+  const cities=regionPage.elements.find(el=>el.selector==='#cities');
+  assert.ok(regionPage.text.includes('Delivery available Friday'));
+  assert.equal(regionPage.truncated,false);
+  assert.equal(cities.accessibleName,'Region');
+  assert.equal(cities.multiple,true);
+  assert.equal(cities.optionCount,90);
+  assert.deepEqual(cities.options.filter(o=>o.selected).map(o=>o.value),values);
+  assert.equal(cities.options.length,values.length);
+  const readOptions=optionOffset=>host.observe({...request,offset:cities.index,maxElements:1,optionOffset});
+  const [first]=(await readOptions(cities.nextOptionOffset)).elements;
+  const [last]=(await readOptions(first.nextOptionOffset)).elements;
+  assert.equal(last.ref,cities.ref);
+  assert.deepEqual([...first.options,...last.options].map(o=>o.value),Array.from({length:90},(_,i)=>'c'+i));
+  assert.equal(last.nextOptionOffset,undefined);
+
+  currentCheck = "multiline editor replacement, submission and focus isolation";
+  await guest.executeJavaScript(`(() => {
+    document.body.innerHTML='<div id="editor" contenteditable="true"><b>draft</b></div><textarea id="other"></textarea>';
+    const editor=document.querySelector('#editor'), other=document.querySelector('#other');
+    window.sent=[];window.edits=[];
+    editor.onkeydown=e=>{ if(e.key==='Enter'){e.preventDefault();window.sent.push(editor.innerText);editor.textContent='';} };
+    editor.onbeforeinput=e=>window.edits.push([e.isTrusted,e.inputType,e.data]);
+    editor.addEventListener('input',()=>other.focus(),{once:true});
+  })()`);
+  const replace=text=>host.type({...request,selector:'#editor',text,clear:true});
+  const editorState=()=>guest.executeJavaScript('[document.querySelector("#editor").innerText,document.querySelector("#other").value,window.sent]');
+  await replace('first\r\nsecond');
+  assert.deepEqual(await editorState(),['first\nsecond','',[]]);
+  assert.deepEqual(await guest.executeJavaScript('window.edits'),[[true,'insertText','first\nsecond']]);
+  await guest.executeJavaScript('document.querySelector("#editor").onbeforeinput=e=>e.preventDefault();void 0');
+  await assert.rejects(replace('blocked'),/expected value/);
+  await assert.rejects(host.type({...request,selector:'#editor',text:'first\nsecond',clear:true,commit:true}),/expected value/);
+  assert.deepEqual(await editorState(),['first\nsecond','',[]]);
+  await guest.executeJavaScript('document.querySelector("#editor").onbeforeinput=()=>document.querySelector("#other").focus();void 0');
+  await assert.rejects(replace('redirected'),/focus changed during beforeinput/);
+  assert.deepEqual(await editorState(),['first\nsecond','',[]]);
+  await guest.executeJavaScript('document.querySelector("#editor").onbeforeinput=null');
+  await host.type({...request,selector:'#editor',text:'!'});
+  assert.deepEqual(await editorState(),['first\nsecond!','',[]]);
+  await replace('');
+  assert.deepEqual(await guest.executeJavaScript('[document.querySelector("#editor").textContent,document.querySelector("#other").value,window.sent]'),['','',[]]);
+  console.log('browser form values: selection, commit, rejected inputs, original values, stale coordinates and multiline editor focus isolation verified');
 }
 
 async function checkBrowserTargeting(tab, baseURL) {
@@ -713,6 +870,16 @@ async function checkBrowserTargeting(tab, baseURL) {
         const {x, y} = screenshotMarkerPoint(shot);
         assert.ok(Math.abs(x - (element.bounds.x + element.bounds.width / 2)) < 2);
         assert.ok(Math.abs(y - (element.bounds.y + element.bounds.height / 2)) < 2);
+        const clip = {x:element.bounds.x - 24, y:element.bounds.y - 12, width:180, height:80};
+        const detail = await host.screenshot({...request, clip});
+        assert.ok(Math.abs(detail.width - clip.width * shot.deviceScaleFactor) <= 1 &&
+          Math.abs(detail.height - clip.height * shot.deviceScaleFactor) <= 1,
+          `${currentCheck}: region ${detail.width}x${detail.height} at ${shot.deviceScaleFactor}`);
+        const point = screenshotMarkerPoint(detail);
+        assert.ok(Math.abs(point.x-x) < 2 && Math.abs(point.y-y) < 2, 'cropped marker maps to the same CSS coordinates');
+        const previousClicks = await guest.executeJavaScript("window.markerClicks");
+        await host.click({...request, ...point, observationID:detail.observationID});
+        await waitUntil(async () => await guest.executeJavaScript("window.markerClicks") === previousClicks + 1);
         const before = await guest.executeJavaScript("window.markerClicks");
         const click = await host.click({...request, x, y, observationID:shot.observationID});
         assert.equal(click.result.text, "Screenshot target");
@@ -788,10 +955,106 @@ async function checkBrowserObservation(tab, baseURL) {
   assert.equal(new Set(elements.map(element => element.selector)).size, 246);
   assert.equal(elements[125].selector, "#control124");
   assert.equal(elements[126].selector, "#menu0");
+  const filtered = await host.observe({...request, include:'controls', query:'control 124'});
+  assert.equal(filtered.text, '');
+  assert.equal(filtered.totalElements, 1);
+  assert.equal(filtered.elements[0].ref, elements[125].ref);
   await host.click({...request, selector: first.elements[0].selector});
   await waitUntil(async () => await guest.executeJavaScript("document.querySelector('dialog').open"));
   assert.equal(await guest.executeJavaScript("window.createTrusted"), true);
   console.log("browser observation: offscreen menus deprioritized, all 246 controls paginated, observed selector opens dialog with trusted click");
+
+  currentCheck = "long document and visible text";
+  const body = 'START ' + '正文 '.repeat(6664) + '甲🚲' + '下文 '.repeat(3000) + 'END';
+  const expected = await guest.executeJavaScript(`
+    document.body.innerHTML='<main></main><button id="one">One</button><button id="two">Two</button>';
+    document.querySelector('main').textContent=${JSON.stringify(body)};
+    scrollTo(0, 0); document.body.innerText.trim()`);
+  const head = await host.observe({...request, maxTextChars: 25000, maxElements: 1});
+  assert.equal(head.textMode, 'document');
+  assert.equal(head.textOffset, 0);
+  assert.equal(head.textChars, Array.from(expected).length);
+  assert.ok(head.text.endsWith('甲🚲'));
+  assert.equal(head.nextTextOffset, 20000);
+  assert.equal(head.truncated, true);
+  assert.equal(head.nextOffset, 1);
+  const tail = await host.observe({...request, textOffset: head.nextTextOffset, maxTextChars: 20000, maxElements: 1});
+  assert.equal(tail.textOffset, head.nextTextOffset);
+  assert.equal(head.text + tail.text, expected);
+  assert.equal(tail.truncated, false);
+  assert.equal(tail.nextTextOffset, null);
+  assert.equal(tail.elements[0].ref, head.elements[0].ref);
+  const match = await host.observe({...request, include:'text', query:'甲🚲'});
+  assert.deepEqual(match.elements, []);
+  assert.equal(match.coordinateSpace, 'viewport_css_pixels');
+  assert.equal(match.observationID, '');
+  assert.match(match.text, /^\[\d+\] .*甲🚲/);
+  const [, source, excerpt] = match.text.match(/^\[(\d+)\] (.*)$/);
+  const expanded = await host.observe({...request, include:'text', textOffset:Number(source)});
+  assert.ok(expanded.text.startsWith(excerpt));
+  assert.equal(expanded.viewport.scrollY, 0);
+  const top = await host.observe({...request, textMode: 'viewport'});
+  assert.ok(top.text.startsWith('START') && !top.text.includes('END'));
+  await host.scroll({...request, deltaY: 50000});
+  const bottom = await host.observe({...request, textMode: 'viewport'});
+  assert.ok(bottom.text.includes('END') && !bottom.text.includes('START'));
+  assert.equal(bottom.textMode, 'viewport');
+  assert.equal(bottom.nextTextOffset, null);
+  assert.equal(await guest.executeJavaScript('scrollY'), bottom.viewport.scrollY);
+
+  await guest.executeJavaScript(`
+    document.body.innerHTML='<div id="panel" style="height:90px;overflow:auto"></div>';
+    const panel = document.querySelector('#panel');
+    panel.attachShadow({mode:'open'}).innerHTML='<p>Panel start</p><div style="height:500px"></div><p>Panel end</p>';
+    panel.scrollTop = panel.scrollHeight; void 0`);
+  assert.equal((await host.observe({...request, textMode: 'viewport'})).text, 'Panel end');
+  assert.match((await host.observe(request)).text, /Panel start\s+Panel end/);
+  currentCheck = "visible controls and captions in a scrolling shadow tree";
+  await guest.executeJavaScript(`(() => {
+    const list=document.querySelector('#panel');
+    list.style.cssText='position:absolute;top:50vh;height:70px;overflow:auto';
+    list.shadowRoot.replaceChildren();
+    for(let i=0;i<85;i++) {
+      const row=document.createElement('button');
+      row.id='row'+i;
+      row.style.cssText='display:block;height:24px;width:150px';
+      row.appendChild(document.createElement('span')).attachShadow({mode:'open'}).textContent='Row '+i;
+      list.shadowRoot.appendChild(row);
+    }
+    list.scrollTop=60*24;
+  })()`);
+  const visibleRows=await host.observe({...request,textMode:'viewport',maxElements:3});
+  assert.deepEqual(visibleRows.text.split('\n'),['Row 60','Row 61','Row 62']);
+  assert.deepEqual(visibleRows.elements.map(el=>el.accessibleName),['Row 60','Row 61','Row 62']);
+  const rest=await host.observe({...request,offset:visibleRows.nextOffset,maxElements:100});
+  assert.equal(rest.nextOffset,null);
+  assert.equal(new Set([...visibleRows.elements,...rest.elements].map(el=>el.ref)).size,85);
+  const shadowMatch = await host.observe({...request, include:'controls', query:'Row 60'});
+  assert.deepEqual(shadowMatch.elements.map(el => el.ref), [visibleRows.elements[0].ref]);
+  await guest.executeJavaScript(`document.querySelector('#panel').shadowRoot.querySelector('#row60 span').shadowRoot.textContent='Different action';void 0`);
+  await assert.rejects(host.click({...request,selector:visibleRows.elements[0].ref}),/reference expired/);
+  console.log("browser reading: full Unicode text across pages, wrapped viewport and scrolled shadow container");
+
+  currentCheck = "search by order number and act on the matching row";
+  await guest.executeJavaScript(`
+    document.body.innerHTML='<table><caption>Orders</caption><tr><th>Order</th><th>Action</th></tr>' +
+      '<tr><td>ORD-41</td><td><button>Details</button></td></tr>' +
+      '<tr><td>ORD-42</td><td><button>Details</button></td></tr></table>';
+    document.querySelector('table').onclick = e => {window.openedOrder = e.target.closest('tr').cells[0].textContent};
+    void 0`);
+  const orders = await host.observe({...request, include:'table', maxElements:1});
+  assert.deepEqual(orders.table, {index:0, count:1, name:'Orders', headers:['Order','Action'], rows:[['ORD-41','Details']], offset:0, totalRows:2});
+  assert.equal(orders.nextOffset, 1);
+  assert.deepEqual(orders.elements, []);
+  assert.equal(orders.text, '');
+  const last = await host.observe({...request, include:'table', offset:orders.nextOffset});
+  assert.deepEqual(last.table.rows, [['ORD-42','Details']]);
+  assert.equal(last.nextOffset, null);
+  const order = await host.observe({...request, query:last.table.rows[0][0].toLowerCase(), include:'controls'});
+  assert.equal(order.elements.length, 1);
+  await host.click({...request, selector:order.elements[0].ref});
+  assert.equal(await guest.executeJavaScript('window.openedOrder'), 'ORD-42');
+  console.log("browser search: controls by name or order, shadow text, document excerpts and table rows");
 }
 
 async function checkBrowserActionSafety(tab, baseURL) {
@@ -842,6 +1105,31 @@ async function checkBrowserActionSafety(tab, baseURL) {
   await guest.executeJavaScript('document.querySelector("#actions").lastElementChild.textContent="Delete certificate";void 0');
   await assert.rejects(click(target.ref),/expired or changed/);
   assert.deepEqual(await guest.executeJavaScript('window.actionHits'),['Create certificate']);
+  await seed('<input id="action" type="button" value="Save draft"><span id="verb">Save draft</span><button id="external" aria-labelledby="verb">✓</button><label for="address">Shipping address</label><input id="address" value="original">');
+  const beforeRename = await observe();
+  const previous = id => beforeRename.elements.find(el=>el.selector===id).ref;
+  await guest.executeJavaScript(`
+    document.querySelector('#action').value='Publish';
+    document.querySelector('#verb').textContent='Publish';
+    document.querySelector('label').textContent='Billing address';void 0`);
+  await assert.rejects(click(previous('#action')),/expired or changed/);
+  await assert.rejects(click(previous('#external')),/expired or changed/);
+  await assert.rejects(host.type({...request,selector:previous('#address'),text:'new',clear:true}),/expired or changed/);
+  assert.deepEqual(await guest.executeJavaScript('[window.actionHits,document.querySelector("#address").value]'),[[],'original']);
+  const renamed = (await observe()).elements.find(el=>el.selector==='#external');
+  assert.equal(renamed.accessibleName,'Publish');
+  await click(renamed.ref);
+  assert.deepEqual(await guest.executeJavaScript('window.actionHits'),['✓']);
+  await seed('<base href="/one/"><a id="details" href="detail">View</a><label id="pick" for="a" style="cursor:pointer">Pick</label><input id="a" type="checkbox"><input id="b" type="checkbox">',
+    'document.querySelector("#details").onclick=e=>e.preventDefault()');
+  const links = await observe();
+  const oldRef = id => links.elements.find(el=>el.selector===id).ref;
+  await guest.executeJavaScript(`document.querySelector("base").href='/two/'; document.querySelector('#pick').htmlFor='b'; void 0`);
+  await assert.rejects(click(oldRef('#details')),/reference expired/);
+  await assert.rejects(click(oldRef('#pick')),/reference expired/);
+  assert.deepEqual(await guest.executeJavaScript('[window.actionHits,document.querySelectorAll(":checked").length]'),[[],0]);
+  await click((await observe()).elements.find(el=>el.selector==='#pick').ref);
+  assert.deepEqual(await guest.executeJavaScript('Array.from(document.querySelectorAll(":checked"),el=>el.id)'),['b']);
   await seed('<ul><li><span>First certificate</span><button>Delete</button></li></ul>');
   const reusedRow = (await observe()).elements.find(el=>el.tag==='button');
   await guest.executeJavaScript('document.querySelector("li span").textContent="Another certificate";void 0');
@@ -855,16 +1143,80 @@ async function checkBrowserActionSafety(tab, baseURL) {
   await seed('<button>Replacement</button>');
   await assert.rejects(click(target.ref),/expired or changed/);
 
-  await seed('<fieldset disabled><button id="disabled">Disabled</button></fieldset><div inert><button id="inert">Inert</button></div>');
-  assert.equal((await observe()).elements.find(el=>el.selector==='#disabled').disabled,true);
+  await seed('<fieldset disabled><legend><input type="checkbox" id="enable"><label id="caption" for="enable" style="cursor:pointer"><span>Enable</span></label></legend><button id="disabled">Disabled</button></fieldset><div inert><button id="inert">Inert</button></div>');
+  const group = await observe();
+  assert.equal(group.elements.find(el=>el.selector==='#disabled').disabled,true);
   await assert.rejects(click('#disabled'),/not interactable/);
   await assert.rejects(click('#inert'),/not interactable/);
   assert.deepEqual(await guest.executeJavaScript('window.actionHits'),[]);
 
+  currentCheck = "changed checkbox in the first legend must not be toggled back";
+  const enable = group.elements.find(el=>el.selector==='#enable');
+  const caption = group.elements.find(el=>el.selector==='#caption');
+  assert.equal(enable.checked,false);
+  assert.ok(!enable.disabled);
+  await guest.executeJavaScript('document.querySelector("#enable").checked=true');
+  await host.wait({...request,selector:enable.ref,condition:'checked'});
+  const {x,y,width,height}=caption.bounds;
+  await assert.rejects(host.click({...request,observationID:group.observationID,x:x+width/2,y:y+height/2}),/observation expired/);
+  await assert.rejects(click(enable.ref),/reference expired/);
+  await assert.rejects(click(caption.ref),/reference expired/);
+  assert.deepEqual(await guest.executeJavaScript('[document.querySelector("#enable").checked,window.actionHits]'),[true,[]]);
+  await click((await observe()).elements.find(el=>el.selector==='#enable').ref);
+  assert.equal(await guest.executeJavaScript('document.querySelector("#enable").checked'),false);
+
+  currentCheck = "safe points and occluded buttons";
   await seed('<button id="save" style="position:absolute;left:20px;top:20px;width:200px;height:80px">Save</button><span style="position:absolute;left:110px;top:50px;width:20px;height:20px;background:red;z-index:2">i</span>');
   await click('#save');
   assert.deepEqual(await guest.executeJavaScript('window.actionHits'),['Save']);
 
+  currentCheck = "card clicks must not activate nested actions";
+  await seed('<div role="button" id="details" style="position:relative;width:300px;height:90px"><span>Details</span>' +
+    '<button id="remove" style="position:absolute;left:100px;top:25px;width:100px;height:40px"><span>Remove</span></button></div>', `
+    document.body.onclick = event => actionHits.push(event.target.closest('button,[role=button]').id);
+  `);
+  const card = (await observe()).elements.find(el=>el.selector==='#details');
+  await click(card.ref);
+  assert.deepEqual(await guest.executeJavaScript('actionHits'),['details']);
+  await guest.executeJavaScript("document.querySelector('#remove').style.cssText='position:absolute;inset:0;width:100%;height:100%'");
+  await assert.rejects(click(card.ref),/not hittable/);
+  await click('#remove');
+  assert.deepEqual(await guest.executeJavaScript('actionHits'),['details','remove']);
+
+  currentCheck = "screenshot coordinates after a transform without DOM mutation";
+  await seed('<button id="draft" style="position:absolute;top:30px;left:20px;width:120px;height:50px">Draft</button>' +
+    '<button id="publish" style="position:absolute;top:30px;left:200px;width:120px;height:50px">Publish</button>',
+    'document.body.onclick=event=>actionHits.push(event.target.id)');
+  const draft = (await observe()).elements.find(el=>el.selector==='#draft');
+  const shot = await host.screenshot(request);
+  const point = {x:80,y:55};
+  assert.equal(await guest.executeJavaScript('document.elementFromPoint(80,55).id'),'draft');
+  await guest.executeJavaScript(`
+    document.querySelectorAll('button').forEach((button,i) => {
+      button.animate({transform:'translateX('+(i ? -180 : 180)+'px)'},{duration:300,fill:'forwards'}).finish();
+    });
+  `);
+  assert.equal(await guest.executeJavaScript('document.elementFromPoint(80,55).id'),'publish');
+  await assert.rejects(host.click({...request,...point,observationID:shot.observationID}),/observation expired/);
+  assert.deepEqual(await guest.executeJavaScript('actionHits'),[]);
+  await click(draft.ref);
+  const fresh = await observe();
+  await host.click({...request,...point,observationID:fresh.observationID});
+  assert.deepEqual(await guest.executeJavaScript('actionHits'),['draft','publish']);
+
+  currentCheck = "an external submit button changing forms";
+  await seed('<form id="draft"></form><form id="publish"></form><button id="confirm" form="draft">Confirm</button>', `
+    document.body.onclick = null;
+    for (const form of document.forms) form.onsubmit = event => { event.preventDefault(); actionHits.push(form.id); };
+  `);
+  const confirm = (await observe()).elements.find(el=>el.selector==='#confirm');
+  await guest.executeJavaScript("document.querySelector('#confirm').setAttribute('form','publish')");
+  await assert.rejects(click(confirm.ref),/reference expired/);
+  assert.deepEqual(await guest.executeJavaScript('actionHits'),[]);
+  await click((await observe()).elements.find(el=>el.selector==='#confirm').ref);
+  assert.deepEqual(await guest.executeJavaScript('actionHits'),['publish']);
+
+  currentCheck = "target moves during hover";
   await seed('<button id="moving" style="position:absolute;left:20px;top:150px;width:120px;height:50px">Moving</button>', 'document.querySelector("#moving").onmouseenter=event=>event.target.style.left="400px"');
   await assert.rejects(click('#moving'),/moved before click/);
   assert.deepEqual(await guest.executeJavaScript('window.actionHits'),[]);
@@ -930,7 +1282,8 @@ async function checkBrowserHover(tab, baseURL) {
   await host.hover({...request,selector:'#menu'});
   await host.wait({...request,condition:'visible',selector:'#item'});
   assert.equal(await window.webContents.executeJavaScript('document.activeElement.id'),'host-composer');
-  assert.equal(await guest.executeJavaScript('globalThis[Symbol.for("pudding.page.lastClickTarget")].id'),'draft','hover must not replace the last click target');
+  await host.type({...request,text:'after hover'});
+  assert.equal(await guest.executeJavaScript('document.querySelector("#draft").value'),'after hover','hover must preserve the focused input');
   const events = await guest.executeJavaScript('window.pointerEvents');
   assert.ok(events.length>0 && events.every(event=>event.type==='mouseover' && event.trusted));
   const observed = await host.observe(request);
@@ -952,10 +1305,23 @@ async function checkBrowserHover(tab, baseURL) {
 }
 
 async function checkBrowserKeysAndWait(tab, baseURL) {
-  currentCheck = 'trusted keyboard input, result waits and cancellation';
+  currentCheck = 'focus redirected before Enter must not submit a different form';
   const request = {sessionID: tab.sessionID, tabID: tab.tabID};
   await host.loadURL({...request, url: `${baseURL}/form`});
   const guest = host.getSlot(request).webContents;
+  await guest.executeJavaScript(`(() => {
+    document.body.innerHTML='<form id="find"><input id="search"></form><form id="send"><input id="message"></form>';
+    window.submittedForms=[];
+    for(const form of document.forms) form.onsubmit=e=>{e.preventDefault();window.submittedForms.push(form.id);};
+    document.querySelector('#search').onfocus=()=>queueMicrotask(()=>queueMicrotask(()=>document.querySelector('#message').focus()));
+  })()`);
+  const search = (await host.observe(request)).elements.find(el=>el.selector==='#search');
+  await assert.rejects(host.pressKey({...request, selector:search.ref, key:'Enter'}),/could not be focused/);
+  assert.deepEqual(await guest.executeJavaScript('[document.activeElement.id,window.submittedForms]'),['message',[]]);
+  // A subsequent, intentionally untargeted Enter still goes to the active field.
+  await host.pressKey({...request,key:'Enter'});
+  assert.deepEqual(await guest.executeJavaScript('window.submittedForms'),['send']);
+  currentCheck = 'trusted keyboard input, result waits and cancellation';
   await guest.executeJavaScript(`(() => {
     document.body.onclick = null;
     document.body.innerHTML = '<form id="submit"><input id="first"><input id="second"><button>Submit</button></form><div id="result" hidden></div>';
@@ -967,8 +1333,11 @@ async function checkBrowserKeysAndWait(tab, baseURL) {
     };
   })()`);
   await host.type({...request, selector:'#first', text:'draft', clear:true});
+  await host.click({...request, selector:'#first'});
   await host.pressKey({...request, selector:'#first', key:'Tab'});
   assert.equal(await guest.executeJavaScript('document.activeElement.id'),'second');
+  await host.type({...request, text:'second entry'});
+  assert.deepEqual(await guest.executeJavaScript('Array.from(document.querySelectorAll("input"),el=>el.value)'),['draft','second entry']);
   await host.pressKey({...request, key:'Tab', modifiers:['Shift']});
   assert.equal(await guest.executeJavaScript('document.activeElement.id'),'first');
   await host.pressKey({...request, key:'a', modifiers:['ControlOrMeta']});
@@ -1004,10 +1373,11 @@ async function checkBrowserKeysAndWait(tab, baseURL) {
     const scope=document.createElement('section'); scope.id='wait-scope'; document.body.append(scope);
     scope.innerHTML='<div id="status-host"><span slot="result">complete</span></div><div id="hidden-status" hidden>hidden-result</div><iframe id="text-frame"></iframe><input id="check-state" type="checkbox" checked><button id="expand-state" aria-expanded="false">Toggle</button><label for="value-state">Form value</label><fieldset disabled><input id="value-state" readonly></fieldset>';
     const shadow=scope.querySelector('#status-host').attachShadow({mode:'open'});
-    shadow.innerHTML='<span id="shadow-status">Job <slot name="result"></slot></span><div hidden>shadow-hidden</div><div id="nested"></div>';
+    shadow.innerHTML='<span id="shadow-status">Job <slot name="result">unused-slot</slot></span><div hidden>shadow-hidden</div><div id="nested"></div><slot name="missing">slot-fallback</slot><input type="password" value="secret-field">';
+    scope.querySelector('#status-host').append('unslotted-text');
     shadow.querySelector('#nested').attachShadow({mode:'open'}).innerHTML='<span>nested-result</span>';
     const frame=scope.querySelector('iframe').contentDocument;
-    frame.body.innerHTML='<span>frame-result</span>';
+    frame.body.innerHTML='<span>frame-result</span><pre>first line\\n\\n  indented line</pre>';
     window.statusChanges=0;
   })()`);
   for (const text of ['Job complete','nested-result','frame-result']) {
@@ -1017,7 +1387,12 @@ async function checkBrowserKeysAndWait(tab, baseURL) {
   await host.wait({...request,condition:'text',selector:'#shadow-status',text:'Job   complete'});
   for (const text of ['hidden-result','shadow-hidden']) await host.wait({...request,condition:'textAbsent',text});
   await assert.rejects(host.wait({...request,condition:'textAbsent',text:'Job complete',timeoutMs:100}),{code:'browser_wait_timeout'});
-  const fields=(await host.observe({...request,maxElements:100})).elements;
+  const reading = await host.observe({...request,maxElements:100});
+  assert.match(reading.text, /Job complete\s+nested-result\s+slot-fallback\s+frame-result/);
+  assert.ok(reading.text.includes('first line\n\n  indented line'));
+  assert.equal(reading.text.match(/complete/g)?.length, 1);
+  assert.doesNotMatch(reading.text, /hidden-result|shadow-hidden|unused-slot|unslotted-text|secret-field/);
+  const fields=reading.elements;
   const field=id=>fields.find(item=>item.selector===id);
   assert.equal(field('#check-state').checked,true);
   assert.equal(field('#expand-state').expanded,false);

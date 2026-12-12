@@ -15,12 +15,12 @@ export function useOpenBrowserTab(token: string) {
   const queryClient = useQueryClient();
   const { t } = useI18n();
   return useMutation({
-    mutationFn: async ({ targetSessionID, url }: { targetSessionID: string; url?: string }) => {
+    mutationFn: async ({ targetSessionID, url, newTab }: { targetSessionID: string; url?: string; newTab?: boolean }) => {
       if (!targetSessionID) throw new Error("browser session id missing");
       const localFile = url && /^file:/i.test(url) ? url : undefined;
       const localTab = localFile ? await openLocalBrowserFile({ sessionID: targetSessionID, url: localFile }, t) : undefined;
       if (localFile && !localTab) return;
-      const existing = localTab || (url ? (await listBrowserTabs(token, targetSessionID)).tabs.find(tab => tab.url === url) : undefined);
+      const existing = localTab || (url && !newTab ? (await listBrowserTabs(token, targetSessionID)).tabs.find(tab => tab.url === url) : undefined);
       const bridge = electronBrowserBridge();
       // A native tab carries its initial destination before it is ever visible.
       // Webview registration starts navigation; no blank-tab REST round trip.
@@ -45,6 +45,7 @@ export function useOpenBrowserTab(token: string) {
         reveal();
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.browserTabs(targetSessionID) });
+      return tab.id;
     },
     onError: () => toast.error(t("browser.createFailed")),
   });

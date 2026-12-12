@@ -42,6 +42,8 @@ import { unified } from "unified";
 import { remarkStreamingLink } from "./remarkStreamingLink";
 
 import { type ContentPart, type Message } from "@/api/client";
+import { toolApproval } from "@/contracts/api";
+import { ToolApprovalButton } from "./ToolApprovalButton";
 import { AppIcon } from "@/components/AppIcon";
 import { ImageLightbox, type ImageLightboxItem } from "@/components/ImageLightbox";
 import { Spinner } from "@/components/Spinner";
@@ -70,7 +72,7 @@ import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
 import { currentDisplayToolName, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
-import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown } from "@/lib/acpToolPresentation";
+import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, PUDDING_EXIT_PLAN_MODE, antigravityPlanMarkdown } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
 
@@ -685,8 +687,8 @@ export function isToolActivityPhase(phase: TurnPhaseState["phase"] | undefined) 
   return phase === "streaming_tool_args" || phase === "executing_tool" || phase === "awaiting_followup";
 }
 
-function canCarryToolFollowup(tool: { phase?: string; resultOk?: boolean; summaryKind?: string }) {
-  return tool.phase !== "error" && tool.resultOk !== false && tool.summaryKind !== "cancelled";
+function canCarryToolFollowup(tool: { name?: string; phase?: string; resultOk?: boolean; summaryKind?: string }) {
+  return tool.name !== PUDDING_EXIT_PLAN_MODE && tool.phase !== "error" && tool.resultOk !== false && tool.summaryKind !== "cancelled";
 }
 
 export function partsFromOverlay(
@@ -707,8 +709,8 @@ export function partsFromOverlay(
   const hiddenToolActive = overlayParts.some((part) =>
     part.type === "tool" && isComposerOnlyToolName(part.name) && (part.phase === "running" || part.phase === "streaming_args"),
   );
-  const blockedToolIDs = new Set(overlayParts.flatMap((part) =>
-    part.type === "approval" && part.callID && part.status !== "approved" ? [part.callID] : [],
+  const approvals = new Map(overlayParts.flatMap((part) =>
+    part.type === "approval" && part.callID ? [[part.callID, part] as const] : [],
   ));
   const hasTextPart = overlayParts.some((part) => part.type === "text");
   const streamingText = overlay.status === "streaming" && activePhaseName === "streaming_text";
@@ -735,10 +737,14 @@ export function partsFromOverlay(
             title: part.title,
           }];
         }
-        const unblocked = !blockedToolIDs.has(part.callID);
+        const pending = approvals.get(part.callID);
+        const unblocked = !pending || pending.status === "approved";
+        // Core keeps this call open for the executor's receipt. Show the plan
+        // immediately and leave activity and elapsed time to the actual work.
+        const phase = part.name === PUDDING_EXIT_PLAN_MODE && part.phase === "running" ? undefined : part.phase;
         const carriesTurnActivity = index === lastToolIndex && isToolActivityPhase(activePhaseName) && unblocked && canCarryToolFollowup(part);
         const active = activePhaseName !== undefined && unblocked &&
-          (part.phase === "running" || part.phase === "streaming_args" || ((activePhaseName === "awaiting_followup" || hiddenToolActive) && carriesTurnActivity));
+          (phase === "running" || phase === "streaming_args" || ((activePhaseName === "awaiting_followup" || hiddenToolActive) && carriesTurnActivity));
         return [
           {
             type: "tool_use",
@@ -748,11 +754,16 @@ export function partsFromOverlay(
             args: savedArgs.get(part.callID),
             argsText: part.argsText,
             id: part.callID,
+            approval: part.approval ?? (pending ? {
+              source: "user",
+              status: pending.status ?? "pending",
+              review: toolApproval.shape.review.safeParse(asPlainRecord(pending.payload)?.modelReview).data,
+            } : undefined),
             turnID: overlay.turnID,
             liveStderr: part.liveStderr,
             liveStdout: part.liveStdout,
             name: part.name,
-            phase: part.phase,
+            phase,
             startedAt: active ? part.startedAt : undefined,
             resultContent: part.resultContent,
             resultOk: part.resultOk,
@@ -782,6 +793,7 @@ function partFromContentPart(part: ContentPart): TurnPartVM | null {
       return {
         attachments: part.attachments,
         type: "tool_result",
+        approval: part.approval,
         content: part.content,
         id: part.id,
         name: part.name,
@@ -801,21 +813,24 @@ function partFromContentPart(part: ContentPart): TurnPartVM | null {
 
 function mergeToolParts(parts: TurnPartVM[]): TurnPartVM[] {
   const out: TurnPartVM[] = [];
-  const toolIndexByID = new Map<string, number>();
+  // Older handoffs can wrap an executor call with the same provider ID.
+  // The inner call finishes first. Keep the original IDs for approvals.
+  const toolIndicesByID = new Map<string, number[]>();
   for (const part of parts) {
     if (part.type === "tool_use") {
-      out.push(part);
-      if (part.id) {
-        toolIndexByID.set(part.id, out.length - 1);
-      }
+      const indices = part.id && toolIndicesByID.get(part.id);
+      if (indices) indices.push(out.length);
+      else if (part.id) toolIndicesByID.set(part.id, [out.length]);
+      out.push(indices ? { ...part, key: `repeated-tool:${out.length}:${part.id}` } : part);
       continue;
     }
     if (part.type === "tool_result") {
-      const index = part.id ? toolIndexByID.get(part.id) : undefined;
+      const index = part.id ? toolIndicesByID.get(part.id)?.pop() : undefined;
       const existing = typeof index === "number" ? out[index] : undefined;
       if (typeof index === "number" && existing?.type === "tool_use") {
         out[index] = {
           ...existing,
+          approval: part.approval,
           attachments: part.attachments,
           resultContent: part.content,
           resultName: part.name,
@@ -826,6 +841,7 @@ function mergeToolParts(parts: TurnPartVM[]): TurnPartVM[] {
       } else {
         out.push({
           type: "tool_use",
+          approval: part.approval,
           attachments: part.attachments,
           id: part.id,
           name: part.name,
@@ -924,7 +940,7 @@ function prepareTranscriptParts(parts: TurnPartVM[], completed: boolean) {
       case "approval":
         return { ...part, key: `approval:${part.approvalID}` };
       case "tool_use":
-        return { ...part, key: part.id ? `tool:${part.id}` : `tool:${toolIndex++}`,
+        return { ...part, key: part.key ?? (part.id ? `tool:${part.id}` : `tool:${toolIndex++}`),
           summaryKind: completed && legacyQuestionWasShown(part, index, parts) ? "question_asked" : part.summaryKind };
       case "tool_result":
         return { ...part, key: part.id ? `tool-result:${part.id}` : `tool-result:${resultIndex++}` };
@@ -1403,7 +1419,7 @@ function ToolUsePart({
   const result = useMemo(() => formatToolResult(part.resultContent), [part.resultContent]);
   const liveResult = result;
   const toolName = part.name || part.resultName || "";
-  const plan = toolName === ANTIGRAVITY_EXIT_PLAN_MODE
+  const plan = toolName === ANTIGRAVITY_EXIT_PLAN_MODE || toolName === PUDDING_EXIT_PLAN_MODE
     ? antigravityPlanMarkdown(normalizeRawToolValue(part.argsText || part.args), result?.value)
     : undefined;
   const mcpCall = part.mcpCall ?? (partHostToolKind(part) ? part : undefined);
@@ -1444,8 +1460,10 @@ function ToolUsePart({
       hasExecution={hasExecution}
     />
   ) : null;
-  const headerAction = inputAction && rawDataAction ? (
+  const approval = part.approval ?? mcpCall?.approval;
+  const headerAction = approval || (inputAction && rawDataAction) ? (
     <span className="inline-flex items-center gap-1">
+      {approval ? <ToolApprovalButton approval={approval} /> : null}
       {inputAction}
       {rawDataAction}
     </span>
@@ -2254,7 +2272,7 @@ function toolTitle(
   if (name.startsWith("codex.")) {
     return { label: baseTitle, summary: acpToolSummary(name, normalizeRawToolValue(part.argsText || part.args), result?.value, t) };
   }
-  if (name.startsWith("antigravity.")) {
+  if (name === PUDDING_EXIT_PLAN_MODE || name.startsWith("antigravity.")) {
     const args = plan ? { plan } : normalizeRawToolValue(part.argsText || part.args);
     const value = result?.value as { rawOutput?: unknown } | null;
     return { label: baseTitle, summary: acpToolSummary(name, args, normalizeRawToolValue(value?.rawOutput), t) };

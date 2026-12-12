@@ -182,6 +182,7 @@ export {
   MoreHorizontalIcon,
   MousePointer2,
   MousePointerClick,
+  MoveHorizontal,
   MoveRight,
   MoveVertical,
   Newspaper,

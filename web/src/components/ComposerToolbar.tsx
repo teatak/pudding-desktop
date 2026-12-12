@@ -130,6 +130,7 @@ export function ComposerToolbar({
         <ContextUsageRing token={token} sessionID={session.id} />
         {capabilities.modelSettings ? <ModelReasoningPicker
           allowLocalAgents={allowLocalAgents}
+          allowExecution={!inheritsApprovalMode && !session.assistantSessionID && session.activeMode === "code" && session.modeLease === "session"}
           className="min-w-0"
           token={token}
           session={session}

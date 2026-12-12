@@ -8,6 +8,7 @@ import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
 const { providerModelCatalog, availableModelCatalog, localAgentModelCatalog, resolveCatalogModel } = await server.ssrLoadModule("/src/lib/modelCatalog.ts");
+const { canUseModelRole } = await server.ssrLoadModule("/src/lib/modelSelection.ts");
 const { loadAvailableModels } = await server.ssrLoadModule("/src/hooks/useModelCatalog.ts");
 const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
 const { configureRemoteAPIBase, remoteMetadataURL } = await server.ssrLoadModule("/src/state/apiBase.ts");
@@ -79,6 +80,27 @@ test("desktop catalog retains the authoritative provider/model objects and full 
   });
 });
 
+test("roles follow advertised capabilities independently of a local provider's name", () => {
+  const selection = { provider: "local_agent:fixture", model: "model" };
+  for (const canPlan of [true, false]) for (const canExecute of [true, false]) {
+    const localAgent = { id: selection.model, canPlan, canExecute };
+    const model = resolveCatalogModel([{
+      id: selection.provider, displayName: "Fixture", localAgent: true,
+      models: [{ id: selection.model, localAgent }],
+    }], selection);
+    assert.equal(canUseModelRole(model, "plan", true), canPlan);
+    assert.equal(canUseModelRole(model, "execute", true), canExecute);
+    assert.equal(canUseModelRole(model, "plan", false), false);
+    assert.equal(canUseModelRole(model, "execute", false), false);
+  }
+  const api = resolveCatalogModel(providerModelCatalog([profile]), { provider: "mock", model: "mock" });
+  for (const role of ["plan", "execute"]) {
+    assert.equal(canUseModelRole(api, role, true), true);
+    assert.equal(canUseModelRole({ ...api, modelConfig: { capabilities: { tools: false } } }, role, true), false);
+    assert.equal(canUseModelRole(null, role, true), false);
+  }
+});
+
 test("available-model request uses only the configured metadata endpoint and cookie credentials", async () => {
   configureRemoteAPIBase("desktop 1");
   const original = globalThis.fetch;
@@ -109,7 +131,7 @@ test("expired metadata authentication dispatches the shared expiry event and nev
   }
 });
 
-async function draftHTML(remote: boolean, selectedModel = "mock", options: { profiles?: typeof profile[]; apiModelsPending?: boolean; widgetDraft?: string; userMessagesPending?: boolean; localAgent?: "antigravity" | "codex"; codexCatalogError?: boolean; antigravityIconURL?: string } = {}) {
+async function draftHTML(remote: boolean, selectedModel = "mock", options: { profiles?: typeof profile[]; executionModel?: { provider: string; model: string; disabled?: true }; apiModelsPending?: boolean; widgetDraft?: string; userMessagesPending?: boolean; localAgent?: "antigravity" | "codex"; codexCatalogError?: boolean; antigravityIconURL?: string } = {}) {
   configureRemoteAPIBase("desktop-test");
   configureCookieAuthentication(remote);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
@@ -145,7 +167,7 @@ async function draftHTML(remote: boolean, selectedModel = "mock", options: { pro
   if (!options.apiModelsPending) client.setQueryData(["remote-models", metadataURL], { models: metadata });
   if (!options.userMessagesPending) client.setQueryData(queryKeys.userMessages(), bundledCatalog);
   client.setQueryData(queryKeys.starterPrompts(), { version: 1, items: [] });
-  useDraftStore.setState({ model: { provider: options.localAgent ? `local_agent:${options.localAgent}` : "mock", model: selectedModel }, drafts: { [defaultDraftKey]: { text: "Shared new conversation", attachments: [], localFolders: [], partOrder: [] } } });
+  useDraftStore.setState({ model: { provider: options.localAgent ? `local_agent:${options.localAgent}` : "mock", model: selectedModel }, drafts: { [defaultDraftKey]: { executionModel: options.executionModel, text: "Shared new conversation", attachments: [], localFolders: [], partOrder: [] } } });
   // Zustand's SSR snapshot normally uses module initialization state. Exercise
   // the supplied canonical fixture as the initial render, as a client does.
   const initialSnapshot = useDraftStore.getInitialState();
@@ -163,6 +185,17 @@ async function draftHTML(remote: boolean, selectedModel = "mock", options: { pro
     client.clear(); configureCookieAuthentication(false); Object.assign(initialSnapshot, previousInitial); useDraftStore.setState({ model: {}, drafts: {} });
   }
 }
+
+test("only the current project's explicit draft selection enables orchestration", async () => {
+  const options = { executionModel: { provider: "mock", model: "mock" } };
+  for (const remote of [false, true]) {
+    assert.match(await draftHTML(remote, "mock", options), /data-orchestration/);
+    assert.doesNotMatch(await draftHTML(remote), /data-orchestration/);
+    assert.doesNotMatch(await draftHTML(remote, "mock", { executionModel: { ...options.executionModel, disabled: true } }), /data-orchestration/);
+    assert.doesNotMatch(await draftHTML(remote, "mock", { ...options, widgetDraft: "new" }), /data-orchestration/);
+    assert.doesNotMatch(await draftHTML(remote, "flash", { localAgent: "antigravity" }), /data-orchestration/);
+  }
+});
 
 test("cookie-auth shared draft renders the safe model picker and enabled submit without native/configuration controls", async () => {
   const html = await draftHTML(true);

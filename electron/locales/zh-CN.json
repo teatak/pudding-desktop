@@ -37,6 +37,7 @@
   "quitApp": "退出 {app}",
   "file": "文件",
   "newSession": "新对话",
+  "reopenBrowserTab": "重新打开已关闭的浏览器标签页",
   "searchSessions": "搜索对话…",
   "searchConversation": "搜索当前对话…",
   "closeWindow": "关闭窗口",

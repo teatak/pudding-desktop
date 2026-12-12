@@ -15,6 +15,24 @@ values.set("pudding.workspace.ui.v7", JSON.stringify({
 const workspace = await import("../src/state/workspaceStore.ts");
 const reconcileWidget = (sessionID: string, ids: string[]) => workspace.updateWorkspaceSessionUI(sessionID, (current) => workspace.resolveStudioTabs(current, ids.map(id => ({ id, visible: true, updatedAt: "2026-09-05T12:00:00Z" }))));
 
+test("recent browser tabs stay in memory per session, restore their positions and expire on discard", () => {
+  const session = "restore-browser";
+  for (const id of ["left", "middle", "right"]) workspace.openWorkspaceTab(session, workspace.browserWorkspaceTabKey(id));
+  workspace.rememberClosedBrowserTab(session, "middle", "https://example.org/private");
+  workspace.closeWorkspaceTab(session, "browser:middle");
+  assert.equal(workspace.lastClosedBrowserTab("another"), undefined);
+  const entry = workspace.lastClosedBrowserTab(session)!;
+  assert.equal(entry.url, "https://example.org/private");
+  assert.ok(!values.get("pudding.workspace.ui.v7")!.includes(entry.url));
+  workspace.openWorkspaceTab(session, "browser:replacement");
+  workspace.finishBrowserTabRestore(session, entry, "replacement");
+  assert.deepEqual(workspace.getWorkspaceSessionUI(session).tabOrder, ["project", "browser:left", "browser:replacement", "browser:right"]);
+  assert.equal(workspace.lastClosedBrowserTab(session), undefined);
+  workspace.rememberClosedBrowserTab(session, "left", "https://example.org/left");
+  workspace.discardWorkspaceSession(session);
+  assert.equal(workspace.lastClosedBrowserTab(session), undefined);
+});
+
 test("a workspace without a remembered selection opens on overview and keeps it selected as resources arrive", () => {
   const sessionID = "new-overview";
   assert.equal(workspace.getWorkspaceSessionUI(sessionID).activeTab, "library");

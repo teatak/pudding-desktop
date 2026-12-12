@@ -52,20 +52,27 @@ function previewWorkspace() {
   });
 }
 
-async function renderImageLinkChat(context: TestContext, text: string, remote = false) {
+function createImagePreviewRoot(context: TestContext) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  const client = new QueryClient();
   const observer = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
   Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: class { observe() {} disconnect() {} } });
   context.after(async () => {
     await act(async () => root.unmount());
-    clearFilePreviews();
-    discardWorkspaceSession("media");
-    client.clear();
     host.remove();
     if (observer) Object.defineProperty(globalThis, "ResizeObserver", observer);
     else Reflect.deleteProperty(globalThis, "ResizeObserver");
+  });
+  return { host, root };
+}
+
+async function renderImageLinkChat(context: TestContext, text: string, remote = false) {
+  const { host, root } = createImagePreviewRoot(context);
+  const client = new QueryClient();
+  context.after(() => {
+    clearFilePreviews();
+    discardWorkspaceSession("media");
+    client.clear();
   });
   await act(async () => root.render(createElement(TestProviders, { client },
     createElement(ClientCapabilitiesContext.Provider, { value: remote ? remoteCapabilities : desktopCapabilities },
@@ -179,6 +186,42 @@ function mockOutsideImage(context: TestContext) {
   });
 }
 
+test("long image previews zoom out below 10%, fit the width and keep ordinary scrolling", async (context) => {
+  const { ProjectImagePreview } = await server.ssrLoadModule("/src/components/project/ProjectImagePreview.tsx");
+  const { host, root } = createImagePreviewRoot(context);
+  context.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 648);
+  context.mock.getter(dom.window.HTMLElement.prototype, "clientHeight", () => 648);
+  await act(async () => root.render(createElement(AppTooltipProvider, null,
+    createElement(ProjectImagePreview, { active: true, alt: "long.png", src: "data:," }))));
+  const image = host.querySelector<HTMLImageElement>('img[alt="long.png"]')!;
+  Object.defineProperties(image, { naturalWidth: { value: 1000 }, naturalHeight: { value: 12000 } });
+  await act(async () => { image.dispatchEvent(new Event("load")); });
+  const width = () => parseFloat(image.style.width);
+  const wheel = async (init: WheelEventInit) => {
+    const event = new dom.window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100, ...init });
+    await act(async () => { image.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+
+  assert.equal(width(), 50);
+  assert.equal(await wheel({ ctrlKey: true }), true);
+  assert.ok(width() < 50);
+  const afterWheel = width();
+  await act(async () => buttonWithLabel(host, translate("project.browserZoomOut", "en")).click());
+  assert.ok(width() < afterWheel);
+  const fitWidth = buttonWithLabel(host, translate("project.browserZoomFitWidth", "en"));
+  await act(async () => fitWidth.click());
+  assert.equal(fitWidth.getAttribute("aria-pressed"), "true");
+  assert.equal(width(), 600);
+  assert.equal(await wheel({}), false);
+  assert.equal(width(), 600);
+  assert.equal(await wheel({ metaKey: true, deltaY: -100 }), true);
+  assert.ok(width() > 600);
+  assert.equal(fitWidth.getAttribute("aria-pressed"), "false");
+  await act(async () => buttonWithLabel(host, translate("project.browserZoomFit", "en")).click());
+  assert.equal(width(), 50);
+});
+
 test("clicking an outside image opens it directly, reuses its tab, and reads it afresh after closing", async (context) => {
   mockOutsideImage(context);
   const calls: string[] = [];
@@ -245,7 +288,7 @@ test("a missing image in an authorized directory leaves the open file tab intact
   assert.equal(host.querySelector('img[alt="poster.png"]'), image);
 });
 
-function detailButtons(root: ParentNode, key: "transcript.codeRawData" | "transcript.mcpCallRecord") {
+function detailButtons(root: ParentNode, key: "transcript.codeRawData" | "transcript.mcpCallRecord" | "transcript.audit.title") {
   const label = translate(key, "en");
   return [...root.querySelectorAll<HTMLButtonElement>("button")].filter(button => button.getAttribute("aria-label") === label);
 }
@@ -854,6 +897,68 @@ test("streamed MCP calls show the target immediately and keep the same row and o
   }
 });
 
+test("tool approval details preserve the review and user override in live and saved turns with raw data off", async () => {
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host), client = new QueryClient();
+  const sessionID = "audit", turnID = "audit-turn", id = "audit-call", name = "builtin_command_run";
+  const args = { command: "go test ./..." };
+  const review = { model: "reviewer", decision: "deny", durationMs: 341, inputTokens: 252, outputTokens: 2, cost: 0.023 };
+  const approval = { source: "user", status: "approved", review };
+  const t = (key: string) => translate("transcript.audit." + key, "en");
+  const saved = (audit?: object) => partsFromMessages([{ id: "assistant", turnID, role: "assistant", parts: [
+    { type: "tool_use", id, name, args },
+    { type: "tool_result", id, name, ok: true, content: "{}", approval: audit },
+  ] }]);
+  const show = async (parts: object[]) => {
+    await act(async () => root.render(createElement(TestProviders, { client }, createElement(TurnParts, {
+      parts, sessionID, token: "", disclosureRootKey: turnID, displaySettings: { showRawToolInfo: false },
+    }))));
+    assert.equal(detailButtons(host, "transcript.codeRawData").length, 0);
+    return detailButtons(host, "transcript.audit.title");
+  };
+  try {
+    assert.equal((await show(saved())).length, 0);
+    const event = { kind: "turn.tool", callID: id, name, sessionID, turnID };
+    useOverlayStore.getState().applyEvent({ ...event, phase: "running", argsText: JSON.stringify(args) });
+    const prompt = { sessionID, turnID, callID: id, approvalID: "manual", approvalKind: "tool_call" };
+    const live = () => partsFromOverlay(useOverlayStore.getState().assistants[turnID], "");
+    useOverlayStore.getState().applyEvent({ ...prompt, kind: "approval.requested", payload: { modelReview: review } });
+    const [pending] = await show(live());
+    assert.ok(pending.getAttribute("aria-description")?.includes(t("pending")));
+    useOverlayStore.getState().applyEvent({ ...prompt, kind: "approval.resolved", status: "approved" });
+    const [overridden] = await show(live());
+    assert.ok(overridden.getAttribute("aria-description")?.includes(t("deny")));
+    assert.ok(overridden.getAttribute("aria-description")?.includes(t("approved")));
+    useOverlayStore.getState().applyEvent({ ...event, phase: "ok", ok: true, content: "{}", approval });
+    for (const parts of [live(), saved(approval)]) {
+      const buttons = await show(parts);
+      assert.equal(buttons.length, 1);
+      const [badge] = buttons;
+      assert.ok(badge.getAttribute("aria-description")?.includes(t("deny")));
+      await act(async () => badge.click());
+      const dialog = document.querySelector('[role="dialog"]');
+      assert.ok(dialog);
+      for (const value of [t("approved"), t("deny"), review.model, "341 ms", "252 / 2", "0.023"]) {
+        assert.ok(dialog.textContent?.includes(value), "missing approval detail " + value);
+      }
+      await act(async () => badge.click());
+    }
+    const [allowed] = await show(saved({ source: "model", status: "approved", review: { ...review, decision: "allow" } }));
+    assert.ok(allowed.getAttribute("aria-description")?.includes(t("modelApproved")));
+    const [manual] = await show(saved({ source: "user", status: "approved" }));
+    assert.equal(manual.getAttribute("aria-description"), t("approved"));
+    const [denied] = await show(saved({ source: "user", status: "denied" }));
+    assert.equal(denied.getAttribute("aria-description"), t("denied"));
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    host.remove();
+    useOverlayStore.getState().clearSession(sessionID);
+  }
+});
+
 test("an MCP question offers an answer action only after the real tool execution arrives", () => {
   const name = "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call";
   const parts = partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: [
@@ -1127,6 +1232,86 @@ test("an Antigravity plan stays in its tool group and offers Markdown preview an
   assert.equal(render(resultOnly, true).querySelector("h2")?.textContent, "Changes");
 });
 
+test("a native handoff shows the same single expandable plan live and on replay", () => {
+  const name = "builtin_exit_plan_mode", id = "handoff", plan = "# Isolate execution\n\n## Verify\n\nRun tests.";
+  const live = partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: "", parts: [
+    { type: "tool", callID: id, name, argsText: JSON.stringify({ plan }), phase: "running" },
+  ] }, "", "executing_tool");
+  const saved = partsFromMessages([{ id: "p", turnID: "t", parts: [
+    { type: "tool_use", id, name, args: { plan } },
+    { type: "tool_result", id, name, ok: true, content: JSON.stringify({ status: "completed" }) },
+  ] }]);
+  for (const parts of [live, saved]) {
+    assert.equal(render(parts).querySelector("h2"), null);
+    const opened = render(parts, true);
+    assert.deepEqual([...opened.querySelectorAll("h2")].map(node => node.textContent), ["Verify"]);
+    assert.ok(opened.querySelector("summary")?.textContent?.includes(translate("transcript.toolAgentExitPlanMode", "en")));
+  }
+  assert.ok(render(saved).querySelector("summary")?.textContent?.includes("Isolate execution"));
+});
+
+test("a submitted plan leaves activity to the executor while its receipt is pending", async () => {
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const name = "builtin_exit_plan_mode", args = { plan: "# Check the project\n\nRead package.json" };
+  const toolName = translate("transcript.toolAgentExitPlanMode", "en");
+  const running = translate("transcript.toolRunningName", "en");
+  for (const viaHost of [false, true]) {
+    const sessionID = "handoff-" + viaHost, turnID = sessionID + "-turn";
+    const send = (event: object) => useOverlayStore.getState().applyEvent({ sessionID, turnID, kind: "turn.tool", ...event });
+    const view = (open: boolean) => {
+      const { assistants, turnPhases } = useOverlayStore.getState();
+      return render(partsFromOverlay(assistants[turnID], "", turnPhases[sessionID]?.phase), open);
+    };
+    const plan = { callID: "handoff", name, argsText: JSON.stringify(args) };
+    const wrapper = { callID: "forward", name: "codex.run_tool", argsText: JSON.stringify({ tool: name, arguments: args }) };
+    const read = { callID: "read", name: "builtin_file_read", argsText: JSON.stringify({ path: "package.json" }) };
+    try {
+      if (viaHost) send({ ...wrapper, phase: "running" });
+      else send({ ...plan, phase: "streaming_args" });
+      assert.equal(view(true).querySelectorAll('[data-slot="spinner"]').length, 1);
+      send({ ...plan, phase: "running" });
+      if (viaHost) send({ ...wrapper, phase: "ok", ok: true });
+      const submitted = view(true);
+      assert.equal(submitted.querySelector('[data-slot="spinner"]'), null);
+      assert.ok(submitted.querySelector("summary")?.textContent?.includes("Check the project"));
+      send({ ...read, phase: "running" });
+      for (const open of [false, true]) {
+        const output = view(open);
+        assert.equal(output.querySelectorAll('[data-slot="spinner"]').length, 1);
+        assert.ok(output.querySelector("[data-transcript-activity-label]")?.textContent?.includes(translate("transcript.toolFileRead", "en")));
+        assert.ok(!output.textContent?.includes(running.replace("{name}", toolName)));
+        if (open) assert.ok(output.textContent?.includes("Check the project"));
+      }
+      send({ ...read, phase: "ok", ok: true, content: "{}" });
+      for (const open of [false, true]) {
+        assert.ok(view(open).querySelector("[data-transcript-activity-label]")?.textContent?.includes("package.json"));
+      }
+      send({ ...plan, phase: "error", ok: false, content: '{"status":"blocked"}' });
+      send({ kind: "turn.completed", seq: 2 });
+      const ended = view(true);
+      assert.equal(ended.querySelector('[data-slot="spinner"]'), null);
+      assert.ok(ended.textContent?.includes(translate("transcript.toolFailed", "en")));
+    } finally {
+      useOverlayStore.getState().clearSession(sessionID);
+    }
+  }
+});
+
+test("saved handoffs keep nested results and disclosure keys separate when both APIs reused a call ID", () => {
+  const id = "handoff", plan = "builtin_exit_plan_mode", patch = "builtin_file_patch";
+  const parts = partsFromMessages([{ id: "p", turnID: "t", parts: [
+    { type: "tool_use", id, name: plan, args: { plan: "Edit the manifest" } },
+    { type: "tool_use", id, name: patch, args: { path: "manifest.txt" } },
+    { type: "tool_result", id, name: patch, ok: true, content: "patched" },
+    { type: "tool_result", id, name: plan, ok: false, content: "verification blocked" },
+  ] }]);
+  assert.deepEqual(parts.map(p => p.type === "tool_use" && [p.name, p.resultName, p.resultOk, p.resultContent]), [
+    [plan, plan, false, "verification blocked"],
+    [patch, patch, true, "patched"],
+  ]);
+  assert.notEqual(parts[0].key, parts[1].key);
+});
+
 test("empty plans and other agents' tool inputs keep their normal presentation", () => {
   for (const [name, plan] of [["antigravity.exit_plan_mode", "   "], ["antigravity.exit_plan_mode", []], ["codex.exit_plan_mode", "## Unrelated"]]) {
     const output = render([{ type: "tool_use", id: "call", name, args: { plan } }], true);
@@ -1317,6 +1502,14 @@ test("a failed catalog read remains visible beside a successful built-in tool", 
   assert.ok(summary.textContent?.includes(translate("transcript.toolPuddingCatalog", "en")));
 });
 
+test("browser table details show the caption, headers and data in column order", () => {
+  const table = { name: "Orders", headers: ["Order", "Cost"], rows: [["A", "12"], ["B", "20"]] };
+  const parts = partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
+    { type: "tool", callID: "table", name: "builtin_browser_observe", phase: "ok", resultOk: true, resultContent: JSON.stringify({ observation: { table } }) },
+  ] }, "");
+  assert.ok(render(parts, true).textContent?.includes("Orders\nOrder\tCost\nA\t12\nB\t20"));
+});
+
 for (const live of [false, true]) {
   test(`${live ? "live" : "canonical"} browser and computer tools disclose the returned records without a screenshot`, () => {
     const controls = [
@@ -1332,9 +1525,10 @@ for (const live of [false, true]) {
     ];
     const tools = [
       { name: "builtin_browser_observe", output: { observation: {
+        query: "E-2173", text: "[102] E-2173 Lin",
         controlTree: [{ depth: 0, role: "row", name: "E-2173 Lin" }, { depth: 1, elementIndex: 23 }],
         elements: [{ index: 23, tag: "button", accessibleName: "Edit", ref: "pudding-ref:second" }],
-      } }, detail: "row · E-2173 Lin\n  #23 · button · Edit · pudding-ref:second" },
+      } }, detail: "row · E-2173 Lin\n  #23 · button · Edit · pudding-ref:second\n\n[102] E-2173 Lin" },
       { name: "builtin_computer_observe", output: { observation: { elements: controls, truncated: true } }, detail: "Button 199" },
       { name: "builtin_computer_list_apps", output: { result: { apps: [{ name: "Notes", appID: "test.notes" }] } }, detail: "test.notes" },
       { name: "builtin_computer_use_app", output: { result: { windows: [{ windowID: 27, title: "Notebook" }] } }, detail: "Notebook" },

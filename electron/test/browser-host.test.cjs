@@ -47,7 +47,7 @@ class FakeDebugger extends EventEmitter {
 
   detach() {
     this.attached = false;
-    this.emit("detach");
+    this.emit("detach", {}, "target closed");
   }
 
   async sendCommand(method, params = {}) {
@@ -446,6 +446,47 @@ test('debugger detachment invalidates queued work and resets observations before
   assert.equal(contents.debugger.attachCount,2);
 });
 
+for (const closing of [true, false]) {
+  test(`popup debugger setup interrupted by ${closing ? 'native close' : 'live detach'} ignores the late frame reply`, {timeout:2000}, async t=>{
+    const {host,slot}=await recoveryFixture(t);
+    const contents=new FakeWebContents(903),window=new FakeBrowserWindow(contents);
+    const started=Promise.withResolvers(),reply=Promise.withResolvers();
+    const send=contents.debugger.sendCommand.bind(contents.debugger);
+    contents.debugger.sendCommand=(method,...args)=>{
+      if(method==='Target.setAutoAttach') {
+        started.resolve();
+        return reply.promise;
+      }
+      return send(method,...args);
+    };
+    const errors=t.mock.method(console,'error',()=>{});
+    host.bindPopupWindow(slot,window);
+    await started.promise;
+    const [popup]=host.popupTargets.values();
+    const code=closing ? 'browser_page_closed' : 'browser_debugger_detached';
+    const interrupted=assert.rejects(popup.cdpReady,{code});
+    // Electron can complete the last pending command before reporting destroyed.
+    if(closing) contents.emit('will-destroy');
+    contents.debugger.detach();
+    reply.resolve({});
+    await interrupted;
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(popup.cdpAttached,false);
+    assert.equal(errors.mock.callCount(),closing ? 0 : 1);
+    if(closing) {
+      await assert.rejects(host.ensureDebugger(popup),{code});
+      assert.equal(contents.debugger.attachCount,1);
+      contents.destroy();
+      window.destroy();
+      assert.deepEqual(host.listWindows(slot),[]);
+    } else {
+      assert.equal(errors.mock.calls[0].arguments[1].code,code);
+      await host.ensureDebugger(popup);
+      assert.equal(contents.debugger.attachCount,2);
+    }
+  });
+}
+
 test('popup crash recovery stays with its owner and a recovered page dismisses its prompt',async t=>{
   const prompts=[];
   const {host,slot,contents}=await recoveryFixture(t,{showRecovery:async(source,data,signal)=>{
@@ -464,6 +505,7 @@ test('popup crash recovery stays with its owner and a recovered page dismisses i
 test('a popup can recover when a crash interrupts its initial frame tracking setup', {timeout: 2000}, async t => {
   const {host,slot,request}=await recoveryFixture(t);
   const contents=new FakeWebContents(903),debug=contents.debugger;
+  const errors=t.mock.method(console,'error',()=>{});
   contents.url='https://popup.test/';
   const started=Promise.withResolvers(),interrupted=Promise.withResolvers();
   const send=debug.sendCommand.bind(debug);
@@ -489,6 +531,7 @@ test('a popup can recover when a crash interrupts its initial frame tracking set
   const [{windowID}]=host.listWindows(slot);
   await host.reload({...request,windowID});
   assert.deepEqual(loads,[contents.url]);
+  assert.deepEqual(errors.mock.calls.map(call=>call.arguments[1].code),['browser_renderer_crashed']);
   assert.ok(debug.commands.some(command=>command.method==='Target.setAutoAttach'),
     'frame tracking must finish on the recovered popup');
 });
@@ -1555,7 +1598,12 @@ test("allows real child windows when native WindowProxy semantics are required",
   assert.equal(prevented, true);
   assert.equal(blocked.length, 1);
   assert.equal(blocked[0].url, "javascript:alert(1)");
-  host.closeSession(ownerRequest);
+  popupContents.preventUnload = true;
+  await assert.rejects(host.closeSession(ownerRequest), {code:"browser_close_cancelled"});
+  assert.equal(host.requireLiveSlot(popupRequest).webContents, popupContents);
+  assert.equal(host.requireLiveSlot(ownerRequest).webContents, openerContents);
+  popupContents.preventUnload = false;
+  await host.closeSession(ownerRequest);
   assert.equal(popupWindow.isDestroyed(), true);
   assert.throws(() => host.requireLiveSlot(popupRequest), /popup not found/);
 });
@@ -1629,7 +1677,7 @@ test("retries CDP setup when the same webview registers again", async () => {
   host.closeAll();
 });
 
-test("rejects unsupported full-page screenshots before capture", async () => {
+test("rejects full-page screenshots and clips outside the viewport before capture", async () => {
   let required;
   const host = new BrowserHost(undefined, undefined, undefined, (request) => {
     required = request;
@@ -1646,6 +1694,10 @@ test("rejects unsupported full-page screenshots before capture", async () => {
   await assert.rejects(
     host.screenshot({ sessionID: "session-3", tabID: "tab-3", fullPage: true }),
     /Full-page screenshots are not supported/,
+  );
+  await assert.rejects(
+    host.screenshot({ sessionID: "session-3", tabID: "tab-3", clip: { x: 800, y: 0, width: 20, height: 10 } }),
+    /invalid screenshot clip/,
   );
   assert.equal(captures, 0);
   host.closeAll();
@@ -2032,7 +2084,6 @@ test("click type and scroll use only the expected CDP command sequences", async 
   ]);
   assert.equal(pageCommands[0].params.userGesture, undefined);
   assert.doesNotMatch(pageCommands[0].params.expression, /el\.click\(\)|focusTarget\.focus/);
-  assert.match(pageCommands[0].params.expression, /pudding\.page\.lastClickTarget/);
   assert.deepEqual(webContents.debugger.commands.filter(({method}) => method === "Input.dispatchMouseEvent").map(({ params }) => params.type), [
     "mouseMoved",
     "mousePressed",
@@ -2041,7 +2092,6 @@ test("click type and scroll use only the expected CDP command sequences", async 
   assert.deepEqual(webContents.debugger.commands.filter(({method}) => method === "Input.dispatchMouseEvent").map(({ params }) => params.button), ["none", "left", "left"]);
   assert.ok(webContents.debugger.commands.filter(({method}) => method === "Input.dispatchMouseEvent").every(({ params }) => params.x === 20 && params.y === 30));
   assert.match(pageCommands[5].params.expression, /replace\(\/\uFEFF\/g, ""\)/);
-  assert.match(pageCommands[5].params.expression, /lastClickTarget\?\.isConnected/);
   assert.match(pageCommands[5].params.expression, /range\.collapse\(true\)/);
   assert.match(pageCommands[6].params.expression, /inputEvent\("beforeinput", true\)/);
   assert.match(pageCommands[6].params.expression, /setter\.call\(el, nextValue\)/);
@@ -2097,7 +2147,7 @@ test('form commit does not publish a value rejected before or during input', asy
   await host.registerWebContents(required,contents);await opening;
   const send=contents.debugger.sendCommand.bind(contents.debugger);
   try {
-    for(const rejection of ['beforeinput','input']) {
+    for(const [rejection,text] of [['beforeinput','desired'],['beforeinput','original'],['input','desired'],['change','desired']]) {
       const {window}=new JSDOM('<input value="original">',{runScripts:'outside-only'});
       window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
       window.HTMLElement.prototype.scrollIntoView=()=>{};
@@ -2106,12 +2156,13 @@ test('form commit does not publish a value rejected before or during input', asy
         if(rejection==='beforeinput') event.preventDefault();
         else el.value='rejected';
       });
-      el.addEventListener('change',()=>commits.push(el.value));
+      for(const name of ['input','change','blur']) el.addEventListener(name,()=>commits.push(name));
       contents.debugger.sendCommand=(method,params)=>method==='Runtime.evaluate'
         ? Promise.resolve({result:{value:window.eval(params.expression)}}):send(method,params);
       try {
-        await assert.rejects(host.type({...request,selector:'input',text:'desired',clear:true,commit:true}),/expected value/);
-        assert.deepEqual(commits,[],`${rejection} rejection must not publish a change`);
+        await assert.rejects(host.type({...request,selector:'input',text,clear:true,commit:true}),/expected value/);
+        assert.deepEqual(commits,{beforeinput:[],input:['input'],change:['input','change']}[rejection],
+          `stop at ${rejection} rejection, even if the requested value was already present`);
       } finally {window.close();}
     }
   } finally {host.closeAll();}
@@ -2961,6 +3012,10 @@ test('native select validates options and commits values without accepting ambig
     const before=events.length;
     for(const [input,error] of [[{label:'Same'},/ambiguous/],[{value:'missing'},/not found/],[{value:'off'},/not interactable/],[{label:'Mail',value:'MX'},/exactly one/],[{selector:'#custom',label:'Mail'},/native select/]]) await assert.rejects(choose(input),error);
     assert.equal(events.length,before,'invalid options must not dispatch events');
+    select.addEventListener('input',()=>{select.value='TLSA';},{once:true});
+    await assert.rejects(choose({value:'MX'}),/did not produce the expected value/);
+    assert.deepEqual(events.slice(before),['input'],'a reverted selection must not publish a change');
+    assert.equal(select.value,'TLSA');
     select.addEventListener('change',()=>{select.value='TLSA';});
     await assert.rejects(choose({value:'MX'}),/did not produce the expected value/);
   } finally {w.close();}
@@ -3424,6 +3479,10 @@ test('multiple selection replaces the complete set, clears it, and rejects inval
     assert.deepEqual(events,['input','change']);
     assert.deepEqual((await choose({values:[]})).values,[]);
     assert.deepEqual((await choose({labels:['C']})).values,['c']);
+    const before=events.length;
+    el.addEventListener('input',()=>{el.options[2].selected=false;},{once:true});
+    await assert.rejects(choose({values:['a','c']}),/did not produce/);
+    assert.deepEqual(events.slice(before),['input'],'a matching first value cannot conceal a rejected second value');
     el.addEventListener('change',()=>{el.options[0].selected=true;});
     await assert.rejects(choose({values:['c']}),/did not produce/);
   } finally {w.close();}
@@ -3559,7 +3618,7 @@ test('host.type tolerates dynamic reflow after typing and reports browser_action
   } finally {host.closeAll();}
 });
 
-test("contenteditable type uses native CDP select-all, backspace, insertText and Enter instead of DOM mutation", async () => {
+test("contenteditable type sends the entire replacement as one native edit without any keyboard shortcuts", async () => {
   let required;
   const host = new BrowserHost(undefined, undefined, () => true, (request) => { required = request; });
   const opening = host.ensure({ sessionID: "session-ce", tabID: "tab-ce", url: "about:blank" });
@@ -3570,28 +3629,15 @@ test("contenteditable type uses native CDP select-all, backspace, insertText and
   webContents.debugger.commands = [];
   webContents.debugger.evaluateValues = [
     '{"ok":true,"tag":"div","isContentEditable":true,"hasExistingText":true,"cursorX":20,"cursorY":30,"expectedValueLength":11,"expectedValueHash":"12345678","expectedCompactLength":11,"expectedCompactHash":"12345678"}',
+    true, '{"redirected":false}', // Install and remove the native edit guard.
     '{"ok":true,"tag":"div","textLength":11,"valueLength":11,"matchesExpected":true,"cursorX":20,"cursorY":30,"method":"target"}',
   ];
 
-  await host.type({ sessionID: "session-ce", tabID: "tab-ce", selector: "#composer", text: "line1\nline2", clear: true });
+  await host.type({ sessionID: "session-ce", tabID: "tab-ce", selector: "#composer", text: "line1\r\nline2", clear: true });
 
-  const pageCommands = webContents.debugger.commands.filter(({ method }) => method !== "Emulation.setFocusEmulationEnabled");
-  assert.deepEqual(pageCommands.map(({ method }) => method), [
-    "Runtime.evaluate",
-    "Input.dispatchKeyEvent",
-    "Input.dispatchKeyEvent",
-    "Input.dispatchKeyEvent",
-    "Input.dispatchKeyEvent",
-    "Input.insertText",
-    "Input.dispatchKeyEvent",
-    "Input.dispatchKeyEvent",
-    "Input.insertText",
-    "Runtime.evaluate",
+  const inputCommands = webContents.debugger.commands.filter(({ method }) => method.startsWith("Input."));
+  assert.deepEqual(inputCommands, [
+    { method: "Input.insertText", params: { text: "line1\nline2" } },
   ]);
-  assert.equal(pageCommands[1].params.key, "a");
-  assert.equal(pageCommands[3].params.key, "Backspace");
-  assert.equal(pageCommands[5].params.text, "line1");
-  assert.equal(pageCommands[6].params.key, "Enter");
-  assert.equal(pageCommands[8].params.text, "line2");
   host.closeAll();
 });

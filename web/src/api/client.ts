@@ -1,5 +1,6 @@
 import {
   approvalMode,
+  executionModel,
   localAgentCatalog,
   localAgentQuota,
   createSessionRequest,
@@ -210,6 +211,7 @@ const cloneSessionRequest = z.object({
 });
 
 const sessionPatchRequest = z.object({
+  executionModel: executionModel.optional(),
   approvalMode: approvalMode.optional(),
   title: z.string().optional(),
   provider: z.string().optional(),
@@ -333,10 +335,12 @@ export function listArchivedSessions(token: string, query = ""): Promise<{ sessi
 export function searchSessionMessages(
   token: string,
   body: z.infer<typeof searchSessionMessagesRequest>,
+  signal?: AbortSignal,
 ): Promise<{ messages: Message[]; matchTerms: string[] }> {
   return request(token, "/sessions/search", searchSessionMessagesResponse, {
     method: "POST",
     body: JSON.stringify(searchSessionMessagesRequest.parse(body)),
+    signal,
   });
 }
 
@@ -1557,7 +1561,7 @@ export function putUserPrompt(token: string, content: string): Promise<UserPromp
   });
 }
 
-export function listProviders(token: string): Promise<{ providers: ProviderProfile[] }> {
+export function listProviders(token: string) {
   return request(token, "/providers", listProvidersResponse);
 }
 

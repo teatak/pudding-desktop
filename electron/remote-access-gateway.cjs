@@ -7,6 +7,30 @@ const { BROWSER_PROTOCOL, AUTHORIZATION_POLICY, MAX_UPLOAD, FORWARD_HEADERS, RES
 const STATIC_TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2" };
 const COOKIE_DAYS = 30 * 86400;
 
+function validModelFields(input) {
+  return input && typeof input === "object" && !Array.isArray(input) && Object.keys(input).length > 0
+    && Object.entries(input).every(([key, value]) => ["provider", "model", "reasoningEffort"].includes(key)
+      && typeof value === "string" && (key === "reasoningEffort" || value.trim()));
+}
+
+function validExecutionModel(value, primary) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const { disabled, ...selection } = value;
+  if (disabled !== undefined && disabled !== true) return false;
+  if (disabled && !Object.keys(selection).length) return true;
+  if (!validModelFields(selection) || !value.provider || !value.model) return false;
+  // Core validates the local provider and its role. A remote selection must
+  // still identify the primary model when adding a local executor.
+  return !value.provider.trim().startsWith("local_agent:") || Boolean(primary.provider && primary.model);
+}
+
+function validSessionModelUpdate(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+  const { executionModel, ...primary } = input;
+  if (executionModel === undefined) return validModelFields(primary);
+  return validExecutionModel(executionModel, primary) && (!Object.keys(primary).length || validModelFields(primary));
+}
+
 function json(res, status, value) {
   if (res.destroyed || res.writableEnded) return;
   res.statusCode = status;
@@ -148,9 +172,9 @@ class RemoteAccessGateway {
       let body;
       if (req.method === "PATCH" && /^\/sessions\/[^/]+$/.test(route)) {
         const input = await readJSON(req);
-        if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length === 0
-          || Object.keys(input).some(key => !["provider", "model", "reasoningEffort"].includes(key))
-          || Object.entries(input).some(([key, value]) => typeof value !== "string" || (key !== "reasoningEffort" && !value.trim()))) throw error("remote_invalid_session_update");
+        if (!validSessionModelUpdate(input)) {
+          throw error("remote_invalid_session_update");
+        }
         body = Buffer.from(JSON.stringify(input));
       }
       if (req.method === "POST" && route === "/studio/items") {

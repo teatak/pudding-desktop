@@ -24,7 +24,7 @@ function keyDefinition(input, platform = process.platform) {
 }
 
 function keyFocusScript(selector) {
-  return `(() => {
+  return `(async () => {
     const page = (${pageTargets.toString()})();
     const selector = ${JSON.stringify(selector || '')};
     if (selector) {
@@ -33,6 +33,8 @@ function keyFocusScript(selector) {
       if (!page.visible(el) || page.disabled(el)) throw new Error('target element is not interactable');
       const ref = page.ref(el);
       page.scroll(el); el.focus();
+      // Let focus handlers finish before dispatching the key.
+      await new Promise(resolve => setTimeout(resolve, 0));
       page.resolve(ref);
       if (!page.visible(el) || page.disabled(el)) throw new Error('target element is not interactable');
       if (page.active() !== el) throw new Error('target could not be focused');

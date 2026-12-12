@@ -328,14 +328,30 @@ class BrowserHost {
 
   async observe(request) {
     const slot = this.requireLiveSlot(request);
+    const include = request.include ?? 'both';
+    const query = request.query ?? '';
+    if (!['both', 'text', 'controls', 'table'].includes(include)) throw new Error('invalid include');
+    const tableIndex = request.tableIndex ?? (include === 'table' ? 0 : undefined);
+    if (tableIndex !== undefined && (include !== 'table' || !Number.isSafeInteger(tableIndex) || tableIndex < 0)) throw new Error('invalid tableIndex');
+    if (typeof query !== 'string' || (query && !query.trim())) throw new Error('invalid query');
     const maxText = clampInt(request.maxTextChars, 6000, 20000);
     const maxElements = clampInt(request.maxElements, 30, 100);
     const offset = Math.max(0, Math.floor(Number(request.offset) || 0));
+    const textOffset = request.textOffset ?? 0;
+    const textMode = request.textMode ?? 'document';
+    const optionOffset = request.optionOffset;
+    if (optionOffset !== undefined && (!Number.isSafeInteger(optionOffset) || optionOffset < 0)) throw new Error('invalid optionOffset');
+    if (!Number.isSafeInteger(textOffset) || textOffset < 0) throw new Error('invalid textOffset');
+    if (!['document', 'viewport'].includes(textMode)) throw new Error('invalid textMode');
     let succeeded = false;
     const automation = this.createAutomation(slot, "observe");
     await this.noteAutomationStart(slot, automation);
     try {
-      const result = await this.runCommand(slot, async () => evaluateJSON(await frameContext(slot, request.frameID), observeScript(maxText, maxElements, offset, {structure: true})));
+      const script = observeScript(maxText, maxElements, offset, {
+        structure: true, text: include !== 'controls', controls: include !== 'text',
+        query, textOffset, textMode, optionOffset, tableIndex,
+      });
+      const result = await this.runCommand(slot, async () => evaluateJSON(await frameContext(slot, request.frameID), script));
       succeeded = true;
       return {
         tab: snapshot(slot),
@@ -343,20 +359,26 @@ class BrowserHost {
         frameID: request.frameID || '',
         frames: listFrames(slot.webContents),
         windows: this.listWindows(slot),
+        ...(include !== 'both' ? {include} : {}),
+        ...(query ? {query: query.trim()} : {}),
         title: String(result.title || ""),
         url: String(result.url || ""),
         readyState: String(result.readyState || ""),
         viewport: result.viewport,
-        observationID: result.observationID,
-        coordinateSpace: request.frameID ? 'frame_viewport_css_pixels' : result.coordinateSpace,
+        observationID: result.observationID ?? '',
+        coordinateSpace: request.frameID ? 'frame_viewport_css_pixels' : 'viewport_css_pixels',
         text: String(result.text || ""),
         textChars: Math.max(0, Math.round(Number(result.textChars) || 0)),
+        textMode: result.textMode,
+        textOffset: result.textOffset ?? 0,
+        nextTextOffset: result.nextTextOffset ?? null,
         truncated: Boolean(result.truncated),
         elements: Array.isArray(result.elements) ? result.elements : [],
         controlTree: result.controlTree,
-        totalElements: result.totalElements,
-        nextOffset: result.nextOffset,
-        scrollContainers: result.scrollContainers,
+        table: result.table,
+        totalElements: result.totalElements ?? 0,
+        nextOffset: result.nextOffset ?? null,
+        scrollContainers: result.scrollContainers ?? [],
         unavailableFrames: result.unavailableFrames,
       };
     } finally {
@@ -498,9 +520,9 @@ class BrowserHost {
 
   async screenshot(request) {
     if (request.fullPage) throw new Error("Full-page screenshots are not supported. Capture the viewport and scroll for more content.");
-    if (request.frameID) throw new Error('Screenshot captures the whole window viewport; omit frameID');
+    if (request.frameID) throw new Error('Screenshots use the window viewport. Omit frameID and use clip for a region.');
     const slot = this.requireLiveSlot(request);
-    const { viewport, dataBase64, observationID } = await this.runCommand(slot, async () => {
+    const { viewport, dataBase64, observationID, x, y } = await this.runCommand(slot, async () => {
       let succeeded = false;
       const automation = this.createAutomation(slot, "screenshot");
       const releaseAwake = acquireBrowserCaptureAwake(slot.webContents);
@@ -510,10 +532,12 @@ class BrowserHost {
         if (prepared === false) {
           throw Object.assign(new Error("browser_screenshot_prepare_failed: screenshot preparation was rejected"), {code: 'browser_screenshot_prepare_failed'});
         }
+        const viewport = await viewportMetrics(slot);
+        const region = screenshotRegion(request.clip, viewport, slot.webContents);
         const result = {
-          viewport: await viewportMetrics(slot),
+          viewport, x: region.x, y: region.y,
           ...await evaluateJSON(slot, observationScript()),
-          dataBase64: await captureScreenshot(slot),
+          dataBase64: await captureScreenshot(slot, region.rect),
         };
         succeeded = true;
         return result;
@@ -538,10 +562,9 @@ class BrowserHost {
       // The native bitmap can be clipped to the host surface even when the
       // page's layout viewport is larger. Map only the captured pixels to CSS.
       captureBounds: {
-        x: 0,
-        y: 0,
-        width: Math.min(viewport.width, size.width / viewport.deviceScaleFactor),
-        height: Math.min(viewport.height, size.height / viewport.deviceScaleFactor),
+        x, y,
+        width: Math.min(viewport.width - x, size.width / viewport.deviceScaleFactor),
+        height: Math.min(viewport.height - y, size.height / viewport.deviceScaleFactor),
       },
       capturedAt: new Date().toISOString(),
       observationID,
@@ -618,11 +641,9 @@ class BrowserHost {
         const page = await frameContext(slot, request.frameID);
         const expectation = await evaluateJSON(page, typePrepareScript(request));
         markInputDispatched();
-        let inputResult;
         try {
-          inputResult = expectation.isContentEditable
-            ? await performContentEditableInput(page, request, expectation)
-            : await evaluateJSON(page, typeTargetInputScript(request));
+          if (expectation.isContentEditable) await performContentEditableInput(page, request, expectation);
+          else await evaluateJSON(page, typeTargetInputScript(request, expectation));
         } catch (error) {
           if (!error?.code && String(error?.message || "").includes("input outcome unknown after typing")) {
             error.code = "browser_action_outcome_unknown";
@@ -634,7 +655,7 @@ class BrowserHost {
           if (request.commit) await evaluateJSON(page, typeCommitScript(request, expectation));
           typed = await evaluateJSON(page, typeResultScript(request, "target", expectation));
         } catch (error) {
-          if (!inputResult?.canceled && !error?.code && !String(error?.message || "").includes("did not produce the expected value")) {
+          if (!error?.code && !String(error?.message || "").includes("did not produce the expected value")) {
             throw Object.assign(
               new Error("input outcome unknown after typing; observe before retrying: " + String(error?.message || "")),
               { code: "browser_action_outcome_unknown" },
@@ -810,7 +831,24 @@ class BrowserHost {
     return {matched:targets.length > 0, condition:options.condition, targets};
   }
 
-  closeSession(request) {
+  async closeSession(request) {
+    const sessionID = normalizeSessionID(request.sessionID);
+    const closedTabIDs = [];
+    for (const slot of Array.from(this.slots.values())) {
+      if (!slotBelongsToSession(slot, sessionID)) continue;
+      try {
+        await this.closeTab({sessionID, tabID: slot.tabID});
+      } catch (error) {
+        // A veto stops the batch. Core must forget only the tabs already closed.
+        if (closedTabIDs.length) error.closedTabIDs = closedTabIDs;
+        throw error;
+      }
+      closedTabIDs.push(slot.tabID);
+    }
+  }
+
+  // Session disposal is unconditional, unlike a user or tool close.
+  releaseSession(request) {
     const sessionID = normalizeSessionID(request.sessionID);
     for (const slot of Array.from(this.slots.values())) {
       if (!slotBelongsToSession(slot, sessionID)) {
@@ -861,10 +899,24 @@ class BrowserHost {
     const slot = this.getSlot(request);
     if (!slot) return lostSnapshotFromRequest(request);
     if (slot.closing) return slot.closing;
+    slot.closing = Promise.resolve().then(async () => {
+      // Closing the owner destroys its popup windows, including their drafts.
+      if (!slot.parentSlot) {
+        for (const popup of this.listWindows(slot).reverse()) {
+          await this.closeTab({sessionID: slot.sessionID, tabID: slot.tabID, windowID: popup.windowID});
+        }
+      }
+      return this.closePage(slot);
+    });
+    try { return await slot.closing; }
+    finally { slot.closing = null; }
+  }
+
+  closePage(slot) {
     const contents = slot.webContents;
     // Keep both the slot and its renderer mounted until native beforeunload
     // either accepts closing or the user elects to stay on this exact page.
-    slot.closing = Promise.resolve().then(() => new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       checkCancellation();
       let confirmationError;
       const cleanup = () => {
@@ -914,9 +966,7 @@ class BrowserHost {
         contents.close({ waitForBeforeUnload: true });
       }
       catch (error) { cleanup(); reject(error); }
-    }));
-    try { return await slot.closing; }
-    finally { slot.closing = null; }
+    });
   }
 
   discardOpen(request) {
@@ -948,7 +998,7 @@ class BrowserHost {
   destroySlot(slot) {
     if(slot.disposed) return;
     slot.disposed = true;
-    slot.runtime?.fail('browser_page_closed');
+    slot.runtime?.close();
     slot.recoveryPrompt?.abort();
     cancelNavigationSettlement(slot);
     if (slot.popupWindow) {
@@ -1238,7 +1288,10 @@ class BrowserHost {
         if (slot.popupWindow) {
           if (!debug.isAttached()) debug.attach('1.3');
           await withTimeout(Promise.all([debug.sendCommand('Page.enable'), debug.sendCommand('Runtime.enable'), debug.sendCommand('Network.enable', {maxTotalBufferSize: 0, maxResourceBufferSize: 0})]), cdpCommandTimeoutMS, 'popup debugger setup timed out');
+          lease.guard();
           await withTimeout(this.webAuthn.bind(slot.webContents).setupFrames(),cdpCommandTimeoutMS,'popup authentication tracking setup timed out');
+          // Frame tracking uses the native debugger. Its final reply can outlive this attachment.
+          lease.guard();
           slot.cdpAttached = true;
           return;
         }
@@ -1667,7 +1720,7 @@ class BrowserHost {
     slot.runtime=new BrowserPageLifecycle();
     const runtime=slot.runtime;
     lifetime.add(()=>{
-      if(runtime.error?.code!=='browser_page_closed') runtime.fail('browser_page_closed');
+      runtime.close();
       if(slot.webContents===contents) slot.recoveryPrompt?.abort();
     });
     const current=()=>slot.webContents===contents && !slot.disposed;
@@ -1992,7 +2045,7 @@ class BrowserHost {
     });
     lifetime.add(() => {
       if (this.slots.get(slot.key) === slot && slot.webContents === webContents) {
-        slot.runtime.fail('browser_page_closed');slot.recoveryPrompt?.abort();
+        slot.runtime.close();slot.recoveryPrompt?.abort();
         cancelNavigationSettlement(slot);
         slot.webContents = null;
         slot.cdpAttached = false;
@@ -2087,8 +2140,15 @@ class BrowserHost {
     popup.dialogs = bindBrowserDialogs(webContents, this.showPrompt);
     popup.interactions = browserInteractionGate(popup.dialogs, this.webAuthn.bind(webContents), this.permissions.bind(webContents), this.networkAuth.bind(webContents));
     this.popupTargets.set(windowID, popup);
+    // Electron 44 emits will-destroy before debugger detach, after any unload veto.
+    // A live detach also says "target closed", so the debugger reason is ambiguous.
+    const closePopupPage = () => {
+      popup.runtime.close();
+      popup.recoveryPrompt?.abort();
+    };
+    lifetime.on(webContents, 'will-destroy', closePopupPage);
     window.once("closed", () => {
-      popup.runtime.fail('browser_page_closed');popup.recoveryPrompt?.abort();
+      closePopupPage();
       popup.disposed = true;
       this.popupWindows.delete(window);
       this.popupTargets.delete(windowID);
@@ -2122,7 +2182,7 @@ class BrowserHost {
     lifetime.on(webContents,"will-redirect", guardNavigation);
     void this.ensureDebugger(popup).catch(error=>{
       // A short-lived window can close between creation and the first CDP reply.
-      if(!webContents.isDestroyed() && !popup.disposed && error.message!=='target closed while handling command') {
+      if(!webContents.isDestroyed() && !popup.disposed && error.code!=='browser_page_closed') {
         console.error('browser popup debugger setup failed',error);
       }
     });
@@ -2391,7 +2451,21 @@ async function viewportMetrics(slot) {
   return viewport;
 }
 
-async function captureScreenshot(slot) {
+function screenshotRegion(clip, viewport, contents) {
+  if (clip === undefined) return {x:0, y:0};
+  const {x, y, width, height} = clip || {};
+  if (![x,y,width,height].every(Number.isFinite) || x < 0 || y < 0 || width <= 0 || height <= 0 ||
+      x >= viewport.width || y >= viewport.height) throw new Error('invalid screenshot clip in viewport CSS pixels');
+  // capturePage takes integer device-independent pixels. Round the outside
+  // edges outwards and report the actual origin for image-to-page clicks.
+  const zoom = contents.getZoomFactor();
+  const left = Math.floor(x * zoom), top = Math.floor(y * zoom);
+  const right = Math.ceil(Math.min(viewport.width, x + width) * zoom);
+  const bottom = Math.ceil(Math.min(viewport.height, y + height) * zoom);
+  return {x:left / zoom, y:top / zoom, rect:{x:left, y:top, width:right-left, height:bottom-top}};
+}
+
+async function captureScreenshot(slot, rect) {
   try {
     const contents = slot.webContents;
     await withTimeout(interruptible(() => waitForBrowserPaint(contents)), cdpCommandTimeoutMS, "browser paint timed out");
@@ -2400,7 +2474,7 @@ async function captureScreenshot(slot) {
     // Native capture requests a frame even when the webview is covered or its
     // window is hidden. CDP capture can stall in these presentation states.
     const frame = await withTimeout(
-      contents.capturePage(undefined, {stayHidden: true, stayAwake: true}),
+      contents.capturePage(rect, {stayHidden: true, stayAwake: true}),
       cdpCommandTimeoutMS,
       "browser capturePage timed out",
     );

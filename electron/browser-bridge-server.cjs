@@ -133,6 +133,7 @@ class BrowserBridgeServer {
         error: failure.message,
         code: failure.code,
         retryable: failure.retryable,
+        closedTabIDs: error.closedTabIDs,
       });
     } finally {
       request.removeListener('aborted', disconnect);
@@ -187,8 +188,9 @@ class BrowserBridgeServer {
       case "/browser/tabs/discard-open":
         return this.browserHost.discardOpen(body);
       case "/browser/session/close":
+        return this.browserHost.closeSession(body);
       case "/browser/session/release":
-        this.browserHost.closeSession(body);
+        this.browserHost.releaseSession(body);
         return { ok: true };
       case "/browser/session/revoke-file-access":
         return this.browserHost.revokeFileAccess(body);

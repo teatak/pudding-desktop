@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
-const { webContents } = require('electron');
+const { Menu, webContents } = require('electron');
 
 module.exports = async ({api, js, waitFor, click, clickText, check, screenshot, projectID, projectRoot, sessionID, window, leaveChoices, leaveWarnings}) => {
   const q = JSON.stringify;
@@ -38,12 +38,15 @@ module.exports = async ({api, js, waitFor, click, clickText, check, screenshot, 
   assert.equal(original.isDestroyed(),false);
   assert.equal(await original.executeJavaScript(`document.querySelector('input').value`),'尚未提交的内容');
   assert.equal((await api(route)).tabs.some(t=>t.id===tabs[1].id),true);
+  const lastClosed = () => js(`import('/src/state/workspaceStore.ts').then(m => m.lastClosedBrowserTab(${q(sessionID)})?.url || '')`);
+  assert.equal(await lastClosed(), '', 'Stay does not add a closed tab');
   check('single close: native Stay retains canonical tab, original guest and draft');
   leaveChoices.push(1);
   const point=await js(`(()=>{const r=document.querySelector('[data-workspace-tab-key="browser:${tabs[1].id}"]').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);
   window.webContents.sendInputEvent({type:'mouseDown',...point,button:'right',clickCount:1});
   window.webContents.sendInputEvent({type:'mouseUp',...point,button:'right',clickCount:1});
-  await clickText('关闭全部标签','[role="menuitem"]');
+  const label = key => js(`import('/src/i18n/index.ts').then(m => m.translate(${q(key)}, 'zh-CN'))`);
+  await clickText(await label('workspace.closeAllTabs'),'[role="menuitem"]');
   await waitFor(()=>leaveWarnings.length===2,'batch stay choice');
   await waitFor(()=>js(`!document.querySelector('[data-workspace-tab-key="browser:${tabs[1].id}"] .pudding-workspace-tab-close').disabled`),'batch cancellation settles');
   assert.equal(guests[0].isDestroyed(),true);
@@ -60,6 +63,24 @@ module.exports = async ({api, js, waitFor, click, clickText, check, screenshot, 
   await waitFor(async()=>!(await api(route)).tabs.some(t=>t.id===tabs[1].id),'confirmed canonical tab removed');
   assert.equal(leaveChoices.length,0);
 
+  const reopen = Menu.getApplicationMenu().getMenuItemById('reopen-browser-tab');
+  assert.equal(reopen.accelerator, 'CmdOrCtrl+Shift+T');
+  const closedURL = i => `${process.env.PUDDING_DEV_URL}/__workspace_smoke?close=${i}`;
+  // A surviving tab at the same URL must not replace a closed tab.
+  await api(`${route}/${tabs[2].id}/open`, 'POST', {url:closedURL(1)});
+  await waitFor(()=>js(`!document.querySelector('[data-workspace-tab-key="browser:${tabs[2].id}"] .pudding-workspace-tab-close').disabled`),'close settled');
+  for (const i of [1,0]) {
+    assert.equal(await lastClosed(), closedURL(i));
+    reopen.click();
+    await waitFor(async () => {
+      const tab = (await api(route)).tabs.find(t => t.url === closedURL(i) && !tabs.some(old => old.id === t.id));
+      return tab && (await lastClosed()) !== closedURL(i) && js(`Boolean(document.querySelector('[data-workspace-tab-key="browser:${tab.id}"][data-selected="true"]'))`);
+    }, 'restored browser tab selected with a new ID');
+  }
+  assert.equal((await api(route)).tabs.length, 3);
+  assert.equal(await lastClosed(), '');
+  check('File menu reopens closed tabs in reverse order including a duplicate URL, ignoring cancelled closes');
+
   const extra=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'pudding-lease-smoke-')));
   fs.writeFileSync(path.join(extra,'input.txt'),'permission fixture');
   const failures=[],results=[];
@@ -71,7 +92,11 @@ module.exports = async ({api, js, waitFor, click, clickText, check, screenshot, 
       const send=(delta,finish)=>res.write(`data: ${JSON.stringify({choices:[{index:0,delta,finish_reason:finish}]})}\n\n`);
       res.writeHead(200,{'Content-Type':'text/event-stream'});
       if(!body.tools?.some(t=>t.function.name==='builtin_command_run'))send({content:'Directory lease acceptance'},'stop');
-      else if(outputs.length){results.push(JSON.parse(outputs.at(-1).content));send({content:'Completed'},'stop');}
+      else if(outputs.length){
+        // Model output starts with JSON metadata, followed by separate stdout blocks.
+        results.push(JSON.parse(outputs.at(-1).content.split('\n', 1)[0]));
+        send({content:'Completed'},'stop');
+      }
       else {
         const capability=JSON.stringify(body.messages[last]).includes('CAP');
         const name=capability?'builtin_request_capability':'builtin_command_run';
@@ -95,18 +120,21 @@ module.exports = async ({api, js, waitFor, click, clickText, check, screenshot, 
     await click('[data-approval-panel] [role="option"]:nth-child(2)');
     await complete(cap);
     assert.deepEqual((await api(`/projects/${projectID}`)).rootDirs,[projectRoot]);
-    assert.deepEqual((await api(`/sessions/${sess.id}/command-approvals`)).projectDirs,[extra]);
+    const directories = () => api(`/sessions/${sess.id}/directories`);
+    assert.deepEqual((await directories()).rootDirs,[extra]);
+    assert.deepEqual((await api(`/sessions/${sess.id}/command-approvals`)).projectDirs,[]);
     const reused=await submit('READ');await complete(reused);
     assert.equal(results.at(-1).ok,true,JSON.stringify(results.at(-1)));assert.equal(results.at(-1).execution,'sandbox');
     assert.equal((await api(`/sessions/${sess.id}/approvals`)).approvals.length,0);
     check('session directory grant leaves shared project unchanged and authorizes a later sandboxed read');
     const row=`[data-sidebar="menu-item"]:has([data-session-item-id="${sess.id}"])`;
     await js(`document.querySelector(${q(row)}).scrollIntoView({block:'nearest'})`);
-    await click(`${row} button[aria-label="操作"]`);await clickText('临时授权','[role="menuitem"]');
-    await waitFor(()=>js(`document.querySelector('[data-temporary-directory-grants]')?.textContent.includes(${q(extra)})`),'revocable grant visible');
-    await clickText('撤销临时目录和命令授权');
-    await waitFor(()=>js(`!document.querySelector('[data-temporary-directory-grants]')`),'grant revoked');
-    await click('[data-command-approvals] button[data-slot="dialog-close"]');
+    await click(`${row} button[aria-label="${await label('session.actions')}"]`);
+    await clickText(await label('project.manageDirectories'),'[role="menuitem"]');
+    const remove = (await label('project.removeDirectory')).replace('{name}', path.basename(extra));
+    await click(`[data-project-directory="${extra}"] button[aria-label="${remove}"]`);
+    await clickText(await label('common.save'), '[role="dialog"] button');
+    await waitFor(async () => (await directories()).rootDirs.length === 0, 'session directory revoked');
     const combined=await submit('READ');
     await waitFor(()=>js(`document.querySelector('[data-command-directory-approval]')?.textContent.includes(${q(extra)})`),'combined command and directory approval');
     await screenshot('combined-command-directory-approval');
@@ -114,6 +142,7 @@ module.exports = async ({api, js, waitFor, click, clickText, check, screenshot, 
     await complete(combined);
     assert.equal(results.at(-1).ok,true,JSON.stringify(results.at(-1)));assert.equal(results.at(-1).execution,'sandbox');
     assert.deepEqual((await api(`/sessions/${sess.id}/command-approvals`)).projectDirs,[]);
+    assert.deepEqual((await directories()).rootDirs,[]);
     assert.deepEqual((await api(`/projects/${projectID}`)).rootDirs,[projectRoot]);
     check('revocation clears directory lease; next external command gets one call-scoped confirmation and remains sandboxed');
   } finally {await new Promise(resolve=>provider.close(resolve));fs.rmSync(extra,{recursive:true,force:true});}

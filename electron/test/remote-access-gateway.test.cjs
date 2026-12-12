@@ -397,6 +397,27 @@ test("expanded browser UI changes models through scoped PATCH but cannot change 
  const denied = await request(f.base, f.remotePath("/api/sessions/s1"), {method:"PATCH",cookie:f.cookie,origin:ORIGIN,body:{provider:"configured",model:"model-a",approvalMode:"unrestricted"}});
  assert.equal(denied.status,400);
  assert.equal(f.calls.filter(c=>c.path==="/sessions/s1").length,1);
+ for (const executionModel of [{provider:"configured",model:"edit",reasoningEffort:"low"}, {disabled:true}, {provider:"configured",model:"edit",reasoningEffort:"low",disabled:true}]) {
+   const response = await request(f.base,f.remotePath("/api/sessions/s1"), {method:"PATCH",cookie:f.cookie,origin:ORIGIN,body:{executionModel}});
+   assert.equal(response.status,200);
+   assert.deepEqual(response.json().executionModel,executionModel);
+ }
+ const pair = {provider:"local_agent:antigravity",model:"flash",reasoningEffort:"high",executionModel:{provider:"local_agent:codex",model:"edit",reasoningEffort:"low"}};
+ const update = body => request(f.base,f.remotePath("/api/sessions/s1"), {method:"PATCH",cookie:f.cookie,origin:ORIGIN,body});
+ for (const provider of ["configured", "local_agent:antigravity", "local_agent:codex"]) {
+   for (const executor of ["configured", "local_agent:antigravity", "local_agent:codex"]) {
+     const body = {...pair,provider,executionModel:{...pair.executionModel,provider:executor}};
+     const response = await update(body);
+     assert.equal(response.status,200);
+     assert.deepEqual(response.json().executionModel,body.executionModel);
+   }
+ }
+ assert.equal((await update({provider:"configured",executionModel:pair.executionModel})).status,400);
+ assert.equal((await update({...pair,executionModel:{...pair.executionModel,accountID:"other"}})).status,400);
+ for (const executionModel of [{inherit:true}, {disabled:true,approvalMode:"full"}, {provider:"configured",model:"edit",apiKey:"invalid"}, {provider:"local_agent:codex",model:"edit"}]) {
+   const response = await request(f.base,f.remotePath("/api/sessions/s1"), {method:"PATCH",cookie:f.cookie,origin:ORIGIN,body:{executionModel}});
+   assert.equal(response.status,400);
+ }
 });
 test("application views expose summaries without credentials, env or tool configuration", async t => {
  const f=await fixture(t);

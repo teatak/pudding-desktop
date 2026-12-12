@@ -17,6 +17,8 @@ class BrowserPageLifecycle {
     for(const listener of [...this.listeners]) listener(error);
     return error;
   }
+  // Native teardown can reach the same page through both its contents and window.
+  close(){if(this.error?.code!=='browser_page_closed') this.fail('browser_page_closed');}
   recover(){this.error=null;}
   guard(){if(this.error)throw this.error;}
   lease(){
@@ -33,6 +35,6 @@ class BrowserPageLifecycle {
 const resetTargetsScript=`(() => {
   const state=globalThis[Symbol.for('pudding.page.targets')];
   if(state){state.prefix=Math.random().toString(36).slice(2);state.refs.clear();state.nodes=new WeakMap();state.next=0;}
-  for(const name of ['pudding.page.lastClickTarget','pudding.page.scrollTarget','pudding.browser.upload']) delete globalThis[Symbol.for(name)];
+  for(const name of ['pudding.page.scrollTarget','pudding.browser.upload']) delete globalThis[Symbol.for(name)];
 })()`;
 module.exports={BrowserPageLifecycle,resetTargetsScript};

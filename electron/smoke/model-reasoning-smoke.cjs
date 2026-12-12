@@ -798,6 +798,185 @@ async function run() {
   assert.equal(await evaluate(`document.querySelector('${example} button[aria-pressed="true"]').textContent.trim()`), "Low");
   assert.deepEqual(await evaluate(`document.querySelector('${example}').getBoundingClientRect().toJSON()`), before);
   console.log("PASS selecting effort still works and theme changes preserve selection and layout");
+
+  currentCheck = "orchestration with independent effort and model selections";
+  window.setContentSize(920, 700);
+  await loadFixture("orchestration");
+  await clickSelector(catalogTrigger);
+  const back = "[data-execution-back]";
+  const toggle = '[data-execution-actions] [role="switch"]';
+  const reopenAfterExecutorPick = async () => {
+    await waitFor(`document.querySelector("[data-orchestration]")?.closest("button")?.getAttribute("aria-expanded") === "false"
+      && !document.querySelector("[data-execution-actions]") && !document.querySelector("[data-model-effort-option]")
+      && !window.modelReasoningSmoke.snapshot().pending && document.activeElement?.id === "composer-a"`);
+    await clickSelector(catalogTrigger);
+    await waitFor('document.querySelector("[data-execution-picker]")');
+  };
+  const menuPosition = async () => {
+    await actionablePoint(`document.querySelector('${toggle}')`, false);
+    return evaluate(`["[data-app-floating-content]", '${toggle}'].map(selector => {
+      const { x, y } = document.querySelector(selector).getBoundingClientRect();
+      return [x, y];
+    })`);
+  };
+  const actionBottom = async selector => {
+    const element = `document.querySelector('${selector}')`;
+    await actionablePoint(element, false);
+    return evaluate(`${element}.getBoundingClientRect().bottom`);
+  };
+  const catalogBottom = await actionBottom("[data-execution-picker]");
+  await clickSelector(toggle);
+  assert.ok(Math.abs(await actionBottom(back) - catalogBottom) < 2);
+  await saveScreenshot("execution-model-back.png");
+  await clickSelector(back);
+  assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).patches, []);
+  await clickSelector("[data-execution-picker]");
+  const opus = "anthropic-smoke:claude-opus-4-6";
+  const executorRow = `document.querySelector('[data-model-option="${opus}"]')`;
+  window.webContents.sendInputEvent({ type: "mouseMove", ...await actionablePoint(executorRow, false) });
+  await clickSelector(`[data-model-effort-option="${opus}:low"]`);
+  await reopenAfterExecutorPick();
+  assert.ok(await evaluate('Boolean(document.querySelector("[data-execution-effort]"))'));
+  const initial = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.deepEqual(initial.patches, [{ executionModel: { provider: "anthropic-smoke", model: "claude-opus-4-6", reasoningEffort: "low" } }]);
+  assert.equal(initial.session.reasoningEffort, "max");
+  for (const theme of ["light", "dark"]) {
+    await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
+    await frames();
+    await saveScreenshot(`orchestration-${theme}.png`);
+  }
+  await clickSelector("[data-execution-effort]");
+  assert.ok(Math.abs(await actionBottom(back) - catalogBottom) < 2);
+  await saveScreenshot("execution-effort-back.png");
+  await clickSelector(back);
+  assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).patches, initial.patches);
+  await clickSelector("[data-execution-effort]");
+  await clickButton("Medium");
+  await waitFor('window.modelReasoningSmoke.snapshot().session.executionModel?.reasoningEffort === "medium" && !window.modelReasoningSmoke.snapshot().pending');
+  const independent = await evaluate("window.modelReasoningSmoke.snapshot()");
+  assert.equal(independent.preferences[opus], "max");
+  assert.equal(independent.preferences["execution:" + opus], "medium");
+  await clickSelector(catalogTrigger);
+  await clickSelector("[data-execution-picker]");
+  await clickSelector('[data-model-source="google-smoke"]');
+  await evaluate("window.modelReasoningSmoke.respond({ failNext: true })");
+  await clickSelector('[data-model-option="google-smoke:gemini-3.1-pro-preview"]');
+  await waitFor("window.modelReasoningSmoke.snapshot().patches.length === " + (independent.patches.length + 1) + " && !window.modelReasoningSmoke.snapshot().pending");
+  assert.ok(await evaluate('Boolean(document.querySelector("[data-execution-back]"))'));
+  assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().session.executionModel"), independent.session.executionModel);
+  await clickSelector('[data-model-option="google-smoke:gemini-3.1-pro-preview"]');
+  await waitFor('window.modelReasoningSmoke.snapshot().session.executionModel?.provider === "google-smoke" && !window.modelReasoningSmoke.snapshot().pending');
+  await reopenAfterExecutorPick();
+  assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).selection, initial.selection);
+  const beforePause = await evaluate("window.modelReasoningSmoke.snapshot().session.executionModel");
+  const beforeToggle = await menuPosition();
+  await clickSelector(toggle);
+  await waitFor('!document.querySelector("[data-orchestration]") && window.modelReasoningSmoke.snapshot().session.executionModel?.disabled && !window.modelReasoningSmoke.snapshot().pending');
+  assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().session.executionModel"), { ...beforePause, disabled: true });
+  assert.deepEqual(await menuPosition(), beforeToggle);
+  await clickSelector(toggle);
+  await waitFor('document.querySelector("[data-orchestration]") && !window.modelReasoningSmoke.snapshot().pending');
+  assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().session.executionModel"), beforePause);
+  assert.deepEqual(await menuPosition(), beforeToggle);
+  assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).selection, initial.selection);
+  console.log("PASS executor picks close on success, remain open on failure, and preserve bottom navigation, efforts and off/on");
+
+  currentCheck = "two same-brand model icons";
+  await loadFixture("deepseek-pair");
+  await clickSelector(catalogTrigger);
+  const singlePosition = await menuPosition();
+  await clickSelector("[data-execution-picker]");
+  await clickSelector('[data-model-option="buzzhive-smoke:deepseek-v4-pro"]');
+  await reopenAfterExecutorPick();
+  const checkMarks = async () => {
+    const marks = await evaluate(`Array.from(document.querySelectorAll('[data-orchestration] [data-brand-icon="deepseek"]'), icon => icon.getBoundingClientRect().toJSON())`);
+    const button = await evaluate('document.querySelector(".pudding-composer-model-picker").getBoundingClientRect().toJSON()');
+    assert.equal(marks.length, 2);
+    assert.ok(marks[0].height > 0 && marks[0].height === marks[1].height && marks[0].top === marks[1].top && marks[0].right < marks[1].left, JSON.stringify(marks));
+    assert.ok(marks[0].left >= button.left && marks[1].right <= button.right);
+    return button.width;
+  };
+  const fullWidth = await checkMarks();
+  const doublePosition = await menuPosition();
+  await saveScreenshot("orchestration-deepseek.png", true);
+  await evaluate('document.querySelector("#composer-a").parentElement.style.containerType = "inline-size"');
+  await frames();
+  assert.ok(await checkMarks() < fullWidth);
+  await evaluate('document.querySelector("#composer-a").parentElement.style.containerType = ""');
+  await frames();
+  await clickSelector(toggle);
+  await waitFor('!document.querySelector("[data-orchestration]") && !window.modelReasoningSmoke.snapshot().pending');
+  await saveScreenshot("orchestration-deepseek-off.png", true);
+  assert.deepEqual(await menuPosition(), doublePosition);
+  await clickSelector(catalogTrigger);
+  await waitFor('!document.querySelector("[data-execution-actions]")');
+  await clickSelector(catalogTrigger);
+  assert.deepEqual(await menuPosition(), singlePosition);
+  console.log("PASS same-brand planning and execution icons are aligned and separated");
+
+  currentCheck = "Antigravity planning with a dedicated Codex executor";
+  await loadFixture("local-agent-pair");
+  await clickSelector(catalogTrigger);
+  await clickSelector('[data-model-source="local_agent:antigravity"]');
+  await clickSelector('[data-model-option="local_agent:antigravity:flash"]');
+  await waitFor('window.modelReasoningSmoke.snapshot().session.model === "flash" && !window.modelReasoningSmoke.snapshot().pending');
+  await clickSelector(catalogTrigger);
+  await clickSelector("[data-execution-picker]");
+  await clickSelector('[data-model-source="local_agent:codex"]');
+  await clickSelector('[data-model-option="local_agent:codex:fixture-model"]');
+  await reopenAfterExecutorPick();
+  const pair = await evaluate("window.modelReasoningSmoke.snapshot().session");
+  assert.equal(pair.provider, "local_agent:antigravity");
+  assert.equal(pair.reasoningEffort, "high");
+  assert.deepEqual(pair.executionModel, { provider: "local_agent:codex", model: "fixture-model", reasoningEffort: "low" });
+  const [plannerLabel, executorLabel] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
+    ["picker.planner", "picker.executor"].map(key => translate(key)))`);
+  const pairTrigger = 'document.querySelector("[data-orchestration]").closest("button")';
+  const roleLines = () => evaluate(`${pairTrigger}.getAttribute("aria-label").split("\\n").slice(-2)`);
+  const codexModel = "Codex · Codex fixture model";
+  const [planLine, workLine] = await roleLines();
+  assert.ok(planLine.startsWith(`${plannerLabel} · Antigravity · ACP Flash`), planLine);
+  assert.ok(workLine.startsWith(`${executorLabel} · ${codexModel}`), workLine);
+  assert.ok(await evaluate('document.querySelector(\'[data-model-option="local_agent:antigravity:orchestrator"]\').disabled'));
+  await saveScreenshot("orchestration-agy-codex.png");
+  await clickSelector("[data-execution-picker]");
+  await saveScreenshot("orchestration-agy-codex-back.png");
+  await clickSelector(back);
+  assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).session.executionModel, pair.executionModel);
+  await clickSelector(toggle);
+  await waitFor('!document.querySelector("[data-orchestration]") && window.modelReasoningSmoke.snapshot().session.executionModel?.disabled');
+  assert.equal(await evaluate('document.querySelector(\'[data-model-option="local_agent:antigravity:orchestrator"]\').disabled'), false);
+  console.log("PASS Antigravity → Codex, independent efforts and native Orchestrator exclusion");
+
+  currentCheck = "change either role without resetting the other";
+  await clickSelector(toggle);
+  await waitFor('document.querySelector("[data-orchestration]") && !window.modelReasoningSmoke.snapshot().pending');
+  await clickSelector('[data-model-source="local_agent:codex"]');
+  await clickSelector('[data-model-option="local_agent:codex:fixture-model"]');
+  await waitFor('window.modelReasoningSmoke.snapshot().session.provider === "local_agent:codex" && !window.modelReasoningSmoke.snapshot().pending');
+  assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).session.executionModel, pair.executionModel);
+  window.webContents.sendInputEvent({ type: "mouseMove", ...await actionablePoint(pairTrigger, false) });
+  await waitFor('document.querySelector(\'[role="tooltip"]\')?.textContent.includes(' + JSON.stringify(executorLabel) + ')');
+  const tooltipLines = await evaluate(`document.querySelector('[role="tooltip"]').textContent.split("\\n").slice(-2)`);
+  assert.deepEqual(tooltipLines, await roleLines());
+  assert.ok(tooltipLines[0].startsWith(`${plannerLabel} · ${codexModel} · `), tooltipLines[0]);
+  assert.equal(tooltipLines[1], workLine);
+  await saveScreenshot("handoff-codex-tooltip.png");
+  await clickSelector(catalogTrigger);
+  await clickSelector("[data-execution-picker]");
+  await clickSelector('[data-model-source="local_agent:antigravity"]');
+  await clickSelector('[data-model-option="local_agent:antigravity:pro"]');
+  await waitFor('window.modelReasoningSmoke.snapshot().session.executionModel.model === "pro" && !window.modelReasoningSmoke.snapshot().pending');
+  await reopenAfterExecutorPick();
+  const [, agyLine] = await roleLines();
+  assert.ok(agyLine.startsWith(`${executorLabel} · Antigravity · ACP Pro`), agyLine);
+  await clickSelector('[data-model-source="local_agent:antigravity"]');
+  assert.equal(await evaluate(`document.querySelector('[data-model-option="local_agent:antigravity:pro"]').disabled`), true);
+  await clickSelector('[data-model-source="anthropic-smoke"]');
+  await clickSelector(`[data-model-option="${opus}"]`);
+  await waitFor('window.modelReasoningSmoke.snapshot().session.provider === "anthropic-smoke" && !window.modelReasoningSmoke.snapshot().pending');
+  assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).session.executionModel.provider, "local_agent:antigravity");
+  console.log("PASS Codex → Codex, Codex → AGY and API → AGY with independent role capabilities");
 }
 
 async function openProfileMenu() {
@@ -1033,13 +1212,20 @@ function frames() {
   return evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
 }
 
-async function saveScreenshot(filename) {
+async function saveScreenshot(filename, pickerOnly = false) {
   const dir = process.env.PUDDING_REASONING_SMOKE_OUTPUT;
   if (!dir) return;
   await evaluate(`Promise.all(document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity).map((animation) => animation.finished.catch(() => {})))`);
   await frames();
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, filename), (await window.webContents.capturePage()).toPNG());
+  const bounds = pickerOnly ? await evaluate(`(() => {
+    const menu = document.querySelector("[data-execution-actions]").getBoundingClientRect();
+    const trigger = document.querySelector(".pudding-composer-model-picker").getBoundingClientRect();
+    const x = Math.max(0, Math.floor(Math.min(menu.left, trigger.left)) - 12);
+    const y = Math.floor(menu.top) - 4;
+    return { x, y, width: Math.ceil(Math.max(menu.right, trigger.right)) - x + 12, height: Math.ceil(trigger.bottom) - y + 8 };
+  })()`) : undefined;
+  fs.writeFileSync(path.join(dir, filename), (await window.webContents.capturePage(bounds)).toPNG());
 }
 
 async function waitFor(expression) {

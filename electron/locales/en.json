@@ -37,6 +37,7 @@
   "quitApp": "Quit {app}",
   "file": "File",
   "newSession": "New Conversation",
+  "reopenBrowserTab": "Reopen Closed Browser Tab",
   "searchSessions": "Search Conversations…",
   "searchConversation": "Search This Conversation…",
   "closeWindow": "Close Window",

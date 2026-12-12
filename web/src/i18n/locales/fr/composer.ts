@@ -61,7 +61,7 @@ export default {
   "composer.projectApproval.ask": "Demander",
   "composer.projectApproval.ask.desc": "Autorise les lectures de projet à faible risque ; demande confirmation avant les écritures et l’exécution de commandes.",
   "composer.projectApproval.auto": "Automatique",
-  "composer.projectApproval.auto.desc": "Les lectures ainsi que les écritures et commandes à faible risque sont autorisées automatiquement. Les autres écritures, suppressions et commandes nécessitent une approbation.",
+  "composer.projectApproval.auto.desc": "Pudding autorise automatiquement les actions à faible risque. Le modèle actuel peut approuver chaque suppression ou commande hors du bac à sable. Vous décidez pour le reste et pour l’accès aux dossiers et aux applications.",
   "composer.projectApproval.full": "Accès complet",
   "composer.projectApproval.full.desc": "Les opérations sur les fichiers et les commandes s’exécutent sans approbation individuelle ; les commandes contournent l’environnement isolé. Le premier accès à une application et les copies hors des dossiers autorisés nécessitent toujours une approbation.",
   "composer.backgroundProcessesCount": "{count} tâches de fond",

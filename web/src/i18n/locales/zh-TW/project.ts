@@ -219,6 +219,7 @@ export default {
   "project.browserUnsavedCloseTitle": "關閉未儲存的檔案？",
   "project.browserUnsupportedFile": "暫不支援預覽此檔案類型。",
   "project.browserZoomFit": "符合視窗大小",
+  "project.browserZoomFitWidth": "符合視窗寬度",
   "project.browserZoomIn": "放大",
   "project.browserZoomOut": "縮小",
   "project.browserZoomReset": "恢復至 100%",

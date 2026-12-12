@@ -37,6 +37,7 @@
   "quitApp": "Salir de {app}",
   "file": "Archivo",
   "newSession": "Nueva conversación",
+  "reopenBrowserTab": "Volver a abrir la pestaña cerrada del navegador",
   "searchSessions": "Buscar conversaciones…",
   "searchConversation": "Buscar en esta conversación…",
   "closeWindow": "Cerrar ventana",

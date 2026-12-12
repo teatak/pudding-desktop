@@ -61,7 +61,7 @@ export default {
   "composer.projectApproval.ask": "Nachfragen",
   "composer.projectApproval.ask.desc": "Erlaubt risikoarme Lesezugriffe auf das Projekt; fragt vor Schreibzugriffen und Befehlsausführungen nach.",
   "composer.projectApproval.auto": "Automatisch",
-  "composer.projectApproval.auto.desc": "Lesezugriffe sowie risikoarme Schreibzugriffe und Befehle sind automatisch erlaubt. Andere Schreibzugriffe, Löschungen und Befehle erfordern eine Freigabe.",
+  "composer.projectApproval.auto.desc": "Pudding erlaubt risikoarme Aktionen automatisch. Das aktuelle Modell kann auch Löschungen und Befehle außerhalb der Sandbox einzeln genehmigen. Alles Weitere sowie Ordner- und App-Zugriffe bestätigst du selbst.",
   "composer.projectApproval.full": "Vollzugriff",
   "composer.projectApproval.full.desc": "Dateioperationen und Befehle erfolgen ohne einzelne Freigabe; Befehle umgehen die Sandbox. Der erste App-Zugriff und Kopien außerhalb autorisierter Ordner erfordern weiterhin eine Freigabe.",
   "composer.backgroundProcessesCount": "{count} Hintergrund Aufgaben",

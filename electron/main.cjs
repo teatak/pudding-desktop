@@ -890,6 +890,12 @@ function updateApplicationMenu() {
       label: nativeMenuText("searchSessions"),
       click: () => sendDesktopMenuCommand("search-sessions"),
     },
+    {
+      id: "reopen-browser-tab",
+      accelerator: "CmdOrCtrl+Shift+T",
+      label: nativeMenuText("reopenBrowserTab"),
+      click: () => sendDesktopMenuCommand("reopen-browser-tab"),
+    },
     { type: "separator" },
     { label: nativeMenuText("closeWindow"), role: "close" },
   ];
@@ -2323,7 +2329,7 @@ ipcMain.handle("pudding:browser:list-tabs", (event, request) => {
 
 ipcMain.handle("pudding:browser:close-session", (event, request) => {
   assertTrustedSender(event);
-  browserHost.closeSession(request || {});
+  return browserHost.closeSession(request || {});
 });
 
 ipcMain.handle("pudding:browser:close-tab", (event, request) => {

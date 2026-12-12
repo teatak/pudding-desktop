@@ -23,6 +23,31 @@ const DEFAULT_SESSION_STATE: WorkspaceSessionUIState = {
   project: { activeTab: "project", tabOrder: [] },
 };
 const workspaceStore = createStore(() => ({ sessions: readSessionStates(), activeSessionID: "" }));
+// Closed URLs can contain private query strings. Never put them in persisted workspace UI.
+type ClosedBrowserTab = { url: string; position: number };
+const closedBrowserTabs = new Map<string, ClosedBrowserTab[]>();
+
+export function rememberClosedBrowserTab(sessionID: string, tabID: string, url: string) {
+  const position = getWorkspaceSessionUI(sessionID).tabOrder.indexOf(browserWorkspaceTabKey(tabID));
+  const entries = closedBrowserTabs.get(sessionID) || [];
+  entries.push({ url, position });
+  if (entries.length > 10) entries.shift();
+  closedBrowserTabs.set(sessionID, entries);
+}
+
+export function lastClosedBrowserTab(sessionID: string) {
+  return closedBrowserTabs.get(sessionID)?.at(-1);
+}
+
+export function finishBrowserTabRestore(sessionID: string, entry: ClosedBrowserTab, tabID: string) {
+  const entries = closedBrowserTabs.get(sessionID);
+  if (entries) closedBrowserTabs.set(sessionID, entries.filter(item => item !== entry));
+  if (entry.position < 0) return;
+  const key = browserWorkspaceTabKey(tabID);
+  const order = getWorkspaceSessionUI(sessionID).tabOrder.filter(item => item !== key);
+  order.splice(entry.position, 0, key);
+  setWorkspaceTabOrder(sessionID, order);
+}
 const openListeners = new Set<(sessionID: string) => void>();
 // Explicit resource opens can leave a content-only surface for its conversation.
 // Background tab updates never request navigation.
@@ -38,6 +63,7 @@ export function getWorkspaceSessionUI(sessionID: string): WorkspaceSessionUIStat
   return workspaceStore.getState().sessions[sessionID] || DEFAULT_SESSION_STATE;
 }
 export function discardWorkspaceSession(sessionID: string) {
+  closedBrowserTabs.delete(sessionID);
   workspaceStore.setState(state => {
     const sessions = { ...state.sessions };
     delete sessions[sessionID];

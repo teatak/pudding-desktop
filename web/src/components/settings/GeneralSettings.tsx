@@ -248,6 +248,7 @@ export function GeneralSettings({
       queryClient.setQueryData(queryKeys.settings(), response);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.settings() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.providers() }),
         queryClient.invalidateQueries({ queryKey: ["session"] }),
       ]);
     },

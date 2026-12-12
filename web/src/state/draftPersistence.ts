@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { approvalMode, attachment, contentPart, localFolder, projectReference } from "@/contracts/api";
+import { approvalMode, attachment, contentPart, executionModel, localFolder, projectReference } from "@/contracts/api";
 import { studioReferenceSchema } from "@/lib/studioReferences";
 import { useOverlayStore, type PendingUserMessage } from "@/state/overlayStore";
 import { apiURL } from "@/state/apiBase";
@@ -12,6 +12,7 @@ const uploadedAttachment = z.object({
   status: z.literal("uploaded"), attachment,
 });
 const savedContent = z.object({
+  executionModel: executionModel.optional(),
   text: z.string(),
   attachments: z.array(uploadedAttachment),
   localFolders: z.array(localFolder),
@@ -25,6 +26,7 @@ const savedDraft = savedContent.extend({ submission: z.object({
   clientRequestID: z.string().min(1), clientMessageID: z.string().min(1),
   input: z.object({
     text: z.string(), parts: z.array(contentPart), provider: z.string(), model: z.string(),
+    executionModel: executionModel.optional(),
     approvalMode: approvalMode.optional(), projectID: z.string().optional(), widgetDraft: z.string().optional(),
     reasoningEffort: z.string(), title: z.string(),
   }),
@@ -54,6 +56,7 @@ function projectContent(draft: Content): SavedContent {
     project_reference: new Set(projectReferences.map((item) => item.id)),
   };
   return savedContent.parse({
+    ...("executionModel" in draft && { executionModel: draft.executionModel }),
     text: draft.text, attachments, localFolders: draft.localFolders, projectReferences,
     studioReferences: "studioReferences" in draft ? draft.studioReferences : [],
     partOrder: draft.partOrder.filter((item) => remaining[item.type].has(item.id)),
@@ -61,7 +64,7 @@ function projectContent(draft: Content): SavedContent {
 }
 
 function hasContent(draft: SavedContent) {
-  return draft.text !== "" || draft.attachments.length > 0 || draft.localFolders.length > 0 ||
+  return !!draft.executionModel || draft.text !== "" || draft.attachments.length > 0 || draft.localFolders.length > 0 ||
     draft.projectReferences.length > 0 || draft.studioReferences.length > 0;
 }
 
@@ -87,6 +90,9 @@ function encodeDraft(draft: DraftContent | undefined) {
 // matching entries after JSON decoding so unchanged retries keep their IDs and
 // acknowledgements still remove only the content actually submitted.
 function relinkSnapshot(current: SavedContent, snapshot: SavedContent) {
+  if (current.executionModel && JSON.stringify(snapshot.executionModel) === JSON.stringify(current.executionModel)) {
+    snapshot.executionModel = current.executionModel;
+  }
   const share = <T,>(items: T[], previous: T[]) => {
     const matches = new Map(items.map((item) => [JSON.stringify(item), item]));
     return previous.map((item) => matches.get(JSON.stringify(item)) ?? item);

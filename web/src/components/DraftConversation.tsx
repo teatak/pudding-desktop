@@ -382,14 +382,17 @@ export async function submitDraftConversation({
   if (!provider || !model) throw new APIError(400, "no_model");
   // Creation retries resolve to the current canonical session, including when
   // the first response was lost. Never delete it to roll back a transport error.
-  let created = await createSession(token, { clientRequestID, title, provider, model, projectID, approvalMode: input.approvalMode });
+  let created = await createSession(token, { clientRequestID, title, provider, model, projectID, approvalMode: input.approvalMode, executionModel: input.executionModel });
   cacheCreatedSession(queryClient, created);
   const modelChanged = created.provider !== provider || created.model !== model || (created.reasoningEffort || "") !== reasoningEffort;
   const approvalChanged = input.approvalMode !== undefined && input.approvalMode !== created.approvalMode;
+  const executionChanged = input.executionModel && JSON.stringify(created.executionModel) !== JSON.stringify(input.executionModel);
+  const localExecutor = input.executionModel && "provider" in input.executionModel && input.executionModel.provider.startsWith("local_agent:");
   const needsCodeMode = widgetDraft && created.activeMode !== "code";
-  if (modelChanged || approvalChanged || needsCodeMode) {
+  if (modelChanged || approvalChanged || needsCodeMode || executionChanged) {
     created = await updateSession(token, created.id, {
-      ...(modelChanged ? { provider, model, reasoningEffort } : {}),
+      ...(executionChanged ? { executionModel: input.executionModel } : {}),
+      ...(modelChanged || (executionChanged && localExecutor) ? { provider, model, reasoningEffort } : {}),
       ...(approvalChanged ? { approvalMode: input.approvalMode } : {}),
       ...(needsCodeMode ? { activeMode: "code", modeLease: "session" } as const : {}),
     });
@@ -586,6 +589,9 @@ function DraftComposer({
   const capabilities = useClientCapabilities();
   const draft = useDraftStore((state) => state.drafts[draftKey] || emptyDraftContent);
   const { text: draftText, attachments, localFolders, partOrder } = draft;
+  const allowExecution = Boolean(projectID && !widgetDraft && capabilities.modelSettings);
+  const executionModel = allowExecution ? draft.executionModel : undefined;
+  const setExecutionModel = useDraftStore((state) => state.setExecutionModel);
   const setAttachments = useDraftStore((state) => state.setAttachments);
   const setLocalFolders = useDraftStore((state) => state.setLocalFolders);
   const setPartOrder = useDraftStore((state) => state.setPartOrder);
@@ -809,6 +815,7 @@ function DraftComposer({
           title: "",
           provider: modelValue.provider,
           model: modelValue.model,
+          executionModel,
           projectID,
           approvalMode: capabilities.configuration ? approvalMode : undefined,
         });
@@ -1126,13 +1133,14 @@ function DraftComposer({
       const submission = useDraftStore.getState().prepareSubmission(draftKey, {
         text, parts: buildDraftSubmitParts(text, attachmentItemsToSubmit, localFoldersToSubmit, partOrder),
         provider: modelValue.provider!, model: modelValue.model!, projectID, widgetDraft,
+        executionModel,
         approvalMode: capabilities.configuration ? approvalMode : undefined,
         reasoningEffort: activeReasoningEffort,
         title: widgetDraft ? t(isNewWidgetDraftTarget(widgetDraft) ? "studio.newTitle" : "studio.editDraftTitle") : "",
       });
       submitMutation.mutate(submission);
     },
-    [approvalMode, capabilities.configuration, activeReasoningEffort, attachments, draftKey, localFolders, modelReady, modelValue, partOrder, projectID, submitMutation, submitPending, t, widgetDraft],
+    [approvalMode, capabilities.configuration, activeReasoningEffort, attachments, draftKey, executionModel, localFolders, modelReady, modelValue, partOrder, projectID, submitMutation, submitPending, t, widgetDraft],
   );
 
   useEffect(() => {
@@ -1310,6 +1318,9 @@ function DraftComposer({
                 className="ml-auto min-w-0"
                 token={token}
                 value={modelValue}
+                allowExecution={allowExecution}
+                executionValue={executionModel}
+                onExecutionChange={(next) => setExecutionModel(draftKey, next)}
                 reasoningValue={reasoningEffort}
                 onChange={onModelValueChange}
                 onAfterClose={focusTextarea}

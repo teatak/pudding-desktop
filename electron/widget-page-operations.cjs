@@ -41,7 +41,7 @@ async function operateWidgetGuest(sender, guest, widgetSession, input) {
       case 'type': {
         const expectation = await evaluateJSON(slot, typePrepareScript(input));
         if (expectation.isContentEditable) await performContentEditableInput(slot, input, expectation);
-        else await evaluateJSON(slot, typeTargetInputScript(input), { userGesture: true });
+        else await evaluateJSON(slot, typeTargetInputScript(input, expectation), { userGesture: true });
         const result = await evaluateJSON(slot, typeResultScript(input, 'target', expectation));
         if (!result.matchesExpected) throw new Error('Widget input did not retain the requested text; observe before retrying');
         return { delivered: true };

@@ -24,15 +24,22 @@ function errorLine(error: unknown) {
 export function formatBrowserControlTree(output: unknown) {
   if (!isRecord(output) || !isRecord(output.observation)) return "";
   const observation = output.observation;
+  const table = observation.table;
+  if (isRecord(table) && Array.isArray(table.rows)) {
+    const rows = [table.headers, ...table.rows].filter(Array.isArray).filter(row => row.length);
+    return [line(table.name), ...rows.map(row => row.join("\t"))].filter(Boolean).join("\n");
+  }
   const nodes = records(observation.controlTree);
-  if (!nodes.length) return typeof observation.text === "string" ? observation.text : "";
+  const body = typeof observation.text === "string" ? observation.text : "";
+  if (!nodes.length) return body;
   const elements = new Map(records(observation.elements).map(element => [element.index, element]));
-  return nodes.map(({ depth, role, name, elementIndex }) => {
+  const tree = nodes.map(({ depth, role, name, elementIndex }) => {
     const element = elements.get(elementIndex);
     const text = line(indexLabel(elementIndex), role || element?.role || element?.tag,
       name || element?.accessibleName || element?.ariaLabel || element?.text, element?.value, element?.ref);
     return "  ".repeat(typeof depth === "number" ? Math.min(nodes.length, Math.max(0, depth)) : 0) + text.replace(/\s+/g, " ");
   }).join("\n");
+  return observation.query && body ? tree + "\n\n" + body : tree;
 }
 
 function elementTree(value: unknown): string[] {

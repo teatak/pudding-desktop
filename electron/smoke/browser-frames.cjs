@@ -9,7 +9,7 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   const ready=frame=>waitUntil(()=>frame.executeJavaScript('document.readyState !== "loading" && Boolean(document.body)'));
   const crossURL = pageBaseURL.replace('127.0.0.1', 'localhost') + '/one';
   await contents.executeJavaScript(`document.body.innerHTML = '<h1>Parent</h1><div id="frame-host"><iframe id="cross" slot="frame" style="margin:70px;border:8px solid; width:450px;height:350px;transform:scale(.8);transform-origin:top left" src="${crossURL}"></iframe></div>';
-    document.querySelector('#frame-host').attachShadow({mode:'open'}).innerHTML='<div id="frame-wrapper"><slot name="frame"></slot></div>'; void 0;`);
+    document.querySelector('#frame-host').attachShadow({mode:'open'}).innerHTML='<form id="frame-wrapper"><input type="hidden" name="parentElement"><slot name="frame"></slot></form>'; void 0;`);
   await waitUntil(() => contents.mainFrame.frames.some(f => f.url === crossURL));
   let child = contents.mainFrame.frames.find(f => f.url === crossURL);
   await ready(child);
@@ -22,8 +22,15 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   const framed = {...target, frameID};
   const details = await host.observe(framed);
   assert.equal(details.coordinateSpace, 'frame_viewport_css_pixels');
+  assert.doesNotMatch(observed.text, /Frame button/);
+  assert.ok(details.text.includes('Frame button'));
+  const framePage = await host.observe({...framed, textMode:'viewport', textOffset:6, maxTextChars:6});
+  assert.equal(framePage.text, 'button');
+  assert.equal(framePage.frameID, frameID);
   const button = details.elements.find(el => el.text === 'Frame button');
   assert.ok(button.ref);
+  const match = await host.observe({...framed, include:'controls', query:'frame button'});
+  assert.deepEqual(match.elements.map(el => el.ref), [button.ref]);
   await child.executeJavaScript(`document.querySelector('#go').onmouseenter=e=>{document.querySelector('#result').textContent=e.isTrusted?'hovered':'synthetic'}; void 0;`);
   await window.webContents.executeJavaScript('document.querySelector("#host-composer").focus(); void 0');
   await host.hover({...framed, selector:button.ref});
@@ -101,6 +108,16 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   const popupObserved = await host.observe(popupTarget);
   assert.equal(popupObserved.windowID, windowID);
   assert.equal(host.listTabs(target).tabs.length, tabCount);
+  // A live debugger disconnect must invalidate the old controls, not close the popup.
+  const oldSend = popupObserved.elements.find(el=>el.selector==='#send').ref;
+  const interrupted = assert.rejects(host.wait({...popupTarget, condition:'visible', selector:'#never-created'}),
+    {code:'browser_debugger_detached'});
+  popup.webContents.debugger.detach();
+  await interrupted;
+  const reconnected = await host.observe(popupTarget);
+  assert.notEqual(reconnected.elements.find(el=>el.selector==='#send').ref, oldSend);
+  await assert.rejects(host.click({...popupTarget, selector:oldSend}), /target reference expired/);
+  assert.deepEqual(await contents.executeJavaScript('window.messages'), []);
   window.focus();
   await host.type({...popupTarget, selector:'#value', text:'popup message'});
   assert.equal(window.isFocused(), true, 'popup automation restores the original native window');
@@ -145,6 +162,7 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   await popup.webContents.executeJavaScript(`window.onbeforeunload=e=>{e.preventDefault();e.returnValue=''}; void 0;`);
   await assert.rejects(host.closeTab(popupTarget), {code:'browser_close_cancelled'});
   assert.equal(host.getSlot(popupTarget).webContents.isDestroyed(), false);
+  assert.equal((await host.observe(popupTarget)).windowID, windowID, 'cancelled close keeps the popup operable');
   await popup.webContents.executeJavaScript('window.onbeforeunload=null');
   await host.closeTab(popupTarget);
   assert.equal((await host.observe(target)).windows.length, 0);
@@ -163,7 +181,7 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   await waitUntil(()=>host.listWindows(host.getSlot(target)).length===1);
   const detachedID = host.listWindows(host.getSlot(target))[0].windowID;
   const detachedWindow = host.getSlot({...target,windowID:detachedID}).popupWindow;
-  host.closeSession(target);
+  await host.closeSession(target);
   assert.equal(detachedWindow.isDestroyed(), true, 'session cleanup also releases noopener windows');
   console.log('Cross-origin OOPIF, cross-navigation waits, frame/popup hover, new-target waits, popup lifecycle, isolation and cancellation passed');
 };

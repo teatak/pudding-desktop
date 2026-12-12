@@ -22,6 +22,7 @@ export function buildSessionSearchResults(
     }
   }
 
+  const seen = new Set<string>();
   return sessions
     .map((session): SessionSearchResult | null => {
       const project = session.projectID ? projectByID.get(session.projectID) : undefined;
@@ -56,6 +57,11 @@ export function buildSessionSearchResults(
         return left.score - right.score;
       }
       return sessionActivityTime(right.session) - sessionActivityTime(left.session);
+    })
+    .filter(({ session }) => {
+      if (seen.has(session.id)) return false;
+      seen.add(session.id);
+      return true;
     });
 }
 
@@ -86,6 +92,6 @@ function containsSessionSearchTerms(text: string, terms: string[]) {
   return terms.length > 0 && terms.every((term) => text.includes(term));
 }
 
-function sessionActivityTime(session: Session) {
+export function sessionActivityTime(session: Session) {
   return new Date(session.lastActivityAt || session.updatedAt || session.createdAt).getTime();
 }

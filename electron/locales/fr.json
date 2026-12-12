@@ -37,6 +37,7 @@
   "quitApp": "Quitter {app}",
   "file": "Fichier",
   "newSession": "Nouvelle conversation",
+  "reopenBrowserTab": "Rouvrir l’onglet fermé du navigateur",
   "searchSessions": "Rechercher des conversations…",
   "searchConversation": "Rechercher dans cette conversation…",
   "closeWindow": "Fermer la fenêtre",

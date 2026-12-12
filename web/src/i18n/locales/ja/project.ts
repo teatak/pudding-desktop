@@ -219,6 +219,7 @@ export default {
   "project.browserUnsavedCloseTitle": "保存されていないファイルを閉じる?",
   "project.browserUnsupportedFile": "このファイルタイプはまだ閲覧できません.",
   "project.browserZoomFit": "ウィンドウに合わせる",
+  "project.browserZoomFitWidth": "幅に合わせる",
   "project.browserZoomIn": "拡大",
   "project.browserZoomOut": "縮小",
   "project.browserZoomReset": "100% にリセットする",

@@ -154,6 +154,23 @@ test("editing a failed submission after restart creates a new message ID", () =>
   assert.notEqual(state().prepareSubmission("a").clientMessageID, sent.clientMessageID);
 });
 
+test("a project draft keeps its executor across reload and clears only the submitted selection", () => {
+  const executionModel = { provider: "work", model: "edit", reasoningEffort: "medium" };
+  draftState().setExecutionModel("project", executionModel);
+  restart();
+  assert.deepEqual(draftState().drafts.project.executionModel, executionModel);
+  draftState().prepareSubmission("project", { ...input(), projectID: "demo", executionModel });
+  restart();
+  const restored = draftState().drafts.project.submission;
+  assert.deepEqual(restored.input.executionModel, executionModel);
+  draftState().acknowledgeSubmission("project", restored);
+  assert.equal(draftState().drafts.project.executionModel, undefined);
+  const pending = draftState().prepareSubmission("project", { ...input(), projectID: "demo" });
+  draftState().setExecutionModel("project", executionModel);
+  draftState().acknowledgeSubmission("project", pending);
+  assert.deepEqual(draftState().drafts.project.executionModel, executionModel);
+});
+
 test("new-conversation retry preserves both IDs and retains later edits on success", () => {
   draftState().setText("chat", "send this"); draftState().setAttachments("chat", [uploaded("sent")]);
   const sent = draftState().prepareSubmission("chat", input());

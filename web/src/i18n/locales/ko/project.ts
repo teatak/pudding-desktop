@@ -219,6 +219,7 @@ export default {
   "project.browserUnsavedCloseTitle": "저장되지 않은 파일을 닫으세요?",
   "project.browserUnsupportedFile": "이 파일 타입은 아직 미리 볼 수 없습니다.",
   "project.browserZoomFit": "창에 맞추기",
+  "project.browserZoomFitWidth": "너비에 맞추기",
   "project.browserZoomIn": "확대",
   "project.browserZoomOut": "축소",
   "project.browserZoomReset": "100%로 다시 설정",

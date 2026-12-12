@@ -219,6 +219,7 @@ export default {
   "project.browserUnsavedCloseTitle": "关闭未保存的文件？",
   "project.browserUnsupportedFile": "暂不支持预览此文件类型。",
   "project.browserZoomFit": "适应窗口",
+  "project.browserZoomFitWidth": "适应宽度",
   "project.browserZoomIn": "放大",
   "project.browserZoomOut": "缩小",
   "project.browserZoomReset": "恢复到 100%",
