@@ -61,7 +61,9 @@ test("unsupported planning models let users pause an active handoff and preserve
   const orchestrator = { id: "gemini-pro-orchestrator-neon", displayName: "Orchestrator (Neon)", reasoningOptions: [], defaultReasoning: "" };
   const pausedExecutor = { provider: profile.id, model: profile.models[0].id, reasoningEffort: "high", disabled: true as const };
   const changeExecution = t.mock.fn();
-  client.setQueryData(queryKeys.providers(), { providers: [profile] });
+  client.setQueryData(queryKeys.providers(), { providers: [{ ...profile, models: [
+    ...profile.models, { id: "text-only", capabilities: { tools: false } }, { id: "retired", unavailable: true },
+  ] }] });
   client.setQueryData(queryKeys.localAgentCatalog(), {
     status: "ready", image: true, audio: false, embeddedContext: false, models: [flash, orchestrator],
   });
@@ -112,6 +114,16 @@ test("unsupported planning models let users pause an active handoff and preserve
   assert.equal(toggle()?.getAttribute("aria-checked"), "false");
   await act(() => toggle()!.click());
   assert.deepEqual(changeExecution.mock.calls.map(call => call.arguments), [[{ ...pausedExecutor, disabled: undefined }]]);
+  assert.ok(document.querySelector(`[data-model-option="${provider}:${flash.id}"]`));
+  assert.equal(document.querySelector(`[data-model-option="${provider}:${orchestrator.id}"]`), null);
+
+  await act(() => executionPicker()!.click());
+  assert.ok(document.querySelector('[data-model-option="fixture:fixture-model"]'));
+  assert.equal(document.querySelector('[data-model-option="fixture:text-only"]'), null);
+  const retired = document.querySelector<HTMLButtonElement>('[data-model-option="fixture:retired"]');
+  assert.equal(retired?.disabled, true);
+  assert.ok(retired?.textContent?.includes(translate("models.unavailable")));
+  await act(() => footer().querySelector<HTMLButtonElement>("[data-execution-back]")!.click());
 
   // A catalog refresh can revoke the current planner's capability mid-conversation.
   await act(async () => {
@@ -121,6 +133,8 @@ test("unsupported planning models let users pause an active handoff and preserve
     await tick();
   });
   assert.equal(footer().querySelector('[role="status"]')?.textContent, translate("picker.handoffUnsupported"));
+  assert.equal(document.querySelector("[data-model-option]"), null);
+  assert.equal(document.querySelector('[role="dialog"] [role="status"]')?.textContent, translate("picker.orchestrationPairs"));
   assert.equal(executionPicker(), null);
   assert.equal(toggle()?.getAttribute("aria-checked"), "true");
   await act(() => toggle()!.click());

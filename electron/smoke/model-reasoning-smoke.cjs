@@ -924,12 +924,15 @@ async function run() {
 
   currentCheck = "Antigravity planning with a dedicated Codex executor";
   await loadFixture("local-agent-pair");
+  const agyOptions = () => evaluate(`Array.from(document.querySelectorAll('[data-model-option^="local_agent:antigravity:"]'),
+    row => [row.dataset.modelOption.split(":").at(-1), row.disabled])`);
   await clickSelector(catalogTrigger);
   await clickSelector('[data-model-source="local_agent:antigravity"]');
   await clickSelector('[data-model-option="local_agent:antigravity:flash"]');
   await waitFor('window.modelReasoningSmoke.snapshot().session.model === "flash" && !window.modelReasoningSmoke.snapshot().pending');
   await clickSelector(catalogTrigger);
   await clickSelector("[data-execution-picker]");
+  assert.deepEqual(await agyOptions(), [["flash", false], ["pro", false]]);
   await clickSelector('[data-model-source="local_agent:codex"]');
   await clickSelector('[data-model-option="local_agent:codex:fixture-model"]');
   await reopenAfterExecutorPick();
@@ -945,15 +948,17 @@ async function run() {
   const [planLine, workLine] = await roleLines();
   assert.ok(planLine.startsWith(`${plannerLabel} · Antigravity · ACP Flash`), planLine);
   assert.ok(workLine.startsWith(`${executorLabel} · ${codexModel}`), workLine);
-  assert.ok(await evaluate('document.querySelector(\'[data-model-option="local_agent:antigravity:orchestrator"]\').disabled'));
+  assert.deepEqual(await agyOptions(), [["flash", false]]);
   await saveScreenshot("orchestration-agy-codex.png");
   await clickSelector("[data-execution-picker]");
   await saveScreenshot("orchestration-agy-codex-back.png");
   await clickSelector(back);
   assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).session.executionModel, pair.executionModel);
+  const agyPairPosition = await menuPosition();
   await clickSelector(toggle);
   await waitFor('!document.querySelector("[data-orchestration]") && window.modelReasoningSmoke.snapshot().session.executionModel?.disabled');
-  assert.equal(await evaluate('document.querySelector(\'[data-model-option="local_agent:antigravity:orchestrator"]\').disabled'), false);
+  assert.deepEqual(await agyOptions(), [["flash", false], ["pro", false], ["orchestrator", false]]);
+  assert.deepEqual(await menuPosition(), agyPairPosition);
   const measureHandoffLayout = async () => {
     const footer = 'document.querySelector("[data-execution-actions]")';
     const dialog = `${footer}.closest('[role="dialog"]')`;
@@ -1004,7 +1009,7 @@ async function run() {
   const [, agyLine] = await roleLines();
   assert.ok(agyLine.startsWith(`${executorLabel} · Antigravity · ACP Pro`), agyLine);
   await clickSelector('[data-model-source="local_agent:antigravity"]');
-  assert.equal(await evaluate(`document.querySelector('[data-model-option="local_agent:antigravity:pro"]').disabled`), true);
+  assert.deepEqual(await agyOptions(), [["flash", false]]);
   await clickSelector('[data-model-source="anthropic-smoke"]');
   await clickSelector(`[data-model-option="${opus}"]`);
   await waitFor('window.modelReasoningSmoke.snapshot().session.provider === "anthropic-smoke" && !window.modelReasoningSmoke.snapshot().pending');

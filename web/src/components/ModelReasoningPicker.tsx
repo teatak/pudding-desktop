@@ -235,6 +235,7 @@ export function ModelReasoningPicker({
   }, [closeFlyoutNow, open, viewedProfileID, selectableProfiles]);
 
   useLayoutEffect(() => {
+    contentRef.current?.style.removeProperty("height");
     const previousHeight = previousHeightRef.current;
     previousHeightRef.current = null;
     heightAnimationRef.current?.cancel();
@@ -249,7 +250,7 @@ export function ModelReasoningPicker({
       { height: [`${previousHeight.height}px`, `${nextHeight}px`] },
       { duration: previousHeight.duration, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     );
-  }, [open, viewedProfileID]);
+  }, [open, viewedProfileID, popoverMode]);
 
   useEffect(() => () => heightAnimationRef.current?.cancel(), []);
 
@@ -338,6 +339,10 @@ export function ModelReasoningPicker({
       openCatalog(true);
       return;
     }
+    closeFlyoutNow();
+    // Keep the open picker in place while the switch changes the visible rows.
+    const content = contentRef.current;
+    if (content) content.style.height = `${content.offsetHeight}px`;
     const { provider, model, reasoningEffort } = savedExecutor;
     void saveExecution({ provider, model, reasoningEffort, disabled: enabled ? undefined : true });
   };
@@ -846,7 +851,7 @@ export function ModelReasoningPicker({
                 {renderProfileHeader(viewedProfile)}
                 <ScrollFadeArea
                   key={viewedProfile.id}
-                  contentKey={`${viewedProfile.models.length}:${viewingCodex ? codexModels.fetchStatus : agentStatus.fetchStatus}`}
+                  contentKey={`${viewedProfile.models.length}:${editingExecution ? "execute" : executor ? "plan" : "all"}:${viewingCodex ? codexModels.fetchStatus : agentStatus.fetchStatus}`}
                   className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   onScroll={closeFlyoutNow}
                 >
@@ -1250,7 +1255,8 @@ function ProfileModels({
         const configuration = model.configuration;
         const selected = isCurrentProfile && currentModel === model.id;
         const resolved = resolveSelection(profile.id, model.id);
-        const unavailable = Boolean(configuration?.unavailable || !canPick(resolved));
+        const unavailable = Boolean(configuration?.unavailable);
+        if (!unavailable && !canPick(resolved)) return null;
         const label = formatModelLabel(model.id, model.displayName);
         const costBadge = formatModelCostMultiplier(configuration?.costMultiplier, t("models.cost_free"));
         const selection = unavailable ? null : resolved;
@@ -1270,7 +1276,6 @@ function ProfileModels({
           <button
             key={model.id}
             data-model-option={`${profile.id}:${model.id}`}
-            title={unavailable && !configuration?.unavailable ? t("picker.orchestrationPairs") : undefined}
             aria-current={selected ? "true" : undefined}
             className={cn(
               "group/model-row flex h-[30px] w-full min-w-0 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-[13px] cursor-default",
