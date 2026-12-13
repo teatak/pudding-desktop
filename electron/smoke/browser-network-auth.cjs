@@ -4,6 +4,7 @@ const {execFileSync}=require('node:child_process');
 const {X509Certificate}=require('node:crypto');
 const {BrowserWindow,ipcMain}=require('electron');
 const {showBrowserNetworkAuth}=require('../browser-network-auth-prompt.cjs');
+const {clickAuthControl:click}=require('./browser-auth-input.cjs');
 const {nativeText}=require('../native-i18n.cjs');
 
 module.exports=async({host,tab,waitUntil,smokeHome})=>{
@@ -25,14 +26,6 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
   const dialog=async()=>{
     let window;await waitUntil(async()=>{window=BrowserWindow.getAllWindows().find(item=>item.webContents.getURL().endsWith('/browser-network-auth.html'));
       return window && await window.webContents.executeJavaScript('Boolean(document.querySelector("h1").textContent)');});return window;
-  };
-  const click=async(window,selector)=>{
-    // An auth response destroys this renderer. Dispatch native input instead
-    // of awaiting executeJavaScript after it closes its own window; subsequent
-    // page/prompt assertions verify that the response actually completed.
-    const point=await window.webContents.executeJavaScript(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);
-    window.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point});
-    window.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point});
   };
   const submit=async(window,password='fixture-secret')=>{
     await window.webContents.executeJavaScript(`document.querySelector('#username').value='fixture-user';document.querySelector('#password').value=${JSON.stringify(password)};void 0`);

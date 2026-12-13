@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),https=require('node:https'
 const {X509Certificate}=require('node:crypto');
 const {BrowserWindow}=require('electron');
 const {showBrowserNetworkAuth}=require('../browser-network-auth-prompt.cjs');
+const {clickAuthControl}=require('./browser-auth-input.cjs');
 
 module.exports=async({host,tab,waitUntil})=>{
   assert.ok(process.env.PUDDING_MTLS_FIXTURE,'Launch with scripts/browser-mtls-smoke.cjs');
@@ -41,7 +42,10 @@ module.exports=async({host,tab,waitUntil})=>{
       assert.equal(target.accepted.length,0,'Server must not accept a request before certificate selection');
       assert.equal(await window.webContents.executeJavaScript('document.querySelector("#accept").disabled'),true);
       const selection=choices.findIndex(cert=>cert.subject===clients[index].subject.replace(/^CN=/,''));assert.ok(selection>=0);
-      await window.webContents.executeJavaScript(`document.querySelectorAll('input[name=certificate]')[${selection}].click();document.querySelector('form').requestSubmit();void 0`);
+      await clickAuthControl(window,`input[name=certificate][value="${selection}"]`);
+      await waitUntil(()=>window.webContents.executeJavaScript('!document.querySelector("#accept").disabled'));
+      await clickAuthControl(window,'#accept');
+      await waitUntil(()=>window.isDestroyed());
       await waitUntil(()=>target.accepted.length===1);
       await waitUntil(()=>contents.getTitle()==='mTLS accepted');
       assert.deepEqual(target.accepted,[{authorized:true,peer:clients[index].fingerprint256,protocol}]);
@@ -52,7 +56,9 @@ module.exports=async({host,tab,waitUntil})=>{
     }
     const target=await serve('TLSv1.3');
     const failed=contents.loadURL(target.url).then(()=>null,error=>error);
-    const window=await dialog();await window.webContents.executeJavaScript('document.querySelector("#cancel").click();void 0');
+    const window=await dialog();
+    await clickAuthControl(window,'#cancel');
+    await waitUntil(()=>window.isDestroyed());
     const error=await failed;
     assert.ok(error,'Cancelling the certificate must fail this required-mTLS connection');
     assert.equal(target.accepted.length,0);await waitUntil(()=>target.errors.length>0);
