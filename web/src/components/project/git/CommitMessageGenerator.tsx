@@ -35,7 +35,7 @@ function CommitModelMenu({ token, selected, onSelect, onClear }: {
   const { t } = useI18n();
   return (
     <AppPopoverContent align="end" aria-label={t("picker.selectModel")} className="w-72 max-w-[90vw] gap-0 p-0">
-      <ModelCatalogMenu token={token} selected={selected} onSelect={onSelect} onClear={onClear}
+      <ModelCatalogMenu autoFocusSearch token={token} selected={selected} onSelect={onSelect} onClear={onClear}
         clearLabel={t("project.gitClearModel")} />
     </AppPopoverContent>
   );

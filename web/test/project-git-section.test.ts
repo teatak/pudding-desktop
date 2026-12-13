@@ -28,6 +28,7 @@ const { setLocale, translate } = await server.ssrLoadModule('/src/i18n/index.ts'
 const { ProjectBrowserSurface } = await server.ssrLoadModule('/src/components/project/ProjectBrowserSurface.tsx');
 const { ClientCapabilitiesContext, desktopCapabilities, remoteCapabilities } = await server.ssrLoadModule('/src/lib/clientCapabilities.tsx');
 const { queryKeys } = await server.ssrLoadModule('/src/api/queryKeys.ts');
+const { toast } = await server.ssrLoadModule('/src/lib/notifications.ts');
 const fileDrafts = await server.ssrLoadModule('/src/state/projectFileDrafts.ts');
 after(() => dom.window.close());
 const status = { rootID: 'root', available: true, revision: 'a'.repeat(64), head: 'head', branch: 'main', detached: false, ahead: 0, behind: 0, clean: false, fileCount: 1, stagedCount: 0, unstagedCount: 1, untrackedCount: 0, conflictedCount: 0, files: [{ path: 'new.ts', kind: 'added', indexStatus: 'A', worktreeStatus: 'M' }] };
@@ -52,8 +53,9 @@ async function setup(t: any, stagedCount = 0, repositoryCount = 1, projectID?: s
   setLocale('en');
   const requests: any[] = [], opened: any[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (String(url).includes('/project/git/log?')) return Response.json({ rootID: 'root', commits: [] });
+    requests.push({ ...JSON.parse(String(init.body)), operation: String(url).split('/').at(-1) });
     assert.ok(String(url).endsWith('/project/git/commit'), `unexpected request ${url}`);
-    requests.push(JSON.parse(String(init.body)));
     return Response.json({ ...status, clean: true, fileCount: 0, files: [] });
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity }, mutations: { gcTime: Infinity } } });
@@ -81,7 +83,9 @@ async function setup(t: any, stagedCount = 0, repositoryCount = 1, projectID?: s
 for (const mode of ['native', 'legacy', 'composition', 'composition-end', 'shift', 'plain', 'control', 'meta']) {
   test(`commit keyboard handling: ${mode}`, async t => {
     const { textarea, requests, container } = await setup(t);
-    assert.equal(container.querySelector('button[type=submit]')?.textContent, translate('project.gitCommitAll'));
+    const submit = container.querySelector('button[type=submit]')!;
+    assert.equal(submit.textContent, translate('project.gitCommit'));
+    assert.equal(submit.getAttribute('aria-label'), translate('project.gitCommitAll'));
     const shouldCommit = ['control', 'meta'].includes(mode);
     const event = new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: mode === 'native', keyCode: mode === 'legacy' ? 229 : 13, shiftKey: mode === 'shift', ctrlKey: mode === 'control', metaKey: mode === 'meta' });
     await act(async () => {
@@ -91,13 +95,18 @@ for (const mode of ['native', 'legacy', 'composition', 'composition-end', 'shift
     });
     assert.equal(requests.length, shouldCommit ? 1 : 0, 'IME candidate confirmation must not submit');
     assert.equal(event.defaultPrevented, shouldCommit, 'IME and newline keys retain their default behavior');
-    if (shouldCommit) assert.equal(requests[0].stageAll, true);
+    if (shouldCommit) {
+      assert.equal(requests[0].operation, 'commit');
+      assert.equal(requests[0].stageAll, true);
+    }
   });
 }
 
 test('staged additions open the index diff; working additions open the file', async t => {
   const { container, opened, requests } = await setup(t, 1);
-  assert.equal(container.querySelector('button[type=submit]')?.textContent, translate('project.gitCommitStaged'));
+  const submit = container.querySelector('button[type=submit]')!;
+  assert.equal(submit.textContent, translate('project.gitCommit'));
+  assert.equal(submit.getAttribute('aria-label'), translate('project.gitCommitStaged'));
   const files = [...container.querySelectorAll('button')].filter(button => button.textContent === 'new.ts');
   assert.equal(files.length, 2);
   await act(async () => files[0].click());
@@ -214,10 +223,18 @@ test('truncated branches in the picker reveal their full name in a tooltip on ho
   assert.equal(document.querySelector('[role="tooltip"]'), null);
 });
 
+function modelOption(provider: string, model: string) {
+  const value = JSON.stringify([provider, model]);
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.dataset.value === value);
+  assert.ok(option, `model option ${value} is available`);
+  return option;
+}
+
 test('first-use selection generates once and follows the project across sessions and repositories', async t => {
   const ui = await setup(t, 0, 2, 'project-model', 'first');
   const provider = 'test-profile', model = 'draft-model';
   const drafts: Record<string, string>[] = [];
+  const writes: Array<{ operation: string; message?: string }> = [];
   const catalog = { providers: [{ id: provider, displayName: 'Test profile', models: [{ id: model }, { id: 'other-model' }] }] };
   ui.client.setQueryData(['providers'], catalog);
   const serve = async (url: string, init: RequestInit) => {
@@ -225,6 +242,11 @@ test('first-use selection generates once and follows the project across sessions
       drafts.push(JSON.parse(String(init.body)));
       return Response.json({ message: 'feat: generated' });
     }
+    if (String(url).endsWith('/git/commit') || String(url).endsWith('/git/publish')) {
+      writes.push({ operation: String(url).split('/').at(-1)!, ...JSON.parse(String(init.body)) });
+      return Response.json({ ...status, clean: true, fileCount: 0, files: [], head: 'generated-commit' });
+    }
+    if (String(url).includes('/project/git/log?')) return Response.json({ rootID: 'root', commits: [] });
     if (String(url).endsWith('/codex/account')) return Response.json({ installed: false, accounts: [] });
     if (String(url).endsWith('/local-agent-catalog')) return Response.json({ status: 'not_installed', models: [], image: false, audio: false, embeddedContext: false });
     throw new Error('unexpected request ' + url);
@@ -233,7 +255,7 @@ test('first-use selection generates once and follows the project across sessions
   const pencil = (container: HTMLElement) => container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!;
   const chooser = () => ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('picker.selectModel')}"]`)!;
   const click = async (element: HTMLElement) => act(async () => element.click());
-  const option = (id: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent?.trim() === id)!;
+  const option = (id: string) => modelOption(provider, id);
   async function checkGenerateTooltip(container: HTMLElement, choice: string) {
     const button = pencil(container);
     await act(async () => button.focus());
@@ -247,10 +269,11 @@ test('first-use selection generates once and follows the project across sessions
     assert.equal(opener.getAttribute('aria-controls'), dialog.id);
     assert.equal(opener.getAttribute('aria-expanded'), 'true');
     assert.notEqual(other.getAttribute('aria-expanded'), 'true');
+    assert.ok(document.activeElement === dialog.querySelector('[role=combobox]'), 'the picker focuses search even with an existing selection');
     await act(async () => dialog.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-    assert.equal(document.querySelector('[role="dialog"]'), null);
-    assert.equal(document.activeElement, opener);
+    assert.ok(!document.querySelector('[role="dialog"]'), 'Escape closes the picker');
+    assert.ok(document.activeElement === opener, 'focus returns to the opener');
   }
   await click(pencil(ui.container));
   await checkPickerOwner(pencil(ui.container), chooser());
@@ -259,7 +282,13 @@ test('first-use selection generates once and follows the project across sessions
   await click(option(model));
   assert.deepEqual(drafts, [{ rootID: 'root', provider, model, language: 'en' }]);
   assert.equal(ui.textarea.value, 'feat: generated');
-  await checkGenerateTooltip(ui.container, 'Test profile · ' + model);
+  const publish = [...ui.container.querySelectorAll('button')].find(el => el.textContent === translate('project.gitCommitAndPublish'));
+  assert.equal(publish?.disabled, false);
+  await checkGenerateTooltip(ui.container, 'Test profile · Draft Model');
+  assert.equal(writes.length, 0, 'generating a message never commits or publishes on its own');
+  await click(publish!);
+  assert.deepEqual(writes.map(request => request.operation), ['commit', 'publish']);
+  assert.equal(writes[0].message, 'feat: generated');
   await click([...ui.container.querySelectorAll('span')].find(el => el.textContent === 'repo2')!);
   await click(pencil(ui.container));
   assert.deepEqual(drafts.at(-1), { rootID: 'root2', provider, model, language: 'en' });
@@ -275,7 +304,7 @@ test('first-use selection generates once and follows the project across sessions
   await act(async () => chooser().dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
   await click(option('other-model'));
   assert.equal(drafts.length, 3, 'changing an existing selection only updates the binding');
-  await checkGenerateTooltip(another.container, 'Test profile · other-model');
+  await checkGenerateTooltip(another.container, 'Test profile · Other Model');
 
   const unbound = await setup(t, 0, 1, undefined, 'third');
   unbound.client.setQueryData(['providers'], catalog);
@@ -285,7 +314,7 @@ test('first-use selection generates once and follows the project across sessions
   assert.ok(option(model));
   await click(option(model));
   assert.equal(drafts.at(-1)?.model, model);
-  await checkGenerateTooltip(ui.container, 'Test profile · other-model');
+  await checkGenerateTooltip(ui.container, 'Test profile · Other Model');
   await click(chooser());
   const clear = document.querySelector<HTMLButtonElement>(`[role="dialog"] button[aria-label="${translate('project.gitClearModel')}"]`)!;
   await act(async () => clear.focus());
@@ -295,7 +324,7 @@ test('first-use selection generates once and follows the project across sessions
   // JSDOM does not synthesize the button click for an uncancelled Enter.
   await click(clear);
   await checkGenerateTooltip(another.container, translate('picker.selectModel'));
-  await checkGenerateTooltip(unbound.container, 'Test profile · ' + model);
+  await checkGenerateTooltip(unbound.container, 'Test profile · Draft Model');
   assert.equal(JSON.parse(localStorage.getItem('pudding.gitCommitModels')!).state.selections['project:project-model'], undefined);
   await click(pencil(another.container));
   assert.equal(drafts.length, 4, 'the first click after clearing opens the picker without generating');
@@ -314,7 +343,7 @@ test('a removed commit model opens the picker and waits for an explicit replacem
     attempts.push(model);
     return model === 'gone' ? Response.json({ error: 'no_model' }, { status: 400 }) : Response.json({ message: 'fix: replacement' });
   });
-  const select = async (name: string) => act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === name)!.click());
+  const select = async (id: string) => act(async () => modelOption('p', id).click());
   await act(async () => ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!.click());
   await select('gone');
   assert.deepEqual(attempts, ['gone']);
@@ -341,7 +370,7 @@ test('commit model picker shows loading only while empty and searches available 
     return Response.json({ message: 'fix: draft' });
   });
   const click = async (element: HTMLElement) => act(async () => element.click());
-  const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  const optionLabels = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(item => item.getAttribute('aria-label'));
   await click(ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!);
   const status = () => document.querySelector('[role="dialog"] [role="status"]');
   assert.equal(status()?.textContent, translate('common.loading'));
@@ -350,7 +379,7 @@ test('commit model picker shows loading only while empty and searches available 
     await new Promise(done => setTimeout(done, 0));
   });
   assert.equal(status(), null);
-  assert.deepEqual(options().map(el => el.textContent), ['Flash', 'Flash', 'other']);
+  assert.deepEqual(optionLabels(), ['Flash', 'Flash', 'Other']);
   const groups = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="group"]')];
   assert.deepEqual(groups.map(group => group.querySelectorAll('[role="option"]').length), [1, 2]);
   const search = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
@@ -358,7 +387,7 @@ test('commit model picker shows loading only while empty and searches available 
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(search, 'Two engine-b');
     search.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   });
-  assert.deepEqual(options().map(el => el.textContent), ['Flash']);
+  assert.deepEqual(optionLabels(), ['Flash']);
   await act(async () => search.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
   assert.deepEqual(requests, [{ rootID: 'root', provider: 'p2', model: 'engine-b', language: 'en' }]);
 });
@@ -392,6 +421,7 @@ async function setupSurface(t: any, options: { upstream?: string; remote?: boole
       return Response.json(rootID ? { rootID, path: address.searchParams.get('path') || '.', entries: [], truncated: false } : { projectID: 'project', roots });
     }
     if (address.pathname.endsWith('/project/git/status')) return Response.json(statuses[address.searchParams.get('rootID')!]);
+    if (address.pathname.endsWith('/project/git/log')) return Response.json({ rootID: address.searchParams.get('rootID'), commits: [] });
     if (address.pathname.endsWith('/project/git/branches') && !init?.method) return Response.json({ rootID: address.searchParams.get('rootID'), branches: [{ name: 'main', remote: false, current: false }, { name: 'origin/other', remote: true, current: false }] });
     const operation = address.pathname.match(/\/project\/git\/(fetch|pull|push|publish|commit|stage|unstage|branches\/switch)$/)?.[1];
     assert.ok(operation, `unexpected Git surface request ${url}`);
@@ -535,6 +565,113 @@ test('local repositories keep manual checking and publishing without an automati
   assert.deepEqual(ui.calls.map(call => call.operation), ['fetch', 'publish']);
 });
 
+test('commit and push uses the staged scope and the original repository even after switching', async t => {
+  const ui = await setupSurface(t, { upstream: 'origin/main' });
+  ui.statuses.root = { ...ui.statuses.root, stagedCount: 1, ahead: 2 };
+  await ui.refreshStatus();
+  await ui.git();
+  await ui.writeMessage('  staged only  ');
+  const action = translate('project.gitCommitAndPush');
+  await waitFor(() => ui.button(action)?.disabled === false, 'the remote check has completed');
+  await act(async () => ui.button(action)!.focus());
+  const hint = document.querySelector('[role=tooltip]')?.textContent;
+  assert.ok(hint?.includes(translate('project.gitCommitStaged')));
+  assert.ok(hint?.includes('origin/main'));
+  assert.ok(hint?.includes(translate('project.gitPushIncludes', { count: 2 })));
+
+  const commit = Promise.withResolvers<Response>();
+  const push = Promise.withResolvers<Response>();
+  ui.serve(async request => {
+    if (request.operation === 'commit') return commit.promise;
+    if (request.operation === 'push') return push.promise;
+    return Response.json(ui.statuses[request.rootID]);
+  });
+  await ui.click(action);
+  await waitFor(() => Boolean(ui.button(translate('project.gitCommitting'))?.disabled), 'submitting locks the action');
+  assert.deepEqual(ui.calls.map(call => call.operation), ['fetch', 'commit']);
+  const submitted = ui.calls[1];
+  assert.equal(submitted.message, 'staged only');
+  assert.equal(submitted.stageAll, false);
+  assert.equal(submitted.expectedRevision, status.revision);
+  assert.ok(submitted.clientRequestID);
+  await ui.click('repo2');
+  await ui.writeMessage('unrelated draft');
+  ui.statuses.root = { ...ui.statuses.root, stagedCount: 0, head: 'committed', ahead: 3 };
+  await act(async () => commit.resolve(Response.json(ui.statuses.root)));
+  await waitFor(() => ui.calls.some(call => call.operation === 'push'), 'push starts after commit succeeds');
+  assert.deepEqual(ui.calls.filter(call => call.operation !== 'fetch').map(call => [call.operation, call.rootID]), [['commit', 'root'], ['push', 'root']]);
+  assert.equal(ui.button('repo2')?.getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.container.querySelector('textarea')?.value, 'unrelated draft');
+  await ui.click('repo');
+  await waitFor(() => Boolean(ui.button(translate('project.gitPush'))?.textContent?.includes(translate('project.gitPushing'))), 'push is in progress');
+  assert.equal(ui.button(translate('project.gitPush'))?.disabled, true);
+  assert.equal(ui.container.querySelector('textarea')?.value, '', 'commit clears its draft even when working changes remain');
+  ui.statuses.root = { ...ui.statuses.root, ahead: 0 };
+  await act(async () => push.resolve(Response.json(ui.statuses.root)));
+  await waitFor(() => ui.button(translate('project.gitFetch'))?.disabled === false, 'repository unlocks');
+  assert.equal(ui.button(translate('project.gitPush'))?.disabled, true);
+});
+
+for (const publish of [false, true]) test(`successful local commit with failed ${publish ? 'publication' : 'push'} retries only the remote step`, async t => {
+  const operation = publish ? 'publish' : 'push';
+  const action = translate(publish ? 'project.gitCommitAndPublish' : 'project.gitCommitAndPush');
+  const retry = translate(publish ? 'project.gitRetryPublish' : 'project.gitRetryPush');
+  const errors = t.mock.method(toast, 'error', () => {});
+  const ui = await setupSurface(t, { upstream: publish ? undefined : 'origin/main' });
+  if (publish) {
+    ui.statuses.root = { ...ui.statuses.root, head: undefined };
+    await ui.refreshStatus();
+  }
+  await ui.git();
+  assert.equal(ui.button(action)?.disabled, true);
+  await ui.writeMessage('publish saved changes');
+  await waitFor(() => ui.button(action)?.disabled === false, 'a new commit can be sent with no previous commits waiting');
+  assert.equal(ui.button(translate(publish ? 'project.gitPublishBranch' : 'project.gitPush'))?.disabled, true);
+  let failed = false;
+  ui.serve(async request => {
+    if (request.operation === 'commit') {
+      ui.statuses.root = { ...ui.statuses.root, clean: true, fileCount: 0, files: [], unstagedCount: 0, head: 'new-head', ahead: publish ? 0 : 1 };
+    } else if (request.operation === operation) {
+      if (!failed) {
+        failed = true;
+        return Response.json({ error: `git_${operation}_failed`, detail: 'Remote rejected' }, { status: 502 });
+      }
+      ui.statuses.root = { ...ui.statuses.root, upstream: 'origin/main', ahead: 0 };
+    }
+    return Response.json(ui.statuses[request.rootID]);
+  });
+  await ui.click(action);
+  await waitFor(() => ui.button(retry)?.disabled === false, 'retry is available even on the clean worktree');
+  assert.equal(ui.container.querySelector('textarea'), null);
+  assert.equal(errors.mock.callCount(), 1);
+  assert.equal(errors.mock.calls[0].arguments[0], translate(publish ? 'project.gitCommittedPublishFailed' : 'project.gitCommittedPushFailed'));
+  assert.equal(errors.mock.calls[0].arguments[1].description, 'Remote rejected');
+  await ui.click(retry);
+  await waitFor(() => ui.button(translate('project.gitPull'))?.disabled === false && ui.button(translate('project.gitPush'))?.disabled === true, 'retry reaches the tracked, synchronized state');
+  const writes = ui.calls.filter(call => call.operation !== 'fetch');
+  assert.equal(writes[0].stageAll, true);
+  assert.deepEqual(writes.map(call => call.operation), ['commit', operation, operation]);
+});
+
+test('a lost commit response never starts a push, including when confirming the original commit', async t => {
+  const ui = await setupSurface(t, { upstream: 'origin/main' });
+  await ui.git();
+  await ui.writeMessage('check original commit');
+  const action = translate('project.gitCommitAndPush');
+  await waitFor(() => ui.button(action)?.disabled === false, 'commit and push is enabled');
+  ui.serve(async () => { throw new TypeError('response lost'); });
+  await ui.click(action);
+  const confirm = translate('project.gitConfirmCommit');
+  await waitFor(() => ui.button(confirm)?.disabled === false, 'original commit needs confirmation');
+  assert.equal(ui.button(action), undefined);
+  assert.equal(ui.container.querySelector('textarea')?.value, 'check original commit');
+  ui.serve(async () => Response.json(ui.statuses.root));
+  await ui.click(confirm);
+  await waitFor(() => ui.container.querySelector('textarea')?.value === '', 'original commit was confirmed');
+  assert.deepEqual(ui.calls.map(call => call.operation), ['fetch', 'commit', 'commit']);
+  assert.equal(ui.calls[1].clientRequestID, ui.calls[2].clientRequestID);
+});
+
 test('hidden workspaces and read-only clients do not start automatic remote operations', async t => {
   const hidden = await setupSurface(t, { upstream: 'origin/main', active: false, width: 300 });
   await hidden.git();
@@ -551,6 +688,7 @@ test('hidden workspaces and read-only clients do not start automatic remote oper
   assert.equal(remote.calls.length, 0);
   for (const key of ['gitFetch', 'gitPull', 'gitPush']) assert.equal(remote.button(translate(`project.${key}`))?.disabled, true);
   assert.equal(remote.container.querySelector('button[type=submit]'), null);
+  assert.equal(remote.button(translate('project.gitCommitAndPush')), undefined);
 });
 
 test('failed checks never claim synchronization and a successful pull clears the error with freshly checked counts', async t => {
@@ -638,6 +776,8 @@ test('opening another repository branch menu keeps the active repository selecte
 test('detached HEAD keeps branch selection and branch operations share the repository busy state', async t => {
   const ui = await setupSurface(t, { detached: true });
   await ui.git();
+  assert.equal(ui.button(translate('project.gitCommitAndPublish')), undefined);
+  assert.ok(ui.button(translate('project.gitCommitAll')));
   const trigger = [...ui.container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.startsWith(translate('project.gitDetached')))!;
   assert.ok(trigger);
   await act(async () => trigger.click());

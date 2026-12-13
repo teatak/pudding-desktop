@@ -23,7 +23,7 @@ function modelBrandKey(id: string, displayName: string | undefined, profile?: Mo
   return providerBrandForModel(id) || providerBrandForModel(displayName) || profileBrandKey(profile);
 }
 
-export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabel, defaultLabel, defaultDetail, disabled }: {
+export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabel, defaultLabel, defaultDetail, disabled, autoFocusSearch }: {
   token: string;
   selected?: { provider: string; model: string; label?: string };
   onSelect: (choice: CatalogModelChoice) => void;
@@ -32,6 +32,7 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
   defaultLabel?: string;
   defaultDetail?: string;
   disabled?: boolean;
+  autoFocusSearch?: boolean;
 }) {
   const { t } = useI18n();
   const catalog = useModelCatalog(token, true, true);
@@ -98,7 +99,7 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
             </AppTooltip>}
           </div>
         )}
-        <CommandInput aria-label={t("selectionComment.searchModels")} placeholder={t("selectionComment.searchModels")}
+        <CommandInput autoFocus={autoFocusSearch} aria-label={t("selectionComment.searchModels")} placeholder={t("selectionComment.searchModels")}
           value={search.text} onValueChange={text => {
             // A bottom-aligned panel must not move away from the pointer while filtering.
             setSearch({ text, listHeight: text ? list.current?.clientHeight ?? 0 : 0 });
@@ -115,7 +116,7 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
               {models.map(model => {
                 const formatted = formatModelLabel(model.id, model.displayName);
                 return (
-                  <CommandItem key={model.id} disabled={disabled} className="h-8 gap-2 rounded-md px-2 py-1 text-xs" value={JSON.stringify([profile.id, model.id])}
+                  <CommandItem key={model.id} aria-label={formatted} disabled={disabled} className="h-8 gap-2 rounded-md px-2 py-1 text-xs" value={JSON.stringify([profile.id, model.id])}
                     data-checked={selected?.provider === profile.id && selected.model === model.id}
                     onSelect={() => onSelect({
                       provider: profile.id, model: model.id, label: [profile.displayName, formatted].join(" · "),

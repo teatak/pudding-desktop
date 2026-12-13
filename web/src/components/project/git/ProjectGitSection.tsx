@@ -98,7 +98,15 @@ const inlineButtonOperations = new Set<string>([
   "project.gitCommit",
   "project.gitGenerateCommitMessage",
 ]);
-type GitRemoteRequest = { rootID: string; operation: keyof typeof remoteOperationLabels; upstream?: string };
+type GitRemoteRequest = { rootID: string; operation: keyof typeof remoteOperationLabels; upstream?: string; committedHead?: string };
+type GitCommitRequest = {
+  rootID: string;
+  message: string;
+  stageAll: boolean;
+  amend: boolean;
+  expectedRevision: string;
+  pushAfterCommit?: { branch: string; upstream?: string };
+};
 
 function projectGitBranchStatusSuffix(status?: ProjectGitStatus): string {
   if (!status || status.clean) return "";
@@ -156,7 +164,13 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
       const request = mutation.state.variables as string | { rootID: string; operation?: keyof typeof remoteOperationLabels; mode?: keyof typeof branchOperationLabels };
       const label = typeof request !== "string" && request.operation ? remoteOperationLabels[request.operation]
         : typeof request !== "string" && request.mode ? branchOperationLabels[request.mode] : mutation.options.meta?.label as string | undefined;
-      return { rootID: typeof request === "string" ? request : request.rootID, commit: typeof request !== "string" && "message" in request, label };
+      const commit = typeof request !== "string" && "message" in request;
+      return {
+        rootID: typeof request === "string" ? request : request.rootID,
+        commit,
+        pushAfterCommit: commit && "pushAfterCommit" in request && Boolean(request.pushAfterCommit),
+        label,
+      };
     },
   });
   const pendingRoots = pendingOperations.map(operation => operation.rootID);
@@ -244,10 +258,10 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   const commitMutation = useMutation({
     mutationKey,
     meta: { label: "project.gitCommit" },
-    mutationFn: ({ message, rootID, stageAll, amend, expectedRevision }: { message: string; rootID: string; stageAll: boolean; amend?: boolean; expectedRevision: string }) => (
+    mutationFn: ({ message, rootID, stageAll, amend, expectedRevision }: GitCommitRequest) => (
       commitGitOnce(queryClient, token, sessionID, rootID, { message, stageAll, amend, expectedRevision })
     ),
-    onSuccess: (status) => {
+    onSuccess: (status, { rootID, pushAfterCommit }) => {
       applyStatus(status);
       setCommitMessages((current) => ({ ...current, [status.rootID]: "" }));
       setAmendRootIDs((current) => {
@@ -256,9 +270,18 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
         delete next[status.rootID];
         return next;
       });
+      if (!pushAfterCommit) return;
+      if (!status.head || status.detached || status.branch !== pushAfterCommit.branch || status.upstream !== pushAfterCommit.upstream) {
+        toast.warning(t("project.gitCommitted"), { description: t("project.gitReviewRequired") });
+        return;
+      }
+      runRemoteOperation({ rootID, operation: status.upstream ? "push" : "publish", committedHead: status.head });
     },
     onError: (error) => toast.error(projectGitOperationError(error, t)),
-    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] }); },
+    onSettled: (status, _error, { pushAfterCommit }) => {
+      // The remote mutation refreshes the repository when the second step finishes.
+      if (!status || !pushAfterCommit) void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project", "git"] });
+    },
   });
   const undoCommitMutation = useMutation({
     mutationKey,
@@ -334,9 +357,13 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
         onUIStateChange((current) => ({ ...current, remoteChecks: { ...current.remoteChecks, [status.rootID]: { upstream: status.upstream, checkedAt: Date.now() } } }));
       }
     },
-    onError: (error, { rootID, operation, upstream }) => {
+    onError: (error, { rootID, operation, upstream, committedHead }) => {
       if (operation === "fetch") {
         onUIStateChange((current) => ({ ...current, remoteChecks: { ...current.remoteChecks, [rootID]: { upstream, error } } }));
+      } else if (committedHead) {
+        const description = error instanceof APIError && error.code === `git_${operation}_failed`
+          ? error.detail : projectGitOperationError(error, t);
+        toast.error(t(operation === "push" ? "project.gitCommittedPushFailed" : "project.gitCommittedPublishFailed"), { description });
       } else {
         toast.error(projectGitOperationError(error, t));
       }
@@ -520,8 +547,9 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           const status = repository.status;
           const isGenerating = Boolean(generatingRootIDs[repository.root.id]);
           const repositoryPending = isGenerating || pendingRoots.includes(repository.root.id);
-          const committing = pendingOperations.some(operation => operation.rootID === repository.root.id && operation.commit);
-          const operationLabel = isGenerating ? "project.gitGenerateCommitMessage" : pendingOperations.find(operation => operation.rootID === repository.root.id)?.label;
+          const pending = pendingOperations.find(operation => operation.rootID === repository.root.id);
+          const committing = Boolean(pending?.commit);
+          const operationLabel = isGenerating ? "project.gitGenerateCommitMessage" : pending?.label;
 
           if (repository.error) {
             return (
@@ -555,7 +583,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           const conflicted = status.files.filter((file) => file.kind === "conflicted");
           const staged = status.files.filter(isProjectGitStaged);
           const working = status.files.filter((file) => file.kind !== "conflicted" && isProjectGitWorking(file));
-          const attempt = gitCommitAttempt(queryClient, token, sessionID, repository.root.id);
+          const attempt = committing ? undefined : gitCommitAttempt(queryClient, token, sessionID, repository.root.id);
           const message = commitMessages[repository.root.id] ?? attempt?.message ?? "";
           const commitLabel = t(attempt ? "project.gitConfirmCommit" : status.stagedCount > 0 ? "project.gitCommitStaged" : "project.gitCommitAll");
           const check = remoteChecks[repository.root.id];
@@ -571,16 +599,29 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
           const fetching = operationLabel === "project.gitFetch";
           const pulling = operationLabel === "project.gitPull";
           const pushing = operationLabel === "project.gitPush" || operationLabel === "project.gitPublishBranch";
-          const isSyncedWithRemote = Boolean(remoteCountsKnown && status.ahead === 0 && status.behind === 0);
+          const remoteAction = status.upstream ? "push" : "publish";
+          const RemoteIcon = status.upstream ? ArrowUp : CloudUpload;
           const nothingToPush = Boolean(status.upstream && !status.upstreamMissing && status.ahead === 0);
+          const retryRemote = !nothingToPush && remoteMutation.isError && Boolean(status.head) && remoteMutation.variables.rootID === repository.root.id
+            && remoteMutation.variables.operation === remoteAction && remoteMutation.variables.committedHead === status.head;
+          const remoteLabel = retryRemote ? t(status.upstream ? "project.gitRetryPush" : "project.gitRetryPublish") : t(remoteOperationLabels[remoteAction]);
+          const isSyncedWithRemote = Boolean(remoteCountsKnown && status.ahead === 0 && status.behind === 0);
           const isAmend = Boolean(amendRootIDs[repository.root.id]) && !status.merging;
           const effectiveCommitLabel = status.merging ? t("project.gitCompleteMerge") : isAmend ? t("project.gitAmendCommit") : commitLabel;
           const canCommit = Boolean(message.trim()) && Boolean(attempt || (status.revision && status.conflictedCount === 0 && (status.merging || isAmend || status.fileCount > 0))) && !repositoryPending;
-          const commit = (stageAll: boolean) => {
+          const defaultStageAll = status.stagedCount === 0 && status.fileCount > 0;
+          const pushTarget = !attempt && !isAmend && !status.merging && !status.detached && status.branch
+            ? { branch: status.branch, upstream: status.upstream } : undefined;
+          const pushHint = [
+            effectiveCommitLabel,
+            status.upstream ? `${t("project.gitPush")} → ${status.upstream}` : `${t("project.gitPublishBranch")} ${status.branch}`,
+            remoteCountsKnown && status.ahead > 0 && t("project.gitPushIncludes", { count: status.ahead }),
+          ].filter(Boolean).join(" · ");
+          const commit = (stageAll: boolean, pushAfterCommit?: GitCommitRequest["pushAfterCommit"]) => {
             if (gitWrite && canCommit) {
               setSelectedRootID(repository.root.id);
               setCommitMessages((current) => ({ ...current, [repository.root.id]: message }));
-              commitMutation.mutate({ message: message.trim(), rootID: repository.root.id, stageAll, amend: isAmend, expectedRevision: status.revision! });
+              commitMutation.mutate({ message: message.trim(), rootID: repository.root.id, stageAll, amend: isAmend, expectedRevision: status.revision!, pushAfterCommit });
             }
           };
 
@@ -609,7 +650,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       ) : null}
                     </Button>
                     <Button
-                      aria-label={t(status.upstream ? "project.gitPush" : "project.gitPublishBranch")}
+                      aria-label={remoteLabel}
                       className={cn(
                         "h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
                         remoteCountsKnown && status.ahead > 0 && "border-border/80 bg-background font-medium text-foreground shadow-2xs hover:bg-muted/60 dark:border-input dark:bg-input/35 dark:hover:bg-input/55",
@@ -618,10 +659,12 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       size="sm"
                       type="button"
                       disabled={repositoryPending || !gitWrite || !status.head || status.detached || nothingToPush}
-                      onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: status.upstream ? "push" : "publish" })}
+                      onClick={() => runRemoteOperation({ rootID: repository.root.id, operation: remoteAction })}
                     >
-                      {pushing ? <Spinner className="size-3.5" /> : status.upstream ? <ArrowUp className={cn("size-3.5", remoteCountsKnown && status.ahead > 0 ? "text-foreground" : "text-muted-foreground")} /> : <CloudUpload className="size-3.5 text-muted-foreground" />}
-                      <span className="truncate">{t(status.upstream ? "project.gitPush" : "project.gitPublishBranch")}</span>
+                      {pushing ? <Spinner className="size-3.5" /> : !retryRemote && (
+                        <RemoteIcon className={cn("size-3.5", remoteCountsKnown && status.ahead > 0 ? "text-foreground" : "text-muted-foreground")} />
+                      )}
+                      <span className="truncate">{pushing ? t(status.upstream ? "project.gitPushing" : "project.gitPublishing") : remoteLabel}</span>
                       {remoteCountsKnown && status.ahead > 0 ? (
                         <span className="rounded bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.ahead}</span>
                       ) : null}
@@ -679,7 +722,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       className="space-y-1.5 px-2 py-1.5"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        commit(status.stagedCount === 0 && status.fileCount > 0);
+                        commit(defaultStageAll);
                       }}
                     >
                       {isAmend ? (
@@ -724,7 +767,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                               event.preventDefault();
                               if (canCommit) {
-                                commit(status.stagedCount === 0 && status.fileCount > 0);
+                                commit(defaultStageAll);
                               }
                             }
                           }}
@@ -737,43 +780,67 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                           onGenerate={choice => handleGenerate(repository.root.id, choice)}
                         />
                       </div>
-                      <ButtonGroup className="w-full">
-                        <AppTooltip content={<><span>{effectiveCommitLabel}</span><kbd>{primaryShortcut("Enter").label}</kbd></>}>
-                          <Button
-                            className="h-7 min-w-0 flex-1 border-r-0 text-xs"
-                            disabled={!canCommit || !gitWrite}
-                            size="sm"
-                            type="submit"
-                            aria-keyshortcuts={primaryShortcut("Enter").aria}
-                          >
-                            {committing ? <Spinner /> : <GitCommitHorizontal />}
-                            <span className="truncate">{effectiveCommitLabel}</span>
-                          </Button>
-                        </AppTooltip>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
+                      <div className="@container flex flex-wrap gap-(--action-gap) [--action-gap:--spacing(1.5)] *:basis-[calc((100%-var(--action-gap))/2)]">
+                        <ButtonGroup className="max-w-full grow">
+                          <AppTooltip content={<><span>{effectiveCommitLabel}</span><kbd>{primaryShortcut("Enter").label}</kbd></>}>
                             <Button
-                              aria-label={t("project.gitMoreActions")}
-                              className="relative h-7 w-7 px-0 before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-primary-foreground/20"
-                              disabled={!canCommit || !gitWrite || Boolean(attempt)}
+                              className="h-7 min-w-0 flex-auto border-r-0 px-1 text-xs"
+                              disabled={!canCommit || !gitWrite}
+                              size="sm"
+                              type="submit"
+                              variant={pushTarget ? "secondary" : "default"}
+                              aria-label={effectiveCommitLabel}
+                              aria-keyshortcuts={primaryShortcut("Enter").aria}
+                            >
+                              {committing && !pending?.pushAfterCommit ? <Spinner className="size-3.5" /> : !pushTarget ? <GitCommitHorizontal /> : null}
+                              <span className="truncate">{pushTarget ? t("project.gitCommit") : effectiveCommitLabel}</span>
+                            </Button>
+                          </AppTooltip>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                aria-label={t("project.gitMoreActions")}
+                                className="relative h-7 w-6 px-0 before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-current/20"
+                                disabled={!canCommit || !gitWrite || Boolean(attempt)}
+                                size="sm"
+                                type="button"
+                                variant={pushTarget ? "secondary" : "default"}
+                              >
+                                <ChevronDown />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <AppDropdownMenuContent align="end">
+                              <AppDropdownMenuItem disabled={!message.trim() || status.stagedCount === 0} onSelect={() => commit(false)}>
+                                <GitCommitHorizontal />
+                                {t("project.gitCommitStaged")}
+                              </AppDropdownMenuItem>
+                              <AppDropdownMenuItem disabled={!message.trim() || status.fileCount === 0 || status.conflictedCount > 0} onSelect={() => commit(true)}>
+                                <GitCommitHorizontal />
+                                {t("project.gitCommitAll")}
+                              </AppDropdownMenuItem>
+                            </AppDropdownMenuContent>
+                          </DropdownMenu>
+                        </ButtonGroup>
+                        {pushTarget ? (
+                          <AppTooltip content={pushHint}>
+                            <Button
+                              className="h-7 max-w-full grow px-1 text-xs"
+                              disabled={!canCommit || !gitWrite}
                               size="sm"
                               type="button"
+                              aria-description={pushHint}
+                              onClick={() => commit(defaultStageAll, pushTarget)}
                             >
-                              <ChevronDown />
+                              {pending?.pushAfterCommit ? <Spinner className="size-3.5" /> : (
+                                <RemoteIcon className={status.upstream ? "hidden @min-[190px]:block" : "hidden @min-[230px]:block"} />
+                              )}
+                              <span className="truncate">
+                                {pending?.pushAfterCommit ? t("project.gitCommitting") : t(status.upstream ? "project.gitCommitAndPush" : "project.gitCommitAndPublish")}
+                              </span>
                             </Button>
-                          </DropdownMenuTrigger>
-                          <AppDropdownMenuContent align="end">
-                            <AppDropdownMenuItem disabled={!message.trim() || status.stagedCount === 0} onSelect={() => commit(false)}>
-                              <GitCommitHorizontal />
-                              {t("project.gitCommitStaged")}
-                            </AppDropdownMenuItem>
-                            <AppDropdownMenuItem disabled={!message.trim() || status.fileCount === 0 || status.conflictedCount > 0} onSelect={() => commit(true)}>
-                              <GitCommitHorizontal />
-                              {t("project.gitCommitAll")}
-                            </AppDropdownMenuItem>
-                          </AppDropdownMenuContent>
-                        </DropdownMenu>
-                      </ButtonGroup>
+                          </AppTooltip>
+                        ) : null}
+                      </div>
                     </form>
                   ) : null
                 ) : (
