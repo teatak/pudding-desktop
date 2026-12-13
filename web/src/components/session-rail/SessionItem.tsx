@@ -466,7 +466,7 @@ export function SessionItem({
             onPointerUp={finishPointerDrag}
           >
             {/* 共用标题前的图标位，保持左缘对齐。 */}
-            {session.assistantTaskActive ? <AssistantTaskSourceBadge iconOnly /> : scheduledTaskCount > 0 ? (
+            {session.assistantTaskActive ? <AssistantTaskSourceBadge /> : scheduledTaskCount > 0 ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span

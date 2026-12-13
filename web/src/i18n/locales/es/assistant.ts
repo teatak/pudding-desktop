@@ -13,7 +13,6 @@ export default {
   "assistant.asset.beard": "El bigote blanco",
   "assistant.tasks": "tareas asignadas",
   "assistant.taskAssignedBy": "Asignado por {name}",
-  "assistant.returnTo": "Volver a {name}",
   "assistant.project": "Gestionar proyectos",
   "assistant.taskDispatch": "Trabajo de asignación",
   "assistant.taskList": "Verificar el progreso del trabajo",

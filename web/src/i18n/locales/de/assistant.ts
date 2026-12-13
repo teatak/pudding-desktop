@@ -13,7 +13,6 @@ export default {
   "assistant.asset.beard": "Weißer Schnurrbart",
   "assistant.tasks": "Zuteilter Aufgaben",
   "assistant.taskAssignedBy": "Zuweisung durch {name}",
-  "assistant.returnTo": "Zurück zu {name}",
   "assistant.project": "Projekte verwalten",
   "assistant.taskDispatch": "Zuweisung von Arbeit",
   "assistant.taskList": "Überprüfen Sie den Arbeitsfortschritt",

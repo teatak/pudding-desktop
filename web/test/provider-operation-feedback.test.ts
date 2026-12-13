@@ -445,6 +445,27 @@ for (const codex of [true, false]) {
   });
 }
 
+test("a project conversation can still view and re-enable its executor after a Puddy task", async (t) => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const { session, picker, renderContent, patches } = await setupVoiceDraft(t, { codex: true });
+  const executor = { provider: profile.id, model: profile.models[0].id };
+  const target = { ...session, projectID: "a", assistantSessionID: "puddy", assistantTaskActive: false };
+  const render = (disabled: boolean, parentSessionID?: string) => renderContent(createElement(Composer, {
+    token: "", session: { ...target, executionModel: { ...executor, disabled } }, parentSessionID,
+  }));
+  await render(false);
+  assert.ok(picker().querySelector("[data-orchestration]"));
+  await render(true);
+  assert.equal(picker().querySelector("[data-orchestration]"), null);
+  await act(() => picker().click());
+  const toggle = document.querySelector<HTMLButtonElement>('[data-execution-actions] [role="switch"]');
+  assert.equal(toggle?.getAttribute("aria-checked"), "false");
+  await act(async () => { toggle!.click(); await tick(); });
+  assert.deepEqual(patches, [{ path: `/sessions/${session.id}`, body: { executionModel: executor } }]);
+  await render(false, "parent");
+  assert.equal(picker().querySelector("[data-orchestration]"), null);
+});
+
 test("a Codex conversation can stop its microphone and start it again", async (t) => {
   const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");

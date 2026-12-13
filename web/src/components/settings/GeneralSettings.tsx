@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Monitor, Moon, RefreshCw, RotateCcw, Sun } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 
-import { getSettings, getUserPrompt, putSettings, putUserPrompt, resetSettings } from "@/api/client";
+import { APIError, getSettings, getUserPrompt, putSettings, putUserPrompt, resetSettings } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { DialogSelectContent } from "@/components/DialogSelectContent";
 import { Spinner } from "@/components/Spinner";
@@ -25,7 +25,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type LocalePreference, useI18n } from "@/i18n";
 import { localeNames, supportedLocales } from "@/i18n/locales";
-import { DEFAULT_GIT_COMMIT_LANGUAGE, SETTINGS_KEYS, settingsWithDefaults } from "@/lib/appSettings";
+import { DEFAULT_GIT_COMMIT_LANGUAGE, SETTINGS_DEFAULTS, SETTINGS_KEYS, settingsWithDefaults } from "@/lib/appSettings";
 import {
   type DesktopUpdateState,
   getDesktopUpdateState,
@@ -70,6 +70,7 @@ export function GeneralSettings({
   const [coolingKeepTurns, setCoolingKeepTurns] = useState("2");
   const [tailTurns, setTailTurns] = useState("2");
   const [autoThreshold, setAutoThreshold] = useState("80");
+  const [agyThreshold, setAgyThreshold] = useState(SETTINGS_DEFAULTS[SETTINGS_KEYS.agyAutoCompactOverride]);
   const [showCompactSummary, setShowCompactSummary] = useState(true);
   const [showReasoning, setShowReasoning] = useState(true);
   const [showRawToolInfo, setShowRawToolInfo] = useState(true);
@@ -154,6 +155,7 @@ export function GeneralSettings({
     setCoolingKeepTurns(savedSettings[SETTINGS_KEYS.toolResultCoolingKeepTurns]);
     setTailTurns(savedSettings[SETTINGS_KEYS.compactTailInputTurns]);
     setAutoThreshold(savedSettings[SETTINGS_KEYS.compactAutoThresholdPercent]);
+    setAgyThreshold(savedSettings[SETTINGS_KEYS.agyAutoCompactOverride]);
     setShowCompactSummary(savedSettings[SETTINGS_KEYS.showCompactSummary] !== "false");
     setShowReasoning(savedSettings[SETTINGS_KEYS.showReasoning] !== "false");
     setShowRawToolInfo(savedSettings[SETTINGS_KEYS.showRawToolInfo] !== "false");
@@ -194,8 +196,9 @@ export function GeneralSettings({
         });
       }
     },
-    onError: async () => {
-      toast.error(t("settings.general.saveFailed"));
+    onError: async (error, settings) => {
+      const invalidThreshold = SETTINGS_KEYS.agyAutoCompactOverride in settings && error instanceof APIError && error.status === 400;
+      toast.error(t(invalidThreshold ? "settings.general.agyAutoThresholdInvalid" : "settings.general.saveFailed"));
       await queryClient.invalidateQueries({ queryKey: queryKeys.settings() });
     },
   });
@@ -267,10 +270,10 @@ export function GeneralSettings({
     saveSettingsPatch({ [key]: String(next) });
   };
 
-  const saveTextSetting = (key: string, value: string, setValue: (value: string) => void) => {
+  const saveTextSetting = (key: string, value: string, setValue: (value: string) => void, allowEmpty = false) => {
     const fallback = savedSettings[key];
     const normalized = value.trim();
-    if (!normalized || normalized.length > 256 || /[\r\n\0]/.test(normalized)) {
+    if ((!allowEmpty && !normalized) || normalized.length > 256 || /[\r\n\0]/.test(normalized)) {
       setValue(fallback);
       toast.error(t("settings.general.saveFailed"));
       return;
@@ -555,6 +558,28 @@ export function GeneralSettings({
             }
             onChange={setAutoThreshold}
           />
+          <SettingsControlRow
+            description={t("settings.general.agyAutoThresholdDesc", { examples: "80% / 800K / 800000" })}
+            disabled={settingsDisabled}
+            id="pudding-agy-auto-compact-override"
+            label={t("settings.general.agyAutoThreshold")}
+          >
+            <Input
+              aria-describedby="pudding-agy-auto-compact-override-description"
+              aria-labelledby="pudding-agy-auto-compact-override-label"
+              className="w-36"
+              disabled={settingsDisabled}
+              id="pudding-agy-auto-compact-override"
+              placeholder={t("settings.general.agyAutoThresholdPlaceholder")}
+              spellCheck={false}
+              value={agyThreshold}
+              onBlur={() => saveTextSetting(SETTINGS_KEYS.agyAutoCompactOverride, agyThreshold.toUpperCase(), setAgyThreshold, true)}
+              onChange={(event) => setAgyThreshold(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </SettingsControlRow>
         </div>
       </SettingsSection> : null}
 

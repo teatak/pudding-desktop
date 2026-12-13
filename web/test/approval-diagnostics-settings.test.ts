@@ -49,6 +49,52 @@ async function mount(Component: typeof GeneralSettings, props: Record<string, un
   } };
 }
 
+test("Antigravity defaults to 80%, saves independently and allows an explicit empty override", async () => {
+  setLocale("zh-CN");
+  const originalFetch = globalThis.fetch;
+  const writes: Record<string, string>[] = [];
+  const settings = { compact_auto_threshold_percent: "65" };
+  const props = { view: "advanced", onDirtyChange() {} };
+  let ui = await mount(GeneralSettings, props, settings);
+  try {
+    globalThis.fetch = async (_input, init) => {
+      if (!init?.method || init.method === "GET") {
+        return Response.json({ settings: { ...settings, ...writes.at(-1) } });
+      }
+      assert.equal(init?.method, "PUT");
+      const patch = JSON.parse(String(init.body));
+      if (patch.agy_auto_compact_override === "101%") {
+        return Response.json({ error: "invalid setting" }, { status: 400 });
+      }
+      writes.push(patch);
+      return new Response(null, { status: 204 });
+    };
+    const field = () => ui.container.querySelector<HTMLInputElement>("#pudding-agy-auto-compact-override")!;
+    const edit = async (value: string) => {
+      const input = field();
+      await act(async () => {
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+      await act(async () => { input.blur(); await tick(); });
+    };
+    assert.equal(field().value, "80%");
+    assert.equal(ui.container.querySelector<HTMLInputElement>("#pudding-auto-compact-threshold")!.value, "65");
+    await edit(" 800k ");
+    assert.equal(field().value, "800K");
+    await edit("101%");
+    assert.equal(field().value, "800K", "a rejected change restores the saved threshold");
+    await edit("");
+    assert.deepEqual(writes, [{ agy_auto_compact_override: "800K" }, { agy_auto_compact_override: "" }]);
+    const saved = ui.client.getQueryData<any>(queryKeys.settings()).settings;
+    assert.deepEqual(saved, { ...settings, agy_auto_compact_override: "" });
+    await ui.cleanup();
+    ui = await mount(GeneralSettings, props, saved);
+    assert.equal(field().value, "");
+  } finally { await ui.cleanup(); globalThis.fetch = originalFetch; }
+});
+
 for (const locale of ["zh-CN", "zh-TW", "en"]) {
   test(`${locale}: tool result text belongs to conversation display, defaults on and saves opt-out`, async () => {
     setLocale(locale);

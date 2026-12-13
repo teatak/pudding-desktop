@@ -13,7 +13,6 @@ export default {
   "assistant.asset.beard": "白色小鬍子",
   "assistant.tasks": "安排的任務",
   "assistant.taskAssignedBy": "由{name}安排",
-  "assistant.returnTo": "返回{name}",
   "assistant.project": "管理專案",
   "assistant.taskDispatch": "派發工作任務",
   "assistant.taskList": "查看工作進度",

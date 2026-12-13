@@ -1,6 +1,5 @@
 import { BoundAgentIcons } from "@/components/session-rail/BoundAgentIcons";
 import { ExternalAgentsDialog } from "@/components/session-rail/ExternalAgentsDialog";
-import { AssistantTaskSourceBadge } from "@/components/assistant/AssistantTaskSourceBadge";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -247,7 +246,6 @@ function HeaderSessionTitle({
         )}
       </div>
       {!editing && <BoundAgentIcons sessionID={session.id} token={token} onOpen={() => setDialog("external-agents")} />}
-      {session.assistantSessionID && <AssistantTaskSourceBadge />}
       {sessionPicker}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

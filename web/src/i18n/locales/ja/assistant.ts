@@ -13,7 +13,6 @@ export default {
   "assistant.asset.beard": "白いひげ",
   "assistant.tasks": "割り当てられた任務",
   "assistant.taskAssignedBy": "割り当てられた {name}",
-  "assistant.returnTo": "{name}に戻る",
   "assistant.project": "プロジェクトを管理",
   "assistant.taskDispatch": "割り当て作業",
   "assistant.taskList": "作業の進捗を確認する",

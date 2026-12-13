@@ -13,7 +13,6 @@ export default {
   "assistant.asset.beard": "White moustache",
   "assistant.tasks": "Assigned tasks",
   "assistant.taskAssignedBy": "Assigned by {name}",
-  "assistant.returnTo": "Back to {name}",
   "assistant.project": "Manage projects",
   "assistant.taskDispatch": "Assign work",
   "assistant.taskList": "Check work progress",

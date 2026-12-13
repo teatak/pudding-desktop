@@ -13,7 +13,6 @@ export default {
   "assistant.asset.beard": "흰 콧수염",
   "assistant.tasks": "할당된 임무",
   "assistant.taskAssignedBy": "위탁받은 {name}",
-  "assistant.returnTo": "{name}에게 돌아가기",
   "assistant.project": "프로젝트 관리",
   "assistant.taskDispatch": "할당 직무",
   "assistant.taskList": "작업 진행을 확인",

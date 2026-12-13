@@ -29,6 +29,15 @@ test('all registered languages have complete keys and matching interpolation var
   }
 });
 
+test('auto-compaction settings identify each provider and keep the AGY examples', () => {
+  for (const locale of supportedLocales) {
+    const messages = dictionaries[locale];
+    assert.match(messages['settings.general.autoThreshold'], /API/, locale);
+    assert.match(messages['settings.general.agyAutoThreshold'], /Antigravity/, locale);
+    assert.match(messages['settings.general.agyAutoThresholdDesc'], /\{examples\}/, locale);
+  }
+});
+
 test('translations preserve executable examples, paths and technical identifiers', () => {
   // These fragments must remain usable when copied or sent to the model.
   // Ordinary prose and localized labels are deliberately not compared.
