@@ -19,6 +19,7 @@ import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/i18n";
 import { pathBasename } from "@/lib/displayPath";
+import { formatModelLabel } from "@/lib/model";
 import { antigravityProfileID, codexProfileID } from "@/lib/modelCatalog";
 import { cn } from "@/lib/utils";
 
@@ -68,15 +69,16 @@ export function SessionApprovalPicker({ session, token, onSaved }: { session: Se
     },
     onError: () => toast.error(t("composer.projectApprovalSaveFailed")),
   });
-  return <ApprovalModePicker token={token} value={session.approvalMode} provider={session.provider}
+  return <ApprovalModePicker token={token} value={session.approvalMode} provider={session.provider} model={session.model}
     busy={save.isPending} onChange={approvalMode => save.mutate({ approvalMode })}
     approvalModel={session.approvalModel}
     onApprovalModelChange={approvalModel => save.mutate({ approvalModel })} />;
 }
 
-function AutoApprovalSettings({ token, value, onChange, busy, children }: {
+function AutoApprovalSettings({ token, value, conversationModel, onChange, busy, children }: {
   token: string;
   value?: ApprovalModel;
+  conversationModel?: string;
   onChange: (model: ApprovalModel) => void;
   busy: boolean;
   children: ReactElement;
@@ -137,17 +139,17 @@ function AutoApprovalSettings({ token, value, onChange, busy, children }: {
           setOpenedBy(null);
           returnFocus.current?.focus();
         }}>
-        <div className={cn("space-y-1.5 p-3", value?.enabled && "border-b")}>
+        <div className={cn("space-y-1 p-3", value?.enabled && "border-b border-border/60 pb-2.5")}>
           <label className="flex items-center justify-between gap-2 text-[13px] font-medium">
             {t("composer.aiApproval")}
-            <Switch ref={toggle} aria-label={t("composer.aiApproval")} disabled={busy} checked={value?.enabled ?? false}
+            <Switch ref={toggle} size="sm" aria-label={t("composer.aiApproval")} disabled={busy} checked={value?.enabled ?? false}
               onCheckedChange={enabled => onChange({ ...value, enabled })} />
           </label>
           <p className="text-[11px] leading-4 text-muted-foreground">{t("composer.approvalModelDesc")}</p>
         </div>
         {value?.enabled && <ModelCatalogMenu token={token} disabled={busy}
           selected={value.provider && value.model ? { provider: value.provider, model: value.model } : undefined}
-          defaultLabel={follow} clearLabel={follow}
+          defaultLabel={follow} defaultDetail={conversationModel ? formatModelLabel(conversationModel) : undefined} clearLabel={follow}
           onClear={() => onChange({ enabled: true })}
           onSelect={({ provider, model }) => {
             if (provider !== value.provider || model !== value.model) onChange({ enabled: true, provider, model });
@@ -161,6 +163,7 @@ export function ApprovalModePicker({
   token,
   value,
   provider,
+  model,
   busy = false,
   onChange,
   approvalModel,
@@ -169,6 +172,7 @@ export function ApprovalModePicker({
   token: string;
   value: ApprovalMode;
   provider?: string;
+  model?: string;
   busy?: boolean;
   onChange: (approvalMode: ApprovalMode) => void;
   approvalModel?: ApprovalModel;
@@ -254,7 +258,7 @@ export function ApprovalModePicker({
               </button>
             );
             return mode === "auto" ? (
-              <AutoApprovalSettings key={mode} token={token} value={approvalModel} busy={busy} onChange={onApprovalModelChange}>
+              <AutoApprovalSettings key={mode} token={token} value={approvalModel} conversationModel={model} busy={busy} onChange={onApprovalModelChange}>
                 {button}
               </AutoApprovalSettings>
             ) : button;
