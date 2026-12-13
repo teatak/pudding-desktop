@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { toast } from "@/lib/notifications";
 
 import { APIError, type TurnFileChange } from "@/api/client";
+import { DiffLineCounts } from "@/components/diff/DiffLineCounts";
 import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
 import { replayTurnFileChanges, subscribeTurnFileChangeRequests, turnFileChangeRequestStatus } from "@/lib/turnFileChangeRequests";
 import { Spinner } from "@/components/Spinner";
@@ -74,8 +75,8 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
   };
 
   return (
-    <section className="@container mt-1 min-w-0 overflow-hidden rounded-lg border border-border/80 bg-card text-[13px] text-muted-foreground shadow-none dark:border-border dark:bg-muted/70">
-      <div className="flex min-h-10 items-center bg-muted/35 pr-1.5 transition-colors hover:bg-muted/70 dark:bg-secondary/80 dark:hover:bg-secondary">
+    <section className="pudding-transcript-card @container mt-1 min-w-0 overflow-hidden text-[13px] text-muted-foreground shadow-none">
+      <div className="pudding-transcript-card-header flex min-h-10 items-center pr-1.5 transition-colors hover:bg-interactive-hover">
         <button
           aria-expanded={expanded}
           className="flex min-h-10 min-w-0 flex-1 items-center gap-2 self-stretch py-1.5 pr-2 pl-3 text-left"
@@ -87,12 +88,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
             <span className="truncate font-medium text-foreground">
               {summary}
             </span>
-            {additions > 0 || deletions > 0 ? (
-              <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums opacity-85">
-                {additions > 0 ? <span className="text-git-added">+{additions}</span> : null}
-                {deletions > 0 ? <span className="text-git-deleted">−{deletions}</span> : null}
-              </span>
-            ) : null}
+            <DiffLineCounts additions={additions} deletions={deletions} className="opacity-85" />
             <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-150", !expanded && "-rotate-90")} />
           </span>
         </button>
@@ -120,7 +116,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
         </div>
       </div>
       {expanded ? (
-        <div className="border-t border-border/50">
+        <div className="border-t border-transcript-divider">
           {visibleChanges.map((change) => {
             const relativePath = resourcePath(change, displayState);
             const diffable = diffChanges.some((candidate) => candidate.id === change.id);
@@ -174,19 +170,12 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
                       <Eye className="size-3.5" />
                     </button>
                   ) : null}
-                  {change.additions > 0 ? <span className="shrink-0 text-right font-mono text-xs tabular-nums text-git-added opacity-80 group-hover/change-row:opacity-100">+{change.additions}</span> : null}
-                  {maxDeletionChars > 0 ? (
-                    change.deletions > 0 ? (
-                      <span
-                        className="shrink-0 text-right font-mono text-xs tabular-nums text-git-deleted opacity-80 group-hover/change-row:opacity-100"
-                        style={{ minWidth: `${maxDeletionChars}ch` }}
-                      >
-                        −{change.deletions}
-                      </span>
-                    ) : (
-                      <span aria-hidden="true" className="shrink-0 font-mono text-xs tabular-nums" style={{ minWidth: `${maxDeletionChars}ch` }} />
-                    )
-                  ) : null}
+                  <DiffLineCounts
+                    additions={change.additions}
+                    deletions={change.deletions}
+                    maxDeletionChars={maxDeletionChars}
+                    className="gap-2 opacity-80 group-hover/change-row:opacity-100"
+                  />
                 </div>
               </div>
             );
@@ -194,7 +183,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
           {hiddenFileCount > 0 ? (
             <button
               aria-expanded={showAllFiles}
-              className="flex min-h-8 w-full items-center gap-1.5 border-t border-border/50 bg-muted/35 px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground dark:bg-secondary/80 dark:hover:bg-secondary"
+              className="pudding-transcript-card-header flex min-h-8 w-full items-center gap-1.5 border-t border-transcript-divider px-3 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
               type="button"
               onClick={() => setShowAllFiles((current) => !current)}
             >

@@ -87,6 +87,59 @@ test("Git diff summaries show changed files without claiming there are no change
   assert.ok(render({ ...output, files: [], fileCount: 0, additions: 0, deletions: 0 }, "builtin_git_diff").includes(t("transcript.codeNoChanges")));
 });
 
+test("Git diff cards match quoted filenames to the selected file in the summary", () => {
+  const path = "\\350\\256\\260\\345\\275\\225.md";
+  const diff = `diff --git "a/${path}" "b/${path}"\nnew file mode 100644\n--- /dev/null\n+++ "b/${path}"\n@@ -0,0 +1 @@\n+new note\n`;
+  const files = [{ path: "记录.md", additions: 1, deletions: 0 }];
+  const text = JSDOM.fragment(render({ ok: true, diff, files }, "builtin_git_diff")).textContent!;
+  assert.ok(text.includes("new note"));
+  assert.ok(!text.includes(path));
+});
+
+test("Git diff cards show the selected binary or empty file's patch without the neighboring text", () => {
+  const notes = "diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+unrelated text\n";
+  for (const [path, binary, detail] of [
+    ["a.bin", true, "Binary files /dev/null and b/a.bin differ"],
+    ["empty file.md", false, "new file mode 100644"],
+  ] as const) {
+    const files = [{ path, binary, additions: 0, deletions: 0 }, { path: "notes.txt", additions: 1, deletions: 1 }];
+    const diff = `diff --git a/${path} b/${path}\n${detail}\n${notes}`;
+    const text = JSDOM.fragment(render({ ok: true, diff, files }, "builtin_git_diff")).textContent!;
+    assert.ok(text.includes(detail));
+    assert.ok(!text.includes("unrelated text"));
+    assert.ok(!text.includes(t("transcript.codeNoChanges")));
+  }
+});
+
+test("a pure rename shows its own Git metadata alongside a new empty file", () => {
+  const name = "\\350\\256\\260\\345\\275\\225.md";
+  const rename = `diff --git a/old name.md "b/${name}"\nsimilarity index 100%\nrename from old name.md\nrename to "${name}"\n`;
+  const diff = rename + "diff --git a/empty.md b/empty.md\nnew file mode 100644\n";
+  const files = [{ path: "记录.md", originalPath: "old name.md" }, { path: "empty.md" }];
+  const text = JSDOM.fragment(render({ ok: true, diff, files }, "builtin_git_diff")).textContent!;
+  assert.ok(text.includes("rename from old name.md"));
+  assert.ok(!text.includes("new file mode"));
+  assert.ok(!text.includes(t("transcript.codeNoChanges")));
+});
+
+test("Git and patch cards omit zero line counts but keep files and operations", () => {
+  const fileCount = t("transcript.codeFilesOne").replace("{count}", "1");
+  for (const name of ["builtin_git_diff", "builtin_file_patch"]) {
+    for (const [additions, deletions, counts] of [[2, 0, "+2"], [0, 3, "−3"], [2, 3, "+2 −3"], [0, 0, ""]] as const) {
+      const operation = name === "builtin_file_patch" ? "update" : undefined;
+      const files = [{ path: "demo.ts", additions, deletions, operation }];
+      const output = { ok: true, fileCount: 1, files, additions, deletions };
+      assert.equal(codeToolSummary(name, args, output, t), counts ? `${fileCount} · ${counts}` : fileCount);
+      const text = JSDOM.fragment(render(output, name)).textContent || "";
+      assert.ok(text.includes("demo.ts"));
+      assert.doesNotMatch(text, /[+−-]0/);
+      if (additions) assert.ok(text.includes(`+${additions}`));
+      if (deletions) assert.ok(text.includes(`−${deletions}`));
+      if (!counts && operation) assert.ok(text.includes(t("transcript.codePatchOperation.update")));
+    }
+  }
+});
+
 test("empty, skipped and collection-only test runs do not claim verification passed", async () => {
   const { hasIncompleteTestVerification } = await server.ssrLoadModule("/src/lib/commandResult.ts");
   for (const status of ["no_tests", "all_skipped", "collected", "completed"]) {

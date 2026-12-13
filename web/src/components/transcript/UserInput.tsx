@@ -140,7 +140,7 @@ export const UserInput = memo(function UserInput({
       </>
     );
     const className =
-      "inline-flex max-w-full items-center gap-1 rounded-md border border-border/70 bg-background/70 px-2 py-1 text-xs leading-5 no-underline hover:bg-muted";
+      "pudding-transcript-card inline-flex max-w-full items-center gap-1 px-2 py-1 text-xs leading-5 no-underline hover:bg-muted";
     if (attachment.sourcePath && capabilities.nativeActions) {
       return (
         <button
@@ -186,7 +186,7 @@ export const UserInput = memo(function UserInput({
       <div className="group flex min-w-0 flex-col items-end" data-transcript-message-role="user">
         {sourceLabel ? <span data-session-collaboration-source title={sourceLabel} className="mb-1 max-w-[min(82%,42rem)] truncate text-xs text-muted-foreground">{sourceLabel}</span> : null}
         {userInputItemCards.length > 0 ? (
-          <div className="flex max-w-[min(82%,42rem)] flex-wrap justify-end gap-1.5">{userInputItemCards}</div>
+          <div className="flex max-w-[min(82%,42rem)] flex-wrap items-center justify-end gap-1.5">{userInputItemCards}</div>
         ) : null}
         {showUserBubble ? (
           <div className={cn("flex w-full min-w-0 items-start justify-end gap-1", userInputItemCards.length > 0 && "mt-2")}>
@@ -481,7 +481,7 @@ function ProjectReferenceCard({
   const range = projectReferenceRangeLabel(reference);
   return (
     <div
-      className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-md border border-border/70 bg-background/70 px-2 text-xs leading-5 whitespace-nowrap"
+      className="pudding-transcript-card inline-flex h-8 max-w-full items-center gap-1.5 px-2 text-xs leading-5 whitespace-nowrap"
 
     >
       <Icon className="size-3 shrink-0 text-muted-foreground" data-icon-weight="subtle" />
@@ -496,7 +496,7 @@ function ProjectReferenceCard({
 function LocalFolderCard({ label, name, onReveal }: { label: string; name: string; onReveal?: () => void }) {
   return (
     <button
-      className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-md border border-border/70 bg-background/70 px-2 text-xs leading-5 whitespace-nowrap hover:bg-muted"
+      className="pudding-transcript-card inline-flex h-8 max-w-full items-center gap-1.5 px-2 text-xs leading-5 whitespace-nowrap hover:bg-muted"
 
       type="button"
       disabled={!onReveal}
@@ -515,8 +515,7 @@ function AudioAttachmentCard({ attachment, token }: { attachment: UserAttachment
   const [playing, setPlaying] = useState(false);
   return (
     <div
-      className="inline-flex h-16 min-w-44 max-w-full items-center gap-2 rounded-lg border border-border/70 bg-card px-2.5 text-sm shadow-sm"
-
+      className="pudding-transcript-card inline-flex h-16 min-w-44 max-w-full items-center gap-2 px-2.5 text-sm"
     >
       <button
         aria-label={attachment.name}
@@ -620,8 +619,7 @@ function VoiceAudioPlaybackButton({ attachment, token }: { attachment: UserAttac
 function ImageAttachmentButton({ image, onOpen }: { image: ImageLightboxItem; onOpen: () => void }) {
   return (
     <button
-      className="block h-20 w-24 overflow-hidden rounded-md border border-border/70 bg-muted/40"
-
+      className="pudding-transcript-card block h-20 w-24 overflow-hidden"
       type="button"
       onClick={onOpen}
     >

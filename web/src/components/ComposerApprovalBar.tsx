@@ -11,6 +11,7 @@ import { ComposerFloatingPanel } from "@/components/ComposerFloatingPanel";
 import { GitCommitDiffDialog, type GitCommitApproval } from "@/components/GitCommitDiffDialog";
 import { PatchDiffDialog, type PatchApproval } from "@/components/PatchDiffDialog";
 import { Spinner } from "@/components/Spinner";
+import { DiffLineCounts } from "@/components/diff/DiffLineCounts";
 import { MarkdownCodeBlock } from "@/components/transcript/TurnParts";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -470,12 +471,11 @@ export function ComposerApprovalBar({
           <div className="grid min-w-0 gap-1 text-[11px] text-muted-foreground" data-file-patch-approval>
             <div className="flex items-center gap-3">
               <span>{t("transcript.approvalPatchFiles").replace("{count}", String(patchApproval.fileCount))}</span>
-              <span className="font-mono text-git-added">+{patchApproval.additions}</span>
-              <span className="font-mono text-git-deleted">-{patchApproval.deletions}</span>
+              <DiffLineCounts additions={patchApproval.additions} deletions={patchApproval.deletions} className="text-[11px]" />
             </div>
-            <div className="grid max-h-24 gap-0.5 overflow-y-auto rounded-md border border-border/70 bg-background/70 px-2 py-1.5">
+            <div className="max-h-[calc(6rem+2px)] overflow-y-auto rounded-md border border-border/70 bg-background/70 px-2">
               {patchApproval.files.map((file) => (
-                <div key={file.path} className="flex min-w-0 gap-2">
+                <div key={file.path} className="flex min-h-8 min-w-0 items-center gap-2">
                   <span className="shrink-0">{t(`transcript.codePatchOperation.${file.operation}`)}</span>
                   <code className="min-w-0 break-all font-mono text-foreground/90">{file.path}</code>
                 </div>
@@ -486,8 +486,7 @@ export function ComposerApprovalBar({
         {isToolCallApproval && gitCommitApproval ? (
           <div className="flex min-w-0 items-center gap-3 text-[11px] text-muted-foreground">
             <span>{t("transcript.approvalPatchFiles").replace("{count}", String(gitCommitApproval.fileCount))}</span>
-            <span className="font-mono text-git-added">+{gitCommitApproval.additions}</span>
-            <span className="font-mono text-git-deleted">-{gitCommitApproval.deletions}</span>
+            <DiffLineCounts additions={gitCommitApproval.additions} deletions={gitCommitApproval.deletions} className="text-[11px]" />
             <span className="min-w-0 truncate">{gitCommitApproval.commitMessage}</span>
           </div>
         ) : null}

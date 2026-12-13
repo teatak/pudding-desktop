@@ -105,8 +105,8 @@ export const TurnPlanCard = memo(function TurnPlanCard({
       }}
     >
       <div className="min-h-0 overflow-hidden">
-        <section className="min-w-0 overflow-hidden rounded-lg border border-border/80 bg-muted/25 text-[13px] dark:border-border dark:bg-muted/70">
-          <div className="flex min-w-0 items-center gap-2 px-3 py-2">
+        <section className="pudding-transcript-card min-w-0 overflow-hidden text-[13px]">
+          <div className="pudding-transcript-card-header flex min-w-0 items-center gap-2 px-3 py-2">
             <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground" aria-hidden="true">
               {allCompleted ? <CircleCheckBig className="size-3.5 text-foreground/75" /> : <ListChecks className="size-3.5" />}
             </span>
@@ -123,7 +123,7 @@ export const TurnPlanCard = memo(function TurnPlanCard({
               />
             </span>
           </div>
-          <ol className="grid gap-1.5 border-t border-border/50 px-3 py-2.5">
+          <ol className="grid gap-1.5 border-t border-transcript-divider px-3 py-2.5">
             {cachedPlan.steps.map((item, index) => (
               <TurnPlanStepRow key={`${index}:${item.step}`} item={item} />
             ))}

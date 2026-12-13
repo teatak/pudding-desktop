@@ -30,6 +30,47 @@ export type UnifiedDiffFile = {
   rawPatch: string;
 };
 
+const gitEscapes: Record<string, string> = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", '"': '"', "\\": "\\" };
+
+function unquoteGitPath(name: string) {
+  if (!name.startsWith('"') || !name.endsWith('"')) return name;
+  // Git quotes UTF-8 bytes individually. Decode each run together.
+  return name.slice(1, -1).replace(/(?:\\[0-3][0-7]{2})+|\\[abtnvfr"\\]/g, escape => {
+    if (escape.length === 2) return gitEscapes[escape[1]];
+    const bytes = escape.slice(1).split("\\").map(octal => parseInt(octal, 8));
+    return new TextDecoder().decode(new Uint8Array(bytes));
+  });
+}
+
+function parseFiles(source: string) {
+  // jsdiff consumes backslashes in filenames and skips Git-only metadata
+  // before the next text hunk. Keep each file's original headers and source.
+  return source.split(/^(?=diff --git )/m).flatMap(patch => {
+    const files = parsePatch(patch);
+    const file = files[0];
+    if (file && patch.startsWith("diff --git ")) {
+      const header = patch.split(/^@@ /m, 1)[0];
+      const oldName = header.match(/^--- (".*")/m)?.[1];
+      const newName = header.match(/^\+\+\+ (".*")/m)?.[1];
+      if (oldName) file.oldFileName = unquoteGitPath(oldName);
+      if (newName) file.newFileName = unquoteGitPath(newName);
+      if (!file.hunks.length) {
+        const rename = header.match(/^rename from (.+)\r?\nrename to (.+)$/m);
+        if (rename) {
+          // Git omits the a/ and b/ prefixes in these two headers.
+          file.oldFileName = "a/" + unquoteGitPath(rename[1]);
+          file.newFileName = "b/" + unquoteGitPath(rename[2]);
+        } else {
+          const title = header.split("\n", 1)[0].replace(/"(?:\\.|[^"\\])*"/g, unquoteGitPath);
+          const path = title.match(/^diff --git a\/(.+) b\/\1$/s)?.[1];
+          if (path) file.newFileName = "b/" + path;
+        }
+      }
+    }
+    return files.map(file => ({ file, patch }));
+  });
+}
+
 function stripDiffPrefix(name: string | undefined) {
   return (name || "").replace(/^[ab]\//, "");
 }
@@ -38,9 +79,9 @@ function stripDiffPrefix(name: string | undefined) {
 // context. Unsupported/partial patches remain available as the exact source.
 export function unifiedDiffExcerpts(source: string): DiffExcerpt[] {
   try {
-    const files = parsePatch(source);
-    if (files.some(file => !file.hunks.length)) return [];
-    return files.flatMap(file => file.hunks.map(hunk => {
+    const files = parseFiles(source);
+    if (files.some(({ file }) => !file.hunks.length)) return [];
+    return files.flatMap(({ file }) => file.hunks.map(hunk => {
       const before: string[] = [], after: string[] = [];
       let previous = "", oldNoNewline = false, newNoNewline = false;
       for (const line of hunk.lines) {
@@ -69,12 +110,12 @@ export function unifiedDiffExcerpts(source: string): DiffExcerpt[] {
 
 export function parseUnifiedDiffFiles(source: string): UnifiedDiffFile[] {
   try {
-    const parsed = parsePatch(source);
+    const parsed = parseFiles(source);
     const out: UnifiedDiffFile[] = [];
-    for (const file of parsed) {
-      if (!file.hunks.length) continue;
+    for (const { file, patch } of parsed) {
       const newPath = file.newFileName && file.newFileName !== "/dev/null" ? stripDiffPrefix(file.newFileName) : "";
       const oldPath = file.oldFileName && file.oldFileName !== "/dev/null" ? stripDiffPrefix(file.oldFileName) : "";
+      if (!file.hunks.length && !newPath && !oldPath) continue;
       const path = newPath || oldPath || "changes.diff";
       let additions = 0;
       let deletions = 0;
@@ -108,7 +149,7 @@ export function parseUnifiedDiffFiles(source: string): UnifiedDiffFile[] {
         additions,
         deletions,
         hunks,
-        rawPatch: rawLines.join("\n"),
+        rawPatch: hunks.length ? rawLines.join("\n") : patch,
       });
     }
     return out;

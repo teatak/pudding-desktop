@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DiffLineCounts, diffLineLabels } from "@/components/diff/DiffLineCounts";
 import { InlinePatchDiff } from "@/components/diff/InlinePatchDiff";
 import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
 import { HighlightedCode } from "./HighlightedCode";
@@ -110,11 +111,11 @@ export function codeToolSummary(name: string, args: unknown, result: unknown, t:
     }
     return countSummary(output, "fileCount", "transcript.codeFiles", t, "transcript.codeFilesOne");
   }
-  if (name === "builtin_git_diff") {
+  if (name === "builtin_git_diff" || patchToolNames.has(name)) {
     const files = countSummary(output, "fileCount", "transcript.codeFiles", t, "transcript.codeFilesOne");
-    const additions = readNumber(output, "additions") ?? 0;
-    const deletions = readNumber(output, "deletions") ?? 0;
-    return files ? `${files} · +${additions} -${deletions}` : "";
+    if (!files) return "";
+    const counts = diffLineLabels(readNumber(output, "additions") ?? 0, readNumber(output, "deletions") ?? 0);
+    return [files, counts.filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   }
   if (name === "builtin_git_log") {
     return countSummary(output, "count", "transcript.codeCommits", t);
@@ -125,12 +126,6 @@ export function codeToolSummary(name: string, args: unknown, result: unknown, t:
   if (name === "builtin_git_commit") {
     const commit = toRecord(output?.commit);
     return commit ? `${readString(commit, "shortHash")} · ${compactText(readString(commit, "subject"), 80)}` : "";
-  }
-  if (patchToolNames.has(name)) {
-    const files = countSummary(output, "fileCount", "transcript.codeFiles", t, "transcript.codeFilesOne");
-    const additions = readNumber(output, "additions") ?? 0;
-    const deletions = readNumber(output, "deletions") ?? 0;
-    return files ? `${files} · +${additions} -${deletions}` : "";
   }
   const path = preferredPath(output) || preferredPath(input);
   if (name === "builtin_file_search") {
@@ -177,8 +172,9 @@ export function CodeToolDetails({
   const { locale, t } = useI18n();
   const input = toRecord(args);
   const output = toRecord(result);
+  const terminal = name === commandToolName || backgroundProcessToolNames.has(name);
   let body: ReactNode;
-  if ((name === commandToolName || backgroundProcessToolNames.has(name)) && output?.background === false && output?.running === false) {
+  if (terminal && output?.background === false && output?.running === false) {
     body = <CommandDetails callID={callID} input={input} output={output} sessionID={sessionID} t={t} />;
   } else if (name === commandToolName && readString(output, "processID")) {
     body = <BackgroundProcessDetails input={input} output={output} t={t} />;
@@ -201,7 +197,7 @@ export function CodeToolDetails({
   } else {
     body = <FileDetails callID={callID} input={input} name={name} output={output} locale={locale} sessionID={sessionID} t={t} />;
   }
-  return <div className="min-w-0 max-w-full overflow-hidden">{body}</div>;
+  return <div className={cn("pudding-transcript-card min-w-0 max-w-full overflow-hidden", !terminal && "p-2")}>{body}</div>;
 }
 
 function backgroundProcessSummary(input: UnknownRecord | null, output: UnknownRecord | null, t: Translator) {
@@ -217,11 +213,8 @@ function backgroundProcessSummary(input: UnknownRecord | null, output: UnknownRe
 }
 
 function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord | null; output: UnknownRecord | null; t: Translator }) {
-  if (!output) {
-    return <EmptyLine>{t("transcript.codeWaitingResult")}</EmptyLine>;
-  }
-  if (output.ok === false) {
-    return <ErrorDetail output={output} t={t} />;
+  if (!output || output.ok === false) {
+    return <div className="p-2">{output ? <ErrorDetail output={output} t={t} /> : <EmptyLine>{t("transcript.codeWaitingResult")}</EmptyLine>}</div>;
   }
   const command = readString(output, "command") || readString(input, "command");
   const shell = resolveCommandShell(output);
@@ -240,13 +233,13 @@ function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord |
   const StatusIcon = running ? Clock3 : stopped ? CheckCircle2 : cleanupFailed || signal || (exitCode != null && exitCode < 0) ? XCircle : sandboxDenied || verificationWarning || warningTestVerification ? CircleAlert : unconfirmedTestCompletion ? Info : status === "exited" && exitCode === 0 ? CheckCircle2 : CircleAlert;
   const statusText = backgroundProcessResultLabel(output, t);
   return (
-    <div className="pudding-code-surface overflow-hidden rounded-lg border border-border/70">
-      <div className="pudding-code-surface-header flex h-6.5 items-center justify-between gap-2 border-b border-border/60 px-3 text-[11px] font-medium text-muted-foreground">
+    <>
+      <div className="pudding-transcript-card-header flex h-6.5 items-center justify-between gap-2 border-b border-transcript-divider px-3 text-[11px] font-medium text-muted-foreground">
         <span>{t(output.background === false ? "transcript.codeTerminal" : "transcript.codeBackgroundProcess")}</span>
         <span className="font-mono text-[10px] text-muted-foreground/75">{shell.label}</span>
       </div>
       {command ? (
-        <section className="group/process-copy relative border-b border-border/50 py-2 pr-1 pl-3">
+        <section className="group/process-copy relative border-b border-transcript-divider py-2 pr-1 pl-3">
           <div className="flex max-h-48 items-start gap-1.5 overflow-auto pr-8 font-mono text-[12px] leading-5 text-foreground/85">
             <span className="select-none text-muted-foreground">$</span>
             <HighlightedCode className="min-w-0 flex-1" code={command} lang={shell.highlightLang} />
@@ -269,7 +262,7 @@ function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord |
       {readString(output, "error") ? <CodeOutput label={t("transcript.codeProcessError")} text={readString(output, "error")} /> : null}
       {sandboxDenied ? <SandboxDeniedNotice t={t} /> : null}
       {verificationWarning ? <PipelineVerificationNotice t={t} /> : null}
-      <div className="flex min-w-0 items-center gap-3 border-t border-border/50 px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-3 border-t border-transcript-divider px-3 py-2 text-[11px] text-muted-foreground">
         {cwd ? <code className="min-w-0 flex-1 truncate font-mono">{cwd}</code> : <span className="flex-1" />}
         {processID ? <code className="max-w-48 shrink truncate font-mono">{processID}</code> : null}
         <span className={cn("inline-flex shrink-0 items-center gap-1", (sandboxDenied || verificationWarning || warningTestVerification) && "text-warning", !sandboxDenied && !running && !stopped && (cleanupFailed || exitCode !== 0) && "text-destructive", !cleanupFailed && !sandboxDenied && !verificationWarning && !incompleteTestVerification && status === "exited" && exitCode === 0 && "text-success")}>
@@ -278,7 +271,7 @@ function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord |
           {exitCode != null && (running || stopped || Boolean(signal) || sandboxDenied) ? ` · ${replace(t("transcript.codeExitCode"), { code: String(exitCode) })}` : ""}
         </span>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -368,7 +361,7 @@ function LanguageCodeRenameDetails({ output, sessionID, t }: { output: UnknownRe
 
 function LanguageCodeLocationList({ callID, items, sessionID, symbols, t }: { callID?: string; items: UnknownRecord[]; sessionID?: string; symbols: boolean; t: Translator }) {
   return (
-    <div className="max-h-72 overflow-auto border-t border-border/50 pt-1">
+    <div className="max-h-72 overflow-auto border-t border-transcript-divider pt-1">
       {items.slice(0, 500).map((item, index) => {
         const path = readString(item, "path");
         const providedRelativePath = readString(item, "relativePath");
@@ -453,7 +446,7 @@ function PatchDetails({ output, sessionID, t }: { output: UnknownRecord | null; 
   return (
     <div className="space-y-2">
       {files.length > 0 ? (
-        <PatchFileList
+        <DiffFileList
           activePath={diff ? activePath : undefined}
           files={files}
           projectRoot={onReveal ? projectRoot : undefined}
@@ -467,7 +460,7 @@ function PatchDetails({ output, sessionID, t }: { output: UnknownRecord | null; 
   );
 }
 
-function PatchFileList({
+function DiffFileList({
   activePath,
   files,
   projectRoot,
@@ -492,6 +485,7 @@ function PatchFileList({
     <div className="max-h-64 overflow-auto">
       {visibleFiles.map((file, index) => {
         const path = readString(file, "path");
+        const originalPath = readString(file, "originalPath");
         const operation = readString(file, "operation");
         const additions = readNumber(file, "additions") ?? 0;
         const deletions = readNumber(file, "deletions") ?? 0;
@@ -501,48 +495,43 @@ function PatchFileList({
         const clickable = canSelect || canReveal;
         const { base, dir } = turnFilePathParts(path.replaceAll("\\", "/"));
         const directory = dir.replace(/\/$/, "");
-        const showOperation = additions === 0 && deletions === 0 && Boolean(operation);
+        const noLineChanges = additions === 0 && deletions === 0;
         const rowClass = cn(
-          "group/patch-row flex min-h-7 w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1.5 text-left transition-colors",
+          "group/change-row flex min-h-8 w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1 text-left transition-colors",
           clickable && "hover:bg-interactive-hover dark:hover:bg-white/[0.04]",
           selected && "bg-interactive-selected text-foreground dark:bg-white/[0.06]",
         );
         const content = (
           <>
-            <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden" title={path}>
+            <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden" title={originalPath ? `${originalPath} → ${path}` : path}>
               <ProjectFileTypeIcon className="size-4 shrink-0" path={path} />
+              {originalPath ? (
+                <>
+                  <span className="max-w-[35%] truncate text-xs text-muted-foreground">{originalPath}</span>
+                  <ArrowRight aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+                </>
+              ) : null}
               <span className="min-w-0 truncate text-xs font-medium text-foreground">{base || path}</span>
               {directory ? <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground/75">{directory}</span> : null}
             </span>
-            <span className="flex shrink-0 items-center gap-2">
-              {additions > 0 ? (
-                <span className="shrink-0 text-right font-mono text-xs tabular-nums text-git-added opacity-80 group-hover/patch-row:opacity-100">
-                  +{additions}
-                </span>
-              ) : null}
-              {maxDeletionChars > 0 ? (
-                deletions > 0 ? (
-                  <span
-                    className="shrink-0 text-right font-mono text-xs tabular-nums text-git-deleted opacity-80 group-hover/patch-row:opacity-100"
-                    style={{ minWidth: `${maxDeletionChars}ch` }}
-                  >
-                    −{deletions}
-                  </span>
-                ) : (
-                  <span aria-hidden="true" className="shrink-0 font-mono text-xs tabular-nums" style={{ minWidth: `${maxDeletionChars}ch` }} />
-                )
-              ) : null}
-              {showOperation ? (
-                <span className="shrink-0 text-[11px] text-muted-foreground">
-                  {t(`transcript.codePatchOperation.${operation}`)}
-                </span>
-              ) : null}
-            </span>
+            {noLineChanges && operation ? (
+              <span className="shrink-0 text-[11px] text-muted-foreground">
+                {t(`transcript.codePatchOperation.${operation}`)}
+              </span>
+            ) : (
+              <DiffLineCounts
+                additions={additions}
+                deletions={deletions}
+                maxDeletionChars={maxDeletionChars}
+                className="gap-2 opacity-80 group-hover/change-row:opacity-100"
+              />
+            )}
           </>
         );
         return clickable ? (
           <button
             key={`${path}:${index}`}
+            aria-pressed={canSelect ? selected : undefined}
             className={rowClass}
             type="button"
             onClick={() => (canSelect ? onSelect?.(path) : onReveal?.(file))}
@@ -618,13 +607,13 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
     }
   }, [output, terminalOutput]);
   return (
-    <div className="pudding-code-surface overflow-hidden rounded-lg border border-border/70">
-      <div className="pudding-code-surface-header flex h-6.5 items-center justify-between gap-2 border-b border-border/60 px-3 text-[11px] font-medium text-muted-foreground">
+    <>
+      <div className="pudding-transcript-card-header flex h-6.5 items-center justify-between gap-2 border-b border-transcript-divider px-3 text-[11px] font-medium text-muted-foreground">
         <span>{t("transcript.codeTerminal")}</span>
         <span className="font-mono text-[10px] text-muted-foreground/75">{shell.label}</span>
       </div>
       {command ? (
-        <section className="group/terminal-copy relative border-b border-border/50 py-2 pr-1 pl-3">
+        <section className="group/terminal-copy relative border-b border-transcript-divider py-2 pr-1 pl-3">
           <div className="flex max-h-48 items-start gap-1.5 overflow-auto pr-8 font-mono text-[12px] leading-5 text-foreground/85">
             <span className="select-none text-muted-foreground">$</span>
             <HighlightedCode className="min-w-0 flex-1" code={command} lang={shell.highlightLang} />
@@ -646,7 +635,7 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
       {testFailures.length > 0 ? <CommandDiagnosticList callID={callID} diagnostics={testFailures} sessionID={sessionID} t={t} title={replace(t("transcript.codeFailedTests"), { count: String(testFailures.length) })} /> : null}
       {readBoolean(output, "testFailuresTruncated") ? <div className="px-3 py-2 text-[11px] text-muted-foreground">{t("transcript.codePartialResults")}</div> : null}
       <CommandOutputFiles output={output} t={t} />
-      <div className="flex min-w-0 items-center gap-3 border-t border-border/50 px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-3 border-t border-transcript-divider px-3 py-2 text-[11px] text-muted-foreground">
         {cwd ? <code className="min-w-0 flex-1 truncate font-mono">{cwd}</code> : <span className="flex-1" />}
         {readBoolean(output, "stdoutTruncated") || readBoolean(output, "stderrTruncated") ? <span className="shrink-0 text-warning">{t("transcript.codeTruncated")}</span> : null}
         {duration != null ? <span className="shrink-0">{formatDuration(duration)}</span> : null}
@@ -655,14 +644,14 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
           {!sandboxDenied && !verificationWarning && !verificationKind && commandSucceeded ? t("transcript.codeSucceeded") : statusText}
         </span>
       </div>
-    </div>
+    </>
   );
 }
 
 function CommandOutputFiles({ output, t }: { output: UnknownRecord | null; t: Translator }) {
   const files = toRecord(output?.outputFiles);
   if (!files) return null;
-  return <div className="border-t border-border/50 px-3 py-2 text-[11px] text-muted-foreground">
+  return <div className="border-t border-transcript-divider px-3 py-2 text-[11px] text-muted-foreground">
     {["stdout", "stderr"].map((stream) => {
       const file = toRecord(files[stream]);
       if (!file) return null;
@@ -698,7 +687,7 @@ function PipelineVerificationNotice({ t }: { t: Translator }) {
 
 function CommandDiagnosticList({ callID, diagnostics, hideTitle = false, sessionID, t, title }: { callID?: string; diagnostics: UnknownRecord[]; hideTitle?: boolean; sessionID?: string; t: Translator; title?: string }) {
   return (
-    <section className="border-t border-border/50 px-3 py-2">
+    <section className="border-t border-transcript-divider px-3 py-2">
       {!hideTitle ? (
         <div className="mb-1 text-[10px] font-medium text-muted-foreground">
           {title ?? replace(t("transcript.codeDiagnostics"), { count: String(diagnostics.length) })}
@@ -866,13 +855,13 @@ function GitStatusFileList({ files, t }: { files: UnknownRecord[]; t: Translator
     return null;
   }
   return (
-    <div className="max-h-72 overflow-auto border-t border-border/50 pt-1">
+    <div className="max-h-72 overflow-auto border-t border-transcript-divider pt-1">
       {visible.map((file, index) => {
         const path = readString(file, "path");
         const originalPath = readString(file, "originalPath");
         const status = `${readString(file, "indexStatus")}${readString(file, "worktreeStatus")}`;
         return (
-          <div key={`${path}:${index}`} className="grid min-h-6 grid-cols-[2rem_minmax(0,1fr)] items-center gap-1 text-[11px]">
+          <div key={`${path}:${index}`} className="grid min-h-8 grid-cols-[2rem_minmax(0,1fr)] items-center gap-1 text-[11px]">
             <code className={cn("font-mono", gitKindTone(readString(file, "kind")))}>{status}</code>
             <div className="flex min-w-0 items-center gap-1 font-mono text-foreground/85">
               {originalPath ? <span className="min-w-0 truncate text-muted-foreground line-through">{originalPath}</span> : null}
@@ -897,51 +886,27 @@ function GitDiffDetails({ output, t }: { output: UnknownRecord | null; t: Transl
   }
   const files = readRecordArray(output, "files");
   const diff = readString(output, "diff");
-  const visible = files.slice(0, 100);
-  const activePath = selectedPath ?? (visible.length > 0 ? readString(visible[0], "path") : undefined);
+  const activePath = selectedPath ?? (files.length > 0 ? readString(files[0], "path") : undefined);
   return (
     <div className="space-y-2">
       <MetricRow
         metrics={[
           metric(readNumber(output, "fileCount"), t("transcript.codeFilesLabel")),
-          metric(readNumber(output, "additions"), t("transcript.codeAdditions"), "text-git-added"),
-          metric(readNumber(output, "deletions"), t("transcript.codeDeletions"), "text-git-deleted"),
+          metric(readNumber(output, "additions") || null, t("transcript.codeAdditions"), "text-git-added"),
+          metric(readNumber(output, "deletions") || null, t("transcript.codeDeletions"), "text-git-deleted"),
         ]}
       />
-      {visible.length > 0 ? (
-        <div className="max-h-64 overflow-auto border-t border-border/50 pt-1">
-          {visible.map((file, index) => {
-            const path = readString(file, "path");
-            const originalPath = readString(file, "originalPath");
-            const selected = Boolean(diff && path && activePath === path);
-            const rowClass = cn(
-              "grid min-h-6 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded px-1.5 text-left text-[11px]",
-              diff && path && "transition-colors hover:bg-interactive-hover dark:hover:bg-white/[0.04]",
-              selected && "bg-interactive-selected text-foreground dark:bg-white/[0.06]",
-            );
-            const content = (
-              <>
-                <div className="flex min-w-0 items-center gap-1 font-mono text-foreground/85">
-                  {originalPath ? <span className="min-w-0 truncate text-muted-foreground">{originalPath}</span> : null}
-                  {originalPath ? <ArrowRight className="size-3 shrink-0 text-muted-foreground" /> : null}
-                  <span className="min-w-0 truncate">{path}</span>
-                </div>
-                <span className="shrink-0 font-mono">
-                  <span className="text-git-added">+{readNumber(file, "additions") ?? 0}</span>{" "}
-                  <span className="text-git-deleted">-{readNumber(file, "deletions") ?? 0}</span>
-                </span>
-              </>
-            );
-            return diff && path ? (
-              <button key={`${path}:${index}`} className={rowClass} type="button" onClick={() => setSelectedPath(path)}>{content}</button>
-            ) : (
-              <div key={`${path}:${index}`} className={rowClass}>{content}</div>
-            );
-          })}
-          <OmittedCount count={files.length - visible.length} t={t} />
+      {files.length > 0 ? (
+        <div className="border-t border-transcript-divider pt-1">
+          <DiffFileList
+            activePath={diff ? activePath : undefined}
+            files={files}
+            onSelect={diff ? setSelectedPath : undefined}
+            t={t}
+          />
         </div>
       ) : null}
-      {diff ? <InlinePatchDiff patch={diff} selectedPath={activePath} showHeader={visible.length > 1} truncated={readBoolean(output, "truncated")} /> : files.length === 0 ? <EmptyLine>{t("transcript.codeNoChanges")}</EmptyLine> : null}
+      {diff ? <InlinePatchDiff patch={diff} selectedPath={activePath} showHeader={files.length > 1} truncated={readBoolean(output, "truncated")} /> : files.length === 0 ? <EmptyLine>{t("transcript.codeNoChanges")}</EmptyLine> : null}
     </div>
   );
 }
@@ -960,7 +925,7 @@ function GitLogDetails({ locale, output, t }: { locale: string; output: UnknownR
   return (
     <div className="max-h-80 overflow-auto">
       {commits.map((commit, index) => (
-        <div key={`${readString(commit, "hash")}:${index}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 border-b border-border/40 py-1.5 last:border-b-0">
+        <div key={`${readString(commit, "hash")}:${index}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 border-b border-transcript-divider py-1.5 last:border-b-0">
           <code className="font-mono text-[11px] text-muted-foreground">{readString(commit, "shortHash")}</code>
           <div className="min-w-0">
             <div className="truncate text-[12px] text-foreground/90">{readString(commit, "subject")}</div>
@@ -1178,11 +1143,11 @@ function FileDetails({
 function FileEntryList({ entries, showPath = false, t }: { entries: UnknownRecord[]; showPath?: boolean; t: Translator }) {
   const visible = entries.slice(0, 200);
   return (
-    <div className="max-h-72 overflow-auto border-t border-border/50 pt-1">
+    <div className="max-h-72 overflow-auto border-t border-transcript-divider pt-1">
       {visible.map((entry, index) => {
         const directory = readString(entry, "type") === "dir";
         return (
-          <div key={`${readString(entry, "path")}:${index}`} className="grid min-h-6 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-1 text-[11px]">
+          <div key={`${readString(entry, "path")}:${index}`} className="grid min-h-8 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-1 text-[11px]">
             {directory ? <Folder className="size-3 text-muted-foreground" /> : <File className="size-3 text-muted-foreground" />}
             <span className="min-w-0 truncate font-mono text-foreground/85">{showPath ? readString(entry, "path") : readString(entry, "name") || readString(entry, "path")}</span>
             {readNumber(entry, "size") != null ? <span className="text-muted-foreground">{formatBytes(readNumber(entry, "size") || 0)}</span> : null}
@@ -1197,7 +1162,7 @@ function FileEntryList({ entries, showPath = false, t }: { entries: UnknownRecor
 function FileMatchList({ callID, matches, rootPath, sessionID, t }: { callID?: string; matches: UnknownRecord[]; rootPath?: string; sessionID?: string; t: Translator }) {
   const visible = matches.slice(0, 200);
   return (
-    <div className="max-h-72 overflow-auto border-t border-border/50 pt-1">
+    <div className="max-h-72 overflow-auto border-t border-transcript-divider pt-1">
       {visible.map((match, index) => {
         const path = readString(match, "path");
         const line = readNumber(match, "line") ?? 1;
@@ -1327,7 +1292,7 @@ function codeErrorHint(reason: string, output: UnknownRecord, t: Translator) {
 function CodeOutput({ destructive, label, text, truncated }: { destructive?: boolean; label: string; text: string; truncated?: boolean }) {
   const { t } = useI18n();
   return (
-    <section className="border-t border-border/50 pt-2">
+    <section className="border-t border-transcript-divider pt-2">
       <div className="mb-1 flex items-center gap-2">
         <DetailLabel>{label}</DetailLabel>
         {truncated ? <span className="text-[10px] text-warning">{t("transcript.codeTruncated")}</span> : null}

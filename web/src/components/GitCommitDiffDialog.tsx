@@ -1,6 +1,8 @@
 import { Check, X } from "@/components/icons";
 
 import { Spinner } from "@/components/Spinner";
+import { ApprovalDiffFileList, type ApprovalDiffFile } from "@/components/diff/ApprovalDiffFileList";
+import { DiffLineCounts } from "@/components/diff/DiffLineCounts";
 import { UnifiedDiffViewer } from "@/components/diff/UnifiedDiffViewer";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/AppDialog";
@@ -13,11 +15,7 @@ export type GitCommitApproval = {
   deletions: number;
   diff: string;
   fileCount: number;
-  files: Array<{
-    additions: number;
-    deletions: number;
-    path: string;
-  }>;
+  files: ApprovalDiffFile[];
   repoRoot: string;
   truncated: boolean;
 };
@@ -53,25 +51,14 @@ export function GitCommitDiffDialog({
           <div className="flex flex-wrap gap-x-4 gap-y-1 border-y border-border/60 px-4 py-2 text-[11px] text-muted-foreground">
             {approval.branch ? <code className="font-mono">{approval.branch}</code> : null}
             <span>{t("transcript.approvalPatchFiles").replace("{count}", String(approval.fileCount))}</span>
-            <span className="font-mono text-git-added">+{approval.additions}</span>
-            <span className="font-mono text-git-deleted">-{approval.deletions}</span>
+            <DiffLineCounts additions={approval.additions} deletions={approval.deletions} className="text-[11px]" />
             {approval.truncated ? <span className="text-warning">{t("transcript.codeTruncated")}</span> : null}
           </div>
         ) : null}
         <div className="min-h-0 min-w-0 overflow-y-auto px-4 py-3">
           {approval ? (
             <div className="grid min-w-0 gap-3">
-              <div className="grid gap-0.5">
-                {approval.files.map((file) => (
-                  <div key={file.path} className="grid min-h-7 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border/40 text-[11px] last:border-b-0">
-                    <code className="min-w-0 truncate font-mono text-foreground/90">{file.path}</code>
-                    <span className="shrink-0 font-mono">
-                      <span className="text-git-added">+{file.additions}</span>{" "}
-                      <span className="text-git-deleted">-{file.deletions}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <ApprovalDiffFileList files={approval.files} />
               <div className="h-[min(420px,45vh)] min-w-0 overflow-hidden border-t border-border/60"><UnifiedDiffViewer patch={approval.diff} truncated={approval.truncated} /></div>
             </div>
           ) : null}

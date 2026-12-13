@@ -16,7 +16,10 @@ export function StudioReferenceCard({ reference, onRemove }: { reference: Studio
   const quote = isPage ? reference.selectedText : "cell" in reference ? reference.cell?.selectedText : undefined;
   return (
     <div data-studio-reference={reference.id} title={[reference.name, range, quote].filter(Boolean).join("\n")}
-      className={cn("relative inline-flex h-10 max-w-full items-center gap-1.5 rounded-lg border border-border/70 bg-card pl-2.5 text-sm whitespace-nowrap shadow-sm", onRemove ? "pr-7" : "pr-2.5")}>
+      className={cn(
+        "relative inline-flex h-10 max-w-full items-center gap-1.5 pl-2.5 text-sm whitespace-nowrap",
+        onRemove ? "rounded-lg border border-border/70 bg-card pr-7 shadow-sm" : "pudding-transcript-card pr-2.5",
+      )}>
       <Icon className="size-4 shrink-0 text-muted-foreground" data-icon-weight="subtle" />
       <span className="min-w-0 truncate font-medium leading-5 text-foreground">{reference.name}</span>
       <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground">{range}</span>

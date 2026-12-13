@@ -28,7 +28,7 @@ export function parseAntigravityWarning(text: string): AntigravityWarning | null
 function ErrorDetail({ text }: { text: string }) {
   const trimmed = text.trim();
   return (
-    <div className="group/error-detail relative min-w-0 overflow-hidden rounded-lg border border-border/80 bg-muted/25 p-2 pr-8 dark:border-border dark:bg-muted/70">
+    <div className="pudding-transcript-card group/error-detail relative min-w-0 overflow-hidden p-2 pr-8">
       <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-muted-foreground">{trimmed}</pre>
       <ToolHoverCopyButton className="absolute top-1 right-1 group-hover/error-detail:opacity-100" text={trimmed} />
     </div>

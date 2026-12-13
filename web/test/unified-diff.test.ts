@@ -31,6 +31,18 @@ test("renamed files with quoted spaces use the modified filename", () => {
   assert.equal(excerpt.path, "new name.md");
 });
 
+test("Git octal paths decode as UTF-8 on both sides without changing the hunk", () => {
+  const oldPath = '"a/\\346\\227\\247.md"';
+  const newPath = '"b/\\350\\256\\260\\345\\275\\225.md"';
+  const patch = `diff --git ${oldPath} ${newPath}\n--- ${oldPath}\n+++ ${newPath}\n@@ -1 +1 @@\n-old\n+\\350\\256\\260\n`;
+  const [file] = parseUnifiedDiffFiles(patch);
+  assert.equal(file.oldPath, "旧.md");
+  assert.equal(file.path, "记录.md");
+  const [excerpt] = unifiedDiffExcerpts(patch);
+  assert.equal(excerpt.path, file.path);
+  assert.equal(excerpt.newValue, "\\350\\256\\260\n");
+});
+
 for (const [name, patch] of [
   ["truncated hunk", "--- a/a\n+++ b/a\n@@ -1,2 +1,2 @@\n-old\n+new\n"],
   ["binary", "diff --git a/a.png b/a.png\nBinary files a/a.png and b/a.png differ\n"],

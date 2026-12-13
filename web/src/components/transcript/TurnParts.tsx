@@ -1001,7 +1001,7 @@ function AttachmentPart({ attachment, token }: { attachment: Extract<TurnPartVM,
 
   return (
     <a
-      className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/70 bg-muted/30 px-2 py-1 text-xs leading-5 text-muted-foreground no-underline hover:bg-muted hover:text-foreground"
+      className="pudding-transcript-card inline-flex max-w-full items-center gap-1 px-2 py-1 text-xs leading-5 text-muted-foreground no-underline hover:bg-muted hover:text-foreground"
       href={url}
       rel="noreferrer"
       target="_blank"
@@ -1016,7 +1016,7 @@ function AudioAttachmentPreview({ label, src }: { label: string; src: string }) 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   return (
-    <div className="inline-flex h-10 min-w-44 max-w-full items-center gap-2 rounded-md border border-border/70 bg-muted/30 px-2 text-xs text-muted-foreground">
+    <div className="pudding-transcript-card inline-flex h-10 min-w-44 max-w-full items-center gap-2 px-2 text-xs text-muted-foreground">
       <button
         aria-label={label}
         className="grid size-7 shrink-0 place-items-center rounded bg-muted/70 hover:bg-muted hover:text-foreground"
@@ -1121,7 +1121,7 @@ function ThoughtPart({
       {canShowContent ? (
         <div
           ref={bodyRef}
-          className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border/80 bg-muted/25 p-2 text-[13px] leading-6 italic dark:border-border dark:bg-muted/70"
+          className="pudding-transcript-card max-h-72 overflow-y-auto whitespace-pre-wrap break-words p-2 text-[13px] leading-6 italic"
         >
           {text}
         </div>
@@ -1441,7 +1441,6 @@ function ToolUsePart({
   const codeTool = isCodeToolName(toolName);
   const hasMediaPreview = toolAttachmentsRenderInside(toolName) && Boolean(part.attachments?.length);
   const screenshotTool = isInspectionScreenshotTool(toolName);
-  const terminalTool = toolName === "builtin_command_run" || toolName === "builtin_command_session";
   const elapsed = useElapsedDuration(part.startedAt, locale);
   const Icon = toolPartIcon(part);
   const appID = computerToolAppID(part);
@@ -1515,21 +1514,19 @@ function ToolUsePart({
         ) : null}
         {hasMediaPreview ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
         {observationDetails ? (
-          <pre className={cn("min-w-0 max-h-64 overflow-auto rounded-lg border border-border/80 bg-muted/25 p-2 font-mono text-xs dark:border-border dark:bg-muted/70",
+          <pre className={cn("pudding-transcript-card min-w-0 max-h-64 overflow-auto p-2 font-mono text-xs",
             toolName === "builtin_computer_observe" || toolName === "builtin_browser_observe" ? "whitespace-pre" : "whitespace-pre-wrap break-words")}>{observationDetails}</pre>
         ) : null}
         {codeTool ? (
-          <div className={cn("min-w-0 max-w-full overflow-hidden", !terminalTool && "rounded-lg border border-border/80 bg-muted/25 p-2 dark:border-border dark:bg-muted/70")}>
-            <CodeToolDetails
-              args={part.argsText || part.args}
-              callID={part.id}
-              liveStderr={part.liveStderr}
-              liveStdout={part.liveStdout}
-              name={toolName}
-              result={liveResult?.value}
-              sessionID={sessionID}
-            />
-          </div>
+          <CodeToolDetails
+            args={part.argsText || part.args}
+            callID={part.id}
+            liveStderr={part.liveStderr}
+            liveStdout={part.liveStdout}
+            name={toolName}
+            result={liveResult?.value}
+            sessionID={sessionID}
+          />
         ) : null}
       </div>
     </TranscriptDisclosure>
@@ -1704,7 +1701,7 @@ const markdownComponents: Components = {
   },
   table({ children, node: _node, ...props }) {
     return (
-      <div className="table-wrap">
+      <div className="table-wrap pudding-transcript-card">
         <table {...props}>{children}</table>
       </div>
     );
@@ -1823,7 +1820,7 @@ function MarkdownImageCard({
   return (
     <span
       className={cn(
-        "group/image relative my-2 overflow-hidden rounded-md border border-border/70 bg-muted/40",
+        "pudding-transcript-card group/image relative my-2 overflow-hidden",
         variant === "screenshot" ? "block aspect-video w-36" : "inline-flex size-36 shrink-0",
       )}
     >
@@ -2137,8 +2134,8 @@ const CodeBlock = memo(function CodeBlock({
   const wrapActionLabel = t(wrapLines ? "transcript.codeNoWrap" : "transcript.codeWrap");
   const viewActionLabel = t(showingPreview ? "project.browserSource" : "editor.preview");
   return (
-    <div className={cn("code-block-wrap", preview && "max-h-[min(20rem,50dvh)]")} data-wrap={preview ? undefined : wrapLines}>
-      <div className="code-block-header">
+    <div className={cn("pudding-transcript-card code-block-wrap", preview && "max-h-[min(20rem,50dvh)]")} data-wrap={preview ? undefined : wrapLines}>
+      <div className="pudding-transcript-card-header code-block-header">
         <span className="code-block-lang">{langLabel}</span>
         <div className="code-block-actions">
           {preview ? (
