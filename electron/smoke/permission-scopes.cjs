@@ -61,12 +61,22 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
     for (const language of languages) {
       await locale(language.id);
       await click('.pudding-composer-approval-control');
-      await waitFor(() => js(`Boolean(document.querySelector('[data-session-approval-scope]'))`), 'session scope explanation');
-      const scope = await js(`document.querySelector('[data-session-approval-scope]').textContent`);
+      await waitFor(() => js(`Boolean(document.querySelector('[role="radiogroup"][aria-description]'))`), 'approval modes and accessible scope');
+      const scope = await js(`document.querySelector('[role="radiogroup"]').getAttribute('aria-description')`);
       assert.ok(scope.includes(language.scope), scope);
       const full = await js(`document.querySelector('[role="radio"][aria-label=${JSON.stringify(language.full)}]')?.textContent`);
       for (const snippet of [language.sandbox, language.exception, language.copy]) assert.ok(full?.includes(snippet), `${language.id}: ${full}`);
       await capture(`project-approval-${language.id}`, '[role="radiogroup"]');
+      if (language.id === 'zh-CN') {
+        await click('[role="radiogroup"] button[aria-haspopup="dialog"]');
+        await waitFor(() => js(`(() => {
+          const toggle = document.querySelector('[role="dialog"] [role="switch"]');
+          if (!toggle) return false;
+          const r = toggle.getBoundingClientRect();
+          return toggle.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })()`), 'AI approval switch is visible and reachable after clicking the arrow');
+        check('AI approval settings open beside the approval mode');
+      }
       await click('[role="radio"][aria-checked="true"]');
     }
     await locale('zh-CN');

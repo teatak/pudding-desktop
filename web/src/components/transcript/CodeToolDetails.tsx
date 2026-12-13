@@ -13,13 +13,14 @@ import {
   PanelRightOpen,
   XCircle,
 } from "@/components/icons";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DiffLineCounts, diffLineLabels } from "@/components/diff/DiffLineCounts";
 import { InlinePatchDiff } from "@/components/diff/InlinePatchDiff";
 import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
 import { HighlightedCode } from "./HighlightedCode";
+import { useVerticalScrollMask } from "@/hooks/useVerticalScrollMask";
 import { useI18n } from "@/i18n";
 import { backgroundProcessResultLabel, commandResultLabel, hasPipelineVerificationWarning, hasIncompleteTestVerification, hasProcessCleanupFailure, isBackgroundProcessStopped } from "@/lib/commandResult";
 import { formatBytes } from "@/lib/fileSize";
@@ -239,7 +240,7 @@ function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord |
         <span className="font-mono text-[10px] text-muted-foreground/75">{shell.label}</span>
       </div>
       {command ? (
-        <section className="group/process-copy relative border-b border-transcript-divider py-2 pr-1 pl-3">
+        <section className="group/process-copy relative py-2 pr-1 pl-3">
           <div className="flex max-h-48 items-start gap-1.5 overflow-auto pr-8 font-mono text-[12px] leading-5 text-foreground/85">
             <span className="select-none text-muted-foreground">$</span>
             <HighlightedCode className="min-w-0 flex-1" code={command} lang={shell.highlightLang} />
@@ -248,21 +249,21 @@ function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord |
         </section>
       ) : null}
       {chunks.length > 0 ? (
-        <section className="group/process-copy relative min-h-12 px-3 pt-1 pb-2 pr-10">
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-5 text-foreground/80">
+        <section className="group/process-copy relative px-3 pt-1 pb-2 pr-10">
+          <TerminalOutput>
             {chunks.map((chunk, index) => (
               <span key={`${readNumber(chunk, "offset") ?? index}:${index}`} className={readString(chunk, "stream") === "stderr" ? "text-destructive/85" : undefined}>
                 {readString(chunk, "content")}
               </span>
             ))}
-          </pre>
+          </TerminalOutput>
           <ToolHoverCopyButton className="absolute top-1.5 right-1.5 group-hover/process-copy:opacity-100" text={outputText} />
         </section>
       ) : null}
       {readString(output, "error") ? <CodeOutput label={t("transcript.codeProcessError")} text={readString(output, "error")} /> : null}
       {sandboxDenied ? <SandboxDeniedNotice t={t} /> : null}
       {verificationWarning ? <PipelineVerificationNotice t={t} /> : null}
-      <div className="flex min-w-0 items-center gap-3 border-t border-transcript-divider px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-3 px-3 py-2 text-[11px] text-muted-foreground">
         {cwd ? <code className="min-w-0 flex-1 truncate font-mono">{cwd}</code> : <span className="flex-1" />}
         {processID ? <code className="max-w-48 shrink truncate font-mono">{processID}</code> : null}
         <span className={cn("inline-flex shrink-0 items-center gap-1", (sandboxDenied || verificationWarning || warningTestVerification) && "text-warning", !sandboxDenied && !running && !stopped && (cleanupFailed || exitCode !== 0) && "text-destructive", !cleanupFailed && !sandboxDenied && !verificationWarning && !incompleteTestVerification && status === "exited" && exitCode === 0 && "text-success")}>
@@ -573,6 +574,20 @@ function resolveCommandShell(output: UnknownRecord | null) {
   return { label, highlightLang };
 }
 
+function TerminalOutput({ children, className, follow }: { children: ReactNode; className?: string; follow?: boolean }) {
+  const ref = useRef<HTMLPreElement>(null);
+  useLayoutEffect(() => {
+    const output = ref.current;
+    if (follow && output) output.scrollTop = output.scrollHeight;
+  }, [children, follow]);
+  useVerticalScrollMask(ref, 20);
+  return (
+    <pre ref={ref} className={cn("max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-5 text-foreground/80", className)}>
+      <span className="block">{children}</span>
+    </pre>
+  );
+}
+
 function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", output, sessionID, t }: { callID?: string; input: UnknownRecord | null; liveStderr?: string; liveStdout?: string; output: UnknownRecord | null; sessionID?: string; t: Translator }) {
   const command = readString(output, "command") || readString(input, "command");
   const shell = resolveCommandShell(output);
@@ -600,12 +615,6 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
   const verificationFailed = verificationStatus === "failed" || (Boolean(verificationKind) && commandFailed);
   const StatusIcon = timedOut || cancelled ? Clock3 : toolFailed ? XCircle : sandboxDenied || commandFailed || verificationWarning || warningTestVerification ? CircleAlert : unconfirmedTestCompletion ? Info : verificationPassed || commandSucceeded ? CheckCircle2 : output ? CircleAlert : Clock3;
   const statusText = commandResultLabel(output, t);
-  const outputRef = useRef<HTMLPreElement | null>(null);
-  useEffect(() => {
-    if (outputRef.current && !output) {
-      outputRef.current.scrollTop = outputRef.current.scrollHeight;
-    }
-  }, [output, terminalOutput]);
   return (
     <>
       <div className="pudding-transcript-card-header flex h-6.5 items-center justify-between gap-2 border-b border-transcript-divider px-3 text-[11px] font-medium text-muted-foreground">
@@ -613,7 +622,7 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
         <span className="font-mono text-[10px] text-muted-foreground/75">{shell.label}</span>
       </div>
       {command ? (
-        <section className="group/terminal-copy relative border-b border-transcript-divider py-2 pr-1 pl-3">
+        <section className="group/terminal-copy relative py-2 pr-1 pl-3">
           <div className="flex max-h-48 items-start gap-1.5 overflow-auto pr-8 font-mono text-[12px] leading-5 text-foreground/85">
             <span className="select-none text-muted-foreground">$</span>
             <HighlightedCode className="min-w-0 flex-1" code={command} lang={shell.highlightLang} />
@@ -621,10 +630,10 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
           <ToolHoverCopyButton className="absolute top-1.5 right-3 group-hover/terminal-copy:opacity-100" text={command} />
         </section>
       ) : null}
-      <section className="group/terminal-copy relative min-h-12 pt-1 pr-1 pb-2 pl-3">
-        <pre ref={outputRef} className={cn("max-h-72 overflow-auto pr-8 whitespace-pre-wrap break-words font-mono text-[12px] leading-5 text-foreground/80", toolFailed && !sandboxDenied && "text-destructive/90")}>
+      <section className="group/terminal-copy relative pt-1 pr-1 pb-2 pl-3">
+        <TerminalOutput follow={!output} className={cn("pr-8", toolFailed && !sandboxDenied && "text-destructive/90")}>
           {terminalOutput || (output ? t("transcript.codeNoOutput") : t("transcript.codeRunning"))}
-        </pre>
+        </TerminalOutput>
         <ToolHoverCopyButton className="absolute top-1.5 right-3 group-hover/terminal-copy:opacity-100" text={terminalOutput} />
       </section>
       {cleanupFailed && processOutput && readString(output, "error") ? <CodeOutput label={t("transcript.codeProcessError")} text={readString(output, "error")} /> : null}
@@ -635,7 +644,7 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
       {testFailures.length > 0 ? <CommandDiagnosticList callID={callID} diagnostics={testFailures} sessionID={sessionID} t={t} title={replace(t("transcript.codeFailedTests"), { count: String(testFailures.length) })} /> : null}
       {readBoolean(output, "testFailuresTruncated") ? <div className="px-3 py-2 text-[11px] text-muted-foreground">{t("transcript.codePartialResults")}</div> : null}
       <CommandOutputFiles output={output} t={t} />
-      <div className="flex min-w-0 items-center gap-3 border-t border-transcript-divider px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-3 px-3 py-2 text-[11px] text-muted-foreground">
         {cwd ? <code className="min-w-0 flex-1 truncate font-mono">{cwd}</code> : <span className="flex-1" />}
         {readBoolean(output, "stdoutTruncated") || readBoolean(output, "stderrTruncated") ? <span className="shrink-0 text-warning">{t("transcript.codeTruncated")}</span> : null}
         {duration != null ? <span className="shrink-0">{formatDuration(duration)}</span> : null}

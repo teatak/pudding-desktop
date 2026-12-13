@@ -268,7 +268,12 @@ test("approval mode and background process controls stay active while idle-maske
 
     await act(async () => approvalTrigger()!.click());
     assert.equal(toggle(), null);
-    await hoverAuto();
+    const arrow = document.querySelector<HTMLButtonElement>(`button[aria-haspopup="dialog"][aria-label="${t("composer.aiApproval")}"]`)!;
+    await act(async () => { arrow.dispatchEvent(new dom.window.MouseEvent("pointerover", { bubbles: true })); });
+    assert.ok(toggle(), "hovering the arrow directly opens the settings");
+    await act(async () => arrow.click());
+    assert.ok(toggle(), "clicking the hovered arrow keeps the settings open");
+    assert.deepEqual(patchBodies, [{ approvalMode: "auto" }]);
     assert.equal(toggle()?.getAttribute("aria-checked"), "false");
     assert.equal(options().length, 0);
     const changeReviewer = async (control: HTMLElement, expected: object) => {

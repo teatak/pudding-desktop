@@ -2312,7 +2312,11 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 }
 
 .pudding-draft-stack-with-setup {
-    @apply mt-6;
+    @apply mt-6 gap-8;
+}
+
+.pudding-draft-stack-with-setup:has([data-composer-season]) {
+    @apply gap-12;
 }
 
 .pudding-draft-stack-with-greeting {
@@ -2324,7 +2328,7 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 }
 
 .pudding-draft-preset-panel {
-    @apply mx-auto mb-4 min-w-0;
+    @apply mx-auto min-w-0;
     width: calc(100% - var(--pudding-chat-column-inline-gap));
     max-width: var(--pudding-chat-column-max-width);
 }

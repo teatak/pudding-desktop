@@ -2,7 +2,7 @@ import type { ApprovalMode, ApprovalModel } from "@/contracts/api";
 import { hasAPIAuthentication } from "@/state/apiTransport";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, FolderOpen, Hand, ShieldAlert, ShieldCheck } from "@/components/icons";
-import { useEffect, useRef, useState, type ComponentRef, type PointerEvent, type ReactElement } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactElement } from "react";
 import { toast } from "@/lib/notifications";
 
 import { getProject, updateSession, type Session } from "@/api/client";
@@ -15,7 +15,7 @@ import {
 import { ModelCatalogMenu } from "@/components/ModelCatalogMenu";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverAnchor, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/i18n";
 import { pathBasename } from "@/lib/displayPath";
@@ -82,8 +82,8 @@ function AutoApprovalSettings({ token, value, onChange, busy, children }: {
   children: ReactElement;
 }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<ComponentRef<typeof PopoverAnchor>>(null);
+  const [openedBy, setOpenedBy] = useState<"hover" | "action" | null>(null);
+  const returnFocus = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const timer = useRef<number>(undefined);
   const cancelClose = () => window.clearTimeout(timer.current);
@@ -92,30 +92,37 @@ function AutoApprovalSettings({ token, value, onChange, busy, children }: {
     if (event.pointerType === "touch") return;
     cancelClose();
     // Keep the panel open while crossing the gap from the mode to its settings.
-    timer.current = window.setTimeout(() => setOpen(false), 220);
+    timer.current = window.setTimeout(() => setOpenedBy(null), 220);
   };
   const follow = t("composer.followConversationModel");
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <div className="relative" onPointerEnter={cancelClose} onPointerLeave={scheduleClose}>
-        <PopoverAnchor asChild ref={anchor} aria-haspopup="dialog" aria-expanded={open}
-          onPointerEnter={event => {
-            if (!busy && event.pointerType !== "touch") setOpen(true);
-          }}
-          onKeyDown={event => {
-            if (event.key !== "ArrowRight") return;
+    <Popover open={openedBy !== null} onOpenChange={open => setOpenedBy(open ? "action" : null)}>
+      <div className="group/auto relative" data-open={openedBy ? "" : undefined}
+        onPointerEnter={event => {
+          cancelClose();
+          if (!busy && event.pointerType !== "touch") setOpenedBy(current => current ?? "hover");
+        }}
+        onPointerLeave={scheduleClose}
+        onKeyDown={event => {
+          if (busy || event.key !== "ArrowRight") return;
+          event.preventDefault();
+          cancelClose();
+          returnFocus.current = event.target as HTMLElement;
+          setOpenedBy("action");
+          requestAnimationFrame(() => toggle.current?.focus());
+        }}>
+        {children}
+        <PopoverTrigger asChild onClick={event => {
+          // A click after hovering the row should keep its settings open.
+          if (openedBy === "hover") {
             event.preventDefault();
-            cancelClose();
-            setOpen(true);
-            requestAnimationFrame(() => toggle.current?.focus());
-          }}>
-          {children}
-        </PopoverAnchor>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" disabled={busy} aria-label={t("composer.aiApproval")}
-            className="absolute top-0 right-0 rounded-md text-muted-foreground">
+            setOpenedBy("action");
+          }
+        }}>
+          <button type="button" disabled={busy} aria-label={t("composer.aiApproval")}
+            className="absolute inset-y-0 right-0 flex w-8 justify-center rounded-md pt-2 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden">
             <ChevronRight className="size-3.5" />
-          </Button>
+          </button>
         </PopoverTrigger>
       </div>
       <PopoverContent side="right" align="end" sideOffset={12} collisionPadding={8}
@@ -127,8 +134,8 @@ function AutoApprovalSettings({ token, value, onChange, busy, children }: {
         onKeyDown={event => {
           if (event.key !== "ArrowLeft" || event.target instanceof HTMLInputElement) return;
           event.preventDefault();
-          setOpen(false);
-          anchor.current?.focus();
+          setOpenedBy(null);
+          returnFocus.current?.focus();
         }}>
         <div className={cn("space-y-1.5 p-3", value?.enabled && "border-b")}>
           <label className="flex items-center justify-between gap-2 text-[13px] font-medium">
@@ -174,9 +181,8 @@ export function ApprovalModePicker({
   const currentLabel = value ? t(`composer.projectApproval.${value}`) : t("composer.projectApproval");
   function describeMode(mode: ApprovalMode) {
     if (!agent) return t(`composer.projectApproval.${mode}.desc`);
-    if (mode === "full") return t("composer.localAgentApproval.full", { agent });
-    const native = t(`composer.${agent === "Codex" ? "codexApproval" : "agyApproval"}.${mode}`);
-    return mode === "auto" ? `${native} ${t("composer.projectApproval.auto.desc")}` : native;
+    if (mode === "full") return t("composer.localAgentApproval.full");
+    return t(`composer.${agent === "Codex" ? "codexApproval" : "agyApproval"}.${mode}`);
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -206,10 +212,8 @@ export function ApprovalModePicker({
         side="top"
         sideOffset={8}
       >
-        <p data-session-approval-scope className="px-2 py-1.5 text-xs text-muted-foreground">
-          {agent ? t("composer.localAgentApproval.scope", { agent }) : t("composer.projectApproval.scope")}
-        </p>
-        <div role="radiogroup" aria-label={t("composer.projectApproval")} className="grid gap-0.5">
+        <div role="radiogroup" aria-label={t("composer.projectApproval")} className="grid gap-0.5"
+          aria-description={agent ? t("composer.localAgentApproval.scope", { agent }) : t("composer.projectApproval.scope")}>
           {approvalModes.map((mode) => {
             const ApprovalIcon = approvalModeIcons[mode];
             const selected = value === mode;
@@ -222,7 +226,8 @@ export function ApprovalModePicker({
                 className={cn(
                   "relative flex min-h-11 w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
                   appPopoverItemStateClassName,
-                  mode === "auto" && "pr-8 aria-expanded:bg-interactive-hover",
+                  mode === "auto" && "pr-8",
+                  mode === "auto" && !selected && "group-data-open/auto:bg-interactive-hover",
                   selected && appPopoverSelectedItemStateClassName,
                 )}
                 role="radio"
