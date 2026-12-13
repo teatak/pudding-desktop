@@ -10,7 +10,12 @@ import { queryKeys } from "@/api/queryKeys";
 // without making history navigation fetch a page for every few turns.
 const LATEST_TURNS_LIMIT = 5;
 const TURNS_PAGE_SIZE = 20;
-type TurnsPage = { turns: ConversationTurn[]; hasMore: boolean };
+type TurnsPage = {
+  turns: ConversationTurn[];
+  hasMore: boolean;
+  // Single-turn updates after this point don't prove the history is continuous.
+  lastSnapshotTurnID?: string;
+};
 export type TurnsInfiniteData = InfiniteData<TurnsPage, string | undefined>;
 type LatestTurnsRefresh = { pending: boolean; promise: Promise<void> };
 const latestTurnsRefreshes = new WeakMap<QueryClient, Map<string, LatestTurnsRefresh>>();
@@ -194,27 +199,31 @@ function flattenTurnPages(pages: { turns: ConversationTurn[] }[] | undefined) {
 }
 
 function mergeLatestTurnPage(previous: TurnsInfiniteData | undefined, latestPage: TurnsPage) {
-  if (!previous?.pages.length) {
+  const first = latestPage.turns[0];
+  if (!previous?.pages.length || !first) {
     return previous;
   }
-  const cachedTurns = flattenTurnPages(previous.pages);
-  const cachedTurnIDs = new Set(cachedTurns.map((turn) => turn.id));
-  // An empty conversation still needs its first page: SSE upserts into it.
-  if (cachedTurns.length === 0 || (latestPage.turns.length > 0 && !latestPage.turns.some((turn) => cachedTurnIDs.has(turn.id)))) {
-    return { pages: [latestPage], pageParams: [undefined] };
-  }
-  const turnsByID = new Map<string, ConversationTurn>();
-  for (const turn of cachedTurns) {
-    turnsByID.set(turn.id, turn);
-  }
-  for (const turn of latestPage.turns) {
+  const cached = flattenTurnPages(previous.pages);
+  const turnsByID = new Map(cached.map(turn => [turn.id, turn]));
+  // A reconnect can recover the first turn of the new page but miss earlier
+  // turns. Only join the prefix where the two paged snapshots overlap.
+  const startIndex = cached.findIndex(turn => turn.id === first.id);
+  const snapshotEnd = previous.pages[0].lastSnapshotTurnID;
+  const keepPrefix = startIndex > 0 && (!snapshotEnd || cached.findIndex(turn => turn.id === snapshotEnd) >= startIndex);
+  const latest = latestPage.turns.map(turn => {
     const existing = turnsByID.get(turn.id);
-    if (!existing || !turnUpdateIsStale(existing, turn)) {
-      turnsByID.set(turn.id, existing ? preserveTurnFileChangeState(existing, turn) : turn);
-    }
-  }
-  const turns = sortTurnsByCreatedAt(Array.from(turnsByID.values()));
-  const oldestPageHasMore = Boolean(previous.pages.at(-1)?.hasMore);
+    if (!existing) return turn;
+    return turnUpdateIsStale(existing, turn) ? existing : preserveTurnFileChangeState(existing, turn);
+  });
+  // Keep Core's page order and any turns that arrived after its snapshot.
+  const last = latest.at(-1)!;
+  const lastCreatedAt = Date.parse(last.createdAt);
+  const turns = [
+    ...(keepPrefix ? cached.slice(0, startIndex) : []),
+    ...latest,
+    ...cached.filter(turn => Date.parse(turn.createdAt) > lastCreatedAt),
+  ];
+  const oldestPageHasMore = keepPrefix ? Boolean(previous.pages.at(-1)?.hasMore) : latestPage.hasMore;
   const pages: TurnsPage[] = [];
   for (let end = turns.length; end > 0; end -= TURNS_PAGE_SIZE) {
     const start = Math.max(0, end - TURNS_PAGE_SIZE);
@@ -223,6 +232,7 @@ function mergeLatestTurnPage(previous: TurnsInfiniteData | undefined, latestPage
       turns: turns.slice(start, end),
     });
   }
+  pages[0].lastSnapshotTurnID = last.id;
   const pageParams = pages.map((_, index) =>
     index === 0 ? undefined : pages[index - 1]?.turns[0]?.id,
   );
@@ -270,6 +280,7 @@ export function upsertTurnIntoPages(previous: TurnsInfiniteData | undefined, tur
       const cappedTurns = turns.slice(start);
       return {
         ...page,
+        lastSnapshotTurnID: page.lastSnapshotTurnID ?? page.turns.at(-1)?.id,
         hasMore: page.hasMore || cappedTurns.length < turns.length,
         turns: cappedTurns,
       };

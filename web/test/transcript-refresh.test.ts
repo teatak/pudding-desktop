@@ -6,7 +6,7 @@ import type { ConversationTurn } from "../src/api/client.ts";
 import type { TurnsInfiniteData } from "../src/components/transcript/useTranscriptTurns.ts";
 
 const server = await createTestViteServer();
-const { refreshLatestTurns } = await server.ssrLoadModule("/src/components/transcript/useTranscriptTurns.ts");
+const { refreshLatestTurns, upsertTurnIntoPages } = await server.ssrLoadModule("/src/components/transcript/useTranscriptTurns.ts");
 const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 
@@ -158,6 +158,42 @@ test("trailing refresh keeps loaded history and does not overwrite a newer termi
   assert.equal(retained.status, "completed");
   assert.equal(retained.updatedAt, completed.updatedAt);
 });
+
+test("a live turn keeps earlier history when the paged snapshots overlap", async (t) => {
+  const sessionID = "live-with-overlap";
+  const f = fixture(t, sessionID);
+  const key = queryKeys.turns(sessionID);
+  const live = turn("live", sessionID, 2);
+  f.client.setQueryData(key, { pages: [{ turns: [f.old, f.reset], hasMore: false }], pageParams: [undefined] });
+  f.client.setQueryData<TurnsInfiniteData>(key, previous => upsertTurnIntoPages(previous, live));
+  const pending = f.refresh();
+  await tick();
+  f.requests[0].resolve(Response.json({ turns: [f.reset, live], hasMore: true }));
+  await pending;
+  assert.deepEqual(f.ids(), ["old", "reset", "live"]);
+  assert.equal(f.client.getQueryData<TurnsInfiniteData>(key)!.pages.at(-1)!.hasMore, false);
+});
+
+for (const recovered of [3, 7]) {
+  test(`a recovered t${recovered} cannot hide the history gap before the latest page`, async (t) => {
+    const sessionID = `background-history-gap-${recovered}`;
+    const f = fixture(t, sessionID);
+    const key = queryKeys.turns(sessionID);
+    const latest = [3, 4, 5, 6, 7].map(i => turn(`t${i}`, sessionID, i));
+    // A background recovery may be the first or last turn of the next snapshot.
+    f.client.setQueryData<TurnsInfiniteData>(key, previous => upsertTurnIntoPages(previous, latest[recovered - 3]));
+    const pending = f.refresh();
+    await tick();
+    const turns = recovered === 7 ? [...latest.slice(0, 4), { ...latest[4], status: "running" }] : latest;
+    f.requests[0].resolve(Response.json({ turns, hasMore: true }));
+    await pending;
+    const { pages } = f.client.getQueryData<TurnsInfiniteData>(key)!;
+    assert.equal(pages.at(-1)!.hasMore, true);
+    assert.equal(pages.at(-1)!.turns[0].id, "t3", "the next history request must include t2");
+    assert.deepEqual(f.ids(), latest.map(item => item.id));
+    assert.equal(pages[0].turns.at(-1)!.status, "completed");
+  });
+}
 
 test("a refresh with no transcript cache does not create background history", async (t) => {
   const sessionID = "refresh-without-cache";
