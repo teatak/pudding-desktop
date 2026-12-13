@@ -492,11 +492,18 @@ async function run() {
     target.style.visibility = "";
   })()`);
 
+  currentCheck = "other session page";
   const otherTab = await host.ensure({ sessionID: "smoke-session-b", tabID: "smoke-other", url: `${pageBaseURL}/other` });
   assert.equal(host.listTabs({ sessionID: "smoke-session-a" }).tabs.length, 2);
   assert.equal(host.listTabs({ sessionID: "smoke-session-b" }).tabs.length, 1);
   assert.equal((await host.ensure({ sessionID: webTab.sessionID, tabID: webTab.tabID, url: `${pageBaseURL}/form` })).runtimeID, runtimeID);
-  assert.match((await host.observe({ sessionID: otherTab.sessionID, tabID: otherTab.tabID })).text, /Other session/);
+  // ensure waits for the navigation commit, which can precede the document body.
+  let otherPage;
+  await waitUntil(async () => {
+    otherPage = await host.observe({ sessionID: otherTab.sessionID, tabID: otherTab.tabID });
+    return otherPage.url === `${pageBaseURL}/other` && otherPage.readyState === "complete";
+  });
+  assert.match(otherPage.text, /Other session/);
   currentCheck = "background session input";
   await host.loadURL({ sessionID: otherTab.sessionID, tabID: otherTab.tabID, url: `${pageBaseURL}/form` });
   await window.webContents.executeJavaScript(`(() => {

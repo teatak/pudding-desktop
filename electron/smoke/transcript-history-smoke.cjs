@@ -495,7 +495,11 @@ async function run() {
   window.webContents.sendInputEvent({type:'mouseMove',x:Math.round(beforeBar.x),y:Math.round(beforeBar.y)});
   await waitFor(`Math.abs((${barGeometry}).width-6)<0.01`, 'hover widens a bar');
   const afterBar=await js(barGeometry);
-  assert.ok(await js(`Array.from(document.querySelectorAll('.pudding-turn-navigation-pager')).every(node=>getComputedStyle(node).opacity==='1')`), 'hover reveals available scroll hints');
+  // The bar can be within its width tolerance before the opacity transition finishes.
+  await waitFor(`(() => {
+    const hints = Array.from(document.querySelectorAll('.pudding-turn-navigation-pager'));
+    return hints.length > 0 && hints.every(node => getComputedStyle(node).opacity === '1');
+  })()`, 'hover reveals available scroll hints');
   assert.notEqual(await js(`getComputedStyle(document.querySelector('[aria-current="step"] > span')).backgroundColor`),idleActiveColor,'the active dot brightens with the whole navigation');
   fs.writeFileSync(path.join(output,'navigation-hover.png'),(await window.webContents.capturePage()).toPNG());
   assert.equal(afterBar.height,beforeBar.height,'bar hover never grows vertically');
