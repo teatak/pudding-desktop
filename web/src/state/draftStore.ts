@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { ApprovalMode, ExecutionModel } from "@/contracts/api";
+import type { ApprovalMode, ApprovalModel, ExecutionModel } from "@/contracts/api";
 import type { ContentPart } from "@/api/client";
 import type { DraftAttachment } from "@/lib/attachmentUploads";
 import { newClientID } from "@/lib/id";
@@ -20,6 +20,7 @@ export type DraftSubmitInput = {
   executionModel?: ExecutionModel;
   projectID?: string;
   approvalMode?: ApprovalMode;
+  approvalModel?: ApprovalModel;
   widgetDraft?: string;
   reasoningEffort: string;
   title: string;
@@ -48,7 +49,7 @@ type DraftState = {
   setPartOrder: (key: string, update: DraftListUpdate<DraftPartOrderItem>) => void;
   setText: (key: string, text: string) => void;
   setModel: (model: DraftModelValue) => void;
-  setExecutionModel: (key: string, executionModel: ExecutionModel) => void;
+  setExecutionModel: (key: string, executionModel: ExecutionModel | undefined) => void;
   clear: (key: string) => void;
   prepareSubmission: (key: string, input: DraftSubmitInput) => DraftSubmission;
   acknowledgeSubmission: (key: string, submission: DraftSubmission) => DraftContent | undefined;

@@ -43,7 +43,7 @@ export default {
   "tools.description.builtin_file_delete": "許可された場所内のファイルまたはディレクトリを削除する.",
   "tools.description.builtin_file_list": "許可された場所にファイルやディレクトリをリストする.",
   "tools.description.builtin_file_move": "許可された場所の範囲内でファイルやディレクトリを移動、または名前を変更します。",
-  "tools.description.builtin_file_patch": "プロジェクトのファイルやウィジェットの下書きに、指定されたテキスト変更を正確に適用します。",
+  "tools.description.builtin_file_patch": "プロジェクトのファイル、現在のセッションの一時ファイル、ウィジェットの下書きに指定したテキスト変更を適用します。",
   "tools.description.builtin_file_read": "許可された場所からテキストファイルを読む.",
   "tools.description.builtin_file_search": "テキストまたは正規表現でファイルの内容を検索します。",
   "tools.description.builtin_file_slice": "テキストファイルから指定された範囲の行を読み取ります。",

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { approvalMode, attachment, contentPart, executionModel, localFolder, projectReference } from "@/contracts/api";
+import { approvalMode, approvalModel, attachment, contentPart, executionModel, localFolder, projectReference } from "@/contracts/api";
 import { studioReferenceSchema } from "@/lib/studioReferences";
 import { useOverlayStore, type PendingUserMessage } from "@/state/overlayStore";
 import { apiURL } from "@/state/apiBase";
@@ -27,7 +27,8 @@ const savedDraft = savedContent.extend({ submission: z.object({
   input: z.object({
     text: z.string(), parts: z.array(contentPart), provider: z.string(), model: z.string(),
     executionModel: executionModel.optional(),
-    approvalMode: approvalMode.optional(), projectID: z.string().optional(), widgetDraft: z.string().optional(),
+    approvalMode: approvalMode.optional(), approvalModel: approvalModel.optional(),
+    projectID: z.string().optional(), widgetDraft: z.string().optional(),
     reasoningEffort: z.string(), title: z.string(),
   }),
   snapshot: savedContent,

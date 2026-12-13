@@ -43,7 +43,7 @@ export default {
   "tools.description.builtin_file_delete": "승인된 위치에 있는 파일이나 디렉토리를 삭제합니다.",
   "tools.description.builtin_file_list": "승인된 위치에 파일 및 디렉토리를 나열하십시오.",
   "tools.description.builtin_file_move": "승인된 위치 내에서 파일 및 디렉터리를 이동하거나 이름을 변경합니다.",
-  "tools.description.builtin_file_patch": "프로젝트 파일이나 위젯 초안에 정확한 텍스트 변경을 적용합니다.",
+  "tools.description.builtin_file_patch": "프로젝트 파일, 현재 세션의 임시 파일 또는 위젯 초안에 텍스트 변경 사항을 정확하게 적용합니다.",
   "tools.description.builtin_file_read": "허가된 위치에서 텍스트 파일을 읽어보세요.",
   "tools.description.builtin_file_search": "텍스트 또는 정규 표현식으로 파일 내용을 검색합니다.",
   "tools.description.builtin_file_slice": "텍스트 파일에서 지정한 범위의 줄을 읽습니다.",

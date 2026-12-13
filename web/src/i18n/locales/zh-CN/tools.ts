@@ -43,7 +43,7 @@ export default {
   "tools.description.builtin_file_delete": "删除授权范围内的文件或目录。",
   "tools.description.builtin_file_list": "浏览授权范围内的文件和目录。",
   "tools.description.builtin_file_move": "移动或重命名授权范围内的文件和目录。",
-  "tools.description.builtin_file_patch": "通过精确文本修改更新项目文件或小组件草稿。",
+  "tools.description.builtin_file_patch": "精确修改项目文件、当前会话的临时文件或小组件草稿。",
   "tools.description.builtin_file_read": "读取授权范围内的文本文件内容。",
   "tools.description.builtin_file_search": "按文字或正则表达式搜索文件内容。",
   "tools.description.builtin_file_slice": "按行读取文本文件的指定片段。",

@@ -43,7 +43,7 @@ export default {
   "tools.description.builtin_file_delete": "刪除授權範圍內的檔案或目錄。",
   "tools.description.builtin_file_list": "瀏覽授權範圍內的檔案與目錄。",
   "tools.description.builtin_file_move": "移動或重新命名授權範圍內的檔案與目錄。",
-  "tools.description.builtin_file_patch": "透過精確文字修改更新專案檔案或小工具草稿。",
+  "tools.description.builtin_file_patch": "精確修改專案檔案、目前對話的暫存檔或小工具草稿。",
   "tools.description.builtin_file_read": "讀取授權範圍內的文字檔案內容。",
   "tools.description.builtin_file_search": "依文字或正規表示式搜尋檔案內容。",
   "tools.description.builtin_file_slice": "依行讀取文字檔案的指定片段。",

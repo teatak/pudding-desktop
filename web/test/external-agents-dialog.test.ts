@@ -5,10 +5,12 @@ import { act, createElement, StrictMode } from "react";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
-for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLFormElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+Object.defineProperty(dom.window, "ResizeObserver", { configurable: true, value: globalThis.ResizeObserver });
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
 const { createRoot } = await import("react-dom/client");
 const { onlineManager, QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const server = await createTestViteServer();
@@ -68,6 +70,40 @@ test("the composer shows its mask five minutes after the last local input", asyn
   }
 });
 
+test("touch can open and use AI approval settings without switching approval mode", async context => {
+  const { ApprovalModePicker } = await server.ssrLoadModule("/src/components/ProjectComposerControls.tsx");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const changeMode = context.mock.fn();
+  const changeReviewer = context.mock.fn();
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const tap = (control: HTMLElement) => act(() => {
+    for (const type of ["pointerover", "pointerdown", "pointerup", "click", "pointerout"]) {
+      control.dispatchEvent(Object.assign(new dom.window.MouseEvent(type, { bubbles: true }), { pointerType: "touch" }));
+    }
+  });
+  try {
+    await act(() => root.render(createElement(ApprovalModePicker, {
+      token: "fixture", value: "ask", onChange: changeMode, onApprovalModelChange: changeReviewer,
+    })));
+    await tap(host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("composer.projectApproval")}:"]`)!);
+    const settings = document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.aiApproval")}"]`);
+    assert.ok(settings);
+    await tap(settings);
+    await act(() => context.mock.timers.tick(500));
+    const toggle = () => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${t("composer.aiApproval")}"]`);
+    assert.ok(toggle());
+    await tap(toggle()!);
+    await act(() => context.mock.timers.tick(500));
+    assert.ok(toggle(), "lifting the finger does not dismiss the panel");
+    assert.equal(changeMode.mock.callCount(), 0);
+    assert.deepEqual(changeReviewer.mock.calls.map(call => call.arguments), [[{ enabled: true }]]);
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+  }
+});
+
 test("approval mode and background process controls stay active while idle-masked and during external execution", async () => {
   const { ExternalAgentComposerShell, useExternalAgentComposerMask } = await server.ssrLoadModule("/src/components/ExternalAgentComposerShell.tsx");
   const { ComposerToolbar } = await server.ssrLoadModule("/src/components/ComposerToolbar.tsx");
@@ -114,16 +150,27 @@ test("approval mode and background process controls stay active while idle-maske
     promptOverheadEstimatedTokens: 0,
   });
 
-  const patchBodies: Array<{ approvalMode?: string }> = [];
+  const patchBodies: unknown[] = [];
+  const reviewer = { enabled: true, provider: "local_agent:codex", model: "review" };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const path = new URL(String(url), "http://localhost").pathname;
     if (init?.method === "PATCH" && path === `/sessions/${sessionID}`) {
-      const body = JSON.parse(String(init.body || "{}")) as { approvalMode?: "ask" | "auto" | "full" };
+      const body = JSON.parse(String(init.body || "{}"));
       patchBodies.push(body);
       currentSession = { ...currentSession, ...body };
       return Response.json(currentSession);
     }
+    if (path === "/desktop/local-agent-catalog") return Response.json({
+      status: "ready", image: false, audio: false, embeddedContext: false,
+      models: [{ id: "flash", displayName: "Flash", reasoningOptions: [], defaultReasoning: "" }],
+    });
+    if (path === "/desktop/codex/account") return Response.json({
+      installed: true, active: "a", pending: false, accounts: [{ id: "a", signedIn: true, planEnabled: true }],
+    });
+    if (path === "/desktop/codex/models") return Response.json({
+      models: [{ id: reviewer.model, displayName: "Review", reasoningOptions: [], defaultReasoning: "" }],
+    });
     if (path === `/sessions/${sessionID}/children`) return Response.json({ children: [] });
     if (path === `/sessions/${sessionID}/command-approvals`) return Response.json({ approvals: [] });
     return Response.json({});
@@ -203,12 +250,50 @@ test("approval mode and background process controls stay active while idle-maske
     await act(async () => { approvalTrigger()!.click(); await new Promise(resolve => setTimeout(resolve, 10)); });
     const radioGroup = document.querySelector('[role="radiogroup"]');
     assert.ok(radioGroup, "approval picker popover opens while idle-masked");
-    const autoOption = radioGroup.querySelector<HTMLButtonElement>(`button[role="radio"][aria-label="${t("composer.projectApproval.auto")}"]`);
-    assert.ok(autoOption);
-    await act(async () => { autoOption.click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    const autoOption = () => document.querySelector<HTMLButtonElement>(`button[role="radio"][aria-label="${t("composer.projectApproval.auto")}"]`)!;
+    const toggle = () => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${t("composer.aiApproval")}"]`);
+    const options = () => Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+    const hoverAuto = () => act(async () => {
+      autoOption().dispatchEvent(new dom.window.MouseEvent("pointerover", { bubbles: true }));
+    });
+    assert.equal(toggle(), null);
+    await hoverAuto();
+    assert.equal(toggle()?.getAttribute("aria-checked"), "false");
+    assert.equal(autoOption().getAttribute("aria-checked"), "false");
+    assert.deepEqual(patchBodies, [], "opening auto settings does not change the mode");
+    await act(async () => { autoOption().click(); await new Promise(resolve => setTimeout(resolve, 20)); });
     assert.deepEqual(patchBodies, [{ approvalMode: "auto" }]);
     assert.ok(unlockButton(), "changing approval mode keeps composer masked");
     await render(false);
+
+    await act(async () => approvalTrigger()!.click());
+    assert.equal(toggle(), null);
+    await hoverAuto();
+    assert.equal(toggle()?.getAttribute("aria-checked"), "false");
+    assert.equal(options().length, 0);
+    const changeReviewer = async (control: HTMLElement, expected: object) => {
+      await act(async () => control.click());
+      assert.deepEqual(patchBodies.at(-1), { approvalModel: expected });
+      await render(false);
+    };
+    await changeReviewer(toggle()!, { enabled: true });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.ok(options().some(option => option.textContent === "Flash"));
+    const reviewOption = () => options().find(option => option.textContent === "Review")!;
+    await changeReviewer(reviewOption(), reviewer);
+    assert.equal(reviewOption().dataset.checked, "true");
+    await changeReviewer(toggle()!, { ...reviewer, enabled: false });
+    assert.equal(options().length, 0);
+    await changeReviewer(toggle()!, reviewer);
+    assert.equal(reviewOption().dataset.checked, "true");
+    const follow = document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.followConversationModel")}"]`);
+    await changeReviewer(follow!, { enabled: true });
+    assert.equal(reviewOption().dataset.checked, "false");
+    await act(async () => autoOption().click());
+    // Radix restores focus on the next task. Opening another popover before
+    // then makes that focus change dismiss it immediately.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    assert.ok(document.activeElement === approvalTrigger(), "focus returns to the approval trigger");
 
     await act(async () => { processTrigger()!.click(); await new Promise(resolve => setTimeout(resolve, 10)); });
     assert.ok(document.body.textContent?.includes(runningProcess.command), "background process popover opens while idle-masked");

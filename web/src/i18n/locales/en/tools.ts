@@ -43,7 +43,7 @@ export default {
   "tools.description.builtin_file_delete": "Delete a file or directory within an authorized location.",
   "tools.description.builtin_file_list": "List files and directories in an authorized location.",
   "tools.description.builtin_file_move": "Move or rename files and directories within an authorized location.",
-  "tools.description.builtin_file_patch": "Apply exact text changes to project files or widget drafts.",
+  "tools.description.builtin_file_patch": "Apply precise text edits to project files, this session's scratch files, or widget drafts.",
   "tools.description.builtin_file_read": "Read a text file from an authorized location.",
   "tools.description.builtin_file_search": "Search file contents by text or regular expression.",
   "tools.description.builtin_file_slice": "Read a selected range of lines from a text file.",

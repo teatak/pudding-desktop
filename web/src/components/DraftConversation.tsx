@@ -58,7 +58,7 @@ import { AudioControlButtons, AudioRuntimeInstallDialog, audioAPIErrorMessage } 
 import { modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
 import { ProviderProfileEditorDialog } from "@/components/ProviderProfileEditorDialog";
 import { ProviderCustomCard, ProviderPresetCreateDialog, ProviderPresetGrid } from "@/components/ProviderPresetCreateDialog";
-import type { ApprovalMode } from "@/contracts/api";
+import type { ApprovalMode, ApprovalModel } from "@/contracts/api";
 import { DraftProjectName, ApprovalModePicker, SessionApprovalPicker } from "@/components/ProjectComposerControls";
 import { resolveReasoningEffortForSelection } from "@/lib/reasoningEffort";
 import { AppTooltip } from "@/components/AppTooltip";
@@ -130,7 +130,12 @@ export function canCreateExternalAgentSession(
   return capabilities.configuration && !widgetDraft && capabilities.sessionManagement && Boolean(desktopBridge()?.widgetMCP?.config);
 }
 
-type DraftApprovalProps = { approvalMode: ApprovalMode; onApprovalModeChange: (value: ApprovalMode) => void };
+type DraftApprovalProps = {
+  approvalMode: ApprovalMode;
+  approvalModel?: ApprovalModel;
+  onApprovalModeChange: (value: ApprovalMode) => void;
+  onApprovalModelChange: (model?: ApprovalModel) => void;
+};
 
 export function DraftConversation({ token, projectID, widgetDraft, ...approval }: DraftApprovalProps & {
   token: string; projectID?: string; widgetDraft?: string;
@@ -382,18 +387,26 @@ export async function submitDraftConversation({
   if (!provider || !model) throw new APIError(400, "no_model");
   // Creation retries resolve to the current canonical session, including when
   // the first response was lost. Never delete it to roll back a transport error.
-  let created = await createSession(token, { clientRequestID, title, provider, model, projectID, approvalMode: input.approvalMode, executionModel: input.executionModel });
+  let created = await createSession(token, {
+    clientRequestID, title, provider, model, projectID, executionModel: input.executionModel,
+    approvalMode: input.approvalMode, approvalModel: input.approvalModel,
+  });
   cacheCreatedSession(queryClient, created);
   const modelChanged = created.provider !== provider || created.model !== model || (created.reasoningEffort || "") !== reasoningEffort;
   const approvalChanged = input.approvalMode !== undefined && input.approvalMode !== created.approvalMode;
+  const reviewerChanged = input.approvalMode !== undefined && (
+    !!input.approvalModel?.enabled !== !!created.approvalModel?.enabled ||
+    input.approvalModel?.provider !== created.approvalModel?.provider ||
+    input.approvalModel?.model !== created.approvalModel?.model);
   const executionChanged = input.executionModel && JSON.stringify(created.executionModel) !== JSON.stringify(input.executionModel);
   const localExecutor = input.executionModel && "provider" in input.executionModel && input.executionModel.provider.startsWith("local_agent:");
   const needsCodeMode = widgetDraft && created.activeMode !== "code";
-  if (modelChanged || approvalChanged || needsCodeMode || executionChanged) {
+  if (modelChanged || approvalChanged || reviewerChanged || needsCodeMode || executionChanged) {
     created = await updateSession(token, created.id, {
       ...(executionChanged ? { executionModel: input.executionModel } : {}),
       ...(modelChanged || (executionChanged && localExecutor) ? { provider, model, reasoningEffort } : {}),
       ...(approvalChanged ? { approvalMode: input.approvalMode } : {}),
+      ...(reviewerChanged ? { approvalModel: input.approvalModel ?? { enabled: false } } : {}),
       ...(needsCodeMode ? { activeMode: "code", modeLease: "session" } as const : {}),
     });
     cacheCreatedSession(queryClient, created);
@@ -427,8 +440,9 @@ export async function submitDraftConversation({
   return created;
 }
 
-export function NewAgentSessionButton({ token, projectID, approvalMode, onCreated }: {
+export function NewAgentSessionButton({ token, projectID, approvalMode, approvalModel, onCreated }: {
   approvalMode: ApprovalMode;
+  approvalModel?: ApprovalModel;
   token: string;
   projectID?: string;
   onCreated: (id: string) => void | Promise<void>;
@@ -447,7 +461,8 @@ export function NewAgentSessionButton({ token, projectID, approvalMode, onCreate
   return (
     <NewAgentSessionAction
       approvalMode={approvalMode}
-      key={JSON.stringify([projectID, resolvedModel.provider, resolvedModel.model, approvalMode])}
+      approvalModel={approvalModel}
+      key={JSON.stringify([projectID, resolvedModel.provider, resolvedModel.model, approvalMode, approvalModel])}
       token={token}
       projectID={projectID}
       modelValue={resolvedModel}
@@ -458,8 +473,9 @@ export function NewAgentSessionButton({ token, projectID, approvalMode, onCreate
   );
 }
 
-function NewAgentSessionAction({ token, projectID, approvalMode, modelValue, loading, label, onCreated }: {
+function NewAgentSessionAction({ token, projectID, approvalMode, approvalModel, modelValue, loading, label, onCreated }: {
   approvalMode: ApprovalMode;
+  approvalModel?: ApprovalModel;
   token: string;
   projectID?: string;
   modelValue: DraftModelValue;
@@ -473,8 +489,8 @@ function NewAgentSessionAction({ token, projectID, approvalMode, modelValue, loa
     mutationFn: () => {
       const { provider, model } = modelValue;
       return provider && model
-        ? createSession(token, { clientRequestID: requestID, projectID, approvalMode, provider, model })
-        : createSession(token, { clientRequestID: requestID, projectID, approvalMode, externalAgent: true });
+        ? createSession(token, { clientRequestID: requestID, projectID, approvalMode, approvalModel, provider, model })
+        : createSession(token, { clientRequestID: requestID, projectID, approvalMode, approvalModel, externalAgent: true });
     },
     onSuccess: async (created) => {
       cacheCreatedSession(client, created);
@@ -560,7 +576,7 @@ function DraftPresetSetup({
 }
 
 function DraftComposer({
-  approvalMode, onApprovalModeChange,
+  approvalMode, onApprovalModeChange, approvalModel, onApprovalModelChange,
   draftKey,
   widgetDraft,
   droppedFiles,
@@ -769,6 +785,8 @@ function DraftComposer({
         return;
       }
       draftVoiceRevealedRef.current = true;
+      // The first spoken input consumes the model choice, but none of the typed draft.
+      if (executionModel) setExecutionModel(draftKey, undefined);
       cacheCreatedSession(queryClient, created);
       await navigate({
         to: "/",
@@ -788,7 +806,7 @@ function DraftComposer({
         queryClient.invalidateQueries({ queryKey: queryKeys.queuedInputs(created.id) }),
       ]);
     },
-    [navigate, queryClient],
+    [draftKey, executionModel, navigate, queryClient, setExecutionModel],
   );
 
   const draftVoiceInputMutation = useMutation({
@@ -821,9 +839,16 @@ function DraftComposer({
           executionModel,
           projectID,
           approvalMode: capabilities.configuration ? approvalMode : undefined,
+          approvalModel: capabilities.configuration ? approvalModel : undefined,
         });
         if (mountedRef.current && activeReasoningEffort) {
-          created = await updateSession(token, created.id, { reasoningEffort: activeReasoningEffort });
+          try {
+            created = await updateSession(token, created.id, { reasoningEffort: activeReasoningEffort });
+          } catch (error) {
+            // No microphone request has been sent and the draft doesn't own this session yet.
+            await cleanupDraftVoiceSession(created.id);
+            throw error;
+          }
         }
         // The draft may have closed before its hidden session was available to clean up.
         if (!mountedRef.current) {
@@ -850,6 +875,7 @@ function DraftComposer({
       toast.error(change.onlyIfRaw ? t("voice.autoTranscribeFailed") : audioAPIErrorMessage(error, failure.message, t), { position: "top-center" });
     },
   });
+  const draftVoiceBusy = draftVoiceRuntimeChecking || draftVoiceInputMutation.isPending;
   const automaticDraftVoice = useAutomaticTranscription({ sessionID: draftVoiceSessionID, bindings: draftVoiceBindings, audioInputSupported,
     onSwitch: () => draftVoiceInputMutation.mutate({ enabled: true, mode: "transcribe", onlyIfRaw: true }),
   });
@@ -1146,12 +1172,13 @@ function DraftComposer({
         provider: modelValue.provider!, model: modelValue.model!, projectID, widgetDraft,
         executionModel,
         approvalMode: capabilities.configuration ? approvalMode : undefined,
+        approvalModel: capabilities.configuration ? approvalModel : undefined,
         reasoningEffort: activeReasoningEffort,
         title: widgetDraft ? t(isNewWidgetDraftTarget(widgetDraft) ? "studio.newTitle" : "studio.editDraftTitle") : "",
       });
       submitMutation.mutate(submission);
     },
-    [approvalMode, capabilities.configuration, activeReasoningEffort, attachments, draftKey, executionModel, localFolders, modelReady, modelValue, partOrder, projectID, submitMutation, submitPending, t, widgetDraft],
+    [approvalMode, approvalModel, capabilities.configuration, activeReasoningEffort, attachments, draftKey, executionModel, localFolders, modelReady, modelValue, partOrder, projectID, submitMutation, submitPending, t, widgetDraft],
   );
 
   useEffect(() => {
@@ -1323,12 +1350,19 @@ function DraftComposer({
               />
               {capabilities.configuration && projectID ? <DraftProjectName projectID={projectID} token={token} /> : null}
               {capabilities.configuration && (draftVoiceSession
-                ? <SessionApprovalPicker session={draftVoiceSession} token={token} onSaved={updated => { setDraftVoiceSession(updated); onApprovalModeChange(updated.approvalMode); }} />
-                : <ApprovalModePicker value={approvalMode} provider={modelValue.provider} onChange={onApprovalModeChange} busy={submitPending} />)}
+                ? <SessionApprovalPicker session={draftVoiceSession} token={token} onSaved={updated => {
+                    // A save can finish after the microphone stopped or the draft changed projects.
+                    if (!mountedRef.current || draftVoiceSessionRef.current?.id !== updated.id) return;
+                    setDraftVoiceSession(updated);
+                    onApprovalModeChange(updated.approvalMode);
+                    onApprovalModelChange(updated.approvalModel);
+                  }} />
+                : <ApprovalModePicker token={token} value={approvalMode} provider={modelValue.provider} onChange={onApprovalModeChange}
+                    approvalModel={approvalModel} onApprovalModelChange={onApprovalModelChange} busy={submitPending || draftVoiceBusy} />)}
               {needsModelSetup && !capabilities.nativeActions ? <span className="ml-auto text-xs text-muted-foreground">{t("draft.configureToSend")}</span> : <ModelReasoningPicker
                 className="ml-auto min-w-0"
                 token={token}
-                disabled={draftVoiceRuntimeChecking || draftVoiceInputMutation.isPending || !!draftVoiceSession}
+                disabled={draftVoiceBusy || !!draftVoiceSession}
                 value={modelValue}
                 allowExecution={allowExecution}
                 executionValue={executionModel}

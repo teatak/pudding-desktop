@@ -1,8 +1,8 @@
-import type { ApprovalMode } from "@/contracts/api";
+import type { ApprovalMode, ApprovalModel } from "@/contracts/api";
 import { hasAPIAuthentication } from "@/state/apiTransport";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FolderOpen, Hand, ShieldAlert, ShieldCheck } from "@/components/icons";
-import { useState } from "react";
+import { Check, ChevronRight, FolderOpen, Hand, ShieldAlert, ShieldCheck } from "@/components/icons";
+import { useEffect, useRef, useState, type ComponentRef, type PointerEvent, type ReactElement } from "react";
 import { toast } from "@/lib/notifications";
 
 import { getProject, updateSession, type Session } from "@/api/client";
@@ -12,9 +12,11 @@ import {
   appPopoverItemStateClassName,
   appPopoverSelectedItemStateClassName,
 } from "@/components/AppPopover";
+import { ModelCatalogMenu } from "@/components/ModelCatalogMenu";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/i18n";
 import { pathBasename } from "@/lib/displayPath";
 import { antigravityProfileID, codexProfileID } from "@/lib/modelCatalog";
@@ -53,7 +55,8 @@ export function SessionApprovalPicker({ session, token, onSaved }: { session: Se
   const { t } = useI18n();
   const client = useQueryClient();
   const save = useMutation({
-    mutationFn: (approvalMode: ApprovalMode) => updateSession(token, session.id, { approvalMode }),
+    mutationFn: (patch: Pick<Parameters<typeof updateSession>[2], "approvalMode" | "approvalModel">) =>
+      updateSession(token, session.id, patch),
     onSuccess: updated => {
       onSaved?.(updated);
       client.setQueryData(queryKeys.session(updated.id), updated);
@@ -65,20 +68,104 @@ export function SessionApprovalPicker({ session, token, onSaved }: { session: Se
     },
     onError: () => toast.error(t("composer.projectApprovalSaveFailed")),
   });
-  return <ApprovalModePicker value={session.approvalMode} provider={session.provider}
-    busy={save.isPending} onChange={value => save.mutate(value)} />;
+  return <ApprovalModePicker token={token} value={session.approvalMode} provider={session.provider}
+    busy={save.isPending} onChange={approvalMode => save.mutate({ approvalMode })}
+    approvalModel={session.approvalModel}
+    onApprovalModelChange={approvalModel => save.mutate({ approvalModel })} />;
+}
+
+function AutoApprovalSettings({ token, value, onChange, busy, children }: {
+  token: string;
+  value?: ApprovalModel;
+  onChange: (model: ApprovalModel) => void;
+  busy: boolean;
+  children: ReactElement;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<ComponentRef<typeof PopoverAnchor>>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const timer = useRef<number>(undefined);
+  const cancelClose = () => window.clearTimeout(timer.current);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const scheduleClose = (event: PointerEvent) => {
+    if (event.pointerType === "touch") return;
+    cancelClose();
+    // Keep the panel open while crossing the gap from the mode to its settings.
+    timer.current = window.setTimeout(() => setOpen(false), 220);
+  };
+  const follow = t("composer.followConversationModel");
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <div className="relative" onPointerEnter={cancelClose} onPointerLeave={scheduleClose}>
+        <PopoverAnchor asChild ref={anchor} aria-haspopup="dialog" aria-expanded={open}
+          onPointerEnter={event => {
+            if (!busy && event.pointerType !== "touch") setOpen(true);
+          }}
+          onKeyDown={event => {
+            if (event.key !== "ArrowRight") return;
+            event.preventDefault();
+            cancelClose();
+            setOpen(true);
+            requestAnimationFrame(() => toggle.current?.focus());
+          }}>
+          {children}
+        </PopoverAnchor>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="ghost" size="icon" disabled={busy} aria-label={t("composer.aiApproval")}
+            className="absolute top-0 right-0 rounded-md text-muted-foreground">
+            <ChevronRight className="size-3.5" />
+          </Button>
+        </PopoverTrigger>
+      </div>
+      <PopoverContent side="right" align="end" sideOffset={12} collisionPadding={8}
+        aria-label={t("composer.projectApproval.auto")}
+        className="max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[90vw] gap-0 overflow-y-auto p-0"
+        onPointerEnter={cancelClose} onPointerLeave={scheduleClose}
+        onOpenAutoFocus={event => event.preventDefault()}
+        onCloseAutoFocus={event => event.preventDefault()}
+        onKeyDown={event => {
+          if (event.key !== "ArrowLeft" || event.target instanceof HTMLInputElement) return;
+          event.preventDefault();
+          setOpen(false);
+          anchor.current?.focus();
+        }}>
+        <div className={cn("space-y-1.5 p-3", value?.enabled && "border-b")}>
+          <label className="flex items-center justify-between gap-2 text-[13px] font-medium">
+            {t("composer.aiApproval")}
+            <Switch ref={toggle} aria-label={t("composer.aiApproval")} disabled={busy} checked={value?.enabled ?? false}
+              onCheckedChange={enabled => onChange({ ...value, enabled })} />
+          </label>
+          <p className="text-[11px] leading-4 text-muted-foreground">{t("composer.approvalModelDesc")}</p>
+        </div>
+        {value?.enabled && <ModelCatalogMenu token={token} disabled={busy}
+          selected={value.provider && value.model ? { provider: value.provider, model: value.model } : undefined}
+          defaultLabel={follow} clearLabel={follow}
+          onClear={() => onChange({ enabled: true })}
+          onSelect={({ provider, model }) => {
+            if (provider !== value.provider || model !== value.model) onChange({ enabled: true, provider, model });
+          }} />}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 export function ApprovalModePicker({
+  token,
   value,
   provider,
   busy = false,
   onChange,
+  approvalModel,
+  onApprovalModelChange,
 }: {
+  token: string;
   value: ApprovalMode;
   provider?: string;
   busy?: boolean;
   onChange: (approvalMode: ApprovalMode) => void;
+  approvalModel?: ApprovalModel;
+  onApprovalModelChange: (model: ApprovalModel) => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -116,50 +203,58 @@ export function ApprovalModePicker({
         aria-label={t("composer.projectApproval")}
         className="w-80 gap-0.5 p-1.5"
         collisionPadding={12}
-        role="radiogroup"
         side="top"
         sideOffset={8}
       >
         <p data-session-approval-scope className="px-2 py-1.5 text-xs text-muted-foreground">
           {agent ? t("composer.localAgentApproval.scope", { agent }) : t("composer.projectApproval.scope")}
         </p>
-        {approvalModes.map((mode) => {
-          const ApprovalIcon = approvalModeIcons[mode];
-          const selected = value === mode;
-          return (
-            <button
-              key={mode}
-              aria-checked={selected}
-              aria-label={t(`composer.projectApproval.${mode}`)}
-              className={cn(
-                "relative flex min-h-11 w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
-                appPopoverItemStateClassName,
-                selected && appPopoverSelectedItemStateClassName,
-              )}
-              role="radio"
-              type="button"
-              onClick={() => {
-                if (mode !== value) {
-                  onChange(mode);
-                }
-                setOpen(false);
-              }}
-            >
-              <ApprovalIcon
-                className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground", mode === "full" && "text-warning")}
-              />
-              <span className="grid min-w-0 flex-1">
-                <span className={cn("text-[13px] leading-4 font-medium", selected && "pr-5", mode === "full" && "text-warning")}>
-                  {t(`composer.projectApproval.${mode}`)}
+        <div role="radiogroup" aria-label={t("composer.projectApproval")} className="grid gap-0.5">
+          {approvalModes.map((mode) => {
+            const ApprovalIcon = approvalModeIcons[mode];
+            const selected = value === mode;
+            const button = (
+              <button
+                key={mode}
+                disabled={busy}
+                aria-checked={selected}
+                aria-label={t(`composer.projectApproval.${mode}`)}
+                className={cn(
+                  "relative flex min-h-11 w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                  appPopoverItemStateClassName,
+                  mode === "auto" && "pr-8 aria-expanded:bg-interactive-hover",
+                  selected && appPopoverSelectedItemStateClassName,
+                )}
+                role="radio"
+                type="button"
+                onClick={() => {
+                  if (mode !== value) {
+                    onChange(mode);
+                  }
+                  setOpen(false);
+                }}
+              >
+                <ApprovalIcon
+                  className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground", mode === "full" && "text-warning")}
+                />
+                <span className="grid min-w-0 flex-1">
+                  <span className={cn("text-[13px] leading-4 font-medium", selected && "pr-5", mode === "full" && "text-warning")}>
+                    {t(`composer.projectApproval.${mode}`)}
+                  </span>
+                  <span className="text-[11px] leading-4 text-muted-foreground">
+                    {describeMode(mode)}
+                  </span>
                 </span>
-                <span className="text-[11px] leading-4 text-muted-foreground">
-                  {describeMode(mode)}
-                </span>
-              </span>
-              {selected ? <Check className="absolute top-2 right-2 size-3.5" /> : null}
-            </button>
-          );
-        })}
+                {selected && <Check className={cn("absolute top-2 size-3.5", mode === "auto" ? "right-8" : "right-2")} />}
+              </button>
+            );
+            return mode === "auto" ? (
+              <AutoApprovalSettings key={mode} token={token} value={approvalModel} busy={busy} onChange={onApprovalModelChange}>
+                {button}
+              </AutoApprovalSettings>
+            ) : button;
+          })}
+        </div>
       </PopoverContent>
     </Popover>
   );

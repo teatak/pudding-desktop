@@ -43,7 +43,7 @@ export default {
   "tools.description.builtin_file_delete": "Löschen Sie eine Datei oder ein Verzeichnis an einem autorisierten Ort.",
   "tools.description.builtin_file_list": "Liste von Dateien und Verzeichnissen an einem autorisierten Ort.",
   "tools.description.builtin_file_move": "Verschiebt Dateien und Verzeichnisse innerhalb eines autorisierten Bereichs oder benennt sie um.",
-  "tools.description.builtin_file_patch": "Wendet genaue Textänderungen auf Projektdateien oder Widget-Entwürfe an.",
+  "tools.description.builtin_file_patch": "Bearbeitet gezielt Text in Projektdateien, temporären Dateien dieser Sitzung oder Widget-Entwürfen.",
   "tools.description.builtin_file_read": "Lesen Sie eine Textdatei von einem autorisierten Ort aus.",
   "tools.description.builtin_file_search": "Durchsucht Dateiinhalte anhand von Text oder regulären Ausdrücken.",
   "tools.description.builtin_file_slice": "Liest einen ausgewählten Zeilenbereich aus einer Textdatei.",

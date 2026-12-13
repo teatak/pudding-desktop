@@ -327,7 +327,9 @@ test("remote Antigravity quota opens the native popover over the remote API inst
   assert.deepEqual(quotaPaths, ["/d/fixture/api/remote/quota/antigravity", "/d/fixture/api/remote/quota/antigravity?refresh=1"]);
 });
 
-async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation }: { codex?: boolean; waitForCreation?: Promise<void> } = {}) {
+async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation, waitForApproval }: {
+  codex?: boolean; waitForCreation?: Promise<void>; waitForApproval?: Promise<void>;
+} = {}) {
   const { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } = await import("@tanstack/react-router");
   const { ChatPane } = await server.ssrLoadModule("/src/components/ChatPane.tsx");
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
@@ -360,8 +362,10 @@ async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation 
     pinned: false, pinnedOrder: 0, running: false, backgroundProcessCount: 0, createdAt: now, updatedAt: now, lastActivityAt: now };
   const runtime = Promise.withResolvers<void>();
   let bindings = { inputOwner: "", inputMode: "" };
-  const audio = { failStart: false };
+  const audio = { failStart: false, failEffort: false };
   const projects: string[] = [];
+  const executors: (ExecutionModel | undefined)[] = [];
+  const approvalModes: string[] = [];
   const changes: boolean[] = [];
   const deleted: string[] = [];
   const patches: { path: string; body: unknown }[] = [];
@@ -372,17 +376,22 @@ async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation 
       return Response.json({ ok: true, installed: true, running: false, state: "ready", release: "", profile: "", platformKey: "", required: [], missing: [] });
     }
     if (path === "/sessions") {
-      const { projectID } = JSON.parse(String(init.body));
+      const { projectID, executionModel, approvalMode } = JSON.parse(String(init.body));
       projects.push(projectID);
+      executors.push(executionModel);
+      approvalModes.push(approvalMode);
       await waitForCreation;
       session.id = `voice-${projectID}`;
-      return Response.json({ ...session, projectID });
+      return Response.json({ ...session, projectID, executionModel, approvalMode });
     }
     const sessionPath = `/sessions/${session.id}`;
     if (path === sessionPath && init.method === "PATCH") {
       const body = JSON.parse(String(init.body));
       patches.push({ path, body });
-      return Response.json({ ...session, ...body });
+      if (body.reasoningEffort && audio.failEffort) return Response.json({ error: "unavailable" }, { status: 503 });
+      const response = Response.json({ ...session, ...body });
+      if (body.approvalMode || body.approvalModel) await waitForApproval;
+      return response;
     }
     if (path === sessionPath && init.method === "DELETE") {
       deleted.push(path);
@@ -408,25 +417,33 @@ async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation 
   await render("a");
   const picker = () => container.querySelector<HTMLButtonElement>(`button[aria-label^="${translate("session.model")}:"]`)!;
   const microphone = (active: boolean) => container.querySelector<HTMLButtonElement>(`button[aria-label="${translate(active ? "voice.inputASROn" : "voice.inputASROff")}"]`)!;
-  return { client, router, session, container, render, renderContent, picker, microphone, runtime, audio, projects, changes, deleted, patches };
+  return { client, router, session, container, render, renderContent, picker, microphone, runtime, audio, projects, executors, approvalModes, changes, deleted, patches };
 }
 
-test("the first Codex voice turn keeps the conversation and leaves unsent text alone", async (t) => {
-  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
-  const { container, render, router, microphone, runtime, deleted } = await setupVoiceDraft(t, { codex: true });
-  t.after(() => useOverlayStore.getState().clearSession("voice-a"));
-  runtime.resolve();
-  await act(async () => { microphone(false).click(); await tick(); });
-  await act(async () => {
-    useOverlayStore.getState().applyEvent({ kind: "turn.started", seq: 1, sessionID: "voice-a", turnID: "first", clientMessageID: "spoken", text: "hello" });
-    await tick();
+for (const codex of [true, false]) {
+  test(`the first ${codex ? "Codex" : "delegated"} voice turn keeps unsent text and leaves the next project in single-model mode`, async (t) => {
+    const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+    const { useDraftStore, defaultDraftKey } = await server.ssrLoadModule("/src/state/draftStore.ts");
+    const { container, render, router, microphone, runtime, deleted, executors, projects } = await setupVoiceDraft(t, { codex });
+    t.after(() => useOverlayStore.getState().clearSession("voice-a"));
+    const executor = codex ? undefined : { provider: profile.id, model: profile.models[0].id };
+    if (executor) await act(() => useDraftStore.getState().setExecutionModel(defaultDraftKey, executor));
+    runtime.resolve();
+    await act(async () => { microphone(false).click(); await tick(); });
+    await act(async () => {
+      useOverlayStore.getState().applyEvent({ kind: "turn.started", seq: 1, sessionID: "voice-a", turnID: "first", clientMessageID: "spoken", text: "hello" });
+      await tick();
+    });
+    assert.equal(new URLSearchParams(router.history.location.search).get("session"), "voice-a");
+    await render();
+    await render("b");
+    assert.deepEqual(deleted, []);
+    assert.equal(container.querySelector("textarea")?.value, "unsent");
+    await act(async () => { microphone(false).click(); await tick(); });
+    assert.deepEqual(projects, ["a", "b"]);
+    assert.deepEqual(executors, [executor, undefined]);
   });
-  assert.equal(new URLSearchParams(router.history.location.search).get("session"), "voice-a");
-  await render();
-  await render("b");
-  assert.deepEqual(deleted, []);
-  assert.equal(container.querySelector("textarea")?.value, "unsent");
-});
+}
 
 test("a Codex conversation can stop its microphone and start it again", async (t) => {
   const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
@@ -495,14 +512,28 @@ test("Codex handles text-only rename and clear locally through Enter and the sen
   assert.deepEqual(patches, ["Keyboard review", "Button review"].map(title => ({ path: `/sessions/${session.id}`, body: { title } })));
 });
 
-test("a voice draft locks model, effort and handoff choices until its microphone session stops", async (t) => {
-  const { container, picker, microphone, runtime, audio, changes, deleted } = await setupVoiceDraft(t);
+test("a voice draft locks approvals during setup and model choices until its microphone session stops", async (t) => {
+  const creation = Promise.withResolvers<void>();
+  const { container, picker, microphone, runtime, audio, changes, deleted, projects, patches, approvalModes } = await setupVoiceDraft(t, { waitForCreation: creation.promise });
+  const approval = () => container.querySelector<HTMLButtonElement>(`button[aria-label^="${translate("composer.projectApproval")}:"]`)!;
   assert.equal(picker().disabled, false);
   assert.ok(picker().querySelector("[data-effort-trigger]"));
+  assert.equal(approval().disabled, false);
   await act(() => microphone(false).click());
   assert.equal(picker().disabled, true);
+  assert.equal(approval().disabled, true);
   await act(async () => { runtime.resolve(); await tick(); });
+  assert.deepEqual(projects, ["a"]);
+  assert.equal(approval().disabled, true);
+  await act(async () => { creation.resolve(); await tick(); });
   assert.equal(microphone(true).getAttribute("aria-pressed"), "true");
+  assert.equal(approval().disabled, false);
+  await act(() => approval().click());
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>(`[role="radio"][aria-label="${translate("composer.projectApproval.ask")}"]`)!.click();
+    await tick();
+  });
+  assert.deepEqual(patches.at(-1), { path: "/sessions/voice-a", body: { approvalMode: "ask" } });
   assert.equal(picker().disabled, true);
   assert.equal(picker().querySelector('[role="button"][tabindex="0"]'), null);
   await act(() => picker().click());
@@ -513,6 +544,7 @@ test("a voice draft locks model, effort and handoff choices until its microphone
 
   audio.failStart = true;
   await act(async () => { microphone(false).click(); await tick(); });
+  assert.deepEqual(approvalModes, ["auto", "ask"]);
   assert.deepEqual(deleted, ["/sessions/voice-a"]);
   assert.equal(picker().disabled, true);
   const stop = container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("voice.stopInput")}"]`)!;
@@ -524,8 +556,24 @@ test("a voice draft locks model, effort and handoff choices until its microphone
   assert.equal(document.querySelector(`[role="switch"][aria-label="${translate("picker.executor")}"]`)?.getAttribute("aria-checked"), "false");
 });
 
-test("switching draft projects releases the previous microphone and preserves the text", async (t) => {
-  const { container, render, microphone, runtime, projects, deleted } = await setupVoiceDraft(t);
+test("a failed effort update removes the unbound voice session before retrying", async (t) => {
+  const { container, microphone, runtime, audio, changes, deleted, patches } = await setupVoiceDraft(t);
+  runtime.resolve();
+  audio.failEffort = true;
+  await act(async () => { microphone(false).click(); await tick(); });
+  assert.equal(patches[0]?.path, "/sessions/voice-a");
+  assert.deepEqual(changes, []);
+  assert.deepEqual(deleted, ["/sessions/voice-a"]);
+  assert.equal(container.querySelector("textarea")?.value, "unsent");
+
+  audio.failEffort = false;
+  await act(async () => { microphone(false).click(); await tick(); });
+  assert.deepEqual(changes, [true]);
+  assert.equal(microphone(true).getAttribute("aria-pressed"), "true");
+});
+
+test("switching draft projects releases the unused microphone and preserves the draft", async (t) => {
+  const { container, render, microphone, runtime, projects, executors, deleted } = await setupVoiceDraft(t);
   runtime.resolve();
   await act(async () => { microphone(false).click(); await tick(); });
   assert.equal(microphone(true).getAttribute("aria-pressed"), "true");
@@ -535,6 +583,8 @@ test("switching draft projects releases the previous microphone and preserves th
   assert.equal(container.querySelector("textarea")?.value, "unsent");
   await act(async () => { microphone(false).click(); await tick(); });
   assert.deepEqual(projects, ["a", "b"]);
+  assert.ok(executors[0]);
+  assert.deepEqual(executors[1], executors[0]);
   assert.equal(microphone(true).getAttribute("aria-pressed"), "true");
 });
 
@@ -548,6 +598,21 @@ test("leaving a draft during session creation discards the late session without 
   await act(async () => { creation.resolve(); await tick(); });
   assert.deepEqual(changes, []);
   assert.deepEqual(deleted, ["/sessions/voice-a"]);
+});
+
+test("a late voice approval response cannot grant full access to another project's draft", async (t) => {
+  const saved = Promise.withResolvers<void>();
+  const { container, render, microphone, runtime, patches, projects, approvalModes } = await setupVoiceDraft(t, { waitForApproval: saved.promise });
+  runtime.resolve();
+  await act(async () => { microphone(false).click(); await tick(); });
+  await act(() => container.querySelector<HTMLButtonElement>(`button[aria-label^="${translate("composer.projectApproval")}:"]`)!.click());
+  await act(() => document.querySelector<HTMLButtonElement>(`[role="radio"][aria-label="${translate("composer.projectApproval.full")}"]`)!.click());
+  assert.deepEqual(patches.at(-1), { path: "/sessions/voice-a", body: { approvalMode: "full" } });
+  await render("b");
+  await act(async () => { saved.resolve(); await tick(); });
+  await act(async () => { microphone(false).click(); await tick(); });
+  assert.deepEqual(projects, ["a", "b"]);
+  assert.deepEqual(approvalModes, ["auto", "auto"]);
 });
 
 test("connecting an Agent waits for the remembered model and creates the session with that model", async (t) => {

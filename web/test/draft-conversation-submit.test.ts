@@ -20,7 +20,10 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent"]) for (const f
     const remote = entry === "cookie";
     const payload = { ...input, ...(remote ? {} : { approvalMode: "ask" }), ...(entry === "widget" ? { widgetDraft: "new" } : {}), ...(entry === "local-agent" ? { provider: "local_agent:antigravity", model: "gemini-4-neon" } : {}) };
     const draftKey = payload.widgetDraft ? `widget:${payload.widgetDraft}` : "chat";
-    if (entry === "desktop") payload.executionModel = { provider: "work", model: "executor", reasoningEffort: "medium" };
+    if (entry === "desktop") {
+      payload.executionModel = { provider: "work", model: "executor", reasoningEffort: "medium" };
+      payload.approvalModel = { enabled: true, provider: "review", model: "safety" };
+    }
     const initialLocation = { draft: "1", project: "project", ...(payload.widgetDraft ? { widgetDraft: payload.widgetDraft } : {}) };
     configureRemoteAPIBase("draft-recovery"); configureCookieAuthentication(remote);
     useDraftStore.setState({ drafts: { [draftKey]: draft() } });
@@ -33,8 +36,9 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent"]) for (const f
       const method = init?.method || "GET", path = String(url), body = init?.body ? JSON.parse(String(init.body)) : undefined;
       requests.push({ method, path, body, credentials: init?.credentials, authorization: new Headers(init?.headers).get("authorization") });
       if (path.endsWith("/sessions") && method === "POST") {
+        assert.deepEqual(body.approvalModel, payload.approvalModel);
         if (fail && fault === "create-before") { fail = false; return Response.json({ error: "unavailable" }, { status: 503 }); }
-        if (!sessions.has(body.clientRequestID)) sessions.set(body.clientRequestID, { id: `session-${body.clientRequestID}`, title: "", provider: body.provider, model: body.model, projectID: body.projectID, activeMode: "chat", modeLease: "session", pinned: false, pinnedOrder: 0, createdAt: time, updatedAt: time, lastActivityAt: time, running: false, approvalMode: body.approvalMode || "auto", backgroundProcessCount: 0 });
+        if (!sessions.has(body.clientRequestID)) sessions.set(body.clientRequestID, { id: `session-${body.clientRequestID}`, title: "", provider: body.provider, model: body.model, projectID: body.projectID, activeMode: "chat", modeLease: "session", pinned: false, pinnedOrder: 0, createdAt: time, updatedAt: time, lastActivityAt: time, running: false, approvalMode: body.approvalMode || "auto", approvalModel: body.approvalModel, backgroundProcessCount: 0 });
         if (entry === "desktop" && !sessions.get(body.clientRequestID).executionModel) {
           assert.deepEqual(body.executionModel, payload.executionModel);
           sessions.get(body.clientRequestID).executionModel = body.executionModel;
@@ -92,6 +96,7 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent"]) for (const f
         assert.deepEqual(Object.values(useOverlayStore.getState().pendingUsers).flat(), []);
         if (entry === "desktop" && fault === "create-lost") {
           payload.approvalMode = "full";
+          payload.approvalModel = { ...payload.approvalModel, enabled: false };
           payload.executionModel = { disabled: true };
         }
         const retry = useDraftStore.getState().prepareSubmission(draftKey, structuredClone(payload));
@@ -100,6 +105,7 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent"]) for (const f
         await send(retry);
       }
       assert.equal([...sessions.values()][0].approvalMode, payload.approvalMode || "auto");
+      assert.deepEqual([...sessions.values()][0].approvalModel, payload.approvalModel);
       assert.deepEqual([...sessions.values()][0].executionModel, payload.executionModel);
       assert.equal(sessions.size, 1); assert.equal(messages.size, 1);
       assert.equal(location.session, [...sessions.values()][0].id);

@@ -43,7 +43,7 @@ export default {
   "tools.description.builtin_file_delete": "Supprimer un fichier ou un répertoire dans un emplacement autorisé.",
   "tools.description.builtin_file_list": "Liste des fichiers et répertoires dans un endroit autorisé.",
   "tools.description.builtin_file_move": "Déplace ou renomme des fichiers et des répertoires dans un emplacement autorisé.",
-  "tools.description.builtin_file_patch": "Applique des modifications de texte précises aux fichiers du projet ou aux brouillons de widgets.",
+  "tools.description.builtin_file_patch": "Applique des modifications de texte précises aux fichiers du projet, aux fichiers temporaires de cette session ou aux brouillons de widgets.",
   "tools.description.builtin_file_read": "Lisez un fichier texte à partir d'un emplacement autorisé.",
   "tools.description.builtin_file_search": "Recherche dans le contenu des fichiers à l’aide de texte ou d’expressions régulières.",
   "tools.description.builtin_file_slice": "Lit une plage de lignes sélectionnée dans un fichier texte.",

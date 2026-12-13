@@ -1,4 +1,4 @@
-import type { ApprovalMode } from "@/contracts/api";
+import type { ApprovalMode, ApprovalModel } from "@/contracts/api";
 import { ChatPaneHeader } from "./ChatPaneHeader";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -111,11 +111,13 @@ export function ChatPane({
   const selectedSession = assistantMode ? unlistedSession : (listedSession || (sessionUnavailable ? undefined : unlistedSession));
   const showDraft = !assistantMode && isPrimary && !effectiveSessionID;
   const draftScope = showDraft ? JSON.stringify([draftProjectID, draftWidgetID]) : "";
-  const [draftPolicy, setDraftPolicy] = useState<{scope: string; mode: ApprovalMode}>({scope: draftScope, mode: "auto"});
+  const [draftPolicy, setDraftPolicy] = useState<{scope: string; mode: ApprovalMode; model?: ApprovalModel}>({scope: draftScope, mode: "auto"});
   if (draftPolicy.scope !== draftScope) setDraftPolicy({scope: draftScope, mode: "auto"});
   const draftApproval = {
     approvalMode: draftPolicy.mode,
-    onApprovalModeChange: (mode: ApprovalMode) => setDraftPolicy({scope: draftScope, mode}),
+    approvalModel: draftPolicy.model,
+    onApprovalModeChange: (mode: ApprovalMode) => setDraftPolicy(previous => ({ ...previous, mode })),
+    onApprovalModelChange: (model?: ApprovalModel) => setDraftPolicy(previous => ({ ...previous, model })),
   };
   const sessionsPending = sessionsQuery.isPending || sessionArchiving || Boolean(effectiveSessionID && !listedSession && unlistedSessionQuery.isPending);
   const headerProjectID = showDraft ? draftProjectID : selectedSession?.projectID;
@@ -230,6 +232,7 @@ export function ChatPane({
             <NewAgentSessionButton
               token={token}
               approvalMode={draftPolicy.mode}
+              approvalModel={draftPolicy.model}
               projectID={draftProjectID}
               onCreated={async (id) => {
                 await navigate({ to: "/", search: (prev) => ({ session: id, split: (prev as AppSearch).split }), replace: true });

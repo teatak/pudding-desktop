@@ -1,5 +1,6 @@
 import {
   approvalMode,
+  approvalModel,
   executionModel,
   localAgentCatalog,
   localAgentQuota,
@@ -214,6 +215,7 @@ const cloneSessionRequest = z.object({
 const sessionPatchRequest = z.object({
   executionModel: executionModel.optional(),
   approvalMode: approvalMode.optional(),
+  approvalModel: approvalModel.optional(),
   title: z.string().optional(),
   provider: z.string().optional(),
   model: z.string().optional(),

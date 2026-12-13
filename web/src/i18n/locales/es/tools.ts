@@ -43,7 +43,7 @@ export default {
   "tools.description.builtin_file_delete": "Eliminar un archivo o directorio dentro de una ubicación autorizada.",
   "tools.description.builtin_file_list": "Enumera archivos y directorios en un lugar autorizado.",
   "tools.description.builtin_file_move": "Mueve archivos y directorios o cambia sus nombres dentro de una ubicación autorizada.",
-  "tools.description.builtin_file_patch": "Aplica cambios de texto precisos a los archivos del proyecto o a los borradores de widgets.",
+  "tools.description.builtin_file_patch": "Aplica cambios de texto precisos a archivos del proyecto, archivos temporales de esta sesión o borradores de widgets.",
   "tools.description.builtin_file_read": "Lea un archivo de texto desde una ubicación autorizada.",
   "tools.description.builtin_file_search": "Busca en el contenido de los archivos mediante texto o expresiones regulares.",
   "tools.description.builtin_file_slice": "Lee un intervalo de líneas seleccionado de un archivo de texto.",
