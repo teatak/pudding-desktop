@@ -3470,7 +3470,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   if (process.env.PUDDING_SMOKE_SCENARIO === "command-session-approvals") {
     assert.equal(process.execPath, path.join(repo, "web/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"));
     phase = "command session approvals";
-    await require('./command-session-approvals.cjs')({ api, js, waitFor, click, clickText, check, screenshot, projectID: project.id, projectRoot });
+    await require('./command-session-approvals.cjs')({ api, js, waitFor, click, clickElement, clickText, check, screenshot, projectID: project.id, projectRoot });
     assert.deepEqual(rendererErrors, [], "command approval renderer errors");
     return;
   }

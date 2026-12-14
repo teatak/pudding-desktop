@@ -6,7 +6,20 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot, projectID, projectRoot }) => {
+// The provider receives JSON metadata followed by any referenced text blocks.
+function commandResult(content) {
+  const result = JSON.parse(content.split('\n', 1)[0]);
+  const ref = result.stdout?.$text_ref;
+  if (ref) {
+    const block = content.split(`\n--- text ${ref} | "/stdout"`)[1];
+    const end = `\n--- end text ${ref} ---`;
+    assert.ok(block?.includes(end), 'missing referenced command stdout');
+    result.stdout = block.slice(block.indexOf('\n') + 1, block.indexOf(end));
+  }
+  return result;
+}
+
+module.exports = async ({ api, js, waitFor, click, clickElement, clickText, check, screenshot, projectID, projectRoot }) => {
   const failures = [], executions = [];
   const extra = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pudding-command-access-')));
   fs.writeFileSync(path.join(extra, 'input.txt'), 'combined approval fixture');
@@ -23,14 +36,17 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
       if (!body.tools?.some(t => t.function.name === 'builtin_command_run')) {
         send({ content: 'Command approval fixture' }, 'stop');
       } else if (results.length) {
-        executions.push(JSON.parse(results.at(-1).content));
+        executions.push(commandResult(results.at(-1).content));
         send({ content: 'Command completed.' }, 'stop');
       } else {
         toolCalls++;
         assert.ok(toolCalls <= 20, 'bounded smoke tool count');
-        const changed = JSON.stringify(body.messages[lastUser]).includes('CHANGED');
-        const outside = JSON.stringify(body.messages[lastUser]).includes('OUTSIDE');
-        const args = { scope: 'project', command: outside ? `cat '${extra}/input.txt'` : `cat ${changed ? 'file-02.md' : 'file-01.md'}`, env: { PYTHONPATH: projectRoot } };
+        const prompt = JSON.stringify(body.messages[lastUser]);
+        const env = { PYTHONPATH: projectRoot };
+        if (prompt.includes('CUSTOM_ENV')) env.NODE_OPTIONS = '--no-warnings';
+        const command = prompt.includes('OUTSIDE') ? `cat '${extra}/input.txt'`
+          : `cat ${prompt.includes('CHANGED') ? 'file-02.md' : 'file-01.md'}`;
+        const args = { scope: 'project', command, env };
         send({ tool_calls: [{ index: 0, id: `command-${toolCalls}`, type: 'function', function: { name: 'builtin_command_run', arguments: JSON.stringify(args) } }] }, 'tool_calls');
       }
       response.end('data: [DONE]\n\n');
@@ -39,10 +55,13 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
   await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
   try {
     await api('/providers', 'POST', { id: 'command-smoke', displayName: 'Command smoke', protocol: 'openai-compatible', baseURL: `http://127.0.0.1:${provider.address().port}/v1`, apiKey: 'fixture', models: [{ id: 'commands', contextWindow: 64000, capabilities: { tools: true }, limits: { maxOutputTokens: 2048 } }] });
+    // Reuse counts and approval reasons are opt-in in this disposable daemon.
+    await api('/settings', 'PUT', { developer_approval_diagnostics: 'true' });
     const session = await api('/sessions', 'POST', { title: '命令复用验收', provider: 'command-smoke', model: 'commands', projectID });
-    await api(`/sessions/${session.id}`, 'PATCH', { activeMode: 'code', modeLease: 'session' });
+    await api(`/sessions/${session.id}`, 'PATCH', { activeMode: 'code', modeLease: 'session', approvalMode: 'auto' });
     await js(`(async () => {
       const {router} = await import('/src/main.tsx');
+      await router.options.context.queryClient.invalidateQueries({queryKey:['settings']});
       await router.options.context.queryClient.invalidateQueries({queryKey:['sessions']});
       await router.navigate({to:'/', search:{session:${JSON.stringify(session.id)}}});
     })()`);
@@ -53,31 +72,70 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
       assert.deepEqual(failures, []);
       return (await api(`/sessions/${session.id}/turns/${turn.turnID}`)).status === 'completed';
     }, 'command turn completes');
-    const approveSession = async () => {
+    const status = () => api(`/sessions/${session.id}/command-approvals`);
+    const labels = await js(`import('/src/i18n/index.ts').then(({ translate: t }) => ({
+      once: t('transcript.approvalAllowToolCallDesc'),
+      session: t('commandApproval.allowSession'),
+      environment: t('commandApproval.reason.environment'),
+      directories: t('commandApproval.reusableCommandDirectories'),
+      title: t('commandApproval.title'),
+      revoke: t('commandApproval.revoke'),
+      reused: t('commandApproval.count', { count: 1, reused: 1 }),
+      revoked: t('commandApproval.count', { count: 0, reused: 0 }),
+    }))`);
+    const option = label => `Array.from(document.querySelectorAll('[data-approval-panel] [role="option"]')).find(el => el.textContent.includes(${JSON.stringify(label)}))`;
+    const shows = (selector, text) => js(`document.querySelector('${selector}')?.textContent.includes(${JSON.stringify(text)})`);
+    const waitForCommand = async () => {
       await waitFor(() => js(`Boolean(document.querySelector('[data-command-approval-reasons]'))`), 'command reasons visible');
-      assert.ok(await js(`document.querySelector('[data-command-approval-reasons]').textContent.includes('自定义运行环境')`));
-      assert.ok(await js(`document.querySelector('[data-approval-panel] [role="option"]:first-child').textContent.includes('仅批准这一次工具调用')`));
-      await click('[data-approval-panel] [role="option"]:nth-child(2)');
+      assert.ok(await js(`Boolean(${option(labels.once)})`), 'single-call approval offered');
     };
+    const approveSession = async () => {
+      await waitForCommand();
+      assert.ok(await js(`Boolean(${option(labels.session)})`), 'session approval offered');
+      await clickElement(option(labels.session));
+    };
+
+    // A project-local PYTHONPATH is safe in Auto. NODE_OPTIONS requires a
+    // decision but cannot be covered by a reusable sandbox grant.
+    await completed(await submit());
+    assert.equal(executions.length, 1);
+    assert.equal((await status()).grantCount, 0);
+    const custom = await submit('CUSTOM_ENV');
+    await waitForCommand();
+    assert.ok(await shows('[data-command-approval-reasons]', labels.environment));
+    assert.equal(await js(`Boolean(${option(labels.session)})`), false, 'custom environment is single-use only');
+    await clickElement(option(labels.once));
+    await completed(custom);
+    const singleUse = await status();
+    assert.equal(singleUse.grantCount, 0);
+    assert.deepEqual(singleUse.approvalReasons, { custom_environment: 1 });
+    check('Auto runs project-local PYTHONPATH and requires a one-time decision for NODE_OPTIONS');
+
+    await api(`/sessions/${session.id}`, 'PATCH', { approvalMode: 'ask' });
     const first = await submit();
     await approveSession();
     await completed(first);
     const second = await submit();
     await completed(second);
-    assert.equal(executions.length, 2);
+    assert.equal(executions.length, 4);
     assert.ok(executions.every(result => result.ok && result.execution === 'sandbox'), JSON.stringify(executions));
-    assert.deepEqual(await api(`/sessions/${session.id}/command-approvals`), { projectDirs: [], grantCount: 1, reusedCount: 1, approvalReasons: { custom_environment: 1 } });
-    check('Auto custom project environment: one confirmation, repeat stays sandboxed');
+    const remembered = await status();
+    assert.equal(remembered.diagnosticsEnabled, true);
+    assert.deepEqual(remembered.projectDirs, []);
+    assert.equal(remembered.grantCount, 1);
+    assert.equal(remembered.reusedCount, 1);
+    assert.deepEqual(remembered.approvalReasons, { ask_mode: 1 });
+    check('Ask confirms a fixed command once and reuses the grant inside the sandbox');
 
-    const row = `[data-sidebar="menu-item"]:has([data-session-item-id="${session.id}"])`;
-    await js(`document.querySelector(${JSON.stringify(row)}).scrollIntoView({block:'nearest'})`);
-    await click(`${row} button[aria-label="操作"]`);
-    await clickText('临时授权', '[role="menuitem"]');
-    await waitFor(() => js(`document.querySelector('[data-command-approvals]')?.textContent.includes('已记住 1 项命令授权')`), 'session permission status');
+    const menu = `[data-sidebar-session-menu="${session.id}"]`;
+    await js(`document.querySelector(${JSON.stringify(menu)}).scrollIntoView({block:'nearest'})`);
+    await click(menu);
+    await clickText(labels.title, '[role="menuitem"]');
+    await waitFor(() => shows('[data-command-approvals]', labels.reused), 'session permission status');
     await waitFor(() => js(`(() => { const dialog = document.querySelector('[data-command-approvals]'); return dialog && getComputedStyle(dialog).opacity === '1' && dialog.getAnimations({subtree:true}).every(a => a.playState !== 'running'); })()`), 'dialog entrance animation settles');
     await screenshot('command-permissions');
-    await clickText('撤销临时目录和命令授权');
-    await waitFor(() => js(`document.querySelector('[data-command-approvals]')?.textContent.includes('已记住 0 项命令授权')`), 'revocation refreshed');
+    await clickText(labels.revoke, '[data-command-approvals] button');
+    await waitFor(() => shows('[data-command-approvals]', labels.revoked), 'revocation refreshed');
     await click('[data-command-approvals] button[data-slot="dialog-close"]');
     const third = await submit();
     await approveSession();
@@ -85,11 +143,11 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
     check('real session menu revokes the grant; next execution asks again');
 
     await api(`/sessions/${session.id}`, 'PATCH', { projectID });
-    assert.equal((await api(`/sessions/${session.id}/command-approvals`)).grantCount, 1, 'same project keeps grant');
+    assert.equal((await status()).grantCount, 1, 'same project keeps grant');
     const otherProject = await api('/projects', 'POST', { name: 'Other command scope', rootDirs: [projectRoot] });
     await api(`/sessions/${session.id}`, 'PATCH', { projectID: otherProject.id });
     await api(`/sessions/${session.id}`, 'PATCH', { projectID });
-    assert.equal((await api(`/sessions/${session.id}/command-approvals`)).grantCount, 0, 'moving away and back invalidates grant');
+    assert.equal((await status()).grantCount, 0, 'moving away and back invalidates grant');
     const afterMove = await submit();
     await approveSession();
     await completed(afterMove);
@@ -102,18 +160,17 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
     await api(`/sessions/${session.id}/approvals/${pending.id}/approve`, 'POST', { scope: 'session' });
     await completed(fourth);
     assert.equal(executions.at(-1).reason, 'approval_context_changed');
-    assert.equal((await api(`/sessions/${session.id}/command-approvals`)).grantCount, 0);
+    assert.equal((await status()).grantCount, 0);
     check('changed arguments ask; approving a revoked pending request does not execute or recreate a grant');
     const outside = await submit('OUTSIDE');
     await waitFor(() => js(`Boolean(document.querySelector('[data-command-directory-approval]'))`), 'combined directory approval');
-    assert.ok(await js(`document.querySelector('[data-command-directory-approval]').textContent.includes('不会授予其他命令目录访问权限')`));
-    assert.ok(await js(`document.querySelector('[data-approval-panel] [role="option"]:nth-child(2)').textContent.includes('本对话允许此命令')`));
+    assert.ok(await shows('[data-command-directory-approval]', labels.directories));
     await screenshot('combined-command-approval');
     await approveSession();
     await completed(outside);
     for (let i = 0; i < 4; i++) await completed(await submit('OUTSIDE'));
     assert.ok(executions.slice(-5).every(result => result.ok && result.execution === 'sandbox' && result.stdout.includes('combined approval fixture')), JSON.stringify(executions.slice(-5)));
-    const combinedStatus = await api(`/sessions/${session.id}/command-approvals`);
+    const combinedStatus = await status();
     assert.equal(combinedStatus.grantCount, 1);
     assert.equal(combinedStatus.reusedCount, 4);
     assert.deepEqual(combinedStatus.projectDirs, [], 'fixed command does not authorize general directory access');
@@ -123,9 +180,10 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot,
     for (let i = 0; i < 2; i++) {
       const once = await submit('OUTSIDE');
       await waitFor(() => js(`Boolean(document.querySelector('[data-command-directory-approval]'))`), 'combined approval after revoke or allow once');
-      await click('[data-approval-panel] [role="option"]:first-child');
+      await waitForCommand();
+      await clickElement(option(labels.once));
       await completed(once);
-      assert.equal((await api(`/sessions/${session.id}/command-approvals`)).grantCount, 0);
+      assert.equal((await status()).grantCount, 0);
     }
     check('combined grant revocation and allow-once both require a fresh confirmation');
     assert.deepEqual(failures, []);
