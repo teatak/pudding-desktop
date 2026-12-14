@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
@@ -220,7 +220,7 @@ test("reconnecting and leaving the app surface pending approvals from the canoni
   const approval = { id: "missed-approval", sessionID, turnID: "waiting-turn", callID: "call",
     approvalKind: "tool_call", title: "Approve tool call", reason: "Run **git status**", risk: "low", payload: {}, createdAt: new Date().toISOString() };
   let approvals = [approval];
-  t.mock.method(globalThis, "fetch", async () => Response.json({ approvals }));
+  const requests = t.mock.method(globalThis, "fetch", async () => Response.json({ approvals }));
   const events = new Map<string, () => void>();
   const notifications: { kind: string; id: string; sessionID: string; body: string }[] = [];
   const priorWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -238,7 +238,12 @@ test("reconnecting and leaving the app surface pending approvals from the canoni
     close() {}
   } });
   const client = new QueryClient();
-  t.mock.method(client, "invalidateQueries", async () => {});
+  // A visible approval list with cached data makes a duplicate invalidation
+  // cancel the reconnect snapshot, losing the native notification.
+  const observer = new QueryObserver(client, {
+    queryKey: queryKeys.approvals(sessionID), initialData: { approvals: [] }, staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
   client.setQueryData(queryKeys.sessions(), { sessions: [{ id: sessionID, title: "每日新闻搜索任务" }] });
   const source = openSessionEventSource({ queryClient: client, sessionID, token: "test", syncMessages: false,
     applyEvent: (event: { kind: string }) => useOverlayStore.getState().applyEvent(event),
@@ -246,6 +251,8 @@ test("reconnecting and leaving the app surface pending approvals from the canoni
   try {
     eventSource!.onopen!();
     await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.mock.callCount(), 1, "reuse the snapshot to refresh the visible approval list");
+    assert.equal(observer.getCurrentResult().data?.approvals.length, 1);
     assert.ok(notifications.some(item => item.kind === "approval" && item.id === approval.id && item.sessionID === sessionID),
       "a request missed while disconnected must reach native notification delivery");
     notifications.length = 0;
@@ -262,6 +269,7 @@ test("reconnecting and leaving the app surface pending approvals from the canoni
     source.close();
     assert.equal(events.has("blur"), false);
   } finally {
+    unsubscribe();
     source.close(); client.clear(); useOverlayStore.getState().clearSession(sessionID);
     if (priorWindow) Object.defineProperty(globalThis, "window", priorWindow); else Reflect.deleteProperty(globalThis, "window");
     if (priorSource) Object.defineProperty(globalThis, "EventSource", priorSource); else Reflect.deleteProperty(globalThis, "EventSource");

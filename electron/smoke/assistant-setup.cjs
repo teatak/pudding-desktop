@@ -107,7 +107,7 @@ module.exports = async function ({ api, js, waitFor, click: clickControl, clickT
     }
     await click(`[data-model-option="assistant-smoke:${model}"]`);
     await waitFor(async ()=>(await api(`/sessions/${sessionID}`)).model===model,'assistant model changed');
-    await click(page+' .pudding-composer-model-picker');
+    await waitFor(()=>js(`document.querySelector('${page} .pudding-composer-model-picker').getAttribute('aria-expanded')==='false'`),'model picker closes after selection');
     await waitFor(()=>js(`document.activeElement===window.__modelInput`),'model picker restores input focus');
     assert.equal(await js(`window.__modelRemoved`),false,'model switch keeps the conversation and input mounted');
     assert.equal(await js(`document.querySelector('${page} textarea')===window.__modelInput`),true);

@@ -1,11 +1,12 @@
 import { currentContentToolName } from "@/lib/contentToolCompat";
+import { reportConversationError } from "@/lib/conversationErrors";
 import { scheduledTasksKey } from "@/lib/scheduledTasks";
 import { reconcileAutomaticTranscription } from "@/state/audioInputStore";
 import { hasAPIAuthentication, sessionEventsPath, usesCookieAuthentication } from "@/state/apiTransport";
 import { requestStudioReveal } from "@/state/studioRevealStore";
 import { studioKeys, invalidateStudioItems } from "@/studio/client";
 import { receivePageEditOperation } from "@/studio/page/editEvents";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { isCancelledError, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import {
@@ -147,6 +148,7 @@ export function openSessionEventSource({
   };
   const hydrateApprovals = () => hydratePendingApprovals(queryClient, (data) => {
     if (closed) return;
+    batch.flush();
     applyEvent(data);
     notifyApproval(data);
   }, token, sessionID);
@@ -161,6 +163,8 @@ export function openSessionEventSource({
   const source = new EventSource(apiURL(sessionEventsPath(sessionID, token, after)), { withCredentials: usesCookieAuthentication() });
   source.onopen = () => {
     if (usesCookieAuthentication()) window.dispatchEvent(new CustomEvent("pudding-remote-stream", { detail: { sessionID, state: "connected" } }));
+    // This also refreshes the observed approvals query. Invalidating it again
+    // here can cancel the very snapshot we need to restore the pending cards.
     hydrateApprovals();
     // Reset checkpoints emit lifecycle changes, not task completion. Recover
     // the canonical history after reconnecting even in the native desktop.
@@ -188,7 +192,6 @@ export function openSessionEventSource({
     };
     if (!recoverTurn) void refreshHistory();
     void queryClient.invalidateQueries({ queryKey: queryKeys.children(sessionID) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.approvals(sessionID) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.backgroundProcesses(sessionID) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessions() });
     void queryClient.invalidateQueries({ queryKey: queryKeys.projects() });
@@ -249,7 +252,13 @@ export function openSessionEventSource({
     } else if (data.kind === "approval.requested") {
       notifyApproval(data);
     }
-    applyEvent(data);
+    // Store subscribers run outside React's render error boundary.
+    try {
+      applyEvent(data);
+    } catch (error) {
+      reportConversationError("session-event", sessionID, error);
+      throw error;
+    }
     if (isTurnTerminalEvent(data)) void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === "studio" && query.queryKey[2] === "edit-operations" });
     if (data.kind === "turn.tool" && data.phase === "ok" && data.name === "builtin_scheduled_task") {
       void queryClient.invalidateQueries({ queryKey: scheduledTasksKey });
@@ -648,6 +657,7 @@ function hydratePendingApprovals(
       }
     })
     .catch((error) => {
+      if (isCancelledError(error)) return;
       console.warn("failed to hydrate pending approvals", error);
     });
 }

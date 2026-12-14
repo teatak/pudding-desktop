@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { act, createElement, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterContextProvider, RouterProvider } from "@tanstack/react-router";
@@ -1276,6 +1277,43 @@ test("a native handoff shows the same single expandable plan live and on replay"
   assert.ok(render(saved).querySelector("summary")?.textContent?.includes("Isolate execution"));
 });
 
+for (const live of [false, true]) test(`${live ? "live" : "saved"} handoff distinguishes steering, stopping, decisions and real failures`, () => {
+  const t = (key: string) => translate(key, "en");
+  const name = "builtin_handoff_execution", args = { plan: "# Edit the file" };
+  const project = (status: string, summaryKind?: string, summary?: string, withFailure = false) => {
+    const calls = [
+      { id: "wrapper", name: "codex.run_tool", args: { tool: name, arguments: args }, ok: true, content: "{}" },
+      { id: "handoff", name, args, ok: false, summaryKind, content: JSON.stringify({ status, summary }) },
+      { id: "read", name: "builtin_file_read", args: { path: "a.go" }, ok: !withFailure, content: withFailure ? "read failed" : "{}" },
+    ];
+    return live ? partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: "", parts: calls.map(call => ({
+      type: "tool", callID: call.id, name: call.name, argsText: JSON.stringify(call.args), phase: call.ok ? "ok" : "error",
+      resultOk: call.ok, resultContent: call.content, summaryKind: call.summaryKind,
+    })) }, "") : partsFromMessages([{ id: "p", turnID: "t", parts: calls.flatMap(call => [
+      { type: "tool_use", id: call.id, name: call.name, args: call.args },
+      { type: "tool_result", id: call.id, name: call.name, ok: call.ok, content: call.content, summaryKind: call.summaryKind },
+    ]) }]);
+  };
+  for (const [parts, key, failed] of [
+    [project("blocked", "handoff_steered"), "transcript.handoffSteered", false],
+    [project("blocked", undefined, "Execution paused for updated user guidance."), "transcript.handoffSteered", false],
+    [project("cancelled", "cancelled"), "transcript.codeProcessStatus.stopped", false],
+    [project("blocked", "handoff_decision"), "transcript.handoffDecision", false],
+    [project("failed"), "transcript.handoffFailed", true],
+    [project("blocked", undefined, "The user declined approval."), "transcript.handoffBlocked", true],
+    [project("blocked", "handoff_unverified"), "transcript.handoffUnverified", true],
+    [project("blocked", undefined, "Verification needs successful checks or post-edit reads. Executor reported: done"), "transcript.handoffUnverified", true],
+    [project("blocked", "handoff_steered", undefined, true), "transcript.handoffSteered", true],
+  ] as const) {
+    const compact = render(parts).querySelector("summary")!;
+    assert.equal(compact.textContent?.includes(t("transcript.processHasErrors")), failed, key);
+    const opened = render(parts, true);
+    assert.ok(opened.textContent?.includes(t(key)), key);
+    const warning = [...opened.querySelectorAll('[role="img"]')].some(icon => icon.getAttribute("aria-label") === t("transcript.handoffDecision"));
+    assert.equal(warning, key === "transcript.handoffDecision");
+  }
+});
+
 test("submission shows one review with its summary and outstanding work, using the checked status", () => {
   const name = "builtin_submit_review", id = "review";
   const args = { status: "completed", summary: ["Checked the manifest", "Updated the tests."], verification: ["read"], remaining: ["Check on Windows"] };
@@ -1283,8 +1321,8 @@ test("submission shows one review with its summary and outstanding work, using t
     { type: "tool", callID: "wrapper", name: "codex.run_tool", argsText: JSON.stringify({ tool: name, arguments: args }), phase: "ok", resultOk: true },
     { type: "tool", callID: id, name, argsText: JSON.stringify(args), phase: "ok", resultOk: true, resultContent: '{"status":"completed"}' },
   ] }, "", "awaiting_followup");
-  const replay = (status: string) => partsFromMessages([{ id: "p", turnID: "t", parts: [
-    { type: "tool_use", id, name, args: { ...args, summary: args.summary.join("\n") } },
+  const replay = (status: string, submitted = args.status) => partsFromMessages([{ id: "p", turnID: "t", parts: [
+    { type: "tool_use", id, name, args: { ...args, status: submitted, summary: args.summary.join("\n") } },
     { type: "tool_result", id, name, ok: status === "completed", content: JSON.stringify({ status }) },
   ] }]);
   for (const parts of [live, replay("completed")]) {
@@ -1297,10 +1335,30 @@ test("submission shows one review with its summary and outstanding work, using t
     assert.ok(output.textContent?.includes(translate("transcript.handoffRemaining", "en")));
     assert.ok(output.textContent?.includes("Check on Windows"));
   }
-  const blocked = render(replay("blocked"));
+  const unverified = render(replay("blocked"));
+  assert.ok(unverified.querySelector("summary")?.textContent?.includes(translate("transcript.handoffUnverified", "en")));
+  const blocked = render(replay("blocked", "blocked"));
   assert.ok(blocked.querySelector("summary")?.textContent?.includes(translate("transcript.handoffBlocked", "en")));
   const failed = render(replay("failed"));
   assert.ok(failed.querySelector("summary")?.textContent?.includes(translate("transcript.toolFailed", "en")));
+});
+
+test("a hosted review requesting a decision is yellow even when Codex repeats the blocked result", () => {
+  const name = "builtin_submit_review", args = { status: "blocked", summary: "Choose a location" };
+  const content = JSON.stringify({ status: "blocked" });
+  for (const delivered of [true, false]) {
+    const wrapper = delivered ? { result: { content: [{ type: "text", text: content }] } } : { error: "transport failed" };
+    const parts = partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: "", parts: [
+      { type: "tool", callID: "wrapper", name: "codex.run_tool", argsText: JSON.stringify({ tool: name, arguments: args }),
+        phase: "error", resultOk: false, resultContent: JSON.stringify(wrapper) },
+      { type: "tool", callID: "review", name, argsText: JSON.stringify(args), phase: "error", resultOk: false,
+        resultContent: content, summaryKind: "handoff_decision" },
+      { type: "tool", callID: "read", name: "builtin_file_read", argsText: "{}", phase: "ok", resultOk: true },
+    ] }, "");
+    const group = render(parts).querySelector("summary")!;
+    assert.equal(group.textContent?.includes(translate("transcript.processHasErrors", "en")), !delivered);
+    assert.equal(group.textContent?.includes(translate("transcript.handoffDecision", "en")), delivered);
+  }
 });
 
 test("a submitted plan leaves activity to the executor while its receipt is pending", async () => {
@@ -1369,6 +1427,43 @@ test("empty plans and other agents' tool inputs keep their normal presentation",
   for (const [name, plan] of [["antigravity.exit_plan_mode", "   "], ["antigravity.exit_plan_mode", []], ["codex.exit_plan_mode", "## Unrelated"]]) {
     const output = render([{ type: "tool_use", id: "call", name, args: { plan } }], true);
     assert.equal(output.querySelector("details"), null);
+  }
+});
+
+test("live plan survives a burst of tool updates and still reflects revised steps and progress", async () => {
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const sessionID = "plan-burst", turnID = "plan-burst-turn";
+  const send = (event: object) => useOverlayStore.getState().applyEvent({ kind: "turn.tool", sessionID, turnID, ...event });
+  const plan = (callID: string, step: string, status: string) => send({
+    callID, name: "builtin_plan_update", phase: "ok", ok: true, content: JSON.stringify({ plan: [{ step, status }] }),
+  });
+  function LivePlan() {
+    const overlay = useOverlayStore(state => state.assistants[turnID]);
+    const current = extractTurnPlan({ assistant: { kind: "live", overlay } });
+    return createElement(TurnPlanCard, { plan: current, visible: true });
+  }
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    plan("start", "Read files", "in_progress");
+    await act(async () => root.render(createElement(LivePlan)));
+    // Reproduce separate EventSource deliveries even when the transport batches.
+    await act(async () => {
+      for (let i = 0; i < 66; i++) {
+        const read = { callID: "read-" + i, name: "builtin_file_slice" };
+        flushSync(() => send({ ...read, phase: "running" }));
+        flushSync(() => send({ ...read, phase: "ok", ok: true, content: "{}" }));
+      }
+    });
+    assert.equal(host.querySelector('[data-turn-plan-step="in_progress"]')?.textContent, "Read files");
+    await act(async () => plan("revise", "Run checks", "in_progress"));
+    assert.equal(host.querySelector('[data-turn-plan-step="in_progress"]')?.textContent, "Run checks");
+    await act(async () => plan("finish", "Run checks", "completed"));
+    assert.equal(host.querySelector('[data-turn-plan-step="completed"]')?.textContent, "Run checks");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    useOverlayStore.getState().clearSession(sessionID);
   }
 });
 

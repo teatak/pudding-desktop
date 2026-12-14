@@ -72,8 +72,11 @@ for (const remote of [false, true]) {
       addEventListener(kind: string, listener: (event: { data: string }) => void) { listeners.set(kind, listener); }
       close() {}
     } });
-    t.mock.method(globalThis, "fetch", async input => String(input).includes("/turns")
-      ? Response.json({ turns: [], hasMore: false }) : Response.json({ approvals: [] }));
+    const turn = { id: "turn", sessionID, clientMessageID: "input", status: "running", createdAt: at(0), updatedAt: at(0), messages: [] };
+    t.mock.method(globalThis, "fetch", async input => {
+      if (String(input).endsWith("/turns/turn")) return Response.json(turn);
+      return String(input).includes("/turns") ? Response.json({ turns: [turn], hasMore: false }) : Response.json({ approvals: [] });
+    });
     transport.configureCookieAuthentication(remote);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     let canonicalTasks = [{ id: "created-by-tool" }];
@@ -92,15 +95,18 @@ for (const remote of [false, true]) {
     const emitTool = (name: string, phase: string) => listeners.get("turn.tool")!({ data: JSON.stringify({
       kind: "turn.tool", sessionID, turnID: "turn", callID: `${name}-${phase}`, name, phase,
     }) });
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     try {
       await settle();
       assert.equal(taskRequests, 0);
       for (const phase of ["streaming_args", "running", "output", "error"]) emitTool("builtin_scheduled_task", phase);
       emitTool("builtin_command_run", "ok");
+      t.mock.timers.tick(16);
       await settle();
       assert.equal(taskRequests, 0, "partial, failed, and unrelated tool events must not refetch tasks");
 
       emitTool("builtin_scheduled_task", "ok");
+      t.mock.timers.tick(16);
       await settle();
       assert.equal(taskRequests, 1, "successful scheduling refreshes an active, initially empty task list once");
       assert.deepEqual(client.getQueryData(scheduledTasksKey), { tasks: [{ id: "created-by-tool" }] });

@@ -26,8 +26,8 @@ export function assistantPaletteStyle(appearance: AssistantAppearance): CSSPrope
 }
 
 export const DEFAULT_ASSISTANT_APPEARANCE: AssistantAppearance = {
-  version: 1, palette: "original", body: "classic", eyes: "classic", mouth: "classic",
-  headwear: "antenna", arms: "classic", backwear: "none", eyewear: "classic", faceSticker: "blush",
+  version: 1, palette: "gold", body: "pudding", eyes: "classic", mouth: "smile",
+  headwear: "antenna", arms: "short", backwear: "none", eyewear: "classic", faceSticker: "blush",
 };
 
 // JSON object key order does not change an outfit, including client extension fields.

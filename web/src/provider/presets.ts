@@ -59,37 +59,38 @@ export type ProviderPreset = {
 };
 
 // Creation/import templates only; saved profile.models remain authoritative.
-// Verified on 2026-11-18; OpenRouter refreshed on 2026-11-18 (docs/provider-presets.md).
+// Verified on 2026-12-14; OpenRouter refreshed on 2026-12-14 (docs/provider-presets.md).
 const DEEPSEEK_MODELS = [
   model("deepseek-flash", { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 384_000 } }),
   model("deepseek-v4-pro", { contextWindow: 1_000_000, capabilities: { tools: true }, limits: { maxOutputTokens: 384_000 } }),
 ];
 
-// V2.6: https://mimo.mi.com/docs/en-US/api/chat/responses (2026-09-22).
-const MIMO_MODELS = ["mimo-v2.6-flash", "mimo-v2.6-pro", "mimo-v2.5", "mimo-v2.5-pro"].map((id) =>
+// V2.6: https://mimo.mi.com/docs/en-US/api/chat/responses (V2.5 retired 2026-10).
+const MIMO_MODELS = ["mimo-v2.6-flash", "mimo-v2.6-pro", "mimo-v2.6-pro-ultraspeed"].map((id) =>
   model(id, {
     contextWindow: 1_000_000,
-    capabilities: id === "mimo-v2.5-pro" ? { tools: true } : { image: true, audio: true, tools: true },
+    capabilities: { image: true, audio: true, tools: true },
     limits: { maxOutputTokens: 131_072 },
   }),
 );
 
-const QWEN_MODELS = ["qwen4-max", "qwen3.8-flash", "qwen3.8-max"].map((id) =>
+const QWEN_MODELS = ["qwen4-max", "qwen4-35b-a3b", "qwen3.8-flash", "qwen3.8-max"].map((id) =>
   model(id, {
+    ...(id === "qwen4-35b-a3b" ? { displayName: "Qwen4 35B A3B" } : {}),
     contextWindow: 1_000_000,
     capabilities: { image: true, tools: true },
-    limits: { maxOutputTokens: id === "qwen4-max" ? 393_216 : 131_072 },
+    limits: { maxOutputTokens: id.startsWith("qwen4-") ? 262_144 : 131_072 },
   }),
 );
 
-const MOONSHOT_MODELS = ["kimi-k3.1-pro", "kimi-k3", "kimi-k2.7-code"].map((id) =>
-  model(id, { contextWindow: id === "kimi-k2.7-code" ? 262_144 : 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 131_072 } }),
+const MOONSHOT_MODELS = ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"].map((id) =>
+  model(id, { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 131_072 } }),
 );
 
-const ZHIPU_MODELS = ["glm-5.3-flash", "glm-5.3", "glm-5.2", "glm-5.1"].map((id) =>
+const ZHIPU_MODELS = ["glm-5.4", "glm-5.3-flash", "glm-5.3", "glm-5.2"].map((id) =>
   model(id, {
-    contextWindow: id === "glm-5.1" ? 200_000 : 1_000_000,
-    capabilities: { image: id === "glm-5.3-flash", tools: true },
+    contextWindow: 1_000_000,
+    capabilities: { image: id === "glm-5.4" || id === "glm-5.3-flash", tools: true },
     limits: { maxOutputTokens: 128_000 },
   }),
 );
@@ -99,6 +100,7 @@ const OPENAI_MODELS = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-lun
 );
 // Astra's tool use requires Responses; Chat Completions only supports text.
 const OPENAI_RESPONSES_MODELS = [
+  model("gpt-6.3-astra", { contextWindow: 1_050_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
   model("gpt-6.2-astra", { contextWindow: 1_050_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
   model("gpt-6-astra", { contextWindow: 1_050_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
   ...OPENAI_MODELS,
@@ -236,7 +238,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
         protocol: "google",
         baseURL: "https://generativelanguage.googleapis.com",
         models: [
-          "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash",
+          "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash",
         ].map((id) => model(id, {
           contextWindow: 1_048_576,
           capabilities: { image: true, audio: true, tools: true },
@@ -286,11 +288,11 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
         protocol: "anthropic",
         baseURL: "https://api.anthropic.com",
         models: [
-          model("claude-fable-5.2", { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
-          model("claude-opus-5.5", { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
+          model("claude-fable-5-2", { displayName: "Claude Fable 5.2", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
+          model("claude-opus-5-5", { displayName: "Claude Opus 5.5", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
           model("claude-opus-5", { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
-          model("claude-sonnet-5.5", { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
-          model("claude-haiku-5.5", { contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
+          model("claude-sonnet-5-5", { displayName: "Claude Sonnet 5.5", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
+          model("claude-haiku-5-5", { displayName: "Claude Haiku 5.5", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
         ],
       },
     ],
@@ -362,18 +364,20 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
         baseURL: "https://openrouter.ai/api/v1",
         models: [
           model("openrouter/free", { displayName: "Free", contextWindow: 200_000, costMultiplier: 0, capabilities: { image: true, tools: true } }),
+          model("openai/gpt-6.3-astra", { displayName: "GPT 6.3 Astra", contextWindow: 1_050_000, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
           model("openai/gpt-6.2-sol", { displayName: "GPT 6.2 Sol", contextWindow: 1_050_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
           model("openai/gpt-6.1-terra", { displayName: "GPT 6.1 Terra", contextWindow: 1_050_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
-          model("anthropic/claude-sonnet-5.5", { displayName: "Claude Sonnet 5.5", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
+          model("anthropic/claude-fable-5.2", { displayName: "Claude Fable 5.2", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
           model("anthropic/claude-opus-5.5", { displayName: "Claude Opus 5.5", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
+          model("anthropic/claude-sonnet-5.5", { displayName: "Claude Sonnet 5.5", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
           model("anthropic/claude-haiku-5.5", { displayName: "Claude Haiku 5.5", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
-          model("google/gemini-4-argon", { displayName: "Gemini 4 Argon", contextWindow: 1_048_576, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 65_536 } }),
           model("google/gemini-4-carbon", { displayName: "Gemini 4 Carbon", contextWindow: 1_048_576, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 65_536 } }),
           model("google/gemini-4-neon", { displayName: "Gemini 4 Neon", contextWindow: 1_048_576, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 65_536 } }),
           model("google/gemini-4-hydrogen", { displayName: "Gemini 4 Hydrogen", contextWindow: 1_048_576, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 65_536 } }),
           model("deepseek/deepseek-v4.1-flash", { displayName: "DeepSeek V4.1 Flash", contextWindow: 1_048_576, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 384_000 } }),
           model("qwen/qwen4-max", { displayName: "Qwen4 Max", contextWindow: 1_000_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 131_072 } }),
-          model("moonshotai/kimi-k3.1-pro", { displayName: "Kimi K3.1 Pro", contextWindow: 1_048_576, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 943_718 } }),
+          model("moonshotai/kimi-k3.1-pro", { displayName: "Kimi K3.1 Pro", contextWindow: 1_048_576, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 693_000 } }),
+          model("z-ai/glm-5.4", { displayName: "GLM 5.4", contextWindow: 1_048_576, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
         ],
       },
     ],
@@ -670,7 +674,7 @@ export function mergeProviderModelCandidate(
     providerOptions: localPreset?.providerOptions || defaults.providerOptions,
   };
   // Astra's tool calling requires Responses even when discovery reports tools.
-  if ((id === "gpt-6-astra" || id === "gpt-6.2-astra") && protocol === "openai-compatible") {
+  if ((id === "gpt-6-astra" || id === "gpt-6.2-astra" || id === "gpt-6.3-astra") && protocol === "openai-compatible") {
     merged.capabilities!.tools = false;
   }
   return merged;

@@ -68,6 +68,26 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, se
 
   await click(`${doc} button${ui.aria.source}`);
   await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} .monaco-editor`)})?.checkVisibility())`), 'source mode', 30000);
+  // Monaco ends a whole-line selection at column one of the following line.
+  const action = `${doc} [data-project-selection-action]`;
+  const selectLines = (first, last) => js(`(async () => {
+    const { editor } = await import('/__workspace_editor.js');
+    const code = editor.getEditors().find(e => e.getDomNode()?.checkVisibility());
+    code.setSelection({ startLineNumber: ${first}, startColumn: 1, endLineNumber: ${last + 1}, endColumn: 1 });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const viewport = code.getDomNode().getBoundingClientRect();
+    const button = document.querySelector(${q(action)}).getBoundingClientRect();
+    const top = viewport.top + code.getTopForLineNumber(${first}) - code.getScrollTop();
+    const bottom = viewport.top + code.getBottomForLineNumber(${last}) - code.getScrollTop();
+    return { above: button.top >= viewport.top && button.bottom < top, below: button.top > bottom && button.bottom <= viewport.bottom };
+  })()`);
+  assert.ok((await selectLines(5, 5)).above, 'reference button stays above the selected line');
+  await click(action);
+  await waitFor(async () => (await refs()).length === 2, 'whole source line referenced');
+  const line = (await refs())[1];
+  assert.deepEqual([line.path, line.startLine, line.endLine], [filename, 5, 5]);
+  assert.ok((await selectLines(1, 2)).below, 'near the top the button stays below the entire selection');
+  check('source references exclude the next line and the action stays outside the selection');
   await click(`${doc} button${ui.aria.markdown}`);
   await waitFor(() => js(`document.querySelector(${q(editor)})?.textContent.includes('Changed 中文🙂 paragraph.')`), 'return to Crepe');
   await js(`window.__projectMarkdownRoot=document.querySelector(${q(editor)})`);
@@ -125,18 +145,24 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, se
   assert.equal(await hasEditingButtons(), false, 'source hides rich-text editing actions');
   assert.deepEqual(await toolbarGeometry(), markdownGeometry);
   await screenshot('project-source-toolbar');
-  fs.writeFileSync(path.join(projectRoot, 'toolbar.json'), '{"name":"toolbar"}\n');
-  await requestFile('toolbar.json');
-  await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} button${ui.aria.source}`)}))`), 'JSON preview toolbar mounted');
+  // Tables offer both views. JSON opens directly in the source editor.
+  fs.writeFileSync(path.join(projectRoot, 'toolbar.csv'), 'name,value\ntoolbar,42\n');
+  await requestFile('toolbar.csv');
+  await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} button${ui.aria.source}`)}))`), 'CSV preview toolbar mounted');
   assert.equal(await hasEditingButtons(), false, 'preview hides editing actions');
   assert.deepEqual(await toolbarGeometry(), markdownGeometry);
-  await screenshot('project-json-preview-toolbar');
+  await screenshot('project-csv-preview-toolbar');
   await click(`${doc} button${ui.aria.source}`);
+  await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} .monaco-editor`)})?.checkVisibility())`), 'CSV source mounted');
+  assert.equal(await hasEditingButtons(), false, 'CSV source hides rich-text editing actions');
+  assert.deepEqual(await toolbarGeometry(), markdownGeometry);
+  fs.writeFileSync(path.join(projectRoot, 'toolbar.json'), '{"name":"toolbar"}\n');
+  await requestFile('toolbar.json');
   await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} .monaco-editor`)})?.checkVisibility())`), 'JSON source mounted');
   assert.equal(await hasEditingButtons(), false, 'JSON source hides rich-text editing actions');
   assert.deepEqual(await toolbarGeometry(), markdownGeometry);
   await screenshot('project-json-source-toolbar');
-  check('only rich Markdown shows editing controls; source and JSON retain toolbar geometry and save position');
+  check('only rich Markdown shows editing controls; source and table previews retain toolbar geometry and save position');
 
   const originalSize = window.getContentSize();
   const originalTheme = await js(`import('/src/theme/theme.ts').then(m=>m.readStoredTheme())`);

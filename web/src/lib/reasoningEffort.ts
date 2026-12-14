@@ -6,11 +6,14 @@ export const STANDARD_REASONING_EFFORT_OPTIONS = ["low", "medium", "high", "xhig
 const OPENAI_RECOMMENDED_EFFORT = new Map<string, string>([
   ["deepseek-flash", "high"],
   ["deepseek-v4-pro", "high"],
+  ["qwen4-max", "high"],
   ["kimi-k3.1-pro", "max"],
+  ["kimi-k3.1-pro-highspeed", "max"],
   ["kimi-k3", "max"],
   ["glm-5.2", "max"],
   ["glm-5.3", "max"],
   ["glm-5.3-flash", "max"],
+  ["glm-5.4", "max"],
 ]);
 
 // The Anthropic protocol alone does not imply effort support. Keep unsupported
@@ -24,8 +27,10 @@ const ANTHROPIC_EFFORT_MODELS = new Set([
   "claude-opus-4-8",
   "claude-opus-5",
   "claude-opus-5.5",
+  "claude-opus-5-5",
   "claude-sonnet-5",
   "claude-sonnet-5.5",
+  "claude-sonnet-5-5",
   "claude-haiku-5.5",
   "claude-haiku-5-5",
   "claude-fable-5",
@@ -41,6 +46,7 @@ const ANTHROPIC_EFFORT_MODELS = new Set([
   "deepseek-flash",
   "deepseek-v4-flash",
   "deepseek-v4-pro",
+  "qwen4-max",
 ]);
 
 const GEMINI_XHIGH_OPTIONS = ["low", "medium", "high", "xhigh"] as const;

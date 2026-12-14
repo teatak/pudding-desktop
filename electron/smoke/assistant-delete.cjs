@@ -26,7 +26,7 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
       return { actions: [...list.querySelectorAll('[data-session-menu-action]')].map(item => item.dataset.sessionMenuAction),
         rightDown: list.dataset.side === 'bottom' && list.dataset.align === 'start' && bounds.x >= anchor.x - 2 && bounds.y >= anchor.bottom - 2 };
     })()`);
-    const items = ['directories', 'command-approvals', 'app-grants', 'delete-assistant'];
+    const items = ['directories', 'external-agents', 'command-approvals', 'app-grants', 'delete-assistant'];
     assert.deepEqual(menu.actions, trigger === '[data-assistant-menu]' ? ['search', ...items] : items);
     assert.ok(menu.rightDown, 'assistant menu opens down and aligns to the left edge of the trigger');
     await click('[data-session-menu-action="delete-assistant"]');
@@ -73,7 +73,8 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
   assert.notEqual(fresh.assistant.sessionID,sessionID);
   assert.equal(fresh.assistant.name,'');
   assert.equal(fresh.assistant.userName,'');
-  assert.equal(fresh.assistant.appearance.palette,'original');
+  const defaultAppearance = await js("import('/src/lib/assistantAppearance.ts').then(m=>m.DEFAULT_ASSISTANT_APPEARANCE)");
+  assert.deepEqual(fresh.assistant.appearance,defaultAppearance);
   assert.deepEqual(fresh.memories,[]);
   assert.equal((await api(`/sessions/${fresh.assistant.sessionID}/turns`)).turns.length,0);
   check('deletion clears local state; reload keeps it deleted; explicit entry creates fresh defaults and chat while unrelated data survives');

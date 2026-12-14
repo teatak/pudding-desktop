@@ -1,30 +1,37 @@
 import type { SessionEvent } from "@/contracts/events";
 
-// Only transient text deltas are coalesced. Every other event is an ordering
-// boundary, especially tool calls, steering, cancellation and canonical commit.
+// Deliver a burst of tool events in one task so React can paint once. Only
+// text deltas may be merged: tool arguments, output and results all matter.
 export function createSessionEventBatcher(deliver: (event: SessionEvent) => void) {
-  let pending: Extract<SessionEvent, { kind: "turn.delta" }> | undefined;
+  let pending: Extract<SessionEvent, { kind: "turn.delta" | "turn.tool" }>[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function flush() {
     clearTimeout(timer);
     timer = undefined;
-    const event = pending;
-    pending = undefined;
-    if (event) deliver(event);
+    const events = pending;
+    pending = [];
+    for (const event of events) deliver(event);
   }
 
   function push(event: SessionEvent) {
-    if (event.kind !== "turn.delta") {
+    if (event.kind !== "turn.delta" && event.kind !== "turn.tool") {
       flush();
       deliver(event);
       return;
     }
-    if (pending && (pending.sessionID !== event.sessionID || pending.turnID !== event.turnID || pending.part !== event.part)) {
+    const first = pending[0];
+    if (first && (first.kind !== event.kind || first.sessionID !== event.sessionID || first.turnID !== event.turnID)) {
+      flush();
+    } else if (first?.kind === "turn.delta" && event.kind === "turn.delta") {
+      if (first.part === event.part) {
+        pending[0] = { ...first, delta: first.delta + event.delta };
+        return;
+      }
       flush();
     }
-    pending = pending ? { ...pending, delta: pending.delta + event.delta } : event;
-    timer ??= setTimeout(flush, 50);
+    pending.push(event);
+    timer ??= setTimeout(flush, event.kind === "turn.tool" ? 16 : 50);
   }
 
   return { push, flush };

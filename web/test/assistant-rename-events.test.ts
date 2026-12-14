@@ -17,7 +17,9 @@ test("successful assistant tools and reconnect refresh the profile without reope
     addEventListener(kind: string, listener: (event: { data: string }) => void) { listeners.set(kind, listener); }
     close() {}
   } });
-  t.mock.method(globalThis, "fetch", async () => Response.json({ approvals: [] }));
+  const now = new Date().toISOString();
+  const turn = { id: "turn", sessionID: "assistant-chat", clientMessageID: "input", status: "running", createdAt: now, updatedAt: now, messages: [] };
+  t.mock.method(globalThis, "fetch", async input => Response.json(String(input).endsWith("/turns/turn") ? turn : { approvals: [] }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let name = "小白", profileRequests = 0, opens = 0;
   const profile = new QueryObserver(client, { queryKey: ["assistant"], staleTime: Infinity,

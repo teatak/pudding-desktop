@@ -331,7 +331,7 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --mascot-metal-highlight: oklch(0.997 0.007 270 / 94%);
     --mascot-feature-outline: oklch(0.34 0.025 265);
     --mascot-shell-outline: color-mix(in oklch, var(--mascot-body), oklch(0.38 0.042 270) 33%);
-    --mascot-screen: oklch(0.94 0.032 95);
+    --mascot-screen: oklch(0.97 0.027 92);
     --mascot-error-screen: oklch(0.89 0.045 25);
     --mascot-screen-groove: oklch(0.4 0.095 165);
     --mascot-screen-edge: oklch(0.76 0.16 165);
@@ -1481,7 +1481,7 @@ html[data-sidebar-resizing="true"] :is(webview, iframe) {
     --mascot-metal-highlight: oklch(0.978 0.009 270 / 81%);
     --mascot-feature-outline: oklch(0.3 0.025 265);
     --mascot-shell-outline: color-mix(in oklch, var(--mascot-body), oklch(0.295 0.042 270) 39%);
-    --mascot-screen: oklch(0.82 0.028 95);
+    --mascot-screen: oklch(0.90 0.04 92);
     --mascot-error-screen: oklch(0.67 0.06 25);
     --mascot-screen-groove: oklch(0.36 0.085 165);
     --mascot-screen-edge: oklch(0.82 0.14 165);

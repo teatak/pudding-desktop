@@ -1,6 +1,7 @@
-import { useId, type CSSProperties } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 
 import {
+  ARM_PARTS,
   HEAD_TANG_ASSET_ID,
   LEFT_GREETING_ARM_ASSET_ID,
   RIGHT_GREETING_ARM_ASSET_ID,
@@ -76,8 +77,6 @@ import {
   BODY_CAT_PATH,
   BODY_CAT_HIGHLIGHT_PATH,
   LEFT_ARM_ASSET_ID,
-  LEFT_ARM_PATH,
-  LEFT_ARM_VIEW_BOX,
   FACE_FRAME_ASSET_ID,
   FACE_FRAME_VIEW_BOX,
   FACE_EYES_ASSET_ID,
@@ -106,8 +105,6 @@ import {
   FACE_SCREEN_PATH,
   MOUTH_PATH,
   RIGHT_ARM_ASSET_ID,
-  RIGHT_ARM_PATH,
-  RIGHT_ARM_VIEW_BOX,
   type SceneAssetID,
 } from "./geometry";
 import { SCENE_ORIGIN, type SceneLayerSize } from "./scene";
@@ -119,9 +116,7 @@ type SceneAssetProps = {
 
 const SHELL_OUTLINE_WIDTH = 1.6;
 const ANTENNA_STEM_INNER_WIDTH = 2.6;
-const ANTENNA_TIP_INNER_RADIUS = 4.2;
-const BODY_METAL_GRADIENT_Y1 = 34;
-const BODY_METAL_GRADIENT_Y2 = 110;
+const ANTENNA_TIP_INNER_RADIUS = 4.6;
 
 function antennaOuterStrokeWidth(innerWidth: number) {
   return innerWidth + SHELL_OUTLINE_WIDTH * 2;
@@ -133,8 +128,8 @@ function antennaOuterRadius(innerRadius: number) {
 
 export function SceneAsset({ assetID, size }: SceneAssetProps) {
   switch (assetID) {
-    case HEAD_TANG_ASSET_ID: return <SpringFestivalAsset size={size} variant="hat" />;
-    case FACE_PAPERCUT_ASSET_ID: return <SpringFestivalAsset size={size} variant="papercut" />;
+    case HEAD_TANG_ASSET_ID: return <TangHatAsset size={size} />;
+    case FACE_PAPERCUT_ASSET_ID: return <FaceVariantAsset size={size} variant="papercut" />;
     case LEFT_GREETING_ARM_ASSET_ID:
     case RIGHT_GREETING_ARM_ASSET_ID: return <GreetingArmAsset size={size} right={assetID === RIGHT_GREETING_ARM_ASSET_ID} />;
     case BODY_PLUMP_ASSET_ID: return <BodyShellAsset size={size} path={BODY_PLUMP_PATH} />;
@@ -179,10 +174,10 @@ export function SceneAsset({ assetID, size }: SceneAssetProps) {
       return <ExtraHeadwearAsset size={size} variant="bow" />;
     case LEFT_MITTEN_ARM_ASSET_ID:
     case RIGHT_MITTEN_ARM_ASSET_ID:
-      return <ExtraArmAsset size={size} variant="mitten" right={assetID === RIGHT_MITTEN_ARM_ASSET_ID} />;
+      return <ArmAsset size={size} variant="mitten" right={assetID === RIGHT_MITTEN_ARM_ASSET_ID} />;
     case LEFT_CLAW_ARM_ASSET_ID:
     case RIGHT_CLAW_ARM_ASSET_ID:
-      return <ExtraArmAsset size={size} variant="claw" right={assetID === RIGHT_CLAW_ARM_ASSET_ID} />;
+      return <ArmAsset size={size} variant="claw" right={assetID === RIGHT_CLAW_ARM_ASSET_ID} />;
     case EYEWEAR_GLASSES_ASSET_ID:
       return <GlassesAsset size={size} dark={false} />;
     case EYEWEAR_SUNGLASSES_ASSET_ID:
@@ -213,13 +208,14 @@ export function SceneAsset({ assetID, size }: SceneAssetProps) {
     case BODY_HEXAGON_HIGHLIGHT_ASSET_ID:
       return <BodyHighlightAsset size={size} path={BODY_HEXAGON_HIGHLIGHT_PATH} />;
     case BODY_CAT_ASSET_ID:
-      return <BodyShellAsset size={size} path={BODY_CAT_PATH} />;
+      return <BodyShellAsset size={size} path={BODY_CAT_PATH}>
+        <path d="M28 55 Q27 47 28 39 Q29 37 31 39 L41 47 Q33 50 28 55 M100 55 Q101 47 100 39 Q99 37 97 39 L87 47 Q95 50 100 55" fill="var(--mascot-blush)" opacity="0.75" />
+      </BodyShellAsset>;
     case BODY_CAT_HIGHLIGHT_ASSET_ID:
       return <BodyHighlightAsset size={size} path={BODY_CAT_HIGHLIGHT_PATH} />;
     case LEFT_ARM_ASSET_ID:
-      return <ArmAsset path={LEFT_ARM_PATH} size={size} viewBox={LEFT_ARM_VIEW_BOX} />;
     case RIGHT_ARM_ASSET_ID:
-      return <ArmAsset path={RIGHT_ARM_PATH} size={size} viewBox={RIGHT_ARM_VIEW_BOX} />;
+      return <ArmAsset size={size} variant="classic" right={assetID === RIGHT_ARM_ASSET_ID} />;
     case ANTENNA_STEM_ASSET_ID:
       return <AntennaStemAsset size={size} />;
     case ANTENNA_ROOT_ASSET_ID:
@@ -231,13 +227,13 @@ export function SceneAsset({ assetID, size }: SceneAssetProps) {
     case EYEWEAR_GOGGLES_ASSET_ID:
       return <EyewearGogglesAsset size={size} />;
     case FACE_EYES_ASSET_ID:
-      return <FaceEyesAsset size={size} />;
+      return <FaceVariantAsset size={size} variant="eyes" />;
     case FACE_THINKING_EYES_ASSET_ID:
       return <FaceThinkingEyesAsset size={size} />;
     case FACE_MOUTH_ASSET_ID:
-      return <FaceMouthAsset size={size} />;
+      return <FaceVariantAsset size={size} variant="mouth" />;
     case FACE_BLUSH_ASSET_ID:
-      return <FaceBlushAsset size={size} />;
+      return <FaceVariantAsset size={size} variant="blush" />;
     case FACE_REFLECTION_ASSET_ID:
       return <FaceReflectionAsset size={size} />;
     case FACE_ERROR_EYES_ASSET_ID:
@@ -262,141 +258,185 @@ export function SceneAsset({ assetID, size }: SceneAssetProps) {
       return <HeadwearAsset size={size} variant="beacon" />;
     case LEFT_SHORT_ARM_ASSET_ID:
     case RIGHT_SHORT_ARM_ASSET_ID:
-      return <RoundedArmAsset size={size} variant="short" right={assetID === RIGHT_SHORT_ARM_ASSET_ID} />;
+      return <ArmAsset size={size} variant="short" right={assetID === RIGHT_SHORT_ARM_ASSET_ID} />;
     case LEFT_ORB_ARM_ASSET_ID:
     case RIGHT_ORB_ARM_ASSET_ID:
-      return <RoundedArmAsset size={size} variant="orb" right={assetID === RIGHT_ORB_ARM_ASSET_ID} />;
+      return <ArmAsset size={size} variant="orb" right={assetID === RIGHT_ORB_ARM_ASSET_ID} />;
   }
 }
 
-function FaceVariantAsset({ size, variant }: { size: SceneLayerSize; variant: "curved" | "dots" | "smile" | "surprised" | "freckles" | "stars" | "wink" | "sleepy" | "grin" | "mew" | "hearts" | "lightning" | "mischief" | "fangs" | "flames" }) {
-  const artwork = {
-    mischief: <g stroke="var(--mascot-feature-outline)" strokeWidth="1.2" strokeLinejoin="round">
-      <path d="M45 64 Q52 65 59 68 Q58 77 52 77 Q45 77 45 64 Z M83 64 Q76 65 69 68 Q70 77 76 77 Q83 77 83 64 Z" fill="#fff5e9" />
-      <g fill="var(--mascot-feature-outline)" stroke="none"><ellipse cx="53" cy="71" rx="3.2" ry="4.6" /><ellipse cx="75" cy="71" rx="3.2" ry="4.6" /></g>
-      <g fill="white" stroke="none"><circle cx="52" cy="69" r="1.2" /><circle cx="74" cy="69" r="1.2" /></g>
-    </g>,
-    fangs: <g stroke="var(--mascot-feature-outline)" strokeLinejoin="round">
-      <path d="M54 84 Q64 89 74 84 Q72 94 64 94 Q56 94 54 84 Z" fill="var(--mascot-feature-outline)" strokeWidth="1.3" />
-      <path d="M56 85 L61 87 L58.5 91 Z M67 87 L72 85 L69.5 91 Z" fill="#fffaf2" strokeWidth="0.5" />
-    </g>,
-    flames: <g transform="translate(-1 18) scale(1.015 0.8)" fill="var(--mascot-accessory-red)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="0.7" strokeLinejoin="round">
-      <path d="M39 77 Q39 82 42 81 Q41 84 43 85 Q45 90 39 90 Q33 90 35 85 Q37 82 36 81 Q38 82 39 77 Z M89 77 Q89 82 92 81 Q91 84 93 85 Q95 90 89 90 Q83 90 85 85 Q87 82 86 81 Q88 82 89 77 Z" />
-      <path d="M39 83 Q42 88 39 88 Q36 88 39 83 M89 83 Q92 88 89 88 Q86 88 89 83" fill="var(--mascot-sticker-star)" stroke="none" />
-    </g>,
-    wink: <g stroke="var(--mascot-feature-outline)" strokeWidth="2.6" strokeLinecap="round"><ellipse cx="52" cy="70" rx="4.3" ry="6" fill="var(--mascot-feature-outline)" /><circle cx="50.5" cy="67.5" r="1.5" fill="white" stroke="none" /><path d="M71 66 L79 70 L71 74" fill="none" /></g>,
-    sleepy: <g fill="var(--mascot-feature-outline)"><path d="M46 69 H58 Q58 77 52 77 Q46 77 46 69 M70 69 H82 Q82 77 76 77 Q70 77 70 69" /><path d="M45 68 H59 M69 68 H83" stroke="var(--mascot-feature-outline)" strokeWidth="2.5" strokeLinecap="round" /><path d="M49 71 H51 M73 71 H75" stroke="white" strokeWidth="1.5" strokeLinecap="round" /></g>,
-    grin: <g stroke="var(--mascot-feature-outline)" strokeWidth="1.8" strokeLinejoin="round"><path d="M55 84 Q64 87 73 84 Q72 95 64 95 Q56 95 55 84 Z" fill="white" /><path d="M57 89 H71" fill="none" strokeWidth="1.2" /></g>,
-    mew: <path d="M54 87 Q56 94 60 92 Q64 91 64 86 Q64 91 68 92 Q72 94 74 87" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="2.2" strokeLinecap="round" />,
-    hearts: <g fill="var(--mascot-accessory-red-light)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="0.7"><path d="M41 87 C27 79 37 73 41 79 C45 73 55 79 41 87 Z M87 87 C73 79 83 73 87 79 C91 73 101 79 87 87 Z" /></g>,
-    lightning: <g fill="var(--mascot-sticker-star)" stroke="var(--mascot-sticker-star-outline)" strokeWidth="0.8" strokeLinejoin="round"><path d="M40 75 H46 L42 81 H46 L38 90 L40 83 H36 Z M86 75 H92 L88 81 H92 L84 90 L86 83 H82 Z" /></g>,
-    curved: <path d="M46 71 Q52 61 58 71 M70 71 Q76 61 82 71" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="3.6" strokeLinecap="round" />,
-    dots: <g fill="var(--mascot-feature-outline)"><circle cx="52" cy="70" r="3.8" /><circle cx="76" cy="70" r="3.8" /></g>,
-    smile: <path d="M58 87 Q64 95 70 87" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="2.6" strokeLinecap="round" />,
-    surprised: <ellipse cx="64" cy="89" rx="3.6" ry="4.8" fill="white" stroke="var(--mascot-feature-outline)" strokeWidth="2.2" />,
-    freckles: <g fill="var(--mascot-freckles)">
-      <circle cx="38" cy="80" r="1.3" /><circle cx="43" cy="79" r="1.3" /><circle cx="41" cy="84" r="1.3" />
-      <circle cx="85" cy="79" r="1.3" /><circle cx="90" cy="80" r="1.3" /><circle cx="87" cy="84" r="1.3" />
-    </g>,
-    stars: <g fill="var(--mascot-sticker-star)" stroke="var(--mascot-sticker-star-outline)" strokeWidth="0.8" strokeLinejoin="round">
-      <path d="M41 77 L42.5 80 L46 80.5 L43.5 83 L44 86.5 L41 85 L38 86.5 L38.5 83 L36 80.5 L39.5 80 Z" />
-      <path d="M87 77 L88.5 80 L92 80.5 L89.5 83 L90 86.5 L87 85 L84 86.5 L84.5 83 L82 80.5 L85.5 80 Z" />
-    </g>,
-  };
-  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={FACE_FRAME_VIEW_BOX}>{artwork[variant]}</svg>;
+function OpenEye({ x }: { x: number }) {
+  return <g transform={`translate(${x} 69.5)`}>
+    <ellipse rx="5.5" ry="6.9" fill="var(--mascot-feature-outline)" />
+    <circle cx="-1.7" cy="-2.5" r="1.9" fill="white" />
+    <circle cx="1.9" cy="2.9" r="0.95" fill="white" opacity="0.45" />
+  </g>;
 }
 
-function HeadwearAsset({ size, variant }: { size: SceneLayerSize; variant: "hat" | "beacon" }) {
-  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={variant === "hat" ? "40 14 48 26" : "52 10 24 28"}>
-    {variant === "hat" ? <g stroke="var(--mascot-accessory-red-outline)" strokeWidth="1.6" strokeLinejoin="round">
-      <path d="M48 32 L50 19 Q64 14 78 19 L80 32 Z" fill="var(--mascot-accessory-red-light)" />
-      <path d="M49 27 Q64 30 79 27 L80 32 H48 Z" fill="var(--mascot-hat-band)" />
-      <path d="M43 32 Q64 29 85 32 Q89 36 81 37 H47 Q39 36 43 32 Z" fill="var(--mascot-accessory-red)" />
-      <path d="M54 20 Q60 18 66 19" fill="none" stroke="var(--mascot-metal-highlight)" strokeWidth="2" strokeLinecap="round" />
-    </g> : <>
-      <path d="M56 32 V22 A8 8 0 0 1 72 22 V32 Z" fill="var(--mascot-beacon)" stroke="var(--mascot-beacon-outline)" strokeWidth="1.6" />
-      <path d="M59 24 V22 Q59 18 63 18" fill="none" stroke="white" strokeOpacity="0.75" strokeWidth="2" strokeLinecap="round" />
-      <rect x="54" y="31" width="20" height="5" rx="2.5" fill="var(--mascot-body)" stroke="var(--mascot-shell-outline)" strokeWidth="1.6" />
-    </>}
+function Cheeks({ children, y = 85.5 }: { children: ReactNode; y?: number }) {
+  return <>
+    <g transform={`translate(41 ${y})`}>{children}</g>
+    <g transform={`translate(87 ${y})`}>{children}</g>
+  </>;
+}
+
+const faceArtwork = {
+  eyes: <><OpenEye x={51} /><OpenEye x={77} /></>,
+  curved: <path d="M45 71 C48 64 54 64 57 71 M71 71 C74 64 80 64 83 71" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="3.4" strokeLinecap="round" />,
+  dots: <g fill="var(--mascot-feature-outline)">
+    <circle cx="51" cy="70" r="4.1" /><circle cx="77" cy="70" r="4.1" />
+    <g fill="white"><circle cx="49.8" cy="68.5" r="1.1" /><circle cx="75.8" cy="68.5" r="1.1" /></g>
+  </g>,
+  wink: <>
+    <OpenEye x={51} />
+    <path d="M81 65 Q75 67 72 70 Q77 70 82 73.5" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+  </>,
+  sleepy: <g fill="var(--mascot-feature-outline)">
+    <path d="M45 68 H57 Q57 76 51 76 Q45 76 45 68 M71 68 H83 Q83 76 77 76 Q71 76 71 68" />
+    <path d="M44 68 Q51 67 58 68 M70 68 Q77 67 84 68" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="2.6" strokeLinecap="round" />
+    <g fill="white"><circle cx="49" cy="70.5" r="1.2" /><circle cx="75" cy="70.5" r="1.2" /></g>
+  </g>,
+  mischief: <>
+    <path d="M44 64 Q51 64 58.5 68 C59 80 43 79 44 64 Z M84 64 Q77 64 69.5 68 C69 80 85 79 84 64 Z" fill="#fffaf2" stroke="var(--mascot-feature-outline)" strokeWidth="1.4" strokeLinejoin="round" />
+    <g fill="var(--mascot-feature-outline)"><ellipse cx="52" cy="70.5" rx="3.6" ry="4.7" /><ellipse cx="76" cy="70.5" rx="3.6" ry="4.7" /></g>
+    <g fill="white"><circle cx="51" cy="69" r="1.3" /><circle cx="75" cy="69" r="1.3" /></g>
+  </>,
+
+  mouth: <g fill="none" strokeLinecap="round">
+    <path d={MOUTH_PATH} stroke="var(--mascot-feature-outline)" strokeWidth="5.6" />
+    <path d={MOUTH_PATH} stroke="#fffaf2" strokeWidth="2.6" />
+  </g>,
+  smile: <path d="M57.5 86.5 C60 93 68 93 70.5 86.5" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="2.8" strokeLinecap="round" />,
+  surprised: <g>
+    <ellipse cx="64" cy="89" rx="4.8" ry="6" fill="var(--mascot-feature-outline)" />
+    <path d="M61 91.5 Q64 89 67 91.5 Q64 95.5 61 91.5" fill="var(--mascot-accessory-red-light)" />
+  </g>,
+  grin: <g>
+    <path d="M54 84 Q64 87 74 84 C73 98 55 98 54 84 Z" fill="white" stroke="var(--mascot-feature-outline)" strokeWidth="2" strokeLinejoin="round" />
+    <path d="M56 88 Q64 91 72 88" fill="none" stroke="var(--mascot-feature-outline)" strokeOpacity="0.45" strokeWidth="1.2" />
+  </g>,
+  mew: <path d="M54.5 87 C55 94 63 94 64 86.5 C65 94 73 94 73.5 87" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />,
+  fangs: <g strokeLinejoin="round">
+    <path d="M53.5 84 Q64 88 74.5 84 C73 98 55 98 53.5 84 Z" fill="var(--mascot-feature-outline)" stroke="var(--mascot-feature-outline)" strokeWidth="1.5" />
+    <path d="M56 85.7 L61.5 87 L59 91.5 Z M72 85.7 L66.5 87 L69 91.5 Z" fill="#fffaf2" />
+    <path d="M60 92.5 Q64 89 68 92.5 Q64 95.5 60 92.5" fill="var(--mascot-accessory-red-light)" />
+  </g>,
+
+  blush: <Cheeks y={84}>
+    <ellipse rx="4.8" ry="3.4" fill="var(--mascot-blush)" />
+    <ellipse cx="-1.6" cy="-1" rx="1.35" ry="0.85" fill="white" opacity="0.6" />
+  </Cheeks>,
+  freckles: <Cheeks y={84}>
+    <g fill="var(--mascot-freckles)">
+      <circle cx="-3" cy="-1.8" r="1.45" /><circle cx="3" cy="-1.8" r="1.45" /><circle cy="2.3" r="1.45" />
+    </g>
+  </Cheeks>,
+  stars: <Cheeks>
+    <path d="M0 -4.8 L1.7 -1.9 L5.5 -1.3 L2.7 1.3 L3.4 5 L0 3.2 L-3.4 5 L-2.7 1.3 L-5.5 -1.3 L-1.7 -1.9 Z" fill="var(--mascot-sticker-star)" stroke="var(--mascot-sticker-star-outline)" strokeWidth="1" strokeLinejoin="round" />
+    <path d="M-2 0 L0 -1" stroke="#fff7dc" strokeWidth="1.3" strokeLinecap="round" />
+  </Cheeks>,
+  hearts: <Cheeks>
+    <path d="M0 5 C-10 -1 -4 -8 0 -3 C4 -8 10 -1 0 5 Z" fill="var(--mascot-accessory-red-light)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="0.85" strokeLinejoin="round" />
+    <path d="M-3.7 -1 Q-3.7 -2.5 -2.3 -2.5" fill="none" stroke="white" strokeLinecap="round" />
+  </Cheeks>,
+  lightning: <Cheeks>
+    <path d="M-1.5 -5.5 H4 L0.5 -0.7 H4 L-3 6 L-1.2 1.4 H-4.4 Z" fill="var(--mascot-sticker-star)" stroke="var(--mascot-sticker-star-outline)" strokeWidth="1" strokeLinejoin="round" />
+    <path d="M-1 -3.6 L-2 -1.5" stroke="#fff7dc" strokeLinecap="round" />
+  </Cheeks>,
+  flames: <Cheeks>
+    <path d="M0 -5 Q4 -2 3 0 Q4 0 4 -2 C10 7 -7 8 -4 -2 Q-3 0 -2 0 Q-3 -3 0 -5 Z" fill="var(--mascot-accessory-red)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="0.9" strokeLinejoin="round" />
+    <path d="M0 -1 C6 5 -5 5 0 -1" fill="var(--mascot-sticker-star)" />
+  </Cheeks>,
+  papercut: <Cheeks>
+    <path d="M0 -5.4 L5.4 0 L0 5.4 L-5.4 0 Z" fill="var(--mascot-accessory-red)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="0.85" strokeLinejoin="round" />
+    <path d="M0 -3.5 Q0.8 -0.8 3.5 0 Q0.8 0.8 0 3.5 Q-0.8 0.8 -3.5 0 Q-0.8 -0.8 0 -3.5 Z" fill="#ffe29a" />
+  </Cheeks>,
+};
+
+function FaceVariantAsset({ size, variant }: { size: SceneLayerSize; variant: keyof typeof faceArtwork }) {
+  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={FACE_FRAME_VIEW_BOX}>
+    {faceArtwork[variant]}
   </svg>;
 }
 
-function RoundedArmAsset({ size, variant, right }: { size: SceneLayerSize; variant: "short" | "orb"; right: boolean }) {
-  const gradientID = `mascot-rounded-arm-${useId().replaceAll(":", "")}`;
-  const width = variant === "short" ? 24 : 22;
-  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={`0 0 ${width} 22`}>
-    <defs><linearGradient id={gradientID} x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stopColor="var(--mascot-body-metal-top)" /><stop offset="1" stopColor="var(--mascot-body)" />
-    </linearGradient></defs>
-    <g transform={right ? `translate(${width} 0) scale(-1 1)` : undefined} fill={`url(#${gradientID})`} stroke="var(--mascot-shell-outline)" strokeWidth="1.6" strokeLinejoin="round">
-      {variant === "short" ? <>
-        <path d="M16 2 C11 2 2 7 2 13 C2 20 10 22 15 18 L21 11 C24 6 21 2 16 2 Z" />
-        <path d="M6 12 Q8 7 14 6" fill="none" stroke="var(--mascot-metal-highlight)" strokeWidth="2" strokeLinecap="round" />
-      </> : <>
-        <circle cx="11" cy="11" r="9" />
-        <path d="M5 10 Q6 5 11 5" fill="none" stroke="var(--mascot-metal-highlight)" strokeWidth="2" strokeLinecap="round" />
-      </>}
-    </g>
+function HeadwearAsset({ size, variant }: { size: SceneLayerSize; variant: "hat" | "beacon" }) {
+  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={variant === "hat" ? "0 0 48 26" : "0 0 24 28"}>
+    {variant === "hat" ? <g stroke="var(--mascot-accessory-red-outline)" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M8 19 L10 6 Q10 3 14 3 Q24 1 34 3 Q38 3 38 6 L40 19 Z" fill="var(--mascot-accessory-red)" />
+      <path d="M9 12 Q24 10 39 12 L40 19 H8 Z" fill="var(--mascot-hat-band)" />
+      <rect x="28" y="11" width="7" height="6" rx="1.8" fill="var(--mascot-sticker-star)" strokeWidth="1" />
+      <path d="M5 17 Q24 14 43 17 C48 18 47 23 42 23 Q24 25 6 23 C1 23 0 18 5 17 Z" fill="var(--mascot-accessory-red-light)" />
+      <path d="M14 7 Q18 5.5 23 5.5 M6 20 L14 19" fill="none" stroke="white" strokeOpacity="0.56" strokeWidth="1.8" strokeLinecap="round" />
+    </g> : <g strokeWidth="1.5">
+      <path d="M3.5 23 V11 A8.5 8.5 0 0 1 20.5 11 V23 Z" fill="var(--mascot-beacon)" stroke="var(--mascot-beacon-outline)" />
+      <path d="M5 20 Q12 8 19 20 Z" fill="#fff4b1" />
+      <path d="M7 12 Q7 7 12 6" fill="none" stroke="white" strokeOpacity="0.8" strokeWidth="2.3" strokeLinecap="round" />
+      <rect x="1.5" y="20" width="21" height="6.5" rx="3" fill="var(--mascot-body-metal-top)" stroke="var(--mascot-shell-outline)" />
+      <path d="M7 23 H17" stroke="var(--mascot-shell-outline)" strokeLinecap="round" />
+    </g>}
   </svg>;
 }
 
 function ExtraHeadwearAsset({ size, variant }: { size: SceneLayerSize; variant: "crown" | "bow" }) {
   return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={variant === "crown" ? "0 0 44 26" : "0 0 44 24"}>
-    {variant === "crown" ? <g stroke="var(--mascot-sticker-star-outline)" strokeWidth="1.6" strokeLinejoin="round">
-      <path d="M5 22 L2 5 L13 12 L22 2 L31 12 L42 5 L39 22 Z" fill="var(--mascot-sticker-star)" />
-      <rect x="5" y="20" width="34" height="4" rx="2" fill="var(--mascot-sticker-star)" />
-      <path d="M22 12 L25 16 L22 20 L19 16 Z" fill="var(--mascot-accessory-red)" stroke="none" />
-      <path d="M7 9 L9 17" stroke="white" strokeWidth="2" strokeLinecap="round" />
-    </g> : <g fill="var(--mascot-accessory-red-light)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="1.6" strokeLinejoin="round">
-      <path d="M20 10 Q5 -2 3 4 Q0 12 3 20 Q5 26 20 14 M24 10 Q39 -2 41 4 Q44 12 41 20 Q39 26 24 14" />
-      <path d="M8 8 L18 12 L8 16 M36 8 L26 12 L36 16" fill="none" />
-      <rect x="18" y="7" width="8" height="10" rx="3" fill="var(--mascot-accessory-red)" />
+    {variant === "crown" ? <g fill="var(--mascot-sticker-star)" stroke="var(--mascot-sticker-star-outline)" strokeWidth="1.4" strokeLinejoin="round">
+      <path d="M6 21 L3 7 Q3 5 5 6 L13 11 L20 3 Q22 1 24 3 L31 11 L39 6 Q41 5 41 7 L38 21 Z" />
+      <path d="M7 9 L9 16 M19 10 L22 6" stroke="#fff6c6" strokeWidth="2" strokeLinecap="round" />
+      <path d="M22 10 L26 14 L22 18 L18 14 Z" fill="var(--mascot-accessory-red-light)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="1" />
+      <path d="M7 19 Q22 17 37 19 C41 19 41 25 37 24 Q22 23 7 24 C3 25 3 19 7 19 Z" />
+      <path d="M9 21 L17 20.5" stroke="#fff6c6" strokeLinecap="round" />
+    </g> : <g fill="var(--mascot-accessory-red-light)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M21 9 C15 5 7 -1 4 4 C1 9 1 19 5 21 Q9 24 21 15 Z M23 9 C29 5 37 -1 40 4 C43 9 43 19 39 21 Q35 24 23 15 Z" />
+      <path d="M8 9 L20 11 V14 L8 16 L14 12 Z M36 9 L24 11 V14 L36 16 L30 12 Z" fill="var(--mascot-accessory-red-outline)" fillOpacity="0.56" stroke="none" />
+      <rect x="17" y="6.5" width="10" height="12" rx="4.5" fill="var(--mascot-accessory-red)" />
+      <path d="M6 8 Q6 4 10 6 M20 11 Q20 9 22 9 M33 6 Q38 4 38 8" fill="none" stroke="white" strokeOpacity="0.56" strokeWidth="1.8" strokeLinecap="round" />
     </g>}
-  </svg>;
-}
-
-function ExtraArmAsset({ size, variant, right }: { size: SceneLayerSize; variant: "mitten" | "claw"; right: boolean }) {
-  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 24 28">
-    <g transform={right ? "translate(24 0) scale(-1 1)" : undefined} fill="var(--mascot-body)" stroke="var(--mascot-shell-outline)" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
-      {variant === "mitten" ? <><path d="M16 2 L22 5 L18 13 Q22 14 20 18 L17 23 Q14 28 8 26 Q1 24 2 18 L5 10 Q7 6 10 9 L12 11 Z" /><path d="M5 18 Q5 13 7 12" stroke="var(--mascot-metal-highlight)" strokeWidth="2" fill="none" /></> : <><path d="M16 2 L22 5 L16 16 L10 13 Z" /><path d="M10 12 L3 16 L2 23 L7 26 L10 22 L6 21 L7 18 L12 17 L17 20 L16 23 L12 22 L11 26 L18 27 L22 20 L16 13 Z" /><circle cx="13" cy="14" r="2" fill="var(--mascot-body-metal-top)" /></>}
-    </g>
   </svg>;
 }
 
 function DevilHornsAsset({ size }: { size: SceneLayerSize }) {
   return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 72 30">
-    <g fill="var(--mascot-accessory-black)" stroke="var(--mascot-accessory-black-edge)" strokeWidth="1.2" strokeLinejoin="round">
-      <path d="M8 27 Q3 18 6 7 Q6.5 5 8 8 Q13 17 24 22 Q24 28 8 27 Z M64 27 Q69 18 66 7 Q65.5 5 64 8 Q59 17 48 22 Q48 28 64 27 Z" />
-      <path d="M11 24 Q16 25 20 23 M61 24 Q56 25 52 23" stroke="var(--mascot-accessory-red-light)" strokeWidth="2" strokeLinecap="round" />
-    </g>
+    {[false, true].map(right => <g key={String(right)} transform={right ? "translate(72 0) scale(-1 1)" : undefined} strokeLinecap="round">
+      <path d="M8 27 C3 20 3 12 6 5 Q7 3 8 6 Q12 16 23 21 C28 26 12 31 8 27 Z" fill="var(--mascot-accessory-black)" stroke="var(--mascot-accessory-black-edge)" strokeWidth="1.4" />
+      <path d="M8 12 Q8 16 11 19" stroke="var(--mascot-accessory-black-edge)" strokeWidth="2" fill="none" />
+      <path d="M9 24 Q15 25 21 22" stroke="var(--mascot-accessory-red-light)" strokeWidth="2" fill="none" />
+    </g>)}
   </svg>;
 }
 
 function BatWingAsset({ size, right }: { size: SceneLayerSize; right: boolean }) {
-  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 28 30">
-    <g transform={right ? "translate(28 0) scale(-1 1)" : undefined} stroke="var(--mascot-accessory-black-edge)" strokeWidth="1.6" strokeLinejoin="round">
-      <path d="M26 21 C23 12 13 5 2 3 Q5 10 1.5 16 Q10 13 11 22 Q19 18 23 28 Z" fill="var(--mascot-accessory-black)" />
-      <path d="M24 23 Q17 12 5 6" fill="none" strokeLinecap="round" />
+  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 42 38">
+    <g transform={right ? "translate(42 0) scale(-1 1)" : undefined} stroke="var(--mascot-accessory-black-edge)" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M39 23 C30 9 19 3 2 2 Q8 11 2 21 Q12 17 14 28 Q22 22 27 33 Q33 28 40 35 Z" fill="var(--mascot-accessory-black)" />
+      <path d="M6 6 Q20 8 28 20 M7 6 Q14 13 14 24" fill="none" strokeLinecap="round" strokeOpacity="0.85" />
     </g>
   </svg>;
 }
 
 function DevilMaskAsset({ size }: { size: SceneLayerSize }) {
   return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={FACE_FRAME_VIEW_BOX}>
-    <path d="M34 59 L49 63 Q57 62 64 66 Q71 62 79 63 L94 59 L90 75 Q84 81 77 79 L64 76 L51 79 Q44 81 38 75 Z M37 62 L49 65 Q56 64 61 68 L59 74 Q55 78 49 77 Q43 77 40 73 Z M91 62 L79 65 Q72 64 67 68 L69 74 Q73 78 79 77 Q85 77 88 73 Z" fill="var(--mascot-accessory-black)" fillRule="evenodd" stroke="var(--mascot-accessory-black-edge)" strokeWidth="0.45" strokeLinejoin="round" />
+    <path d="M34 58 Q41 61 50 61 Q57 61 64 65 Q71 61 78 61 Q87 61 94 58 L91 70 Q88 82 75 79 Q64 75 53 79 Q40 82 37 70 Z M40 63 Q50 62 61 66 C61 80 41 81 40 63 Z M88 63 Q78 62 67 66 C67 80 87 81 88 63 Z"
+      fill="var(--mascot-accessory-black)" fillRule="evenodd" stroke="var(--mascot-accessory-black-edge)" strokeWidth="0.8" strokeLinejoin="round" />
+    <path d="M37 61 L42 62 M91 61 L86 62" stroke="white" strokeOpacity="0.4" strokeLinecap="round" />
   </svg>;
 }
 
 function GlassesAsset({ size, dark }: { size: SceneLayerSize; dark: boolean }) {
   return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={FACE_FRAME_VIEW_BOX}>
-    {dark ? <g fill="var(--mascot-feature-outline)" stroke="var(--mascot-feature-outline)" strokeWidth="2.4" strokeLinejoin="round">
-      <path d="M36 61 H59 L57 74 Q56 79 47 79 Q39 79 38 74 Z M69 61 H92 L90 74 Q89 79 81 79 Q72 79 71 74 Z" />
-      <path d="M59 65 Q64 62 69 65" fill="none" /><path d="M41 65 H50 M74 65 H83" fill="none" stroke="white" strokeOpacity="0.6" strokeWidth="1.5" strokeLinecap="round" />
-    </g> : <g fill="none" stroke="var(--mascot-accessory-black)" strokeWidth="2.4">
-      <path d="M60 70 A11 11 0 1 1 38 70 A11 11 0 1 1 60 70 M90 70 A11 11 0 1 1 68 70 A11 11 0 1 1 90 70 M60 68 Q64 65 68 68" stroke="var(--mascot-accessory-black-edge)" strokeWidth="3.2" />
-      <circle cx="49" cy="70" r="11" /><circle cx="79" cy="70" r="11" /><path d="M60 68 Q64 65 68 68" />
-      <path d="M42 67 Q43 63 47 63 M72 67 Q73 63 77 63" stroke="white" strokeOpacity="0.8" strokeWidth="1.5" strokeLinecap="round" />
-    </g>}
+    <g stroke="var(--mascot-accessory-black)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+      <path d={dark ? "M60 68 Q64 65 68 68" : "M61.5 68 Q64 65.5 66.5 68"} fill="none" />
+      {dark ? <>
+        <path d="M37 62 Q49 60 61 63 L59 73 Q58 79 50 79 Q41 79 40 73 Z M91 62 Q79 60 67 63 L69 73 Q70 79 78 79 Q87 79 88 73 Z" fill="var(--mascot-accessory-black)" />
+        <path d="M40 64 Q49 62 59 65 L48 77 Q43 76 42 72 Z M69 65 Q79 62 86 64 L74 76 Q71 75 70 71 Z" fill="var(--mascot-accessory-black-edge)" fillOpacity="0.45" stroke="none" />
+        <path d="M43 66 L49 65.5 M73 66 L79 65.5" stroke="white" strokeOpacity="0.8" strokeWidth="1.5" />
+      </> : <>
+        <g fill="white" fillOpacity="0.09">
+          <circle cx="51.25" cy="69.5" r="10.5" />
+          <circle cx="76.75" cy="69.5" r="10.5" />
+        </g>
+        <path d="M43.5 68 Q44 65 47 63 M84.5 68 Q84 65 81 63" fill="none" stroke="white" strokeOpacity="0.8" strokeWidth="1.45" />
+      </>}
+    </g>
   </svg>;
 }
 
@@ -435,6 +475,7 @@ function AntennaStemAsset({ size }: { size: SceneLayerSize }) {
         fill="var(--mascot-body-metal-top)"
         r={ANTENNA_TIP_INNER_RADIUS}
       />
+      <circle cx={ANTENNA_TIP_CENTER.x - 1.6} cy={ANTENNA_TIP_CENTER.y - 1.5} r="1.5" fill="var(--mascot-metal-highlight)" />
     </svg>
   );
 }
@@ -459,39 +500,23 @@ function AntennaRootAsset({ size }: { size: SceneLayerSize }) {
   );
 }
 
-function BodyShellAsset({ size, path = BODY_SHELL_PATH }: { size: SceneLayerSize; path?: string }) {
-  const gradientID = `mascot-scene-body-metal-${useId().replaceAll(":", "")}`;
+function ShellGradient({ id }: { id: string }) {
+  return <defs>
+    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="var(--mascot-body-metal-top)" />
+      <stop offset="0.65" stopColor="var(--mascot-body)" />
+      <stop offset="1" stopColor="var(--mascot-body-shade, color-mix(in oklch, var(--mascot-body), var(--mascot-shell-outline) 22%))" />
+    </linearGradient>
+  </defs>;
+}
 
-  return (
-    <svg
-      className="mascot-scene-asset"
-      focusable="false"
-      preserveAspectRatio="none"
-      style={getAssetStyle(size)}
-      viewBox={BODY_SHELL_VIEW_BOX}
-    >
-      <defs>
-        <linearGradient
-          id={gradientID}
-          gradientUnits="userSpaceOnUse"
-          x1="64"
-          x2="64"
-          y1={BODY_METAL_GRADIENT_Y1}
-          y2={BODY_METAL_GRADIENT_Y2}
-        >
-          <stop offset="0" stopColor="var(--mascot-body-metal-top)" />
-          <stop offset="1" stopColor="var(--mascot-body-shade, var(--mascot-body))" />
-        </linearGradient>
-      </defs>
-      <path
-        d={path}
-        fill={`url(#${gradientID})`}
-        stroke="var(--mascot-shell-outline)"
-        strokeLinejoin="round"
-        strokeWidth={SHELL_OUTLINE_WIDTH}
-      />
-    </svg>
-  );
+function BodyShellAsset({ size, path = BODY_SHELL_PATH, children }: { size: SceneLayerSize; path?: string; children?: ReactNode }) {
+  const gradientID = `mascot-scene-body-metal-${useId().replaceAll(":", "")}`;
+  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={BODY_SHELL_VIEW_BOX}>
+    <ShellGradient id={gradientID} />
+    <path d={path} fill={`url(#${gradientID})`} stroke="var(--mascot-shell-outline)" strokeLinejoin="round" strokeWidth={SHELL_OUTLINE_WIDTH} />
+    {children}
+  </svg>;
 }
 
 function BodyHighlightAsset({ size, path = BODY_METAL_HIGHLIGHT_PATH }: { size: SceneLayerSize; path?: string }) {
@@ -508,46 +533,55 @@ function BodyHighlightAsset({ size, path = BODY_METAL_HIGHLIGHT_PATH }: { size: 
         fill="none"
         stroke="var(--mascot-metal-highlight)"
         strokeLinecap="round"
-        strokeWidth="2.75"
+        strokeOpacity="0.82"
+        strokeWidth="2.8"
       />
     </svg>
   );
 }
 
-function ArmAsset({ path, size, viewBox }: { path: string; size: SceneLayerSize; viewBox: string }) {
-  const gradientID = `mascot-scene-arm-metal-${useId().replaceAll(":", "")}`;
+type ShellArm = "classic" | "short" | "orb" | "mitten" | "claw";
 
-  return (
-    <svg
-      className="mascot-scene-asset"
-      focusable="false"
-      preserveAspectRatio="none"
-      style={getAssetStyle(size)}
-      viewBox={viewBox}
-    >
-      <defs>
-        <linearGradient
-          id={gradientID}
-          gradientUnits="userSpaceOnUse"
-          x1="64"
-          x2="64"
-          y1={BODY_METAL_GRADIENT_Y1}
-          y2={BODY_METAL_GRADIENT_Y2}
-        >
-          <stop offset="0" stopColor="var(--mascot-body-metal-top)" />
-          <stop offset="1" stopColor="var(--mascot-body)" />
-        </linearGradient>
-      </defs>
-      <path
-        d={path}
-        fill={`url(#${gradientID})`}
-        stroke="var(--mascot-shell-outline)"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={SHELL_OUTLINE_WIDTH}
-      />
-    </svg>
-  );
+function ArmAsset({ size, variant, right }: { size: SceneLayerSize; variant: ShellArm; right: boolean }) {
+  const gradientID = `mascot-scene-arm-metal-${useId().replaceAll(":", "")}`;
+  const { width, height } = ARM_PARTS[variant];
+  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={`0 0 ${width} ${height}`}>
+    <ShellGradient id={gradientID} />
+    <g transform={right ? `translate(${width} 0) scale(-1 1)` : undefined} fill={`url(#${gradientID})`}
+      stroke="var(--mascot-shell-outline)" strokeWidth={SHELL_OUTLINE_WIDTH} strokeLinejoin="round" strokeLinecap="round">
+      <ArmArtwork variant={variant} />
+    </g>
+  </svg>;
+}
+
+function ArmArtwork({ variant }: { variant: ShellArm }) {
+  const shine = { fill: "none", stroke: "var(--mascot-metal-highlight)", strokeWidth: 2, strokeOpacity: 0.85 };
+  switch (variant) {
+    case "classic": return <>
+      <path d="M13 3 C17 0 21 6 17 11 Q13 15 12 22 C11 30 0 28 1.5 19 Q3 10 13 3 Z" />
+      <path d="M5 17 Q6 13 10 10" {...shine} />
+    </>;
+    case "short": return <>
+      <path d="M15 2 C9 3 2 7 2 13 C2 20 10 22 15 18 L21 11 C25 6 21 1 15 2 Z" />
+      <path d="M6 12 Q8 8 13 6" {...shine} />
+    </>;
+    case "orb": return <>
+      <path d="M11 7 L16 2 Q19 0 21 4 Q22 6 17 11 Z" />
+      <circle cx="10.5" cy="11.5" r="9" />
+      <path d="M5 10 Q6 6 10 6" {...shine} />
+    </>;
+    case "mitten": return <>
+      <path d="M11 9 Q5 4 3 11 L1.8 17 C0 25 12 30 17 23 L21 16 Q23 12 19 9 L14 6 Z" />
+      <rect x="10" y="3" width="13" height="6" rx="3" transform="rotate(30 16.5 6)" />
+      <path d="M5.5 18 Q6 15 8 13" {...shine} />
+    </>;
+    case "claw": return <>
+      <path d="M10 12 L15 4 C18 -1 25 3 21 9 L16 16 Z" />
+      <path d="M10 12 Q3 12 2 19 Q1 24 6 26 L9 22 Q4 18 11 17 Q18 17 14 22 L17 26 Q23 23 21 17 Q19 12 14 12 Z" />
+      <circle cx="12" cy="13.5" r="3.6" />
+      <path d="M5 17 L7 15.5 M12 13.5 h0.2" {...shine} />
+    </>;
+  }
 }
 
 function FaceFrameAsset({ size }: { size: SceneLayerSize }) {
@@ -564,7 +598,7 @@ function FaceFrameAsset({ size }: { size: SceneLayerSize }) {
         fill="none"
         stroke="var(--mascot-screen-groove)"
         strokeLinejoin="round"
-        strokeWidth="4.5"
+        strokeWidth="3.5"
         transform={FACE_SCREEN_GROOVE_TRANSFORM}
       />
     </svg>
@@ -583,10 +617,10 @@ function FaceGlassAsset({ size }: { size: SceneLayerSize }) {
       <path
         d={FACE_SCREEN_PATH}
         fill="var(--mascot-screen)"
-        fillOpacity="0.82"
+        fillOpacity="0.9"
         stroke="var(--mascot-screen-edge)"
         strokeOpacity="0.92"
-        strokeWidth="4.5"
+        strokeWidth="3.5"
         transform={FACE_SCREEN_INSET_TRANSFORM}
       />
     </svg>
@@ -594,27 +628,13 @@ function FaceGlassAsset({ size }: { size: SceneLayerSize }) {
 }
 
 function EyewearGogglesAsset({ size }: { size: SceneLayerSize }) {
-  const rim = "M44 60 H84 Q90 60 89 66 L87 75 Q86 79 80 79 H72 Q68 79 66 75 Q64 72 62 75 Q60 79 56 79 H48 Q42 79 41 75 L39 66 Q38 60 44 60 Z";
+  const rim = "M46 59 H82 Q91 59 89 67 L87 74 Q86 78 81 78 H72 Q68 78 66 74 Q64 71 62 74 Q60 78 56 78 H47 Q42 78 41 74 L39 67 Q37 59 46 59 Z";
   return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={FACE_FRAME_VIEW_BOX}>
-    <path d={rim} fill="oklch(0.78 0.1 220 / 32%)" stroke="var(--mascot-goggles-outline)" strokeWidth="4" strokeLinejoin="round" />
-    <path d={rim} fill="none" stroke="var(--mascot-goggles-frame)" strokeWidth="2.6" strokeLinejoin="round" />
-    <path d="M45 64 H57 M71 64 H83" fill="none" stroke="white" strokeOpacity="0.85" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M45 73 L50 66 M72 73 L77 66" fill="none" stroke="white" strokeOpacity="0.35" strokeWidth="2" strokeLinecap="round" />
+    <path d="M39 65 H36 V71 H40 M89 65 H92 V71 H88" fill="var(--mascot-goggles-frame)" stroke="var(--mascot-goggles-outline)" strokeWidth="1.3" strokeLinejoin="round" />
+    <path d={rim} fill="oklch(0.88 0.08 220 / 14%)" stroke="var(--mascot-goggles-outline)" strokeWidth="3.8" />
+    <path d={rim} fill="none" stroke="var(--mascot-goggles-frame)" strokeWidth="2.3" />
+    <path d="M42 67 Q41 62 46 62 H51 M82 62 Q87 62 86 67" fill="none" stroke="white" strokeOpacity="0.85" strokeWidth="1.6" strokeLinecap="round" />
   </svg>;
-}
-
-function FaceEyesAsset({ size }: { size: SceneLayerSize }) {
-  return (
-    <svg
-      className="mascot-scene-asset"
-      focusable="false"
-      preserveAspectRatio="none"
-      style={getAssetStyle(size)}
-      viewBox={FACE_FRAME_VIEW_BOX}
-    >
-      <FaceEyePair />
-    </svg>
-  );
 }
 
 function FaceThinkingEyesAsset({ size }: { size: SceneLayerSize }) {
@@ -635,67 +655,6 @@ function FaceThinkingEyesAsset({ size }: { size: SceneLayerSize }) {
   );
 }
 
-function FaceEyePair({ className }: { className?: string }) {
-  return (
-    <g className={className} fill="var(--mascot-feature-outline)">
-      <ellipse cx="52" cy="70" rx="5.6" ry="7" />
-      <ellipse cx="76" cy="70" rx="5.6" ry="7" />
-      <g fill="#ffffff">
-        <circle cx="50.2" cy="67.2" r="1.7" />
-        <circle cx="74.2" cy="67.2" r="1.7" />
-      </g>
-    </g>
-  );
-}
-
-function FaceMouthAsset({ size }: { size: SceneLayerSize }) {
-  return (
-    <svg
-      className="mascot-scene-asset"
-      focusable="false"
-      preserveAspectRatio="none"
-      style={getAssetStyle(size)}
-      viewBox={FACE_FRAME_VIEW_BOX}
-    >
-      <path
-        d={MOUTH_PATH}
-        fill="none"
-        stroke="var(--mascot-feature-outline)"
-        strokeLinecap="round"
-        strokeWidth="5.4"
-      />
-      <path
-        d={MOUTH_PATH}
-        fill="none"
-        stroke="#ffffff"
-        strokeLinecap="round"
-        strokeWidth="3"
-      />
-    </svg>
-  );
-}
-
-function FaceBlushAsset({ size }: { size: SceneLayerSize }) {
-  return (
-    <svg
-      className="mascot-scene-asset"
-      focusable="false"
-      preserveAspectRatio="none"
-      style={getAssetStyle(size)}
-      viewBox={FACE_FRAME_VIEW_BOX}
-    >
-      <g fill="var(--mascot-blush)">
-        <circle cx="41" cy="82" r="3.5" />
-        <circle cx="87" cy="82" r="3.5" />
-      </g>
-      <g fill="#ffffff" fillOpacity="0.42">
-        <circle cx="40" cy="81" r="0.9" />
-        <circle cx="86" cy="81" r="0.9" />
-      </g>
-    </svg>
-  );
-}
-
 function FaceReflectionAsset({ size }: { size: SceneLayerSize }) {
   return (
     <svg
@@ -706,12 +665,12 @@ function FaceReflectionAsset({ size }: { size: SceneLayerSize }) {
       viewBox={FACE_FRAME_VIEW_BOX}
     >
       <path
-        d="M39 66 C40 61.5 43.5 59 48.5 59 H76 C69 61 63.5 64.5 59 68 H42 C40.5 68 39.5 67.25 39 66 Z"
+        d="M38 67 Q39 59 48 59 H70 L61 63 H48 Q42 63 41 69 Z"
         fill="color-mix(in oklch, var(--mascot-screen), white 74%)"
         fillOpacity="0.28"
       />
       <path
-        d="M39 65 C40 61.5 43 59.5 47 59.5 H72"
+        d="M39 66 Q40 60 48 60 H56"
         fill="none"
         stroke="color-mix(in oklch, var(--mascot-screen), white 76%)"
         strokeLinecap="round"
@@ -768,79 +727,93 @@ function getAssetStyle(size: SceneLayerSize): CSSProperties {
   };
 }
 
+const SANTA_TRIM = { fill: "#fffaf2", stroke: "#b6907d" };
+
 function SantaHatAsset({ size }: { size: SceneLayerSize }) {
-  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 76 36">
-    <path d="M18 29 Q20 8 37 3 Q53 -1 62 11 L67 21 L56 23 Q51 13 49 13 Q50 21 58 29 Z" fill="var(--mascot-accessory-red)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="1.6" strokeLinejoin="round" />
-    <path d="M26 20 Q29 10 38 7" fill="none" stroke="var(--mascot-accessory-red-light)" strokeWidth="3" strokeLinecap="round" />
-    <g fill="#fffaf2" stroke="#b9b5b0" strokeWidth="1.2">
-      <path d="M17 26 Q37 23 59 26 Q64 29 61 34 Q38 37 16 34 Q12 30 17 26 Z" />
-      <circle cx="65" cy="23" r="7" />
+  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 76 40">
+    <path d="M10 29 C14 11 26 2 42 2 C57 2 68 11 69 26 L58 29 Z" fill="var(--mascot-accessory-red)" stroke="var(--mascot-accessory-red-outline)" strokeWidth="1.6" strokeLinejoin="round" />
+    <path d="M46 15 Q49 20 46 25 L60 27 Q55 18 46 15" fill="var(--mascot-accessory-red-outline)" opacity="0.48" />
+    <path d="M46 15 Q55 18 60 27" fill="none" stroke="var(--mascot-accessory-red-outline)" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M19 19 Q25 10 36 8" fill="none" stroke="var(--mascot-accessory-red-light)" strokeWidth="3" strokeLinecap="round" />
+    <g {...SANTA_TRIM} strokeWidth="1.25">
+      <path d="M12 26 Q35 21 58 26 C66 28 66 40 58 39 Q35 36 12 39 C4 40 4 28 12 26 Z" />
+      <circle cx="67" cy="27" r="7.8" />
     </g>
+    <path d="M7 33 Q8 37 13 36 Q35 32 57 36 Q60 36 60 38 Q35 35 12 38 Q8 38 7 33 M61 27 Q64 33 73 30 Q66 39 61 27" fill="#f0dfd3" />
   </svg>;
 }
 
 function SantaMittenAsset({ size, right }: { size: SceneLayerSize; right: boolean }) {
   return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 24 28">
-    <g transform={right ? "translate(24 0) scale(-1 1)" : undefined} strokeWidth="1.3" strokeLinejoin="round">
-      <path d="M8 8 H16 Q18 8 20 12 L23 18 Q24 21 21 22 Q19 23 18 20 L17 18 V22 Q17 27 11 27 H9 Q3 27 3 21 V14 Q3 10 8 8 Z" fill="var(--mascot-accessory-red)" stroke="var(--mascot-accessory-red-outline)" />
-      <rect x="7" y="2" width="13" height="7" rx="2.5" fill="#fffaf2" stroke="#b9b5b0" />
-      <path d="M8 21 V24 M12 21 V24" fill="none" stroke="var(--mascot-accessory-red-outline)" strokeWidth="0.8" strokeLinecap="round" />
-      <path d="M6 14 V19" fill="none" stroke="var(--mascot-accessory-red-light)" strokeLinecap="round" />
+    <g transform={right ? "translate(24 0) scale(-1 1)" : undefined} strokeWidth="1.4" strokeLinejoin="round">
+      <path d="M10 6 C5 8 1 14 1.5 19 C2 24 6 27 11 26 C15 25 17 22 18 18 C23 18 25 12 19 9 Z" fill="var(--mascot-accessory-red)" stroke="var(--mascot-accessory-red-outline)" />
+      <path d="M3 21 Q12 27 18 15 C16 26 7 29 3 21" fill="var(--mascot-accessory-red-outline)" opacity="0.35" />
+      <path d="M5 17 Q5.5 14 8 12" fill="none" stroke="var(--mascot-accessory-red-light)" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="7" y="2.5" width="16" height="7" rx="3.5" transform="rotate(24 15 6)" {...SANTA_TRIM} strokeWidth="1.2" />
     </g>
   </svg>;
 }
 
 function SantaFaceAsset({ size, variant }: { size: SceneLayerSize; variant: "jolly" | "laugh" | "beard" | "halfmoon" }) {
+  const brows = "M44 62 Q49 58 56 61 M72 61 Q79 58 84 62";
   const artwork = {
-    jolly: <g strokeLinecap="round">
-      <path d="M46 73 Q52 66 58 73 M70 73 Q76 66 82 73" fill="none" stroke="var(--mascot-feature-outline)" strokeWidth="2.8" />
-      <path d="M45 64 Q51 59 58 63 M70 63 Q77 59 83 64" fill="none" stroke="#b9b5b0" strokeWidth="4.5" />
-      <path d="M45 64 Q51 59 58 63 M70 63 Q77 59 83 64" fill="none" stroke="#fffaf2" strokeWidth="3" />
+    jolly: <g fill="none" strokeLinecap="round">
+      <path d="M44 70 Q50 62 56 70 M72 70 Q78 62 84 70" stroke="var(--mascot-feature-outline)" strokeWidth="3.2" />
+      <path d={brows} stroke={SANTA_TRIM.stroke} strokeWidth="4.6" />
+      <path d={brows} stroke={SANTA_TRIM.fill} strokeWidth="3" />
     </g>,
-    laugh: <g stroke="var(--mascot-feature-outline)" strokeWidth="1.4" strokeLinejoin="round">
-      <path d="M55 83 Q64 86 73 83 Q74 97 64 97 Q54 97 55 83 Z" fill="var(--mascot-feature-outline)" />
-      <path d="M56 84 Q64 87 72 84 L71 88 H57 Z" fill="#fffaf2" stroke="none" />
-      <path d="M60 94 Q64 90 68 94" fill="none" stroke="var(--mascot-accessory-red-light)" strokeWidth="2.5" strokeLinecap="round" />
+    laugh: <g>
+      <path d="M55 85 Q64 88 73 85 Q72 95 64 95 Q56 95 55 85 Z" fill="var(--mascot-feature-outline)" stroke="var(--mascot-feature-outline)" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M58.5 91.5 Q64 87.5 69.5 91.5 Q64 97 58.5 91.5" fill="var(--mascot-accessory-red-light)" />
     </g>,
-    beard: <g fill="#fffaf2" stroke="#b9b5b0" strokeWidth="0.8" strokeLinejoin="round">
-      <path d="M64 80 Q59 77 55 81 C51 84 47 83 44 80 Q43 79 43 81 C44 88 53 89 58 84 Q61 82 64 82 Z" />
-      <path d="M64 80 Q69 77 73 81 C77 84 81 83 84 80 Q85 79 85 81 C84 88 75 89 70 84 Q67 82 64 82 Z" />
+    beard: <g>
+      <g fill="var(--mascot-blush)">
+        <ellipse cx="39.5" cy="82" rx="4.5" ry="3.4" />
+        <ellipse cx="88.5" cy="82" rx="4.5" ry="3.4" />
+      </g>
+      <path d="M64 79 C55 76 53 87 43 82 C41 81 41 83 43 86 C48 93 58 88 64 83 C70 88 80 93 85 86 C87 83 87 81 85 82 C75 87 73 76 64 79 Z" {...SANTA_TRIM} strokeLinejoin="round" />
+      <ellipse cx="64" cy="78.5" rx="5" ry="3.8" fill="#f88d79" stroke="#cc6655" strokeWidth="0.9" />
+      <ellipse cx="62.5" cy="77.5" rx="1.6" ry="0.9" fill="#ffddd1" />
     </g>,
-    halfmoon: <g fill="none" stroke="var(--mascot-sticker-star-outline)" strokeWidth="1.7" strokeLinejoin="round">
-      <path d="M39 70 H60 Q60 80 49 80 Q39 80 39 70 Z M68 70 H89 Q89 80 79 80 Q68 80 68 70 Z M60 72 Q64 69 68 72" />
-      <path d="M42 72 H57 M71 72 H86" stroke="var(--mascot-sticker-star)" strokeWidth="1" />
+    halfmoon: <g fill="none" stroke="var(--mascot-sticker-star-outline)" strokeWidth="1.4" strokeLinejoin="round">
+      <path d="M40 74 H60 Q59 81 50 81 Q41 81 40 74 Z M68 74 H88 Q87 81 78 81 Q69 81 68 74 Z M60 75 Q64 72 68 75" fill="white" fillOpacity="0.22" />
+      <path d="M44 76 L46 78 M84 76 L82 78" stroke="white" strokeLinecap="round" />
     </g>,
   };
   return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={FACE_FRAME_VIEW_BOX}>{artwork[variant]}</svg>;
 }
 
-function SpringFestivalAsset({ size, variant }: { size: SceneLayerSize; variant: "hat" | "papercut" }) {
-  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox={variant === "hat" ? "0 0 64 30" : FACE_FRAME_VIEW_BOX}>
-    {variant === "hat" ? <g stroke="#a82b36" strokeWidth="1.4" strokeLinejoin="round">
-      <path d="M4 24 C5 11 15 5 32 5 C49 5 59 11 60 24 Z" fill="#e94249" />
-      <path d="M32 6 V23" fill="none" stroke="#bd303d" />
-      <path d="M11 18 Q15 10 25 9" fill="none" stroke="#ffb5a1" strokeWidth="2" strokeLinecap="round" />
-      <rect x="3" y="22" width="58" height="7" rx="3" fill="#ffd779" stroke="#b77b2d" />
-      <circle cx="32" cy="17" r="4.5" fill="#ffd779" stroke="#b77b2d" />
-      <circle cx="32" cy="3.5" r="2.5" fill="#e94249" />
-    </g> : <g fill="#e94249" stroke="#b52c37" strokeWidth="0.65" strokeLinejoin="round">
-      {[39, 89].map(x => <g key={x} transform={`translate(${x} 83)`}>
-        <path d="M0 -5.5 L5.5 0 L0 5.5 L-5.5 0 Z" />
-        <path d="M0 -2.5 L2.5 0 L0 2.5 L-2.5 0 Z" fill="#ffe29a" stroke="none" />
-        <circle r="0.9" stroke="none" />
-      </g>)}
-    </g>}
+function TangHatAsset({ size }: { size: SceneLayerSize }) {
+  return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 64 30">
+    <g stroke="var(--mascot-accessory-red-outline)" fill="var(--mascot-accessory-red)" strokeWidth="1.4" strokeLinecap="round">
+      <circle cx="32" cy="4" r="3" />
+      <path d="M4 24 C5 11 16 5.5 32 5.5 C48 5.5 59 11 60 24 Z" />
+      <path d="M19 21 Q20 10 30 6 M45 21 Q44 10 34 6" fill="none" strokeOpacity="0.45" />
+      <path d="M11 17 Q14 12 20 11 M25 14 Q26 12 28 11" fill="none" stroke="#ffb5a1" strokeWidth="2" />
+    </g>
+    <g fill="#ffd469" stroke="#b77b2d" strokeWidth="1.35">
+      <path d="M6 21 Q32 18 58 21 C63 21 63 29 58 28.5 Q32 26 6 28.5 C1 29 1 21 6 21 Z" />
+      <circle cx="32" cy="18.5" r="5.5" />
+      <rect x="30" y="16.5" width="4" height="4" rx="0.8" fill="var(--mascot-accessory-red)" strokeWidth="0.9" />
+      <path d="M7 23.5 L16 22.8 M28.7 17 Q29.5 15.4 31 15" stroke="#fff5be" strokeLinecap="round" />
+    </g>
   </svg>;
 }
 
 function GreetingArmAsset({ size, right }: { size: SceneLayerSize; right: boolean }) {
   return <svg className="mascot-scene-asset" focusable="false" preserveAspectRatio="none" style={getAssetStyle(size)} viewBox="0 0 42 24">
-    <g transform={right ? "translate(42 0) scale(-1 1)" : undefined} strokeWidth="1.2" strokeLinejoin="round">
-      <path d="M2 8 Q3 4 8 6 L28 12 L27 23 L7 22 Q2 20 2 8 Z" fill="#e94249" stroke="#a82b36" />
-      <path d="M7 10 L21 15" fill="none" stroke="#ff9a85" strokeLinecap="round" />
-      <path d="M26 10 L31 11 L30 23 L25 23 Z" fill="#ffd779" stroke="#b77b2d" />
-      <path d="M31 12 Q32 6 37 6 Q41 6 41 11 V17 Q41 21 36 21 L30 20 Z" fill="#ffe3ad" stroke="#b77b2d" />
-      {right ? <path d="M34 12 Q38 10 39 14" fill="none" stroke="#b77b2d" strokeLinecap="round" /> : <path d="M34 11 V16 M37 10 V15" fill="none" stroke="#c99854" strokeWidth="0.8" strokeLinecap="round" />}
+    <g transform={right ? "translate(42 0) scale(-1 1)" : undefined} strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M2 10 Q3 3 10 6 Q17 9 28 10 L27 22 Q18 23 8 21 Q1 20 2 10 Z" fill="var(--mascot-accessory-red)" stroke="var(--mascot-accessory-red-outline)" />
+      <path d="M4 16 Q10 20 26 18 L26 21 Q6 22 4 16" fill="var(--mascot-accessory-red-outline)" opacity="0.35" />
+      <path d="M6 10 Q7 8 10 9 L16 11" fill="none" stroke="#ffb5a1" strokeWidth="1.8" />
+      <g stroke="#b77b2d">
+        <path d="M29 11 Q34 5 38 7 C42 8 42 16 40 19 Q38 22 29 20 Z" fill="#ffe3ad" />
+        {right
+          ? <path d="M32 14 Q34 10 38 13" fill="none" />
+          : <path d="M34 11 L34 15 M37 10 L37 15" fill="none" strokeWidth="1" />}
+        <rect x="24.5" y="8.5" width="6" height="14" rx="2" transform="rotate(6 27.5 15.5)" fill="#ffd469" />
+        <path d="M27 11 L26.5 15" stroke="#fff5be" />
+      </g>
     </g>
   </svg>;
 }

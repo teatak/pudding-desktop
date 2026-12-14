@@ -665,6 +665,13 @@ function createMainWindow() {
     return { action: "deny" };
   });
 
+  // Persist only bounded conversation diagnostics from our own renderer.
+  window.webContents.on("console-message", ({ level, message, frame }) => {
+    if (level !== "error" || !message.startsWith("[pudding:conversation-error] ")) return;
+    if (frame !== window.webContents.mainFrame || !isTrustedRendererURL(frame.url)) return;
+    console.error(message.slice(0, 8192));
+  });
+
   window.webContents.on("will-navigate", (event, url) => {
     if (isTrustedRendererURL(url)) {
       return;

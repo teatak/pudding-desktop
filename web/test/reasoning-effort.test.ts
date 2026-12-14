@@ -69,7 +69,11 @@ test("supported Anthropic models share five choices, including pinned snapshots"
     "claude-opus-4-7",
     "claude-opus-4-8",
     "claude-opus-5",
+    "claude-opus-5.5",
+    "claude-opus-5-5",
     "claude-sonnet-5",
+    "claude-sonnet-5.5",
+    "claude-sonnet-5-5",
     "claude-haiku-5.5",
     "claude-haiku-5-5",
     "claude-fable-5",
@@ -78,6 +82,7 @@ test("supported Anthropic models share five choices, including pinned snapshots"
     "claude-fable-5-2",
     "claude-mythos-5",
     "claude-mythos-5-1",
+    "qwen4-max",
   ]) {
     assert.deepEqual(reasoningEffortOptionsForSelection(selection(model)), ["low", "medium", "high", "xhigh", "max"]);
   }
@@ -160,11 +165,15 @@ for (const protocol of ["openai-compatible", "openai-responses"] as const) {
     const cases: [string, string[], string][] = [
       ["deepseek-flash", ["low", "medium", "high", "xhigh", "max"], "high"],
       ["deepseek-v4-pro", ["low", "medium", "high", "xhigh", "max"], "high"],
+      ["qwen4-max", ["low", "medium", "high", "xhigh", "max"], "high"],
       ["kimi-k3.1-pro", ["low", "medium", "high", "xhigh", "max"], "max"],
+      ["kimi-k3.1-pro-highspeed", ["low", "medium", "high", "xhigh", "max"], "max"],
       ["kimi-k3", ["low", "medium", "high", "xhigh", "max"], "max"],
       ["glm-5.2", ["low", "medium", "high", "xhigh", "max"], "max"],
       ["glm-5.3", ["low", "medium", "high", "xhigh", "max"], "max"],
       ["glm-5.3-flash", ["low", "medium", "high", "xhigh", "max"], "max"],
+      ["glm-5.4", ["low", "medium", "high", "xhigh", "max"], "max"],
+      ["gpt-6.3-astra", ["low", "medium", "high", "xhigh", "max"], "medium"],
       ["gpt-5.5", ["low", "medium", "high", "xhigh", "max"], "medium"],
       ["gpt-5.5-2026-04-23", ["low", "medium", "high", "xhigh", "max"], "medium"],
       ["gpt-5.4", ["low", "medium", "high", "xhigh", "max"], "medium"],

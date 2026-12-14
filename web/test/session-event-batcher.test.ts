@@ -24,6 +24,33 @@ test("continuous deltas flush on a fixed deadline without dropping content", (t)
   assert.deepEqual(received, [delta("一二"), delta("三")]);
 });
 
+test("a burst of tools is deferred together, preserving every phase, result and boundary", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const received = [];
+  const batch = createSessionEventBatcher((event) => received.push(event));
+  const tools = Array.from({ length: 132 }, (_, i) => ({
+    kind: "turn.tool" as const, sessionID: "session", turnID: "turn", callID: String(Math.floor(i / 4)),
+    phase: (["streaming_args", "running", "output", "ok"] as const)[i % 4], content: String(i),
+  }));
+  batch.push(tools[0]);
+  t.mock.timers.tick(15);
+  tools.slice(1).forEach(batch.push);
+  assert.deepEqual(received, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(received, tools);
+
+  const interrupted = { ...tools[0], phase: "error" as const, summaryKind: "handoff_steered" };
+  const steer = { kind: "input.steered" as const, sessionID: "session", turnID: "turn", seq: 2, clientMessageID: "guide", userMessageID: "guide", text: "update" };
+  batch.push(interrupted);
+  batch.push(steer);
+  assert.deepEqual(received.slice(tools.length), [interrupted, steer]);
+  const next = { ...tools[0], callID: "next" };
+  batch.push(next);
+  batch.flush(); // disconnect
+  t.mock.timers.tick(100);
+  assert.deepEqual(received, [...tools, interrupted, steer, next]);
+});
+
 test("session, part, tool and steering boundaries retain event order", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const received = [];

@@ -10,6 +10,7 @@ import { ChatColumn } from "@/components/ChatColumn";
 import { Composer, type DroppedFilesBatch } from "@/components/Composer";
 import { ConversationSearchBar } from "@/components/ConversationSearchBar";
 import { Transcript } from "@/components/Transcript";
+import { TranscriptErrorBoundary } from "@/components/transcript/TranscriptErrorBoundary";
 import { useConversationPresentation } from "@/studio/ConversationFrame";
 import type { TranscriptSearchState } from "@/components/transcript/types";
 import { ConversationActivity, type ConversationActivityPresentation } from "@/components/ConversationActivity";
@@ -271,16 +272,17 @@ export function Conversation({
       <div data-studio-conversation-history={floating ? "" : undefined}
         hidden={!!floating && !historyRendered}
         className={floating ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "contents"}>
-      <Transcript
-          key={`${searchSlot}:${session.id}`}
-          searchSlot={searchSlot}
-          searchState={searchState}
-          sessionID={session.id}
-          sessionRunning={session.running}
-          submitSignal={submitSignal}
-          token={token}
-          emptyState={renderEmptyState?.(choosePrompt)}
-        />
+        <TranscriptErrorBoundary key={`${searchSlot}:${session.id}`} sessionID={session.id}>
+          <Transcript
+            searchSlot={searchSlot}
+            searchState={searchState}
+            sessionID={session.id}
+            sessionRunning={session.running}
+            submitSignal={submitSignal}
+            token={token}
+            emptyState={renderEmptyState?.(choosePrompt)}
+          />
+        </TranscriptErrorBoundary>
       </div>
       {active && !floating && <>
         <ConversationActivity

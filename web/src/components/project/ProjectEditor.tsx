@@ -572,9 +572,21 @@ function updateSelectionAction(
     return;
   }
   const width = 220;
-  const x = Math.max(8, Math.min(visible.left, container.clientWidth - width - 8));
-  const above = visible.top - 38;
-  const y = above >= 8 ? above : visible.top + visible.height + 6;
+  const height = 34; // h-8 button plus the popover border
+  const gap = 6;
+  const margin = 8;
+  const x = Math.max(margin, Math.min(visible.left, container.clientWidth - width - margin));
+  // A whole-line selection leaves the caret at the start of the next line.
+  // Use the inclusive range for both edges, including visually wrapped lines.
+  const scrollTop = editor.getScrollTop();
+  const above = editor.getTopForPosition(range.startLine, range.startColumn) - scrollTop - height - gap;
+  const below = editor.getTopForPosition(range.endLine, range.endColumn) - scrollTop + visible.height + gap;
+  const maxY = container.clientHeight - height - margin;
+  let y = above;
+  if (above < margin) {
+    // When the selection fills the viewport, keep the action away from the caret.
+    y = below <= maxY ? below : visible.top < container.clientHeight / 2 ? maxY : margin;
+  }
   setSelectionAction({ range, x, y });
 }
 

@@ -22,7 +22,7 @@ const parts: Record<AssistantPart, { bounds: [number, number, number, number]; l
     { assetID: "left-arm", width: 20, height: 29, x: -14 },
     { assetID: "right-arm", width: 20, height: 29, x: 14 },
   ] },
-  backwear: { bounds: [20, 36, 88, 48], layers: [] },
+  backwear: { bounds: [20, 32, 88, 48], layers: [] },
   eyewear: { bounds: [30, 54, 68, 32], layers: [face("eyewear-goggles")] },
   faceSticker: { bounds: [33, 70, 62, 24], layers: [face("face-blush")] },
 };
@@ -38,12 +38,11 @@ export function AssistantPartPreview({ part, appearance }: { part: AssistantPart
     { ...preview.layers[1], assetID: BODY_PARTS[appearance.body].highlight },
   ] };
   if (part === "backwear" && appearance.backwear !== "none") preview = {
-    ...preview, layers: BACK_PARTS[appearance.backwear].map(wing => ({ ...wing, x: wing.x < 0 ? -18 : 18 })),
+    ...preview, layers: BACK_PARTS[appearance.backwear].map(wing => ({ ...wing, x: wing.x < 0 ? -21 : 21 })),
   };
   if (part === "eyes") preview = { ...preview, layers: [face(EYE_ASSETS[appearance.eyes])] };
   if (part === "mouth") preview = { ...preview, layers: [face(MOUTH_ASSETS[appearance.mouth])] };
   if (part === "faceSticker" && appearance.faceSticker !== "none") preview = { ...preview, layers: [face(STICKER_ASSETS[appearance.faceSticker])] };
-  if (part === "faceSticker" && appearance.faceSticker === "beard") preview = { ...preview, bounds: [39, 74, 50, 18] };
   if (part === "arms" && appearance.arms !== "none") {
     const arm = ARM_PARTS[appearance.arms];
     const armOffset = appearance.arms === "greeting" ? 18 : 14;

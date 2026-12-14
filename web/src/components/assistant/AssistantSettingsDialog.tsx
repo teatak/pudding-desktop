@@ -140,11 +140,14 @@ export function AssistantSettingsForm({ ref, token, snapshot, onSaved, onSaveCom
         </TabsList>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[210px_minmax(0,1fr)] overflow-hidden max-[560px]:grid-cols-1 max-[560px]:overflow-y-auto">
-        <aside className="flex min-h-0 min-w-0 flex-col items-center overflow-y-auto border-r bg-muted/25 p-5 max-[560px]:overflow-visible max-[560px]:border-r-0 max-[560px]:border-b">
+        <aside className="flex min-w-0 flex-col items-center overflow-y-auto border-r bg-muted/25 p-5 max-[560px]:overflow-visible max-[560px]:border-r-0 max-[560px]:border-b">
           <div className="grid w-full gap-2"><Label htmlFor={`${id}-name`} className="text-xs text-muted-foreground">{t("assistant.name")}</Label>
             <Input id={`${id}-name`} name="assistantName" maxLength={80} placeholder={t("assistant.defaultName")} value={input.name} onChange={event => setInput(previous => ({ ...previous, name: event.target.value }))} />
           </div>
-          <div data-assistant-preview className="my-5 flex h-42 shrink-0 items-center justify-center"><AssistantAvatar appearance={input.appearance} className="size-36" animated /></div>
+          <div data-assistant-preview className="relative -mx-5 my-5 flex h-42 shrink-0 items-center justify-center self-stretch overflow-x-clip">
+            <span aria-hidden="true" className="absolute bottom-5 h-2 w-24 rounded-[50%] bg-black/8 blur-[3px] dark:bg-black/30" />
+            <AssistantAvatar appearance={input.appearance} className="size-36" animated />
+          </div>
           <div className="flex w-full items-center gap-2">
             <Button type="submit" data-assistant-save data-assistant-retry={mutation.isError && !conflict ? "" : undefined} disabled={!canSave} className="min-w-0 flex-1">
               {t(mutation.isPending ? "assistant.saving" : saved ? "assistant.saved" : mutation.isError ? "common.retry" : "common.save")}

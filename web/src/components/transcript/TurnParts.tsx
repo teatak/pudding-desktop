@@ -925,6 +925,22 @@ function legacyQuestionWasShown(part: Extract<TurnPartVM, { type: "tool_use" }>,
   return args.questions.every(item => typeof item?.question === "string" && !!item.question.trim() && displayed.includes(item.question.trim()));
 }
 
+// Older receipts had no summary kind. Only recognize known host outcomes,
+// never treat an arbitrary blocked receipt (e.g. a denial) as a user pause.
+function legacyHandoffKind(part: Extract<TurnPartVM, { type: "tool_use" }>) {
+  if (part.resultOk !== false || (part.name !== PUDDING_HANDOFF_EXECUTION && part.name !== PUDDING_SUBMIT_REVIEW)) return;
+  const receipt = asPlainRecord(normalizeRawToolValue(part.resultContent));
+  if (part.name === PUDDING_SUBMIT_REVIEW) {
+    const submitted = asPlainRecord(normalizeRawToolValue(part.argsText || part.args));
+    if (receipt?.status === "blocked" && submitted?.status === "completed") return "handoff_unverified";
+    return;
+  }
+  if (receipt?.status === "cancelled") return "cancelled";
+  if (receipt?.status !== "blocked" || typeof receipt.summary !== "string") return;
+  if (receipt.summary === "Execution paused for updated user guidance.") return "handoff_steered";
+  if (receipt.summary.startsWith("Verification needs successful checks or post-edit reads. Executor reported: ")) return "handoff_unverified";
+}
+
 function prepareTranscriptParts(parts: TurnPartVM[], completed: boolean) {
   let textIndex = 0;
   let attachmentIndex = 0;
@@ -943,7 +959,7 @@ function prepareTranscriptParts(parts: TurnPartVM[], completed: boolean) {
         return { ...part, key: `approval:${part.approvalID}` };
       case "tool_use":
         return { ...part, key: part.key ?? (part.id ? `tool:${part.id}` : `tool:${toolIndex++}`),
-          summaryKind: completed && legacyQuestionWasShown(part, index, parts) ? "question_asked" : part.summaryKind };
+          summaryKind: completed && legacyQuestionWasShown(part, index, parts) ? "question_asked" : part.summaryKind || legacyHandoffKind(part) };
       case "tool_result":
         return { ...part, key: part.id ? `tool-result:${part.id}` : `tool-result:${resultIndex++}` };
     }
@@ -1152,7 +1168,6 @@ function ProcessCompactPart({
   const elapsed = useElapsedDuration(activeTool?.startedAt, locale);
   const title = processCompactTitle(summaryParts, activePart, elapsed, t, hiddenParts);
   const showHeaderActivity = title.active && !open;
-  const missingPath = !title.active && !title.failed && hiddenParts.some((part) => part.type === "tool_use" && toolMissingPath(part));
   const Icon = processCompactIcon(summaryParts, t);
   const appID = sharedProcessDesktopAppID(summaryParts);
   return (
@@ -1163,7 +1178,7 @@ function ProcessCompactPart({
       shimmerTitle={showHeaderActivity}
       summary={title.summary || undefined}
       title={title.label}
-      warning={missingPath ? t("transcript.codePathNotFound") : undefined}
+      warning={title.warning}
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
       onToggle={handleToggle}
@@ -1208,12 +1223,15 @@ function processCompactTitle(
 
   const failed = statusParts.some((part) => part.type === "tool_use" && toolFailed(part));
   const cancelled = statusParts.some((part) => part.type === "tool_use" && acpToolCancelled(part));
+  const decision = statusParts.some((part) => part.type === "tool_use" && part.summaryKind === "handoff_decision");
   const missingPath = parts.some((part) => part.type === "tool_use" && toolMissingPath(part));
+  const warning = failed ? undefined : decision ? t("transcript.handoffDecision") : missingPath ? t("transcript.codePathNotFound") : undefined;
   return {
     active: false,
     failed,
     label: processCompactLabel(parts, t),
-    summary: failed ? t("transcript.processHasErrors") : cancelled ? t("transcript.codeCancelled") : missingPath ? t("transcript.codePathNotFound") : "",
+    warning,
+    summary: failed ? t("transcript.processHasErrors") : cancelled ? t("transcript.codeCancelled") : warning ?? "",
   };
 }
 
@@ -1448,6 +1466,7 @@ function ToolUsePart({
   const activityActive = isExecutingTool(part) || (showActivitySpinner ?? part.active ?? false);
   const failed = toolFailed(part);
   const missingPath = codeTool && isMissingPathResult(result?.value);
+  const warning = part.summaryKind === "handoff_decision" ? t("transcript.handoffDecision") : missingPath ? t("transcript.codePathNotFound") : undefined;
   let inputAction: ReactNode;
   const hasExecution = !mcpCall || part.id !== mcpCall.id;
   const observationDetails = useMemo(() => {
@@ -1485,7 +1504,7 @@ function ToolUsePart({
     <TranscriptDisclosure
       action={headerAction}
       failed={failed}
-      warning={missingPath ? t("transcript.codePathNotFound") : undefined}
+      warning={warning}
       icon={<ToolActivityGlyph active={activityActive} appID={appID} icon={Icon} />}
       shimmerTitle={activityActive}
       summary={title.summary || undefined}
@@ -1495,7 +1514,7 @@ function ToolUsePart({
     <TranscriptDisclosure
       action={headerAction}
       failed={failed}
-      warning={missingPath ? t("transcript.codePathNotFound") : undefined}
+      warning={warning}
       icon={<ToolActivityGlyph active={activityActive} appID={appID} icon={Icon} />}
       open={open}
       shimmerTitle={activityActive}
@@ -2264,9 +2283,12 @@ function toolTitle(
     return { label: baseTitle, summary: acpToolSummary(name, part.args, result?.value, t) };
   }
   if (currentDisplayToolName(name) === PUDDING_HANDOFF_EXECUTION || name === PUDDING_SUBMIT_REVIEW) {
+    if (part.summaryKind === "handoff_unverified") return { label: baseTitle, summary: t("transcript.handoffUnverified") };
+    const notice = handoffNotice(part);
+    if (notice) return { label: baseTitle, summary: t(notice) };
     const status = asPlainRecord(result?.value)?.status;
     if (status === "blocked") return { label: baseTitle, summary: t("transcript.handoffBlocked") };
-    if (status === "failed" || toolFailed(part)) return { label: baseTitle, summary: t("transcript.toolFailed") };
+    if (status === "failed" || toolFailed(part)) return { label: baseTitle, summary: t(name === PUDDING_SUBMIT_REVIEW ? "transcript.toolFailed" : "transcript.handoffFailed") };
     return { label: baseTitle, summary: markdown ? markdownToolSummary(markdown) : "" };
   }
   const semanticSummary = semanticToolSummary(part, result);
@@ -2483,9 +2505,24 @@ function acpToolCancelled(part: Extract<TurnPartVM, { type: "tool_use" }>): bool
     (part.summaryKind === "cancelled" || part.resultContent === "cancelled");
 }
 
+function handoffNotice(part: Extract<TurnPartVM, { type: "tool_use" }>) {
+  if (part.summaryKind === "handoff_steered") return "transcript.handoffSteered";
+  if (part.summaryKind === "handoff_decision") return "transcript.handoffDecision";
+  if (part.summaryKind === "cancelled" && currentDisplayToolName(part.name || part.resultName) === PUDDING_HANDOFF_EXECUTION) {
+    return "transcript.codeProcessStatus.stopped";
+  }
+}
+
 function toolFailed(part: Extract<TurnPartVM, { type: "tool_use" }>) {
-  if (part.mcpCall && toolFailed(part.mcpCall)) return true;
-  if (part.summaryKind === "question_asked") return false;
+  if (part.mcpCall && toolFailed(part.mcpCall)) {
+    // Codex reports a non-OK review as a failed MCP call too. Only suppress
+    // that duplicate when the wrapper actually delivered the same receipt.
+    if (part.summaryKind !== "handoff_decision") return true;
+    const wrapper = asPlainRecord(normalizeRawToolValue(part.mcpCall.resultContent));
+    const content = asPlainRecord(wrapper?.result)?.content;
+    return Boolean(wrapper?.error) || !Array.isArray(content) || !content.some(item => item?.text === part.resultContent);
+  }
+  if (part.summaryKind === "question_asked" || handoffNotice(part)) return false;
   if (toolMissingPath(part) || acpToolCancelled(part)) return false;
   if ((part.name || part.resultName) === "builtin_command_run") {
     const value = formatToolResult(part.resultContent)?.value;

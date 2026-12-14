@@ -117,8 +117,8 @@ export function MascotSceneV1Adapter({
     const root = rootRef.current;
     if (!root) return;
     const updateSize = () => {
-      const bounds = root.getBoundingClientRect();
-      const nextSize = Math.max(bounds.width, bounds.height);
+      // Measure layout before the dialog's opening scale is applied to the artwork.
+      const nextSize = Math.max(root.clientWidth, root.clientHeight);
       if (nextSize > 0) setSize((current) => current === nextSize ? current : nextSize);
     };
     updateSize();

@@ -44,6 +44,12 @@
   --mascot-feature-outline: color-mix(in oklch, var(--foreground), oklch(0.34 0.025 265) 45%);
 }
 
+.dark .assistant-appearance.assistant-part-preview {
+  --mascot-accessory-black: #757584;
+  --mascot-accessory-black-edge: #bebec9;
+  --mascot-freckles: oklch(0.76 0.09 48);
+}
+
 .assistant-appearance[data-palette="gold"],
 .dark .assistant-appearance[data-palette="gold"] {
   --mascot-body: #f2bf55;

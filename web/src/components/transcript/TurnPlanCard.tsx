@@ -12,6 +12,15 @@ type CardStage = "hidden" | "entering" | "open" | "exiting";
 
 const EXIT_DURATION_MS = 220;
 
+// extractTurnPlan rebuilds its view model on every tool event. All progress
+// fields derive from these steps. Re-caching identical plans from an effect
+// can exhaust React's nested update limit during a burst of store updates.
+function samePlan(a?: TurnPlanVM, b?: TurnPlanVM) {
+  if (a === b) return true;
+  if (!a || !b || a.steps.length !== b.steps.length) return false;
+  return a.steps.every(({ step, status }, i) => step === b.steps[i].step && status === b.steps[i].status);
+}
+
 export const TurnPlanCard = memo(function TurnPlanCard({
   plan,
   visible,
@@ -132,7 +141,7 @@ export const TurnPlanCard = memo(function TurnPlanCard({
       </div>
     </div>
   );
-});
+}, (previous, next) => previous.visible === next.visible && samePlan(previous.plan, next.plan));
 
 function TurnPlanStepRow({ item }: { item: TurnPlanStep }) {
   return (
