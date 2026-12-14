@@ -63,7 +63,7 @@ import type { AssistantOverlay, AssistantOverlayPart, TurnPhaseState } from "@/s
 import { NEXT_PROMPT_TOOL, TURN_TOPIC_TOOL } from "@/state/nextPrompt";
 
 import { CodeToolDetails, codeToolSummary, isCodeToolName } from "./CodeToolDetails";
-import { formatBrowserControlTree, formatComputerToolResult } from "./computerToolResult";
+import { formatBrowserToolResult, formatComputerToolResult } from "./computerToolResult";
 import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
@@ -1452,7 +1452,7 @@ function ToolUsePart({
   const hasExecution = !mcpCall || part.id !== mcpCall.id;
   const observationDetails = useMemo(() => {
     if (!hasExecution || !result) return "";
-    if (toolName === "builtin_browser_observe") return formatBrowserControlTree(result.value);
+    if (toolName === "builtin_browser_observe" || toolName === "builtin_browser_scroll") return formatBrowserToolResult(result.value);
     if (!computerUseProcessToolNames.has(toolName)) return "";
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);

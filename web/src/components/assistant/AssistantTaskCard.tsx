@@ -69,6 +69,8 @@ function AssistantTaskCard({ token, task, presentation }: { token: string; task:
     enabled: hasAPIAuthentication(token),
     retry: false,
   });
+  const sessionTitle = target.data?.title?.trim() || "";
+  const showSessionTitle = Boolean(sessionTitle) && sessionTitle !== task.title.trim();
   const unavailable = Boolean(target.data?.archivedAt) || target.error instanceof APIError && target.error.status === 404;
   const status = task.pendingApprovals ? "pendingApproval" : task.pendingUserInputs ? "pendingInput" : task.status;
   const summary = assistantTaskPreview(task.summary || "");
@@ -90,7 +92,21 @@ function AssistantTaskCard({ token, task, presentation }: { token: string; task:
         </AppTooltip>
       </div>
     </div>
-    {summary && <p data-assistant-task-summary className="mt-2 truncate text-xs text-muted-foreground">{summary}</p>}
+    {(showSessionTitle || summary || statusLabel) && (
+      <p className="mt-0.5 flex min-w-0 items-center gap-1 pl-5.5 text-xs text-muted-foreground">
+        {showSessionTitle && (
+          <span data-assistant-task-session className="max-w-28 shrink-0 truncate font-medium text-foreground/70" title={sessionTitle}>
+            {sessionTitle}
+          </span>
+        )}
+        {showSessionTitle && (summary || statusLabel) && <span aria-hidden="true" className="shrink-0 text-muted-foreground/60">·</span>}
+        {summary ? (
+          <span data-assistant-task-summary className="min-w-0 flex-1 truncate">{summary}</span>
+        ) : (
+          <span className={cn("min-w-0 flex-1 truncate", statusClass)}>{statusLabel}</span>
+        )}
+      </p>
+    )}
   </>;
   return <li data-assistant-task={task.taskID} data-task-status={status} className="min-w-0">
     {unavailable ? <div className={bodyClassName}>{content}</div> : (

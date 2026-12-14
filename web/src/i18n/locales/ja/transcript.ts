@@ -422,6 +422,7 @@ export default {
   "transcript.audit.expired": "承認の有効期限切れ",
   "transcript.audit.model": "審査モデル",
   "transcript.audit.verdict": "モデルの判断",
+  "transcript.audit.reason": "モデルの判断理由",
   "transcript.audit.allow": "許可",
   "transcript.audit.deny": "拒否",
   "transcript.audit.ask": "ユーザーに確認",

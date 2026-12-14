@@ -1010,6 +1010,77 @@ test('table reads align spanning headers and rows, filter before paging and keep
   } finally { window.close(); }
 });
 
+test('optional inline links follow the rendered label, URL filter and Unicode text cursor', () => {
+  const {observeScript} = require('../page-operations.cjs');
+  const {window} = new JSDOM(`<base href="https://feed.example/u/"><body>
+    <a href="/about">About</a><a href="status/1"><time>1h</time></a> 骑车🚲
+    <a href="/hidden" hidden>Hidden</a><a href="/avatar"><img alt="avatar"></a>
+    <a href="javascript:void(0)">Menu</a><a href="https://user:pass@feed.example/">Private</a>
+    <a href="https://feed.example/">https://feed.example/</a>
+    <section></section></body>`, {runScripts:'outside-only'});
+  window.Range.prototype.getClientRects = () => [{width:10, height:10}];
+  window.document.querySelector('section').attachShadow({mode:'open'}).innerHTML =
+    '<a href="/v/status/2?lang=zh#post"><span>1h</span></a> 第二条';
+  const read = (options = {}, limit = 6000) => JSON.parse(window.eval(
+    observeScript(limit, 30, 0, {structure:true, controls:false, ...options})));
+  try {
+    const options = {linkFilter:'/status/'};
+    const plain = read(), posts = read(options), all = read({linkFilter:'*'});
+    const first = ' <https://feed.example/u/status/1>';
+    const second = ' <https://feed.example/v/status/2?lang=zh#post>';
+    assert.deepEqual(posts.text.match(/1h <[^>]+>/g), ['1h' + first, '1h' + second]);
+    assert.equal(posts.text.replace(first, '').replace(second, ''), plain.text);
+    assert.equal(all.text, posts.text.replace('About', 'About <https://feed.example/about>'));
+    assert.equal(posts.elements, undefined);
+    assert.equal(posts.textChars, [...posts.text].length);
+    const head = read(options, 18);
+    assert.equal(head.text + read({...options, textOffset: head.nextTextOffset}).text, posts.text);
+    const hits = read({...options, query:'第二条'});
+    const [, start, excerpt] = hits.text.match(/^\[(\d+)\] ([\s\S]*)$/);
+    assert.ok(excerpt.includes(second));
+    assert.equal(read({...options, textOffset:Number(start)}).text, excerpt);
+
+    const url = 'https://feed.example/long_account/status/1892013456789123456?lang=zh';
+    window.document.body.innerHTML = `<a href="${url}">1h</a> 过桥后看海 <a href="${url}#photo">图片</a>`;
+    const snippet = read({...options, query:'过桥后看海'}).text;
+    assert.ok(snippet.includes('<' + url + '>') && snippet.includes('<' + url + '#photo>'), snippet);
+  } finally { window.close(); }
+});
+
+test('main text and complete query hits keep a post together, exclude other items and page by Unicode characters', () => {
+  const {observeScript} = require('../page-operations.cjs');
+  const {window} = new JSDOM('<base href="https://feed.example/"><body><div>Outside</div><section></section></body>', {runScripts:'outside-only'});
+  window.Range.prototype.getClientRects = () => [{width:10, height:10}];
+  window.Element.prototype.getBoundingClientRect = () => ({left:0, top:0, width:70, height:20});
+  const root = window.document.querySelector('section').attachShadow({mode:'open'});
+  const intro = '🚲'.repeat(95);
+  root.innerHTML = `<div role="main"><nav>Find in menu</nav><article>Other post</article>
+    <article><header><a href="/status/22">Lin</a></header><p>${intro}</p><p>Find <b style="display:inline">me</b> and find me</p><footer>End</footer></article>
+    <aside>Find me in sidebar</aside><ul><li>Second FIND ME</li><li>Unrelated</li></ul>
+    <p>Paragraph find me</p><p>Next paragraph</p><p hidden>Hidden find me</p></div>`;
+  const read = (opts, limit=6000) => JSON.parse(window.eval(
+    observeScript(limit, 30, 0, {structure:true, controls:false, linkFilter:'/status/', ...opts})));
+  try {
+    assert.match(read({}).text, /Outside/);
+    const main = read({mainOnly:true});
+    assert.doesNotMatch(main.text, /Outside|menu|sidebar/);
+    assert.match(main.text, /Other post/);
+    const opts = {mainOnly:true, query:'find me', wholeBlock:true};
+    const all = read(opts);
+    assert.equal(all.text, `Lin <https://feed.example/status/22>\n${intro}\nFind me and find me\nEnd\n\nSecond FIND ME\n\nParagraph find me`);
+    const first = read(opts, 80);
+    assert.equal(first.nextTextOffset, 80);
+    assert.equal(first.text + read({...opts,textOffset:first.nextTextOffset}).text, all.text);
+    const page = read(opts, 165);
+    assert.ok(page.text.endsWith('End\n\n'));
+    assert.equal(page.nextTextOffset, [...page.text].length);
+    assert.equal(page.text + read({...opts,textOffset:page.nextTextOffset}).text, all.text);
+    assert.equal(read({...opts,query:'absent'}).text, '');
+    window.document.body.innerHTML='<header>Site</header><nav>Navigation</nav><p>Text</p><footer>Copyright</footer>';
+    assert.equal(read({mainOnly:true}).text, 'Text');
+  } finally { window.close(); }
+});
+
 test('browser search pages merged excerpts and can resume in the unfiltered Unicode text', () => {
   const {observeScript} = require('../page-operations.cjs');
   const {window} = new JSDOM('<body></body>', {runScripts:'outside-only'});

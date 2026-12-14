@@ -51,7 +51,7 @@ export function assistantSeason(date: Date): SeasonalEvent | null {
     if (offset >= -6 && offset <= 4) return { holiday: "springFestival", year };
   }
   if (month === 9 && day >= 26) return { holiday: "halloween", year };
-  if (month === 11 && day >= 20 && day <= 25) return { holiday: "christmas", year };
+  if (month === 11 && day >= 15 && day <= 25) return { holiday: "christmas", year };
   return null;
 }
 

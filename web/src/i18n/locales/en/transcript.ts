@@ -419,6 +419,7 @@ export default {
   "transcript.audit.expired": "Approval expired",
   "transcript.audit.model": "Review model",
   "transcript.audit.verdict": "Model decision",
+  "transcript.audit.reason": "Model explanation",
   "transcript.audit.allow": "Allow",
   "transcript.audit.deny": "Deny",
   "transcript.audit.ask": "Ask user",

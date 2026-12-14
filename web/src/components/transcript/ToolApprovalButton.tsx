@@ -2,12 +2,14 @@ import { ShieldAlert, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
+import { formatModelLabel } from "@/lib/model";
 import type { ToolApprovalVM } from "./types";
 
 export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
   const { t, locale } = useI18n();
   const { review, source, status } = approval;
   const passed = review ? review.decision === "allow" : status === "approved";
+  const reason = review?.decision === "ask" || review?.decision === "deny" ? review.reason?.trim() : undefined;
   const outcome = source === "model" ? t("transcript.audit.modelApproved") : t(`transcript.audit.${status}`);
   const label = t("transcript.audit.title");
   const number = (amount: number) => amount.toLocaleString(locale, { maximumSignificantDigits: 10 });
@@ -29,12 +31,17 @@ export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent aria-label={label} align="start" side="top" className="w-fit min-w-48 max-w-[min(21rem,90vw)] gap-2 p-3 text-xs">
+      <PopoverContent
+        aria-label={label}
+        align="start"
+        side="top"
+        className="max-h-(--radix-popover-content-available-height) w-fit min-w-48 max-w-[min(21rem,90vw)] gap-2 overflow-y-auto overscroll-contain p-3 text-xs"
+      >
         <p className="font-medium text-foreground">{outcome}</p>
         {review ? (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 border-t border-border pt-2 text-muted-foreground [&_dd]:text-right [&_dd]:tabular-nums [&_dd]:text-foreground">
             <dt>{t("transcript.audit.model")}</dt>
-            <dd className="break-words">{review.model}</dd>
+            <dd className="break-words" title={review.model}>{formatModelLabel(review.model)}</dd>
             <dt>{t("transcript.audit.verdict")}</dt>
             <dd>{t(`transcript.audit.${review.decision}`)}</dd>
             <dt>{t("transcript.audit.duration")}</dt>
@@ -48,6 +55,12 @@ export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
             <dt>{t("transcript.audit.cost")}</dt>
             <dd>{review.cost == null ? t("transcript.audit.unreported") : number(review.cost)}</dd>
           </dl>
+        ) : null}
+        {reason ? (
+          <div className="space-y-1 border-t border-border pt-2">
+            <p className="text-muted-foreground">{t("transcript.audit.reason")}</p>
+            <p className="select-text leading-relaxed wrap-anywhere text-foreground">{reason}</p>
+          </div>
         ) : null}
       </PopoverContent>
     </Popover>

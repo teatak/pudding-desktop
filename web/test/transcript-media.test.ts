@@ -905,17 +905,20 @@ test("streamed MCP calls show the target immediately and keep the same row and o
 
 test("tool approval details preserve the review and user override in live and saved turns with raw data off", async () => {
   const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const { contentPart } = await server.ssrLoadModule("@/contracts/api");
+  const { turnToolEvent } = await server.ssrLoadModule("@/contracts/events");
+  const { formatModelLabel } = await server.ssrLoadModule("/src/lib/model.ts");
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host), client = new QueryClient();
   const sessionID = "audit", turnID = "audit-turn", id = "audit-call", name = "builtin_command_run";
   const args = { command: "go test ./..." };
-  const review = { model: "reviewer", decision: "deny", durationMs: 341, inputTokens: 252, outputTokens: 2, cost: 0.023 };
+  const review = { model: "reviewer", decision: "deny", reason: "The command exceeds the requested scope.", durationMs: 341, inputTokens: 252, outputTokens: 2, cost: 0.023 };
   const approval = { source: "user", status: "approved", review };
   const t = (key: string) => translate("transcript.audit." + key, "en");
   const saved = (audit?: object) => partsFromMessages([{ id: "assistant", turnID, role: "assistant", parts: [
     { type: "tool_use", id, name, args },
-    { type: "tool_result", id, name, ok: true, content: "{}", approval: audit },
+    contentPart.parse({ type: "tool_result", id, name, ok: true, content: "{}", approval: audit }),
   ] }]);
   const show = async (parts: object[]) => {
     await act(async () => root.render(createElement(TestProviders, { client }, createElement(TurnParts, {
@@ -923,6 +926,18 @@ test("tool approval details preserve the review and user override in live and sa
     }))));
     assert.equal(detailButtons(host, "transcript.codeRawData").length, 0);
     return detailButtons(host, "transcript.audit.title");
+  };
+  const checkDetails = async (badge: HTMLButtonElement, expected: string[], reason?: string) => {
+    await act(async () => badge.click());
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    assert.equal(dialog.querySelector(`[title="${review.model}"]`)?.textContent, formatModelLabel(review.model));
+    for (const value of expected) {
+      assert.ok(dialog.textContent?.includes(value), "missing approval detail " + value);
+    }
+    assert.equal(dialog.textContent?.includes(t("reason")), Boolean(reason));
+    if (reason) assert.ok(dialog.textContent?.includes(reason));
+    await act(async () => badge.click());
   };
   try {
     assert.equal((await show(saved())).length, 0);
@@ -933,26 +948,27 @@ test("tool approval details preserve the review and user override in live and sa
     useOverlayStore.getState().applyEvent({ ...prompt, kind: "approval.requested", payload: { modelReview: review } });
     const [pending] = await show(live());
     assert.ok(pending.getAttribute("aria-description")?.includes(t("pending")));
+    await checkDetails(pending, [t("pending"), t("deny")], review.reason);
     useOverlayStore.getState().applyEvent({ ...prompt, kind: "approval.resolved", status: "approved" });
     const [overridden] = await show(live());
     assert.ok(overridden.getAttribute("aria-description")?.includes(t("deny")));
     assert.ok(overridden.getAttribute("aria-description")?.includes(t("approved")));
-    useOverlayStore.getState().applyEvent({ ...event, phase: "ok", ok: true, content: "{}", approval });
+    useOverlayStore.getState().applyEvent(turnToolEvent.parse({ ...event, phase: "ok", ok: true, content: "{}", approval }));
     for (const parts of [live(), saved(approval)]) {
       const buttons = await show(parts);
       assert.equal(buttons.length, 1);
       const [badge] = buttons;
       assert.ok(badge.getAttribute("aria-description")?.includes(t("deny")));
-      await act(async () => badge.click());
-      const dialog = document.querySelector('[role="dialog"]');
-      assert.ok(dialog);
-      for (const value of [t("approved"), t("deny"), review.model, "341 ms", "252 / 2", "0.023"]) {
-        assert.ok(dialog.textContent?.includes(value), "missing approval detail " + value);
-      }
-      await act(async () => badge.click());
+      await checkDetails(badge, [t("approved"), t("deny"), "341 ms", "252 / 2", "0.023"], review.reason);
     }
+    const question = "Confirm access to <project>.";
+    const [asked] = await show(saved({ ...approval, review: { ...review, decision: "ask", reason: question } }));
+    await checkDetails(asked, [t("approved"), t("ask")], question);
+    const [legacy] = await show(saved({ ...approval, review: { ...review, reason: undefined } }));
+    await checkDetails(legacy, [t("deny")]);
     const [allowed] = await show(saved({ source: "model", status: "approved", review: { ...review, decision: "allow" } }));
     assert.ok(allowed.getAttribute("aria-description")?.includes(t("modelApproved")));
+    await checkDetails(allowed, [t("modelApproved")]);
     const [manual] = await show(saved({ source: "user", status: "approved" }));
     assert.equal(manual.getAttribute("aria-description"), t("approved"));
     const [denied] = await show(saved({ source: "user", status: "denied" }));
@@ -1539,6 +1555,17 @@ test("a failed catalog read remains visible beside a successful built-in tool", 
   assert.ok(summary.textContent?.includes(translate("transcript.toolPuddingCatalog", "en")));
 });
 
+test("browser details retain requested post URLs alongside the control tree", () => {
+  const observation = {
+    linkFilter: "/status/", text: "1h <https://feed.example/u/status/1> 骑车",
+    controlTree: [{ depth: 0, elementIndex: 1 }], elements: [{ index: 1, tag: "a", text: "1h" }],
+  };
+  const parts = partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
+    { type: "tool", callID: "post", name: "builtin_browser_observe", phase: "ok", resultOk: true, resultContent: JSON.stringify({ observation }) },
+  ] }, "");
+  assert.ok(render(parts, true).textContent?.includes("#1 · a · 1h\n\n" + observation.text));
+});
+
 test("browser table details show the caption, headers and data in column order", () => {
   const table = { name: "Orders", headers: ["Order", "Cost"], rows: [["A", "12"], ["B", "20"]] };
   const parts = partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "", parts: [
@@ -1566,6 +1593,9 @@ for (const live of [false, true]) {
         controlTree: [{ depth: 0, role: "row", name: "E-2173 Lin" }, { depth: 1, elementIndex: 23 }],
         elements: [{ index: 23, tag: "button", accessibleName: "Edit", ref: "pudding-ref:second" }],
       } }, detail: "row · E-2173 Lin\n  #23 · button · Edit · pudding-ref:second\n\n[102] E-2173 Lin" },
+      { name: "builtin_browser_scroll", output: { action: { action: "scroll", result: {
+        moved: true, textMode: "viewport", text: "Next post <https://feed.example/status/42>",
+      } } }, detail: "Next post <https://feed.example/status/42>" },
       { name: "builtin_computer_observe", output: { observation: { elements: controls, truncated: true } }, detail: "Button 199" },
       { name: "builtin_computer_list_apps", output: { result: { apps: [{ name: "Notes", appID: "test.notes" }] } }, detail: "test.notes" },
       { name: "builtin_computer_use_app", output: { result: { windows: [{ windowID: 27, title: "Notebook" }] } }, detail: "Notebook" },

@@ -4,10 +4,10 @@ import { createJSONStorage } from "zustand/middleware";
 import { HALLOWEEN_APPEARANCE, CHRISTMAS_APPEARANCE, SPRING_FESTIVAL_APPEARANCE, assistantSeason, composerSeason, wearsSeasonalOutfit } from "../src/lib/assistantSeasonal.ts";
 
 test("seasonal reminders follow local dates, expire after the holiday and renew each year", () => {
-  for (const date of [new Date(2026,9,25,23,59,59),new Date(2026,10,1),new Date(2026,11,19,23,59,59),new Date(2026,11,26)]) assert.equal(assistantSeason(date),null);
+  for (const date of [new Date(2026,9,25,23,59,59),new Date(2026,10,1),new Date(2026,11,14,23,59,59),new Date(2026,11,26)]) assert.equal(assistantSeason(date),null);
   for (const date of [new Date(2026,9,26),new Date(2026,9,31,23,59,59)]) assert.deepEqual(assistantSeason(date),{holiday:"halloween",year:2026});
-  for (const date of [new Date(2026,11,20),new Date(2026,11,25,23,59,59)]) assert.deepEqual(assistantSeason(date),{holiday:"christmas",year:2026});
-  assert.deepEqual(assistantSeason(new Date(2027,11,20)),{holiday:"christmas",year:2027});
+  for (const date of [new Date(2026,11,15),new Date(2026,11,25,23,59,59)]) assert.deepEqual(assistantSeason(date),{holiday:"christmas",year:2026});
+  assert.deepEqual(assistantSeason(new Date(2027,11,15)),{holiday:"christmas",year:2027});
 });
 
 test("only a complete matching outfit suppresses that holiday suggestion", () => {

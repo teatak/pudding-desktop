@@ -1042,6 +1042,46 @@ async function checkBrowserObservation(tab, baseURL) {
   await assert.rejects(host.click({...request,selector:visibleRows.elements[0].ref}),/reference expired/);
   console.log("browser reading: full Unicode text across pages, wrapped viewport and scrolled shadow container");
 
+  currentCheck = "read post URLs alongside visible feed text";
+  await guest.executeJavaScript(`
+    document.body.innerHTML = ['one','two'].map(id =>
+      '<article style="height:110vh"><a href="https://feed.example/' + id + '">@' + id + '</a> ' +
+      '<a href="https://feed.example/' + id + '/status/123"><time>1h</time></a> Post ' + id + '</article>').join('');
+    scrollTo(0,0)`);
+  const feed = {...request, include:'text', textMode:'viewport'};
+  assert.equal((await host.observe(feed)).text, '@one 1h Post one');
+  for (const id of ['one', 'two']) {
+    if (id === 'two') await guest.executeJavaScript("document.querySelectorAll('article')[1].scrollIntoView()");
+    const post = await host.observe({...feed, linkFilter:'/status/'});
+    assert.equal(post.text, '@' + id + ' 1h <https://feed.example/' + id + '/status/123> Post ' + id);
+    assert.deepEqual(post.elements, []);
+    assert.equal(post.linkFilter, '/status/');
+  }
+  console.log("browser feed: only the visible post permalink accompanies its timestamp after scrolling");
+
+  currentCheck = "scroll and read the updated main viewport in one action";
+  await guest.executeJavaScript(`
+    document.body.innerHTML = '<nav style="position:fixed">Timeline</nav><main>' +
+      '<article style="height:110vh">Previous</article><article style="height:110vh">Loading</article></main>';
+    scrollTo(0,0);
+    document.addEventListener('scroll', function update() {
+      if (!scrollY) return;
+      document.removeEventListener('scroll',update);
+      document.querySelector('article:last-child').innerHTML = '<a href="/status/33">3h</a><p>New post</p>';
+    });`);
+  const deltaY = await guest.executeJavaScript("document.querySelector('article:last-child').getBoundingClientRect().top");
+  const options = {mainOnly:true, linkFilter:'/status/'};
+  const scrolled = await host.scroll({...request, ...options, deltaY, readText:true, maxTextChars:12});
+  assert.equal(scrolled.result.moved, true);
+  assert.equal(scrolled.result.textMode, 'viewport');
+  assert.equal(scrolled.result.nextTextOffset, 12);
+  const more = await host.observe({...feed, ...options, textOffset:scrolled.result.nextTextOffset});
+  const hit = await host.observe({...request, ...options, include:'text', query:'New post', wholeBlock:true});
+  assert.equal(hit.text, '3h <' + new URL('/status/33',baseURL).href + '>\nNew post');
+  assert.equal(scrolled.result.text + more.text, hit.text);
+  assert.equal((await host.scroll({...request,deltaY:-deltaY})).result.text, undefined);
+  console.log("browser feed: scroll and read respects the updated viewport, main content, links and text cursor");
+
   currentCheck = "search by order number and act on the matching row";
   await guest.executeJavaScript(`
     document.body.innerHTML='<table><caption>Orders</caption><tr><th>Order</th><th>Action</th></tr>' +

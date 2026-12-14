@@ -14,6 +14,7 @@ function browserViewport(page) {
   }
   const viewport = {
     bounds: {left: 0, top: 0, right: innerWidth, bottom: innerHeight},
+    childClip,
     intersects(el) {
       const clip = childClip(page.parent(el));
       if (!clip) return false;
@@ -66,12 +67,24 @@ function browserViewport(page) {
 
 // Offsets count Unicode code points, as does the Core model preview. Never
 // send the rest of a long document through CDP.
-function browserPageText(page, viewport, limit, offset, mode, keyword) {
-  let full = page.renderedText(document.body, {lines: true, viewport: mode === 'viewport' ? viewport : null});
-  if (keyword) {
+function browserPageText(page, viewport, limit, offset, mode, keyword, {linkFilter, mainOnly, wholeBlock}) {
+  const main = mainOnly && page.query('main,[role=main]').find(el =>
+    page.property(el, 'ownerDocument') === document && page.visible(el));
+  const hits = [];
+  let full = page.renderedText(main || document.body, {
+    lines: true, viewport: mode === 'viewport' ? viewport : null, linkFilter, mainOnly,
+    onBlock: wholeBlock ? value => { if (keyword.test(value)) hits.push(value); } : null,
+  });
+  if (wholeBlock) {
+    full = hits.join('\n\n');
+  } else if (keyword) {
     // Each excerpt starts with its offset in the unfiltered text. Page through
     // the joined excerpts with the same code-point cursor as ordinary text.
     const excerpts = [];
+    // Walk inline URLs in document order so a snippet can't start at
+    // "ps://…" or drop the end of a post ID. Pagination still uses limit.
+    const links = linkFilter ? full.matchAll(/<https?:\/\/[^\s<>]+>/g) : null;
+    let link = links?.next().value;
     let start = -1, end = 0, sourceOffset = 0, previous = 0;
     const emit = () => {
       for (const character of full.slice(previous, start)) sourceOffset++;
@@ -83,11 +96,19 @@ function browserPageText(page, viewport, limit, offset, mode, keyword) {
       let right = match.index + match[0].length + 64;
       if (left && full.codePointAt(left - 1) > 0xffff) left--;
       if (full.codePointAt(right - 1) > 0xffff) right++;
+      while (link && link.index < right) {
+        const linkEnd = link.index + link[0].length;
+        if (linkEnd > left) {
+          left = Math.min(left, link.index);
+          right = Math.max(right, linkEnd);
+        }
+        link = links.next().value;
+      }
       if (left > end || start < 0) {
         if (start >= 0) emit();
         start = left;
       }
-      end = right;
+      end = Math.max(end, right);
     }
     if (start >= 0) emit();
     full = excerpts.join('\n');
@@ -99,9 +120,25 @@ function browserPageText(page, viewport, limit, offset, mode, keyword) {
     textChars++;
   }
   const truncated = offset + limit < textChars;
+  // Defer a partial last hit to the next page. A single oversized hit
+  // still advances by the ordinary character budget.
+  let next = offset + limit;
+  if (truncated && hits.length > 1) {
+    let boundary = 0, cut = 0;
+    for (const hit of hits) {
+      boundary += hit.length;
+      if (boundary > end) break;
+      if (boundary > start) cut = Math.min(boundary + 2, end);
+      boundary += 2;
+    }
+    if (cut && cut < end) {
+      end = cut;
+      next = offset + [...full.slice(start, end)].length;
+    }
+  }
   return {
     text: full.slice(start, end), textChars, textMode: mode, textOffset: Math.min(offset, textChars),
-    nextTextOffset: truncated ? offset + limit : null, truncated,
+    nextTextOffset: truncated ? next : null, truncated,
   };
 }
 

@@ -419,6 +419,7 @@ export default {
   "transcript.audit.expired": "審批已過期",
   "transcript.audit.model": "審批模型",
   "transcript.audit.verdict": "模型意見",
+  "transcript.audit.reason": "模型說明",
   "transcript.audit.allow": "通過",
   "transcript.audit.deny": "未通過",
   "transcript.audit.ask": "需人工確認",

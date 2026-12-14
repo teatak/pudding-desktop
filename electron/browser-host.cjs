@@ -335,7 +335,10 @@ class BrowserHost {
     const tableIndex = request.tableIndex ?? (include === 'table' ? 0 : undefined);
     if (tableIndex !== undefined && (include !== 'table' || !Number.isSafeInteger(tableIndex) || tableIndex < 0)) throw new Error('invalid tableIndex');
     if (typeof query !== 'string' || (query && !query.trim())) throw new Error('invalid query');
-    const maxText = clampInt(request.maxTextChars, 6000, 20000);
+    const hasText = include === 'both' || include === 'text';
+    const {linkFilter, mainOnly, maxTextChars} = textReadOptions(request, hasText);
+    const {wholeBlock = false} = request;
+    if (typeof wholeBlock !== 'boolean' || (wholeBlock && (!query || !hasText))) throw new Error('wholeBlock requires a text query');
     const maxElements = clampInt(request.maxElements, 30, 100);
     const offset = Math.max(0, Math.floor(Number(request.offset) || 0));
     const textOffset = request.textOffset ?? 0;
@@ -349,9 +352,9 @@ class BrowserHost {
       const automation = this.createAutomation(slot, "observe");
       await this.noteAutomationStart(slot, automation);
       try {
-        const script = observeScript(maxText, maxElements, offset, {
+        const script = observeScript(maxTextChars, maxElements, offset, {
           structure: true, text: include !== 'controls', controls: include !== 'text',
-          query, textOffset, textMode, optionOffset, tableIndex,
+          query, linkFilter, mainOnly, wholeBlock, textOffset, textMode, optionOffset, tableIndex,
         });
         const result = await this.runCommand(slot, async () => {
           renew();
@@ -366,6 +369,9 @@ class BrowserHost {
           windows: this.listWindows(slot),
           ...(include !== 'both' ? {include} : {}),
           ...(query ? {query: query.trim()} : {}),
+          ...(linkFilter ? {linkFilter} : {}),
+          ...(mainOnly ? {mainOnly} : {}),
+          ...(wholeBlock ? {wholeBlock} : {}),
           title: String(result.title || ""),
           url: String(result.url || ""),
           readyState: String(result.readyState || ""),
@@ -730,6 +736,9 @@ class BrowserHost {
 
   async scroll(request) {
     const slot = this.requireLiveSlot(request);
+    const {readText = false} = request;
+    if (typeof readText !== 'boolean') throw new Error('invalid readText');
+    const options = textReadOptions(request, readText);
     if (!Number(request.deltaX) && !Number(request.deltaY)) {
       request.deltaY = 600;
     }
@@ -741,7 +750,7 @@ class BrowserHost {
         const page = await frameContext(slot, request.frameID);
         const target = await evaluateJSON(page, scrollTargetScript(request));
         markInputDispatched();
-        const result = await waitForScrollResult(page, request, target);
+        const result = await waitForScrollResult(page, request, target, readText ? options : null);
         this.noteUpdated(slot);
         if (!request.frameID) this.noteCursor(slot, "scroll", result);
         succeeded = true;
@@ -2903,6 +2912,14 @@ function normalizeClickMethod(method) {
     return value;
   }
   throw new Error(`unsupported click method ${JSON.stringify(method)}`);
+}
+
+function textReadOptions({linkFilter = '', mainOnly = false, maxTextChars}, enabled) {
+  if (typeof linkFilter !== 'string' || (linkFilter && (!linkFilter.trim() || !enabled))) {
+    throw new Error('linkFilter requires a URL substring or * and text output');
+  }
+  if (typeof mainOnly !== 'boolean' || (mainOnly && !enabled)) throw new Error('mainOnly requires text output');
+  return {linkFilter: linkFilter.trim(), mainOnly, maxTextChars: clampInt(maxTextChars, 6000, 20000)};
 }
 
 function clampInt(value, fallback, max) {

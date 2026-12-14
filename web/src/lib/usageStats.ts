@@ -44,11 +44,14 @@ export const MODEL_SERIES_COLORS = [
   "#f59e0b",
   "#8b5cf6",
   "#ec4899",
+  "#06b6d4",
+  "#f97316",
+  "#6366f1",
 ] as const;
 
 export const OTHER_MODEL_COLOR = "#94a3b8";
 
-const TOP_MODEL_SERIES_LIMIT = 4;
+export const TOP_MODEL_SERIES_LIMIT = 8;
 
 type DisplayNameProfile = {
   models: ReadonlyArray<{ displayName?: string; id: string }>;

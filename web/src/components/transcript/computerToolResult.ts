@@ -21,8 +21,12 @@ function errorLine(error: unknown) {
   return isRecord(error) ? line(error.code, error.message) : line(error);
 }
 
-export function formatBrowserControlTree(output: unknown) {
-  if (!isRecord(output) || !isRecord(output.observation)) return "";
+export function formatBrowserToolResult(output: unknown) {
+  if (!isRecord(output)) return "";
+  if (isRecord(output.action) && output.action.action === "scroll" && isRecord(output.action.result)) {
+    return typeof output.action.result.text === "string" ? output.action.result.text : "";
+  }
+  if (!isRecord(output.observation)) return "";
   const observation = output.observation;
   const table = observation.table;
   if (isRecord(table) && Array.isArray(table.rows)) {
@@ -39,7 +43,7 @@ export function formatBrowserControlTree(output: unknown) {
       name || element?.accessibleName || element?.ariaLabel || element?.text, element?.value, element?.ref);
     return "  ".repeat(typeof depth === "number" ? Math.min(nodes.length, Math.max(0, depth)) : 0) + text.replace(/\s+/g, " ");
   }).join("\n");
-  return observation.query && body ? tree + "\n\n" + body : tree;
+  return (observation.query || observation.linkFilter || observation.mainOnly) && body ? tree + "\n\n" + body : tree;
 }
 
 function elementTree(value: unknown): string[] {

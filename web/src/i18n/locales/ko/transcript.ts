@@ -422,6 +422,7 @@ export default {
   "transcript.audit.expired": "승인 만료됨",
   "transcript.audit.model": "검토 모델",
   "transcript.audit.verdict": "모델 판단",
+  "transcript.audit.reason": "모델의 판단 근거",
   "transcript.audit.allow": "허용",
   "transcript.audit.deny": "거부",
   "transcript.audit.ask": "사용자 확인 필요",

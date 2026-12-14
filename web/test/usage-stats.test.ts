@@ -80,15 +80,19 @@ test("aggregateUsageByModel ranks models and computes share and cacheHitShare", 
   assert.equal(ranked[1].cacheHitShare, 0.9);
 });
 
-test("buildModelChartData groups top 4 models and folds remaining into other", () => {
+test("buildModelChartData groups top 8 models and folds remaining into other", () => {
   const days = [
     makeDay("2026-12-01", [
-      { model: "m1", total: 500 },
-      { model: "m2", total: 400 },
-      { model: "m3", total: 300 },
-      { model: "m4", total: 200 },
-      { model: "m5", total: 100 },
-      { model: "m6", total: 50 },
+      { model: "m1", total: 1000 },
+      { model: "m2", total: 900 },
+      { model: "m3", total: 800 },
+      { model: "m4", total: 700 },
+      { model: "m5", total: 600 },
+      { model: "m6", total: 500 },
+      { model: "m7", total: 400 },
+      { model: "m8", total: 300 },
+      { model: "m9", total: 200 },
+      { model: "m10", total: 100 },
     ]),
   ];
 
@@ -100,15 +104,17 @@ test("buildModelChartData groups top 4 models and folds remaining into other", (
     resolveLabel: (model) => model,
   });
 
-  assert.equal(chart.series.length, 5);
+  assert.equal(chart.series.length, 9);
   assert.deepEqual(
     chart.series.map((item) => item.label),
-    ["m1", "m2", "m3", "m4", "Other models"],
+    ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "Other models"],
   );
+  assert.equal(new Set(chart.series.slice(0, 8).map((item) => item.color)).size, 8);
   assert.equal(chart.data.length, 1);
-  assert.equal(chart.data[0].model_0, 500);
-  assert.equal(chart.data[0].model_other, 150);
-  assert.equal(chart.data[0].totalTokens, 1550);
+  assert.equal(chart.data[0].model_0, 1000);
+  assert.equal(chart.data[0].model_7, 300);
+  assert.equal(chart.data[0].model_other, 300);
+  assert.equal(chart.data[0].totalTokens, 5500);
 });
 
 test("buildDisplayNameByModel extracts model id from provider:model and local_agent:provider:model keys", () => {

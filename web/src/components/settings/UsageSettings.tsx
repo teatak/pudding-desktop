@@ -5,8 +5,10 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Rectangle,
   XAxis,
   YAxis,
+  type BarShapeProps,
   type TooltipContentProps,
   type TooltipValueType,
 } from "recharts";
@@ -31,6 +33,7 @@ import { formatModelLabel } from "@/lib/model";
 import {
   MODEL_SERIES_COLORS,
   OTHER_MODEL_COLOR,
+  TOP_MODEL_SERIES_LIMIT,
   aggregateUsageByModel,
   buildDisplayNameByModel,
   buildModelChartData,
@@ -53,7 +56,6 @@ import { SETTINGS_CONTENT_CLASS, SettingsSection } from "./shared";
 const USAGE_QUERY_DAYS = 370;
 const USAGE_SUMMARY_DAYS = 365;
 const MODEL_BREAKDOWN_COLLAPSED_LIMIT = 8;
-const TOP_MODEL_COLOR_COUNT = 4;
 
 type ChartGroupMode = "type" | "model";
 
@@ -355,7 +357,13 @@ function UsageBarChartCard({
       }))
     : usageChartSeries(t);
   const stackedSeries = [...series].reverse();
-  const topSeriesKey = series[0]?.key;
+  const isTopBarSegment = (seriesKey: string, payload?: Record<string, number | string>) => {
+    if (!payload) {
+      return false;
+    }
+    const topKey = series.find((candidate) => Number(payload[candidate.key] || 0) > 0)?.key;
+    return topKey === seriesKey;
+  };
   const chartConfig = Object.fromEntries(
     series.map((item) => [item.key, { color: item.color, label: item.label }]),
   ) as ChartConfig;
@@ -443,7 +451,25 @@ function UsageBarChartCard({
                   isAnimationActive={false}
                   maxBarSize={48}
                   name={item.label}
-                  radius={item.key === topSeriesKey ? [4, 4, 0, 0] : 0}
+                  shape={(props: BarShapeProps) => {
+                    if (!props.width || !props.height || props.height <= 0) {
+                      return null;
+                    }
+                    const payload = props.payload as Record<string, number | string> | undefined;
+                    const radius: [number, number, number, number] | number = isTopBarSegment(item.key, payload)
+                      ? [4, 4, 0, 0]
+                      : 0;
+                    return (
+                      <Rectangle
+                        fill={props.fill}
+                        height={props.height}
+                        radius={radius}
+                        width={props.width}
+                        x={props.x}
+                        y={props.y}
+                      />
+                    );
+                  }}
                   stackId="tokens"
                 />
               ))}
@@ -532,7 +558,7 @@ function UsageModelBreakdownCard({
               const selected = selectedModel === item.model;
               const dimmed = selectedModel !== null && !selected;
               const barColor =
-                index < TOP_MODEL_COLOR_COUNT
+                index < TOP_MODEL_SERIES_LIMIT
                   ? MODEL_SERIES_COLORS[index % MODEL_SERIES_COLORS.length]
                   : OTHER_MODEL_COLOR;
               const widthPercent = item.share > 0 ? Math.max(2, Math.min(100, item.share * 100)) : 0;

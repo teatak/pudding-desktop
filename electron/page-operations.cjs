@@ -51,7 +51,7 @@ async function dispatchMouseClick(slot, x, y, move = true, {button='left',clickC
   checkCancellation();
 }
 
-function observeScript(maxText, maxElements, offset = 0, {text = true, controls = true, structure = false, query = '', textOffset = 0, textMode = 'document', optionOffset, tableIndex} = {}) {
+function observeScript(maxText, maxElements, offset = 0, {text = true, controls = true, structure = false, query = '', linkFilter = '', mainOnly, wholeBlock, textOffset = 0, textMode = 'document', optionOffset, tableIndex} = {}) {
   // Search a literal phrase, including when a table or line break splits it.
   const pattern = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
   const setup = `
@@ -195,7 +195,7 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
     });
   }
   const textResult = !includeText ? {} : ${structure
-    ? `(${browserPageText.toString()})(page, viewport, maxText, ${JSON.stringify(textOffset)}, ${JSON.stringify(textMode)}, keyword)`
+    ? `(${browserPageText.toString()})(page, viewport, maxText, ${JSON.stringify(textOffset)}, ${JSON.stringify(textMode)}, keyword, ${JSON.stringify({linkFilter, mainOnly, wholeBlock})})`
     : `(() => {
       const fullText = document.body ? document.body.innerText.trim() : "";
       return {text: fullText.slice(0, maxText), textChars: fullText.length, truncated: fullText.length > maxText};
@@ -710,13 +710,27 @@ function scrollResultScript(input, target) {
 })()`;
 }
 
-async function waitForScrollResult(slot, input, target) {
+function scrollTextScript({maxTextChars, mainOnly, linkFilter}) {
+  return `(async () => {
+    // Let scroll listeners render the new rows. Hidden views may not paint.
+    await new Promise(resolve => {
+      const timer = setTimeout(resolve, 100);
+      requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+    });
+    const page = (${pageTargets.toString()})();
+    const viewport = (${browserViewport.toString()})(page);
+    return JSON.stringify((${browserPageText.toString()})(page, viewport, ${JSON.stringify(maxTextChars)}, 0, 'viewport', null, ${JSON.stringify({mainOnly, linkFilter})}));
+  })()`;
+}
+
+async function waitForScrollResult(slot, input, target, readOptions) {
   let latest = {};
   for (let attempt = 0; attempt < 10; attempt += 1) {
     latest = await evaluateJSON(slot, scrollResultScript(input, target));
     const movedX = Number(input.deltaX) !== 0 && Number(latest.targetX) !== Number(target.startX);
     const movedY = Number(input.deltaY) !== 0 && Number(latest.targetY) !== Number(target.startY);
     if (movedX || movedY || (!Number(input.deltaX) && !Number(input.deltaY)) || attempt === 9) {
+      if (readOptions) Object.assign(latest, await evaluateJSON(slot, scrollTextScript(readOptions)));
       return latest;
     }
     await operationDelay(20);

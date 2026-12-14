@@ -422,6 +422,7 @@ export default {
   "transcript.audit.expired": "Aprobación caducada",
   "transcript.audit.model": "Modelo revisor",
   "transcript.audit.verdict": "Decisión del modelo",
+  "transcript.audit.reason": "Motivo de la decisión",
   "transcript.audit.allow": "Permitir",
   "transcript.audit.deny": "Denegar",
   "transcript.audit.ask": "Preguntar al usuario",

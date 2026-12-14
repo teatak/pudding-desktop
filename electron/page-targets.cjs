@@ -125,14 +125,16 @@ function pageTargets() {
   // Read the composed tree, including open shadow roots, assigned slots and
   // same-origin frames. Text ranges exclude unrendered nodes; values (especially
   // passwords) are not page text. Waits and control labels use normalized text.
-  const renderedText = (root = document.body, {lines = false, viewport, excludeTables = false} = {}) => {
+  const renderedText = (root = document.body, {lines = false, viewport, excludeTables = false, linkFilter, mainOnly, onBlock} = {}) => {
     if (!root) return '';
     for (let el = root; el; el = parent(el)) {
       const style = viewOf(el).getComputedStyle(el);
       if (style.display === 'none' || style.contentVisibility === 'hidden') return '';
     }
+    const chrome = 'nav,aside,[role=navigation],[role=complementary],[role=banner],[role=contentinfo],body > header,body > footer';
     // Preserve native paragraph/table/pre formatting on ordinary documents.
-    if (lines && !viewport && root === document.body && allRoots().length === 1 && !root.querySelector('select')) return root.innerText.trim();
+    if (lines && !viewport && !linkFilter && !onBlock && allRoots().length === 1 &&
+        !Element.prototype.querySelector.call(root, mainOnly ? 'select,' + chrome : 'select')) return root.innerText.trim();
     // Merge adjacent block boundaries without folding explicit breaks in code.
     const parts = [];
     let boundary = false;
@@ -142,7 +144,16 @@ function pageTargets() {
       parts.push(value);
       boundary = false;
     };
-    const read = (node, inheritedStyle, clip) => {
+    // Keep the author, permalink and paragraphs of a feed item together.
+    // Outside items the rendered block boundaries delimit paragraphs.
+    let blockStart = 0;
+    const finishBlock = () => {
+      if (parts.length === blockStart) return;
+      const value = parts.slice(blockStart).join('').trim();
+      if (value) onBlock(value);
+      blockStart = parts.length;
+    };
+    const read = (node, inheritedStyle, clip, inItem) => {
       const nodeType = property(node, 'nodeType');
       if (nodeType === 3) {
         if (['hidden','collapse'].includes(inheritedStyle.visibility)) return;
@@ -154,6 +165,7 @@ function pageTargets() {
       }
       if (nodeType !== 1) return;
       if (excludeTables && matches(node, 'table,[role=table],[role=grid],[role=treegrid]')) return;
+      if (mainOnly && matches(node, chrome)) return;
       const style = viewOf(node).getComputedStyle(node);
       if (style.display === 'none' || style.contentVisibility === 'hidden' || matches(node, 'script,style,template,noscript,input,textarea,select')) return;
       if (viewport) {
@@ -170,12 +182,31 @@ function pageTargets() {
       else children = property(node, 'shadowRoot')?.childNodes || property(node, 'childNodes');
       const cell = lines && style.display === 'table-cell';
       const block = !cell && style.display !== 'contents' && !style.display.startsWith('inline');
+      const item = onBlock && matches(node, 'article,li,[role=article],[role=listitem],[role=comment]');
+      const split = onBlock && !inItem && (item || block);
+      if (split) finishBlock();
       if (block) boundary = true;
-      for (const child of children) read(child, style, clip);
+      const start = parts.length;
+      for (const child of children) read(child, style, clip, inItem || item);
+      // Bind each destination to its own rendered label, even when several
+      // posts share the same timestamp. Omit image-only and clipped links.
+      if (linkFilter && parts.length > start && matches(node, 'a[href]')) {
+        const label = parts.slice(start).join('').trim();
+        const href = attr(node, 'href').trim();
+        const url = label && href && href !== '#' && URL.parse(href, node.baseURI);
+        if (url && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password &&
+            url.href !== label && (linkFilter === '*' || url.href.includes(linkFilter))) {
+          parts.push(' <' + url.href + '>');
+        }
+      }
       if (block) boundary = true;
       if (cell) append('\t');
+      if (split) finishBlock();
     };
-    read(root, null, viewport?.bounds);
+    const clip = viewport && viewport.childClip(parent(root));
+    if (viewport && !clip) return '';
+    read(root, null, clip, false);
+    if (onBlock) finishBlock();
     const value = parts.join('');
     return lines ? value.trim() : normalizeText(value);
   };

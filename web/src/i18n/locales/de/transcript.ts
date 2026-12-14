@@ -422,6 +422,7 @@ export default {
   "transcript.audit.expired": "Freigabe abgelaufen",
   "transcript.audit.model": "Prüfmodell",
   "transcript.audit.verdict": "Modellentscheidung",
+  "transcript.audit.reason": "Begründung des Modells",
   "transcript.audit.allow": "Erlauben",
   "transcript.audit.deny": "Ablehnen",
   "transcript.audit.ask": "Nachfragen",
