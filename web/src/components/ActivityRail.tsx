@@ -300,13 +300,21 @@ export function ActivityUpdateButton({ tooltipSide = "right" }: { tooltipSide?: 
   const preparing = state.status === "preparing";
   const installing = state.status === "installing" || preparing;
   const percent = state.percent ?? 0;
-  const label = available
-    ? store ? t("update.storeAvailable") : state.version
-      ? t("update.available").replace("{version}", state.version)
-      : t("update.update")
-    : downloading
-      ? `${t("update.downloading")} ${percent}%`
-      : t(preparing ? "update.preparing" : store ? installing ? "update.storeInstalling" : "update.storeInstall" : installing ? "update.restarting" : "update.restart");
+  const { version } = state;
+  let label: string;
+  if (available) {
+    label = store ? t("update.storeAvailable") : version ? t("update.available", { version }) : t("update.update");
+  } else if (downloading) {
+    label = version ? t("update.downloadingVersion", { version, percent }) : t("update.downloading", { percent });
+  } else if (preparing) {
+    label = t("update.preparing");
+  } else if (installing) {
+    label = t(store ? "update.storeInstalling" : "update.restarting");
+  } else if (store) {
+    label = t("update.storeInstall");
+  } else {
+    label = version ? t("update.restartToVersion", { version }) : t("update.restart");
+  }
   const icon = downloading ? (
     <svg
       aria-label={label}

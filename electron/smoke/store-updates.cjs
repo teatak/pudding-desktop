@@ -83,8 +83,14 @@ async function run() {
   manager.setState({source:'self',status:'available',version:'0.4.2'});
   await wait('document.querySelector("button")?.getAttribute("aria-label")===window.fixture.label("update.available").replace("{version}","0.4.2")');
   await js('document.querySelector("button").click()');await wait(()=>calls.downloads===2);
-  manager.setState({status:'downloaded',percent:100});
+  manager.setState({status:'downloaded',percent:100,version:''});
   await wait('document.querySelector("button")?.getAttribute("aria-label")===window.fixture.label("update.restart")');
+  manager.setState({version:'0.4.2'});
+  const restartLabel = 'window.fixture.label("update.restartToVersion").replace("{version}","0.4.2")';
+  await wait(`document.querySelector("button")?.getAttribute("aria-label")===${restartLabel}`);
+  await js('document.querySelector("button").focus()');
+  await wait(`document.querySelector('[role="tooltip"]')?.textContent===${restartLabel}`);
+  await js('document.activeElement.blur()');
   await js('window.fixture.running(true)'); await js('window.fixture.running(false)');
   await new Promise(resolve=>setTimeout(resolve,150));
   assert.equal(calls.restarts,1,'self-update remains pending even after active turns become idle');
@@ -119,6 +125,10 @@ async function run() {
       // The rendered icon/state can precede the compositor.
       await new Promise(resolve=>setTimeout(resolve,250));
       if(status==='downloading') {
+        manager.setState({version:''});
+        await js('document.querySelector("[role=status]").focus()');
+        await wait('document.querySelector("[role=tooltip]")?.textContent===window.fixture.label("update.downloading").replace("{percent}","35")');
+        manager.setState({version:'0.4.2'});
         for(const percent of [0,35,100,35]) {
           manager.setState({percent});
           await wait(`document.querySelector('svg[role="progressbar"]')?.getAttribute('aria-valuenow') === '${percent}'`);
@@ -130,7 +140,8 @@ async function run() {
               ringDiameters:[...ring.querySelectorAll('circle')].map(c=>(2*c.r.baseVal.value+parseFloat(getComputedStyle(c).strokeWidth))*parseFloat(style.width)/24),
               ringStrokes:[...ring.querySelectorAll('circle')].map(c=>parseFloat(getComputedStyle(c).strokeWidth)),
               hasArrow:!!outer.querySelector('.lucide-download'),hasLinearBar:!!outer.querySelector('[data-slot="progress"]'),
-              label:ring.getAttribute('aria-label'),offset:arc.getAttribute('stroke-dashoffset'),opacity:arc.getAttribute('opacity'),
+              label:ring.getAttribute('aria-label'),tooltip:document.querySelector('[role="tooltip"]')?.textContent,
+              offset:arc.getAttribute('stroke-dashoffset'),opacity:arc.getAttribute('opacity'),
               pathLength:arc.getAttribute('pathLength'),dashArray:arc.getAttribute('stroke-dasharray')};
           })()`);
           assert.equal(progress.outerSize,36);assert.equal(progress.size,'24px');
@@ -138,9 +149,11 @@ async function run() {
           assert.deepEqual(progress.ringStrokes,[1.5,1.5]);
           assert.equal(progress.background,progress.blue);assert.equal(progress.color,'rgb(255, 255, 255)');assert.ok(progress.radius>=12);
           assert.equal(progress.hasArrow,false);assert.equal(progress.hasLinearBar,false);
+          assert.ok(progress.label.includes('0.4.2'));assert.equal(progress.tooltip,progress.label);
           assert.ok(progress.label.includes(percent+'%'));assert.equal(progress.offset,String(100-percent));
           assert.equal(progress.opacity,percent===0?'0':'1');assert.equal(progress.pathLength,'100');assert.equal(progress.dashArray,'100');
         }
+        await js('document.activeElement.blur()');
         await new Promise(resolve=>setTimeout(resolve,300));
       } else {
         const shape=await assertFilledIcon(selector,status==='installing'?14:16);
@@ -190,8 +203,10 @@ async function run() {
     }
     await wait(()=>manager.getState().status==='downloaded');
     assert.equal(manager.getState().downloadMode,downloadMode);
-    const labelKey=platform==='win32'?'update.storeInstall':'update.restart';
-    await wait('document.querySelector("button")?.getAttribute("aria-label")===window.fixture.label('+JSON.stringify(labelKey)+')');
+    const labelKey=platform==='win32'?'update.storeInstall':'update.restartToVersion';
+    const readyLabel=(await js(`window.fixture.label(${JSON.stringify(labelKey)})`)).replace('{version}',manager.getState().version);
+    const readyCheck=`document.querySelector("button")?.getAttribute("aria-label")===${JSON.stringify(readyLabel)}`;
+    await wait(readyCheck);
     assert.equal(simulatedInstalls,0);
     await js('window.fixture.running(false)');
     assert.equal(simulatedInstalls,0);
@@ -207,7 +222,7 @@ async function run() {
     await js('document.querySelector("button").click()');
     await wait('Boolean(document.querySelector("[role=progressbar]"))');
     assert.equal(manager.getState().downloadMode,'manual','a retry from the rail uses visible progress');
-    await wait('document.querySelector("button")?.getAttribute("aria-label")===window.fixture.label('+JSON.stringify(labelKey)+')');
+    await wait(readyCheck);
     assert.equal(manager.getState().status,'downloaded');
     assert.equal(simulatedInstalls,1,'retry completion must not install automatically');
   }
