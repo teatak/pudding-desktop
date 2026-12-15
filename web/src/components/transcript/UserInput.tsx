@@ -2,7 +2,7 @@ import { MessageDeliveryFailure } from "@/components/MessageDeliveryFailure";
 import { Spinner } from "@/components/Spinner";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { StudioReferenceCard } from "@/components/StudioReferenceCard";
-import { readStudioReferenceMessage } from "@/lib/studioReferences";
+import { readStudioReferenceMessage, studioReferenceLabel } from "@/lib/studioReferences";
 import { AudioLines, ChevronDown, ChevronUp, FileText, FolderOpen, Mic, Pause, Play } from "@/components/icons";
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -68,7 +68,7 @@ export const UserInput = memo(function UserInput({
   }));
   const imagePreviewIndexByID = new Map(imagePreviewItems.map((item, index) => [item.id, index]));
   const metaText =
-    [instruction, ...studioInput.references.map((r) => r.name)].filter(Boolean).join("\n") ||
+    [instruction, ...studioInput.references.map(studioReferenceLabel)].filter(Boolean).join("\n") ||
     contentAttachments
       .map((attachment) => attachment.name)
       .concat(localFolders.map((folder) => folder.path), projectReferences.map((reference) => reference.path))
@@ -350,7 +350,7 @@ function CollapsibleUserText({
         )}
         style={collapsed ? { maxHeight: COLLAPSED_USER_TEXT_HEIGHT } : undefined}
       >
-        <div ref={contentRef}>{children}</div>
+        <div ref={contentRef} data-transcript-message-text>{children}</div>
       </div>
       {collapsed ? (
         <button

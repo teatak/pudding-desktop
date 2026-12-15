@@ -35,6 +35,7 @@ export default {
   "composer.removeAttachment": "첨부 파일 제거",
   "composer.removeFolder": "폴더를 제거",
   "composer.removeProjectReference": "프로젝트 참조를 삭제",
+  "composer.removeQuote": "인용 삭제",
   "composer.revealFailed": "로컬 경로를 열지 못했습니다",
   "composer.uploadFailed": "첨부 파일 업로드 실패",
   "composer.retryUpload": "업로드 다시 시도",

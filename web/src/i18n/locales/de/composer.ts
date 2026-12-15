@@ -35,6 +35,7 @@ export default {
   "composer.removeAttachment": "Anhang entfernen",
   "composer.removeFolder": "Entfernen Sie Ordner",
   "composer.removeProjectReference": "Entfernen von Projektreferenzen",
+  "composer.removeQuote": "Zitat entfernen",
   "composer.revealFailed": "Lokaler Pfad konnte nicht geöffnet werden",
   "composer.uploadFailed": "Beigefügtes Upload fehlgeschlagen",
   "composer.retryUpload": "Upload erneut versuchen",

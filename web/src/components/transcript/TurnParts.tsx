@@ -182,7 +182,7 @@ function renderTranscriptPart({
           defaultOpen={disclosure?.isOpen(disclosureKey) || false}
           onOpenChange={(open) => disclosure?.setOpen(disclosureKey, open)} />;
       }
-      return <MarkdownBody key={partKey} streaming={part.active} messageID={part.messageID} sessionID={sessionID} text={part.text} token={token} />;
+      return <MarkdownBody key={partKey} messageBody streaming={part.active} messageID={part.messageID} sessionID={sessionID} text={part.text} token={token} />;
     }
     case "attachment":
       return <AttachmentPart key={partKey} attachment={part.attachment} token={token} />;
@@ -1729,6 +1729,7 @@ const markdownComponents: Components = {
 
 type MarkdownBodyProps = {
   allowHtmlImages?: boolean;
+  messageBody?: boolean;
   messageID?: string;
   onResolvedLinkClick?: (href: string) => boolean;
   previewCodeFences?: boolean;
@@ -1750,6 +1751,7 @@ export function MarkdownCodeBlock({
 
 export const MarkdownBody = memo(function MarkdownBody({
   allowHtmlImages = true,
+  messageBody,
   messageID,
   onResolvedLinkClick,
   previewCodeFences = true,
@@ -1785,6 +1787,7 @@ export const MarkdownBody = memo(function MarkdownBody({
     <MarkdownRenderContext.Provider value={context}>
       <div
         className={cn("pudding-markdown pudding-markdown-transcript", hasHtmlImage && "pudding-markdown-html-images")}
+        data-transcript-message-text={messageBody}
         data-transcript-message-id={messageID}
         data-chat-image-session={resolveImageURL ? undefined : sessionID}
       >

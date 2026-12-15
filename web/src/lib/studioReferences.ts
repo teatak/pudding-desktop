@@ -2,6 +2,12 @@ import { z } from "zod";
 
 const identity = { id: z.string().min(1), itemID: z.string().min(1), name: z.string(), revision: z.string().min(1).optional() };
 const referenceSchema = z.union([
+  // A conversation quote is a text snapshot, independent of any Studio item.
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal("transcript"),
+    selectedText: z.string().min(1),
+  }).strict(),
   z.object({
     ...identity,
     kind: z.literal("widget"),
@@ -73,7 +79,12 @@ export function readStudioReferenceMessage(text: string): { text: string; refere
   }
 }
 
+export function studioReferenceLabel(reference: StudioReference) {
+  return reference.kind === "transcript" ? reference.selectedText : reference.name;
+}
+
 export function studioReferenceKey(reference: StudioReferenceInput) {
+  if (reference.kind === "transcript") return JSON.stringify([reference.kind, reference.selectedText]);
   return JSON.stringify(reference.kind === "widget"
     ? [reference.kind, reference.itemID, reference.revision, reference.selectedText]
     : reference.kind === "page"

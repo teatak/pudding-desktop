@@ -73,7 +73,7 @@ function isSelectAllShortcut(event: KeyboardEvent) {
   return event.key.toLowerCase() === "a" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
 }
 
-function isEditableTarget(target: EventTarget | null) {
+export function isEditableTarget(target: EventTarget | null) {
   if (!(target instanceof Element)) {
     return false;
   }

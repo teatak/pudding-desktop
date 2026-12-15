@@ -14,6 +14,7 @@ const references: StudioReference[] = [
   { id: "row-reference", kind: "sheet", itemID: "table-1", name: "Table", row: { rowID: "row-2", rowNumber: 3 } },
   { id: "widget-reference", kind: "widget", itemID: "widget-1", name: "Widget", revision: "displayed-version", selectedText: "Quote <with> 😀 text" },
   { id: "whole-widget-reference", kind: "widget", itemID: "widget-1", name: "Widget", revision: "displayed-version" },
+  { id: "quote", kind: "transcript", selectedText: "  第一行 <code>\n第二行 😀  " },
 ];
 
 test("Studio reference messages preserve exact text, Unicode ranges and stable identities independently of display row numbers", () => {
@@ -92,6 +93,17 @@ test("widget quotations remain tied to their displayed revision and render as re
   assert.match(html, /data-studio-reference=/);
   assert.match(html, /Quote &lt;with&gt; 😀 text/);
   assert.doesNotMatch(html, /displayed-version|studio-references/);
+});
+
+test("conversation quotations render the selected text and deduplicate only matching snapshots", () => {
+  const reference = references.find((r) => r.kind === "transcript")!;
+  assert.notEqual(studioReferenceKey(reference), studioReferenceKey({ ...reference, selectedText: "第二行 😀" }));
+  const html = renderToString(React.createElement(TooltipProvider, null,
+    React.createElement(UserInput, { token: "", disclosureKey: "quoted", user: { text: studioReferenceMessage("Explain this", [reference]), parts: [] } })));
+  assert.match(html, /data-studio-reference="quote"/);
+  assert.match(html, /第一行 &lt;code&gt;\n第二行 😀/);
+  assert.match(html, /Explain this/);
+  assert.doesNotMatch(html, /studio-references/);
 });
 
 test("historical selection requests and conversation references share the same card and instruction bubble", () => {

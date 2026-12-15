@@ -35,6 +35,7 @@ export default {
   "composer.removeAttachment": "添付ファイルを外す",
   "composer.removeFolder": "フォルダを削除",
   "composer.removeProjectReference": "プロジェクト参照を削除する",
+  "composer.removeQuote": "引用を削除",
   "composer.revealFailed": "ローカルパスを開けませんでした",
   "composer.uploadFailed": "添付アップロード失敗",
   "composer.retryUpload": "アップロードを再試行",

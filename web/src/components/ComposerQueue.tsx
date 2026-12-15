@@ -1,5 +1,5 @@
 import { MessageDeliveryFailure } from "@/components/MessageDeliveryFailure";
-import { readStudioReferenceMessage } from "@/lib/studioReferences";
+import { readStudioReferenceMessage, studioReferenceLabel } from "@/lib/studioReferences";
 import { readSessionCollaborationMessage } from "@/lib/sessionCollaborationMessage";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type Modifier } from "@dnd-kit/core";
 import { SortableContext, arrayMove, defaultAnimateLayoutChanges, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy, type AnimateLayoutChanges } from "@dnd-kit/sortable";
@@ -97,7 +97,7 @@ function QueueRow({ input, sortable, ...props }: Props & { input: PendingUserMes
   const collaboration = readSessionCollaborationMessage(input);
   const sourceLabel = collaboration && t("transcript.collaborationSource", { title: collaboration.sourceTitle.trim() || collaboration.sourceSessionID });
   const studioInput = readStudioReferenceMessage(collaboration?.prompt ?? input.text);
-  const title = [studioInput.text, ...studioInput.references.map((r) => r.name)].filter(Boolean).join(" · ") || attachments.map((part) => part.name).join(", ") || (input.parts || []).flatMap((part) => part.type === "local_folder" || part.type === "project_reference" ? [part.path] : []).join(", ");
+  const title = [studioInput.text, ...studioInput.references.map(studioReferenceLabel)].filter(Boolean).join(" · ") || attachments.map((part) => part.name).join(", ") || (input.parts || []).flatMap((part) => part.type === "local_folder" || part.type === "project_reference" ? [part.path] : []).join(", ");
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("relative flex min-w-0 items-center gap-1 rounded-lg px-1 transition-colors hover:bg-muted/50", isDragging && "z-10 bg-muted shadow-md", props.editingID === id && "bg-accent")} data-queued-input={id}>
       {/* Queue acknowledgements briefly lock sorting, but must not flash every grip. */}

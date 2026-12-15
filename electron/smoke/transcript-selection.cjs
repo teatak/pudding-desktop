@@ -1,0 +1,136 @@
+const assert = require('node:assert/strict');
+
+module.exports = async ({api, js, waitFor, click, input, check, screenshot, window, sessionID, secondaryID}) => {
+  const q = JSON.stringify;
+  const main = '[data-chat-pane-role=primary]';
+  const paint = () => js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  await api('/providers','POST',{
+    id:'mock',displayName:'Conversation mock',protocol:'openai-compatible',
+    baseURL:'http://127.0.0.1:1/v1',apiKey:'fixture',models:[{id:'mock',contextWindow:32000,limits:{maxOutputTokens:2048}}],
+  });
+
+  // Quote part of a real mock reply while both panes have unsent text.
+  const phrase = '保持两个会话的草稿独立';
+  await api(`/sessions/${secondaryID}/submit`,'POST',{clientMessageID:'quote',parts:[{type:'text',text:`分屏时，${phrase}。`}]});
+  await waitFor(async () => (await api(`/sessions/${secondaryID}/turns`)).turns[0]?.status === 'completed','mock reply');
+  window.setContentSize(1600,1000);
+  window.showInactive();
+  window.webContents.focus();
+  await js(`import('/src/main.tsx').then(async ({router})=>{
+    await router.options.context.queryClient.invalidateQueries({queryKey:['providers']});
+    await router.navigate({to:'/',search:{session:${q(sessionID)},split:${q(secondaryID)}}});
+  })`);
+  const split = '[data-chat-pane-role=split]';
+  const reply = split+' [data-transcript-message-role=assistant]';
+  const action = split+' [data-transcript-selection-action]';
+  const card = '[data-composer-attachments] [data-studio-reference]';
+  await waitFor(()=>js(`document.querySelector('${reply}')?.textContent.includes(${q(phrase)})`),'split reply rendered');
+  // Start from equal panes even when the split was initially collapsed.
+  await js(`document.querySelector('[role="separator"][aria-orientation="horizontal"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+  await waitFor(()=>js(`(() => {
+    const el=document.querySelector('${split} textarea'), r=el.getBoundingClientRect();
+    return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el;
+  })()`),'split composer reachable');
+  await input(main+' textarea','保留原来的草稿');
+  await input(split+' textarea','这段话是什么意思？');
+  const dragText = async (container, text) => {
+    await paint();
+    const [first, last] = await js(`(() => {
+      const walker = document.createTreeWalker(document.querySelector('${container}'), NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode, start = node.data.indexOf(${q(text)});
+        if (start < 0) continue;
+        const range = document.createRange();
+        range.setStart(node,start);
+        range.setEnd(node,start+${text.length});
+        const rects = Array.from(range.getClientRects());
+        return [rects[0].toJSON(), rects.at(-1).toJSON()];
+      }
+    })()`);
+    const zoom = window.webContents.getZoomFactor();
+    const point = (rect,x) => ({x:Math.round(x*zoom),y:Math.round((rect.top+rect.height/2)*zoom)});
+    const end = point(last,last.right-1);
+    window.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point(first,first.left+1)});
+    await paint();
+    window.webContents.sendInputEvent({type:'mouseMove',button:'left',modifiers:['leftButtonDown'],...end});
+    await paint();
+    window.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...end});
+    await paint();
+    assert.equal(await js('getSelection().toString()'),text);
+  };
+  const shortcut = () => {
+    for (const type of ['keyDown','keyUp']) window.webContents.sendInputEvent({type,keyCode:'L',modifiers:[process.platform==='darwin'?'meta':'control']});
+  };
+  const select = async () => {
+    await dragText(reply,phrase);
+    await waitFor(()=>js(`!!document.querySelector('${action}')`),'selection action in split');
+  };
+  await dragText(split+' [data-transcript-message-role=user]',phrase);
+  await waitFor(()=>js(`!!document.querySelector('${action}')`),'user message is quotable');
+  await select();
+  await screenshot('transcript-selection');
+  await click(action);
+  await waitFor(()=>js(`document.activeElement.matches('${split} [data-composer-text-input]')`),'quote focuses the split composer');
+  assert.equal(await js(`document.querySelector('${split} ${card}').title`),phrase);
+  await screenshot('transcript-quote');
+  await select();
+  shortcut();
+  await waitFor(()=>js(`!document.querySelector('${action}') && document.activeElement.matches('${split} [data-composer-text-input]')`),'quote shortcut');
+  assert.equal(await js(`document.querySelectorAll('${card}').length`),1);
+  assert.equal(await js(`document.querySelector('${main} textarea').value`),'保留原来的草稿');
+  assert.equal(await js(`document.querySelector('${split} textarea').value`),'这段话是什么意思？');
+  await click(split+' '+card+' button');
+  assert.equal(await js(`document.querySelectorAll('${card}').length`),0);
+  check('click and shortcut quote only the selected text in its own split draft without duplicates');
+
+  await select();
+  await click(action);
+  assert.equal((await api(`/sessions/${secondaryID}/turns`)).turns.length,1,'adding a quote never sends');
+  await click(split+' button[type=submit]');
+  const sent = split+' [data-transcript-message-role=user] [data-studio-reference]';
+  await waitFor(()=>js(`document.querySelector('${sent}')?.title===${q(phrase)}`),'quote in the sent message');
+  const {messages} = await api(`/sessions/${secondaryID}/messages`);
+  const followup = messages.find(message=>message.role==='user' && message.text.includes('这段话是什么意思？'));
+  assert.ok(followup?.text.includes(phrase),'submitted text contains the quotation');
+  assert.equal(await js(`document.querySelector('${main} textarea').value`),'保留原来的草稿');
+  check('manual send includes the quotation in the model input and shows the card on the user message');
+
+  // Two text blocks around a file tool, in the same assistant message.
+  const path = 'web/src/components/transcript/TranscriptList.tsx';
+  const parts = [
+    {type:'text',text:'查看源文件。'},
+    {type:'tool_use',id:'read',name:'builtin_file_slice',args:{path}},
+    {type:'tool_result',id:'read',name:'builtin_file_slice',ok:true,content:JSON.stringify({path,content:'example'})},
+    {type:'text',text:'查看完毕。'},
+    {type:'tool_use',id:'cmd',name:'builtin_command_run',args:{command:'pwd'}},
+    {type:'tool_result',id:'cmd',name:'builtin_command_run',ok:true,content:JSON.stringify({exitCode:0,stdout:'/project'})},
+  ];
+  await js(`(async () => {
+    const {router} = await import('/src/main.tsx');
+    const {queryKeys} = await import('/src/api/queryKeys.ts');
+    const sessionID = ${q(sessionID)}, createdAt = new Date().toISOString();
+    const turn = {id:'tool-turn',sessionID,status:'completed',createdAt,updatedAt:createdAt,messages:[
+      {id:'answer',sessionID,turnID:'tool-turn',role:'assistant',turnIndex:0,kind:'text',createdAt,parts:${q(parts)}}
+    ]};
+    router.options.context.queryClient.setQueryData(queryKeys.turns(sessionID),{pageParams:[undefined],pages:[{turns:[turn],hasMore:false}]});
+  })()`);
+  const toolReply = main+' [data-transcript-message-role=assistant]';
+  await waitFor(()=>js(`document.querySelector('${toolReply}')?.textContent.includes(${q(path)})`),'file tool in primary');
+  const commandLabel = await js(`import('/src/i18n/index.ts').then(m=>m.translate('transcript.toolCommandRun'))`);
+  for (const text of [path,commandLabel]) {
+    // Releasing the pointer on a summary can expand it and move the next row.
+    await js(`Promise.all(document.querySelector('${toolReply}').getAnimations({subtree:true})
+      .filter(animation=>animation instanceof CSSTransition).map(animation=>animation.finished))`);
+    await dragText(toolReply,text);
+    assert.equal(await js(`document.querySelectorAll('[data-transcript-selection-action]').length`),0);
+    shortcut();
+    await paint();
+    assert.equal(await js('getSelection().toString()'),text);
+    assert.equal(await js(`document.querySelectorAll('${card}').length`),0);
+  }
+  await js(`getSelection().selectAllChildren(document.querySelector('${toolReply}'))`);
+  await paint();
+  assert.ok((await js('getSelection().toString()')).includes(path));
+  assert.equal(await js(`document.querySelectorAll('[data-transcript-selection-action]').length`),0);
+  check('file and command rows stay selectable without quoting them alone or together with message text');
+};

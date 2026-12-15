@@ -35,6 +35,7 @@ export default {
   "composer.removeAttachment": "Quitar adjunto",
   "composer.removeFolder": "Eliminar la carpeta",
   "composer.removeProjectReference": "Eliminar la referencia del proyecto",
+  "composer.removeQuote": "Quitar cita",
   "composer.revealFailed": "No se pudo abrir la ruta local",
   "composer.uploadFailed": "La carga de los adjuntos falló",
   "composer.retryUpload": "Reintentar subida",

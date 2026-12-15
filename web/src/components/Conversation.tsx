@@ -11,6 +11,7 @@ import { Composer, type DroppedFilesBatch } from "@/components/Composer";
 import { ConversationSearchBar } from "@/components/ConversationSearchBar";
 import { Transcript } from "@/components/Transcript";
 import { TranscriptErrorBoundary } from "@/components/transcript/TranscriptErrorBoundary";
+import { TranscriptSelectionAction } from "@/components/transcript/TranscriptSelectionAction";
 import { useConversationPresentation } from "@/studio/ConversationFrame";
 import type { TranscriptSearchState } from "@/components/transcript/types";
 import { ConversationActivity, type ConversationActivityPresentation } from "@/components/ConversationActivity";
@@ -23,7 +24,7 @@ import { useScheduledTasks } from "@/lib/scheduledTasks";
 import { dataTransferHasFiles, droppedLocalItemsFromDataTransfer } from "@/lib/localFolders";
 import { dataTransferHasProjectReference, readProjectReferenceDrag } from "@/lib/projectReferences";
 import { useRailCollapsed } from "@/state/railStore";
-import { addProjectReferenceToSessionDraft, useSessionDraftStore } from "@/state/sessionDraftStore";
+import { addProjectReferenceToSessionDraft, addStudioReferenceToSessionDraft, useSessionDraftStore } from "@/state/sessionDraftStore";
 import {
   mergeWorkspaceTabOrder,
   useWorkspaceTabOrder,
@@ -65,6 +66,10 @@ export function Conversation({
   const { error: submitError, report: handleSubmitError } = useConversationSubmitError(token, session.id);
   const [submitSignal, setSubmitSignal] = useState(0);
   const [composerFocusSignal, setComposerFocusSignal] = useState(0);
+  const quoteSelection = useCallback((selectedText: string) => {
+    addStudioReferenceToSessionDraft(session.id, { kind: "transcript", selectedText });
+    setComposerFocusSignal(signal => signal + 1);
+  }, [session.id]);
   const choosePrompt = useCallback((text: string) => {
     const drafts = useSessionDraftStore.getState();
     const current = drafts.ensure(session.id).text;
@@ -284,6 +289,14 @@ export function Conversation({
           />
         </TranscriptErrorBoundary>
       </div>
+      {active && fullHistory && (
+        <TranscriptSelectionAction
+          key={session.id}
+          conversationRef={conversationRef}
+          composerRef={composerOverlayRef}
+          onQuote={quoteSelection}
+        />
+      )}
       {active && !floating && <>
         <ConversationActivity
           key={session.id}

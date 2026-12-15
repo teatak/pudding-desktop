@@ -35,6 +35,7 @@ export default {
   "composer.removeAttachment": "Retirer la pièce jointe",
   "composer.removeFolder": "Supprimer le dossier",
   "composer.removeProjectReference": "Supprimer la référence au projet",
+  "composer.removeQuote": "Retirer la citation",
   "composer.revealFailed": "Impossible d’ouvrir le chemin local",
   "composer.uploadFailed": "Le téléchargement de l'annexe a échoué",
   "composer.retryUpload": "Réessayer le téléversement",

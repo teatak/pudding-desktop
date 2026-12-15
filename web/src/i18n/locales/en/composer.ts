@@ -35,6 +35,7 @@ export default {
   "composer.removeAttachment": "Remove attachment",
   "composer.removeFolder": "Remove folder",
   "composer.removeProjectReference": "Remove project reference",
+  "composer.removeQuote": "Remove quote",
   "composer.revealFailed": "Could not open local path",
   "composer.uploadFailed": "Attachment upload failed",
   "composer.retryUpload": "Retry upload",

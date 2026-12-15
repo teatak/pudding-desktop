@@ -35,6 +35,7 @@ export default {
   "composer.removeAttachment": "移除附件",
   "composer.removeFolder": "移除資料夾",
   "composer.removeProjectReference": "移除專案引用",
+  "composer.removeQuote": "移除引用",
   "composer.revealFailed": "無法開啟本機路徑",
   "composer.uploadFailed": "附件上傳失敗",
   "composer.retryUpload": "重試上傳",
