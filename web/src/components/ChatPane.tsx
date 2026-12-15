@@ -20,8 +20,7 @@ import {
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { Conversation } from "@/components/Conversation";
-import { ExternalAgentsDialog } from "@/components/session-rail/ExternalAgentsDialog";
-import { DraftConversation, NewAgentSessionButton, canCreateExternalAgentSession } from "@/components/DraftConversation";
+import { DraftConversation } from "@/components/DraftConversation";
 import { isNewWidgetDraftTarget } from "@/studio/templates";
 import { SessionPluginsControl } from "@/components/SessionPluginsControl";
 import { ShellActionButton } from "@/components/ShellActionButton";
@@ -80,11 +79,9 @@ export function ChatPane({
   const assistantProfile = useAssistant(token);
   const assistantSnapshot = assistantProfile.data ?? assistantInitialization?.data;
   const assistant = assistantSnapshot?.assistant;
+  const assistantName = assistant?.name || t("assistant.defaultName");
+  const assistantGreeting = t("assistant.welcome.title").replace("{name}", () => assistantName);
   const effectiveSessionID = assistantMode ? (assistantInitialization?.data?.assistant?.sessionID ?? sessionID) : sessionID;
-  const [agentSetupSessionID, setAgentSetupSessionID] = useState<string>();
-  useEffect(() => {
-    if (agentSetupSessionID && agentSetupSessionID !== effectiveSessionID) setAgentSetupSessionID(undefined);
-  }, [agentSetupSessionID, effectiveSessionID]);
   const [editingAssistant, setEditingAssistant] = useState(false);
   useEffect(() => {
     if (!assistantMode) setEditingAssistant(false);
@@ -137,9 +134,9 @@ export function ChatPane({
 
   const renderAssistantEmptyState = useCallback(
     (onChoosePrompt: (prompt: string) => void) => (
-      <AssistantWelcome name={assistant?.name || t("assistant.defaultName")} onChoosePrompt={onChoosePrompt} />
+      <AssistantWelcome title={assistantGreeting} onChoosePrompt={onChoosePrompt} />
     ),
-    [assistant?.name, t],
+    [assistantGreeting],
   );
   const assistantComposerOptions = useMemo(
     () => (assistantMode ? { assistantAppearance: assistant?.appearance, assistantConversation: true } : undefined),
@@ -203,7 +200,7 @@ export function ChatPane({
         style={headerStyle}
         title={assistantMode ? (
           <div className="no-drag-region relative z-30 inline-flex h-8 min-w-0 max-w-full items-center gap-1 pl-(--toolbar-icon-inset)">
-            <h1 data-assistant-title className="min-w-0 truncate pr-1 text-sm font-medium">{assistant?.name || t("assistant.defaultName")}</h1>
+            <h1 data-assistant-title className="min-w-0 truncate pr-1 text-sm font-medium">{assistantName}</h1>
             {capabilities.configuration && <AppTooltip content={t("assistant.edit")}>
               <ShellActionButton data-assistant-profile-trigger disabled={!assistant} aria-label={t("assistant.edit")} aria-haspopup="dialog"
                 onClick={() => setEditingAssistant(true)} className="pudding-toolbar-icon-button" size="icon-sm"><SquarePen /></ShellActionButton>
@@ -228,18 +225,6 @@ export function ChatPane({
         </>}
         actions={<>
           {toolbarActions}
-          {showDraft && canCreateExternalAgentSession(capabilities, draftWidgetID) ? (
-            <NewAgentSessionButton
-              token={token}
-              approvalMode={draftPolicy.mode}
-              approvalModel={draftPolicy.model}
-              projectID={draftProjectID}
-              onCreated={async (id) => {
-                await navigate({ to: "/", search: (prev) => ({ session: id, split: (prev as AppSearch).split }), replace: true });
-                setAgentSetupSessionID(id);
-              }}
-            />
-          ) : null}
           {selectedSession && capabilities.configuration ? <SessionPluginsControl key={selectedSession.id} session={selectedSession} token={token} /> : null}
           {reserveWorkspaceControl && capabilities.configuration && Boolean(selectedSession?.loadedPluginIDs?.length) ? (
             <span
@@ -274,7 +259,16 @@ export function ChatPane({
         </>} />
       <div className="flex min-h-0 flex-1 flex-col">
         {showDraft ? (
-          <DraftConversation {...draftApproval} key={draftScope} token={token} projectID={draftProjectID} widgetDraft={draftWidgetID} />
+          <DraftConversation
+            {...draftApproval}
+            key={draftScope}
+            token={token}
+            projectID={draftProjectID}
+            widgetDraft={draftWidgetID}
+            onAgentSessionCreated={(id) => navigate({
+              to: "/", search: (prev) => ({ session: id, split: (prev as AppSearch).split }), replace: true,
+            })}
+          />
         ) : selectedSession ? (
           <Conversation
             composerOptions={assistantComposerOptions}
@@ -299,11 +293,15 @@ export function ChatPane({
           <ShellActionButton onClick={() => void navigate({ to: "/", search: prev => routeForNewChat(prev as AppSearch) })}>{t("session.create")}</ShellActionButton>
         </div> : assistantMode && !capabilities.configuration ? (
           <p role="status" className="m-auto max-w-sm p-6 text-center text-sm text-muted-foreground">{t("composer.noModel")}</p>
-        ) : <DraftConversation {...draftApproval} key={assistantMode ? "assistant-draft" : (draftWidgetID || "chat")} token={token} projectID={assistantMode ? undefined : draftProjectID} widgetDraft={assistantMode ? undefined : draftWidgetID} />}</ConversationLoadState>}
+        ) : <DraftConversation
+          {...draftApproval}
+          key={assistantMode ? "assistant-draft" : (draftWidgetID || "chat")}
+          token={token}
+          assistantSetup={assistantMode && assistant ? { title: assistantGreeting, appearance: assistant.appearance } : undefined}
+          projectID={assistantMode ? undefined : draftProjectID}
+          widgetDraft={assistantMode ? undefined : draftWidgetID}
+        />}</ConversationLoadState>}
       </div>
-      {agentSetupSessionID && agentSetupSessionID === selectedSession?.id && (
-        <ExternalAgentsDialog token={token} sessionID={agentSetupSessionID} onClose={() => setAgentSetupSessionID(undefined)} />
-      )}
       {assistantMode && capabilities.configuration && assistantSnapshot && hasAssistantSettings(assistantSnapshot) ? (
         <AssistantSettingsDialog token={token} snapshot={assistantSnapshot} open={editingAssistant} onOpenChange={setEditingAssistant} />
       ) : null}

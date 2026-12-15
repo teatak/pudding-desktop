@@ -386,3 +386,120 @@ test("remote capabilities do not expose or fetch assistant project management", 
     assert.deepEqual(ui.requests, []);
   } finally { await ui.cleanup(); }
 });
+
+test("seasonal dress-up notice offsets the jump-latest dock and clears it when dismissed", async () => {
+  const { AssistantSeasonalNotice } = await server.ssrLoadModule("/src/components/assistant/AssistantSeasonalNotice.tsx");
+  const { TranscriptView } = await server.ssrLoadModule("/src/components/transcript/TranscriptView.tsx");
+  const { useAssistantSeasonalStore } = await server.ssrLoadModule("/src/state/assistantSeasonalStore.ts");
+  const RealDate = globalThis.Date;
+  const OriginalResizeObserver = globalThis.ResizeObserver;
+  const originalCSS = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+  const observers = new Map<Element, { callback: ResizeObserverCallback; disconnected: boolean }>();
+  Object.defineProperty(globalThis, "CSS", { configurable: true, value: {} });
+  globalThis.Date = class extends RealDate {
+    constructor(...args: ConstructorParameters<typeof Date>) {
+      super(...(args.length ? args : [2026, 11, 15, 12] as [number, number, number, number]));
+    }
+  } as DateConstructor;
+  globalThis.ResizeObserver = class {
+    #callback: ResizeObserverCallback;
+    #targets: Element[] = [];
+    constructor(callback: ResizeObserverCallback) { this.#callback = callback; }
+    observe(target: Element) {
+      this.#targets.push(target);
+      observers.set(target, { callback: this.#callback, disconnected: false });
+    }
+    unobserve() {}
+    disconnect() {
+      for (const target of this.#targets) {
+        const entry = observers.get(target);
+        if (entry) entry.disconnected = true;
+      }
+    }
+  } as typeof ResizeObserver;
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  client.setQueryData(queryKeys.assistant(), assistantSnapshot("assistant-session"));
+  useAssistantSeasonalStore.getState().reset();
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const originalRect = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    if (this.hasAttribute("data-assistant-seasonal")) {
+      return { x: 0, y: 0, width: 240, height: 30, top: 0, right: 240, bottom: 30, left: 0, toJSON() {} };
+    }
+    return originalRect.call(this);
+  };
+  try {
+    await act(async () => {
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            "div",
+            { className: "pudding-conversation" },
+            createElement(TranscriptView, {
+              hasItems: true,
+              hasMoreHistory: false,
+              isError: false,
+              isFetchingNextPage: false,
+              isLoading: false,
+              isLoadingHistory: false,
+              isPending: false,
+              jumpLatestSignal: 0,
+              onJumpLatest() {},
+              onLoadHistory() {},
+              searchSlot: "primary",
+              searchState: { terms: [] },
+              sessionID: "assistant-session",
+              showJumpLatest: true,
+              token: "token",
+              turns: [],
+            }),
+            createElement(AssistantSeasonalNotice, { token: "token", sessionID: "assistant-session" }),
+          ),
+        ),
+      );
+    });
+    const conversation = host.querySelector<HTMLElement>(".pudding-conversation")!;
+    const dock = host.querySelector<HTMLElement>(".pudding-conversation-bottom-dock")!;
+    const notice = host.querySelector<HTMLElement>('[data-assistant-seasonal="christmas"]')!;
+    assert.ok(notice);
+    assert.ok(dock.querySelector("[data-transcript-jump-latest]"));
+    assert.match(dock.style.bottom, /--pudding-composer-bottom-dock-offset/);
+    assert.equal(
+      conversation.style.getPropertyValue("--pudding-composer-bottom-dock-offset"),
+      "calc(30px + var(--pudding-composer-bottom-dock-gap, 0.5rem))",
+    );
+
+    const noticeObserver = observers.get(notice)!;
+    assert.ok(noticeObserver);
+    await act(async () => {
+      noticeObserver.callback(
+        [{ borderBoxSize: [{ blockSize: 52, inlineSize: 200 }] } as unknown as ResizeObserverEntry],
+        {} as ResizeObserver,
+      );
+    });
+    assert.equal(
+      conversation.style.getPropertyValue("--pudding-composer-bottom-dock-offset"),
+      "calc(52px + var(--pudding-composer-bottom-dock-gap, 0.5rem))",
+    );
+
+    const dismiss = host.querySelector<HTMLButtonElement>("[data-seasonal-dismiss]")!;
+    await act(async () => { dismiss.click(); });
+    assert.equal(host.querySelector("[data-assistant-seasonal]"), null);
+    assert.equal(conversation.style.getPropertyValue("--pudding-composer-bottom-dock-offset"), "");
+    assert.equal(noticeObserver.disconnected, true);
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = originalRect;
+    await act(async () => root.unmount());
+    client.clear();
+    useAssistantSeasonalStore.getState().reset();
+    host.remove();
+    globalThis.Date = RealDate;
+    globalThis.ResizeObserver = OriginalResizeObserver;
+    if (originalCSS) Object.defineProperty(globalThis, "CSS", originalCSS);
+    else Reflect.deleteProperty(globalThis, "CSS");
+  }
+});

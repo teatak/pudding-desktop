@@ -165,7 +165,8 @@ export function TranscriptView({
         <div
           className="pudding-conversation-bottom-dock pointer-events-none absolute inset-x-0 z-20"
           style={{
-            bottom: "calc(var(--pudding-composer-overlay-height, 0px) + var(--pudding-composer-bottom-dock-gap, 0.5rem))",
+            bottom:
+              "calc(var(--pudding-composer-overlay-height, 0px) + var(--pudding-composer-bottom-dock-gap, 0.5rem) + var(--pudding-composer-bottom-dock-offset, 0px))",
           }}
         >
           <ChatColumn className="flex justify-center [padding-inline:var(--pudding-composer-bottom-dock-inline-safe)]">

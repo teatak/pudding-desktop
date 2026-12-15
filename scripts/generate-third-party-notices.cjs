@@ -28,7 +28,12 @@ for (const arch of process.platform === "win32" ? [process.env.PUDDING_PACKAGE_A
 }
 addEntry({ id: "pudding-core", name: "Pudding Core", version: readLock().commit, source: "https://github.com/teatak/pudding-core", license: "Apache-2.0", licenseFiles: [path.join(coreRoot, "LICENSE")] });
 collectGoDependencies();
-if (process.platform === "win32") collectWindowsLanguageServers();
+if (process.platform === "win32") {
+  collectWindowsLanguageServers();
+  const {version} = require("./prepare-windows-mxc.cjs");
+  addEntry({id: "mxc-sdk", name: "Microsoft MXC SDK", version, source: "https://github.com/microsoft/mxc",
+    license: "MIT", licenseFiles: [path.join(root, "dist/runtime/windows", process.env.PUDDING_PACKAGE_ARCH, "mxc.LICENSE")]});
+}
 collectElectron();
 collectNativeComponents();
 

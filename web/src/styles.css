@@ -704,8 +704,10 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     box-shadow: 0 10px 28px -18px rgb(0 0 0 / 0.2);
 }
 
-.pudding-conversation {
+.pudding-conversation,
+.pudding-draft-stage {
     --pudding-composer-bottom-dock-gap: 0.5rem;
+    --pudding-composer-bottom-dock-offset: 0px;
     --pudding-composer-bottom-dock-inline-safe: 0px;
     --pudding-composer-mask-height: 1.5rem;
 }
@@ -715,7 +717,7 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     --pudding-composer-mask-height: 2rem;
 }
 
-.pudding-conversation[data-assistant-appearance] {
+[data-assistant-appearance] {
     --pudding-composer-mascot-size: 3rem;
     --pudding-composer-mascot-overhang: 2.5rem;
     --pudding-composer-mascot-right: 0.5rem;
@@ -1018,7 +1020,7 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
         transform 160ms ease;
 }
 
-.pudding-conversation[data-assistant-appearance] .pudding-composer-decor-dismiss {
+[data-assistant-appearance] .pudding-composer-decor-dismiss {
     right: calc(var(--pudding-composer-bottom-dock-inline-safe) + 0.5rem);
 }
 
@@ -2287,75 +2289,6 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
     container-type: inline-size;
 }
 
-.pudding-draft-body {
-    @apply flex min-h-0 flex-1 flex-col justify-center-safe overflow-y-auto px-4 py-8;
-}
-
-.pudding-draft-title {
-    @apply flex items-center justify-center gap-3;
-}
-
-.pudding-draft-heading {
-    @apply text-2xl leading-tight font-medium text-foreground;
-}
-
-.pudding-draft-subtitle-slot {
-    @apply mt-3 min-h-5 px-4 text-center;
-}
-
-.pudding-draft-subtitle {
-    @apply text-sm leading-5 text-muted-foreground;
-}
-
-.pudding-draft-stack {
-    @apply mt-8 flex flex-col;
-}
-
-.pudding-draft-stack-with-setup {
-    @apply mt-6 gap-8;
-}
-
-.pudding-draft-stack-with-setup:has([data-composer-season]) {
-    @apply gap-12;
-}
-
-.pudding-draft-stack-with-greeting {
-    @apply mt-10;
-}
-
-.pudding-draft-suggestions {
-    max-width: min(64rem, calc(100% - 2.5rem));
-}
-
-.pudding-draft-preset-panel {
-    @apply mx-auto min-w-0;
-    width: calc(100% - var(--pudding-chat-column-inline-gap));
-    max-width: var(--pudding-chat-column-max-width);
-}
-
-.pudding-draft-preset-grid {
-    @apply min-h-0 overflow-y-auto;
-    max-height: clamp(6rem, calc(100dvh - 20rem), 26rem);
-}
-
-@container (min-width: 42rem) {
-    .pudding-draft-heading {
-        @apply text-3xl;
-    }
-
-    .pudding-draft-stack {
-        @apply mt-14;
-    }
-
-    .pudding-draft-stack-with-setup {
-        @apply mt-10;
-    }
-
-    .pudding-draft-stack-with-greeting {
-        @apply mt-20;
-    }
-}
-
 .pudding-provider-preset-grid {
     @apply grid gap-2;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2426,10 +2359,6 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 }
 
 @container (min-width: 56rem) {
-    .pudding-draft-heading {
-        @apply text-4xl;
-    }
-
     .pudding-provider-preset-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }

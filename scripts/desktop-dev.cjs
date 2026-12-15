@@ -79,7 +79,7 @@ function resolveDevConfig({ root = path.resolve(__dirname, '..'), env = process.
     }
   }
   return {
-    root, platform, homedir, home, daemonBin, daemonPort, vitePort, registerOAuth,
+    root, platform, arch, homedir, home, daemonBin, daemonPort, vitePort, registerOAuth,
     logDir: path.resolve(env.PUDDING_DEV_LOG_DIR || path.join(home, 'logs', 'desktop-dev')),
     env: childEnv,
   };
@@ -127,6 +127,9 @@ function prepareDevelopment(config, run = runChecked, readProfile = readProvisio
     ...options, env: { ...env, PUDDING_LANGUAGE_SERVER_OUT_DIR: path.join(root, 'bin', 'language-servers') },
   });
   run(process.execPath, [core, 'run', 'make', 'daemon', `DAEMON_OUT=${daemonBin}`, `BUILDTAGS=${env.BUILDTAGS || 'sqlite_fts5 webrtcaec'}`], options);
+  if (config.platform === 'win32' && env.PUDDING_WINDOWS_COMMAND_SANDBOX !== '0') {
+    run(process.execPath, [path.join(root, 'scripts', 'prepare-windows-mxc.cjs'), path.dirname(daemonBin), config.arch], options);
+  }
   if (config.platform === 'darwin') {
     run('codesign', ['--force', '--sign', '-', '--identifier', 'com.teatak.pudding.dev.daemon', daemonBin], options);
     const electronApp = path.join(root, 'web', 'node_modules', 'electron', 'dist', 'Electron.app');

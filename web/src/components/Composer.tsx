@@ -77,7 +77,7 @@ import { ComposerToolbar } from "@/components/ComposerToolbar";
 import { composerTestPresentation } from "@/dev/composerTestState";
 import { ImageLightbox, type ImageLightboxItem } from "@/components/ImageLightbox";
 import { InputFlowPanel, type InputFlowSubmission } from "@/components/transcript/InputFlowToolPart";
-import { AssistantAvatar } from "@/components/assistant/AssistantAvatar";
+import { AssistantComposerAvatar } from "@/components/assistant/AssistantAvatar";
 import type { AssistantAppearance } from "@/api/assistant";
 import { modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
 import { resolveReasoningEffortForSelection } from "@/lib/reasoningEffort";
@@ -1192,11 +1192,8 @@ export function Composer({
               onUIContextEnabledChange={setUIContextEnabled}
             />}
           </ExternalAgentComposerShell>
-          {assistantAppearance ? <span className="pudding-composer-mascot-anchor">
-            <AssistantAvatar appearance={assistantAppearance} className="size-full" animated
-              gaze={submitError ? { type: "center" } : { type: "pointer" }}
-              headShakeSignal={submitError ? 1 : 0} mood={submitError ? "error" : running ? "thinking" : "idle"} />
-          </span> : null}
+          {assistantAppearance ? <AssistantComposerAvatar appearance={assistantAppearance}
+            mood={submitError ? "error" : running ? "thinking" : "idle"} /> : null}
         </div>
       </ChatColumn>
       </form>

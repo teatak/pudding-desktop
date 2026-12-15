@@ -355,7 +355,7 @@ Studio 左侧固定「小组件库」入口在主区域打开，替换开始创�
 
 ## 外部 Agent 与小组件 MCP（本地桌面端）
 
-从桌面端「新对话」右上角工具栏的「连接 Agent」创建并进入会话，随后会自动打开连接向导，无需预先配置模型。已有会话从菜单进入连接面板。在向导中选择客户端，按指引复制启动命令或 MCP 配置。配置中包含本机可执行文件的绝对路径和参数 `mcp --home <数据目录>`。运行 Pudding Desktop 时即可使用，客户端无需另装 Node.js 或 Python。
+在桌面端「新对话」中央点击「连接外部 Agent」打开向导，无需预先配置模型。只查看或复制 MCP 配置不会创建会话，点击「复制邀请」时才创建。已有会话从菜单进入连接面板。在向导中选择客户端，按指引复制启动命令或 MCP 配置。配置中包含本机可执行文件的绝对路径和参数 `mcp --home <数据目录>`。运行 Pudding Desktop 时即可使用，客户端无需另装 Node.js 或 Python。
 
 常规小组件直接从 `widget_targets` 开始。使用会话工具时，在目标会话生成一次性邀请交给 Agent。Agent 用 `pudding_connect` 兑换邀请，沿用该会话的工具和权限。每次用户任务用 `pudding_turn_begin` 开始，后续 `pudding_session_call` 复用同一个 `turnID`，最后调用 `pudding_turn_end`。用户可以在原会话查看操作、审批或撤销绑定。[会话接入与工具范围](external-agent-mcp-design.md)
 

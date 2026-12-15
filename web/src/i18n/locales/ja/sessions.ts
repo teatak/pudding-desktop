@@ -1,5 +1,9 @@
 export default {
   "agent.connect": "エージェントを接続",
+  "agent.connectExternal": "外部エージェントを接続",
+  "agent.connectExternalHint": "Pudding でモデルを設定せずに、MCP 経由でお使いのエージェントを利用できます。",
+  "agent.clientSeparator": "・",
+  "agent.newSessionAccess": "「招待をコピー」を押すと新しいチャットが作成されます。接続したエージェントはこのチャットのツールと権限を使用できます。",
   "agent.manage": "エージェントを管理",
   "agent.replace": "エージェントを変更",
   "agent.replaceHint": "引き継ぎ先のチャットに招待を送ってください。新しいチャットが接続するまで、現在の接続は有効です。",

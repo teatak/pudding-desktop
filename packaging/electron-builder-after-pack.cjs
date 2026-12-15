@@ -13,7 +13,9 @@ module.exports = async function afterPack(context) {
     const runtime = path.join(root, "dist", "runtime", "windows", arch);
     const appRoot = path.join(context.appOutDir, "resources", "app");
     fs.mkdirSync(path.join(appRoot, "bin"), { recursive: true });
-    fs.copyFileSync(path.join(runtime, "puddingd.exe"), path.join(appRoot, "bin", "puddingd.exe"));
+    for (const file of ["puddingd.exe", "mxc_ffi.dll", "mxc.LICENSE"]) {
+      fs.copyFileSync(path.join(runtime, file), path.join(appRoot, "bin", file));
+    }
     if (process.env.PUDDING_WINDOWS_STORE === "1") {
       fs.copyFileSync(path.join(runtime, "StoreUpdateQuery.exe"), path.join(appRoot, "bin", "StoreUpdateQuery.exe"));
       fs.copyFileSync(path.join(runtime, "StoreRestart.node"), path.join(appRoot, "bin", "StoreRestart.node"));

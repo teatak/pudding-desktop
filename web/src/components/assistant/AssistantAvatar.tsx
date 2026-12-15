@@ -16,6 +16,17 @@ export function AssistantAvatar({ appearance = DEFAULT_ASSISTANT_APPEARANCE, cla
   </span>;
 }
 
+export function AssistantComposerAvatar({ appearance, mood = "idle" }: {
+  appearance: AssistantAppearance;
+  mood?: MascotSceneV1AdapterProps["mood"];
+}) {
+  return <span className="pudding-composer-mascot-anchor">
+    <AssistantAvatar appearance={appearance} className="size-full" animated mood={mood}
+      gaze={mood === "error" ? { type: "center" } : undefined}
+      headShakeSignal={mood === "error" ? 1 : 0} />
+  </span>;
+}
+
 export function AssistantIcon({ appearance }: { appearance?: AssistantAppearance }) {
   return <span aria-hidden="true" className="relative flex size-4 shrink-0 items-center justify-center">
     <AssistantAvatar appearance={appearance} className="pointer-events-none absolute size-[22px] -translate-y-0.5" />

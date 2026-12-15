@@ -27,6 +27,28 @@ test('managed daemon gets stdin EOF before any forced termination', async () => 
   assert.deepEqual(calls, ['stdin-end']);
 });
 
+test('the Windows sandbox keeps the normal daemon shutdown grace period', async () => {
+  for (const [platform, arch, trial, expected] of [
+    ['win32', 'x64', '1', 7_000],
+    ['win32', 'x64', '0', 7_000],
+    ['win32', 'arm64', '1', 7_000],
+    ['darwin', 'x64', '1', 7_000],
+  ]) {
+    const child = new EventEmitter();
+    child.exitCode = null;
+    child.signalCode = null;
+    child.stdin = { end() { queueMicrotask(() => { child.exitCode = 0; child.emit('exit', 0); }); } };
+    const delays = [];
+    const context = {
+      daemonProcess: child, process: { platform, arch, env: { PUDDING_WINDOWS_COMMAND_SANDBOX: trial } },
+      setTimeout: (_, ms) => delays.push(ms), clearTimeout() {},
+    };
+    vm.runInNewContext(stopFunction, context);
+    await context.stopManagedDaemonAndWait();
+    assert.deepEqual(delays, [expected]);
+  }
+});
+
 function desktopLifecycle() {
   const calls = [];
   const child = new EventEmitter();

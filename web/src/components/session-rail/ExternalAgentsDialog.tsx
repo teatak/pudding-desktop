@@ -64,6 +64,7 @@ const setupClients = [
   { name: "Codex", icon: codexIcon },
   { name: "Antigravity", icon: antigravityIcon },
 ];
+export const agentSetupClientNames = setupClients.map(({ name }) => name);
 
 function AgentSetupTabs({ enabled }: { enabled: boolean }) {
   const { t } = useI18n();
@@ -146,11 +147,17 @@ function SetupStepper({ step, mcpConnected }: { step: 1 | 2; mcpConnected: boole
   </ol>;
 }
 
-function AgentInvitation({ sessionID, token, replacing, busy }: { sessionID: string; token: string; replacing: boolean; busy: boolean }) {
+function AgentInvitation({ getSessionID, token, replacing, busy }: {
+  getSessionID: () => Promise<string>; token: string; replacing: boolean; busy: boolean;
+}) {
   const { t } = useI18n();
   const client = useQueryClient();
   const { data: offer, mutate: issue, error, isPending } = useMutation({
-    mutationFn: () => createAgentInvite(token, sessionID), networkMode: "always", retry: false, gcTime: 0,
+    mutationFn: async () => {
+      const sessionID = await getSessionID();
+      return { ...await createAgentInvite(token, sessionID), sessionID };
+    },
+    networkMode: "always", retry: false, gcTime: 0,
   });
   const copy = useClipboardCopy();
   const [unavailable, setUnavailable] = useState<"agent.expired" | "agent.redeemed" | null>(null);
@@ -160,14 +167,14 @@ function AgentInvitation({ sessionID, token, replacing, busy }: { sessionID: str
     const unsubscribe = desktopBridge()?.widgetMCP?.onInviteRedeemed(offer.invite, () => {
       window.clearTimeout(timer);
       setUnavailable("agent.redeemed");
-      void client.invalidateQueries({ queryKey: queryKeys.externalAgents(sessionID) });
+      void client.invalidateQueries({ queryKey: queryKeys.externalAgents(offer.sessionID) });
       void client.invalidateQueries({ queryKey: queryKeys.desktopMCPStatus() });
     });
     return () => {
       window.clearTimeout(timer);
       unsubscribe?.();
     };
-  }, [client, offer, sessionID, unavailable]);
+  }, [client, offer, unavailable]);
   const { isSuccess: copied, reset: resetCopy } = copy;
 
   const message = offer && !unavailable ? t("agent.invitation", { code: offer.invite }) : "";
@@ -215,12 +222,31 @@ function AgentInvitation({ sessionID, token, replacing, busy }: { sessionID: str
   </section>;
 }
 
-export function ExternalAgentsDialog({ token, sessionID, onClose }: { token: string; sessionID: string; onClose: () => void }) {
+type ExternalAgentsDialogProps = {
+  token: string;
+  onClose: (createdSessionID?: string) => void;
+} & ({ sessionID: string; createSession?: never } | { sessionID?: never; createSession: () => Promise<string> });
+
+export function ExternalAgentsDialog({ token, sessionID: initialID, createSession, onClose }: ExternalAgentsDialogProps) {
   const { t } = useI18n();
   const client = useQueryClient();
-  const session = useQuery({ queryKey: queryKeys.session(sessionID), queryFn: () => getSession(token, sessionID), networkMode: "always" });
-  const key = queryKeys.externalAgents(sessionID);
-  const bindings = useQuery({ queryKey: key, queryFn: () => listExternalAgents(token, sessionID), networkMode: "always", refetchInterval: 3000 });
+  const [createdID, setCreatedID] = useState<string>();
+  const sessionID = initialID ?? createdID;
+  async function getSessionID() {
+    if (initialID !== undefined) return initialID;
+    if (createdID) return createdID;
+    // Keep the session even if issuing or copying its invitation fails.
+    const id = await createSession();
+    setCreatedID(id);
+    return id;
+  }
+  const session = useQuery({
+    queryKey: queryKeys.session(sessionID ?? ""), queryFn: sessionID ? () => getSession(token, sessionID) : skipToken, networkMode: "always",
+  });
+  const key = queryKeys.externalAgents(sessionID ?? "");
+  const bindings = useQuery({
+    queryKey: key, queryFn: sessionID ? () => listExternalAgents(token, sessionID) : skipToken, networkMode: "always", refetchInterval: 3000,
+  });
   const bridge = desktopBridge()?.widgetMCP;
   const readConfig = bridge?.config;
   const readStatus = bridge?.status;
@@ -234,39 +260,39 @@ export function ExternalAgentsDialog({ token, sessionID, onClose }: { token: str
   }), [client, onStatusChanged]);
   const revoke = useMutation({
     networkMode: "always",
-    mutationFn: (id: string) => revokeExternalAgent(token, sessionID, id),
+    mutationFn: (id: string) => revokeExternalAgent(token, sessionID!, id),
     onSuccess: () => client.invalidateQueries({ queryKey: key }),
   });
   const agents = (bindings.data?.bindings ?? []).map(agent => ({ ...agent, label: formatExternalAgentDisplayName(agent.name, agent.title) }));
   const running = useOverlayStore(state => !!session.data && isSessionTurnRunning(session.data, state.runningTurns, state.turnPhases));
   const statusReady = !readStatus || mcpStatus.isFetched;
-  const ready = !!(bindings.data && session.data && statusReady);
+  const ready = statusReady && (!initialID || !!(bindings.data && session.data));
   const hasBound = agents.length > 0 || (mcpStatus.data?.hasBound ?? false);
   const connectedCount = mcpStatus.data?.connectedCount ?? 0;
   const mcpConnected = connectedCount > 0;
   const firstTimeMode = !!readConfig && !hasBound;
 
   const [manualStep, setManualStep] = useState<1 | 2 | null>(null);
-  const prevStateRef = useRef<{ sessionID: string; connectedCount: number } | null>(null);
+  const prevStateRef = useRef<{ initialID?: string; connectedCount: number } | null>(null);
   useEffect(() => {
     if (!statusReady) return;
     const previous = prevStateRef.current;
-    prevStateRef.current = { sessionID, connectedCount };
-    if (!previous || previous.sessionID !== sessionID) {
+    prevStateRef.current = { initialID, connectedCount };
+    if (!previous || previous.initialID !== initialID) {
       setManualStep(null);
       return;
     }
     if (firstTimeMode && connectedCount > previous.connectedCount) setManualStep(2);
-  }, [connectedCount, firstTimeMode, sessionID, statusReady]);
+  }, [connectedCount, firstTimeMode, initialID, statusReady]);
   const step: 1 | 2 = manualStep ?? (mcpConnected ? 2 : 1);
   const error = session.error || bindings.error || revoke.error || mcpStatus.error;
 
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+  return <Dialog open onOpenChange={open => { if (!open) onClose(createdID); }}>
     <DialogContent className="max-h-[85dvh] overflow-x-hidden overflow-y-auto sm:max-w-lg">
       <DialogHeader className="min-w-0 pr-6">
-        <DialogTitle>{t(agents.length ? "agent.manage" : "agent.connect")}</DialogTitle>
+        <DialogTitle>{t(agents.length ? "agent.manage" : initialID ? "agent.connect" : "agent.connectExternal")}</DialogTitle>
         <DialogDescription className="break-words">
-          {session.data && t("agent.access", { title: session.data.title || t("session.untitled") })}
+          {!sessionID ? t("agent.newSessionAccess") : session.data && t("agent.access", { title: session.data.title || t("session.untitled") })}
         </DialogDescription>
       </DialogHeader>
 
@@ -303,7 +329,7 @@ export function ExternalAgentsDialog({ token, sessionID, onClose }: { token: str
       )}
 
       {ready && (!firstTimeMode || step === 2) && (
-        <AgentInvitation key={sessionID} sessionID={sessionID} token={token} replacing={agents.length > 0} busy={agents.length > 0 && running} />
+        <AgentInvitation key={initialID} getSessionID={getSessionID} token={token} replacing={agents.length > 0} busy={agents.length > 0 && running} />
       )}
 
       {ready && firstTimeMode && step === 2 && (

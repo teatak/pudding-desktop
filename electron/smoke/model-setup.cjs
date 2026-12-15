@@ -4,6 +4,7 @@ const http = require('node:http');
 module.exports = async ({api, js, waitFor, click, clickElement, clickText, input, check, screenshot, window, home}) => {
   const q = JSON.stringify;
   const stage = '.pudding-draft-stage';
+  const heading = stage + ' h1';
   const grid = '.pudding-draft-preset-grid';
   const connect = '[data-draft-action="create-agent-session"]';
   const modal = '[role="dialog"]';
@@ -31,20 +32,26 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
     for (const [width, height] of [[1440, 900], [900, 640]]) {
       window.setContentSize(width, height);
       await waitFor(() => js('innerWidth === ' + width), 'window resized');
-      const geometry = await js('(() => { const h=document.querySelector(".pudding-draft-heading").getBoundingClientRect(); const g=document.querySelector(' + q(grid) + ').getBoundingClientRect(); return {top:h.top,bottom:g.bottom,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelector(' + q(grid) + ').children.length}; })()');
+      const geometry = await js(`(() => {
+        const title = document.querySelector(${q(heading)}).getBoundingClientRect();
+        const presets = document.querySelector(${q(grid)});
+        return {top:title.top, bottom:presets.getBoundingClientRect().bottom, height:innerHeight,
+          overflow:document.documentElement.scrollWidth>innerWidth, count:presets.children.length};
+      })()`);
       assert.ok(geometry.top >= 46 && geometry.bottom <= geometry.height);
       assert.equal(geometry.overflow, false);
       assert.ok(geometry.count > 1);
       assert.ok(await js(`(() => {
-        const header = document.querySelector('[data-chat-pane-role="primary"] .pudding-chat-pane-header').getBoundingClientRect();
+        const title = document.querySelector(${q(heading)}).getBoundingClientRect();
         const action = document.querySelector(${q(connect)}).getBoundingClientRect();
         const presets = document.querySelector(${q(grid)}).getBoundingClientRect();
         const box = document.querySelector(${q(textarea)}).closest('.pudding-chat-column').getBoundingClientRect();
-        const edge = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--workspace-toggle-right'));
+        const bottomInset = parseFloat(getComputedStyle(document.documentElement).fontSize);
         return presets.bottom <= box.top && box.bottom <= innerHeight &&
-          action.width > 0 && action.height > 0 && action.top >= header.top && action.bottom <= header.bottom &&
-          Math.abs(innerWidth - action.right - edge) < 1;
-      })()`), 'presets, editable composer and top-right agent entry are all visible');
+          Math.abs(innerHeight - box.bottom - bottomInset) < 1 &&
+          action.width > 0 && action.height > 0 && action.top >= title.bottom && action.bottom < presets.top &&
+          Math.abs(action.left - presets.left) < 1 && Math.abs(action.right - presets.right) < 1;
+      })()`), 'agent entry spans the width above the provider grid and the composer stays at the bottom');
       await capture('model-setup-' + theme + '-' + width);
     }
   }
@@ -52,9 +59,12 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
   for (const locale of ['en', 'zh-TW', 'zh-CN']) {
     await js("import('/src/i18n/index.ts').then(m=>m.setLocale(" + q(locale) + '))');
     const title = await label('session.create');
-    await waitFor(() => js('document.querySelector(".pudding-draft-heading")?.textContent === ' + q(title)), locale + ' setup title');
-    assert.equal(await js('document.querySelector(' + q(connect) + ').textContent'), '');
-    assert.equal(await js('document.querySelector(' + q(connect) + ').getAttribute("aria-label")'), await label('agent.connect'));
+    await waitFor(() => js('document.querySelector(' + q(heading) + ')?.textContent === ' + q(title)), locale + ' setup title');
+    const action = await label('agent.connectExternal');
+    const hint = await label('agent.connectExternalHint');
+    const text = await js('document.querySelector(' + q(connect) + ').innerText');
+    assert.ok(text.includes(action) && text.includes(hint));
+    assert.equal(await js('document.querySelector(' + q(connect) + ').getAttribute("aria-label")'), action);
   }
   window.setContentSize(1200, 820);
   await js("window.puddingElectronTheme.setTheme('light')");
@@ -73,13 +83,19 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
   const openWizard = async () => {
     const previous = new Set((await sessions()).map(s => s.id));
     await click(connect);
-    await waitFor(() => js(`!!document.querySelector(${q(modal)}) && !!document.querySelector(${q(editor)})`), 'wizard over ordinary composer');
-    const id = await js('new URL(location.href).searchParams.get("session")');
+    await waitFor(() => js(`!!document.querySelector(${q(modal)}) && !!document.querySelector(${q(textarea)})`), 'wizard over the new chat draft');
+    assert.equal(await js('new URL(location.href).searchParams.get("session")'), null);
+    assert.deepEqual(new Set((await sessions()).map(s => s.id)), previous);
+    return previous;
+  };
+  const createdSession = async previous => {
     const created = (await sessions()).filter(s => !previous.has(s.id));
     assert.equal(created.length, 1);
-    assert.equal(created[0].id, id);
-    assert.ok(await js(`!!document.querySelector(${q('[data-session-id="' + id + '"] [data-composer-text-input]')})`));
     return created[0];
+  };
+  const enterCreatedSession = async id => {
+    await closeWizard();
+    await waitFor(() => js(`new URL(location.href).searchParams.get("session") === ${q(id)} && !!document.querySelector('[data-session-id="${id}"] [data-composer-text-input]')`), 'invited conversation opens with its composer');
   };
   const reopenWizard = async id => {
     await click('[data-toolbar-session-menu=' + q(id) + ']');
@@ -93,29 +109,40 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
     assert.ok(await js('document.querySelector(' + q(stage + ' button[type="submit"]') + ').disabled'));
     await enter();
     assert.deepEqual((await sessions()).map(s => s.id), initialIDs);
-    noModelSession = await openWizard();
-    const {id, provider, model} = noModelSession;
-    assert.equal(provider, '');
-    assert.equal(model, '');
+    await openWizard();
     await waitFor(() => js(`!!document.querySelector('${modal} [role="tablist"]')`), 'client setup ready');
     await capture('agent-wizard-without-model');
+    const config = modal + ' [role="tabpanel"][data-state="active"]';
+    await js('void (navigator.clipboard.writeText = async text => { window.copiedAgentConfig = text; })');
+    await click(config + ' button');
+    await waitFor(() => js('Boolean(window.copiedAgentConfig)'), 'client configuration copied');
+    assert.equal(await js('delete navigator.clipboard.writeText; window.copiedAgentConfig'), await js('document.querySelector(' + q(config + ' code') + ').textContent'));
     await closeWizard();
-    assert.equal(await js('new URL(location.href).searchParams.get("session")'), id);
-    await capture('agent-session-without-model');
-    await input(editor, '稍后选择模型');
-    assert.equal(await js(`document.querySelector(${q(editor)}).value`), '稍后选择模型');
-    await reopenWizard(id);
+    assert.deepEqual((await sessions()).map(s => s.id), initialIDs);
+    assert.equal(await js('document.querySelector(' + q(textarea) + ').value'), draftText);
+    check('copying MCP configuration and closing setup leaves the new draft intact without creating a session');
+    const previous = await openWizard();
     await clickText(await label('agent.nextStep'), modal + ' button');
     const invite = modal + ' button[aria-label=' + q(await label('agent.invite')) + ']';
     await waitFor(() => js('document.querySelector(' + q(invite) + ')?.disabled === false'), 'one-time invite available');
     // Read the invitation as the user would paste it, keeping the system clipboard untouched.
     await js('void (navigator.clipboard.writeText = async text => { window.copiedAgentInvite = text; })');
-    assert.equal((await sessions()).length, initialIDs.length + 1);
+    assert.equal((await sessions()).length, initialIDs.length);
     await click(invite);
     await waitFor(() => js('Boolean(window.copiedAgentInvite)'), 'invitation copied');
     const message = await js('delete navigator.clipboard.writeText; window.copiedAgentInvite');
     const [before, after] = (await label('agent.invitation')).split('{code}');
     assert.ok(message.startsWith(before) && message.endsWith(after));
+    assert.equal((await sessions()).length, initialIDs.length + 1);
+    noModelSession = await createdSession(previous);
+    const {id, provider, model} = noModelSession;
+    assert.equal(provider, '');
+    assert.equal(model, '');
+    await enterCreatedSession(id);
+    await capture('agent-session-without-model');
+    await input(editor, '稍后选择模型');
+    assert.equal(await js(`document.querySelector(${q(editor)}).value`), '稍后选择模型');
+    await reopenWizard(id);
     assert.equal((await sessions()).length, initialIDs.length + 1);
     await closeWizard();
     const agent = require('./fixtures/session-mcp-client.cjs')(home);
@@ -163,10 +190,14 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
     assert.equal(await js('document.querySelector(' + q(textarea) + ').value'), draftText);
     await input(textarea, '');
     await capture('agent-entry-with-model');
-    const previous = new Set((await sessions()).map(session => session.id));
-    const created = await openWizard();
-    assert.equal(created.provider, saved.id);
-    assert.equal(created.model, saved.models[0].id);
+    assert.ok(await js(`(() => {
+      const title = document.querySelector(${q(heading)}).getBoundingClientRect();
+      const action = document.querySelector(${q(connect)}).getBoundingClientRect();
+      const box = document.querySelector(${q(textarea)}).getBoundingClientRect();
+      return action.top > title.bottom && action.bottom < box.top &&
+        Math.abs(action.left + action.right - title.left - title.right) < 1;
+    })()`), 'configured draft shows a centered agent entry between the welcome and input');
+    const previous = await openWizard();
     const invite = modal + ' button[aria-label=' + q(await label('agent.invite')) + ']';
     await waitFor(() => js('document.querySelector(' + q(invite) + ')?.disabled === false'), 'invite with model configured');
     await capture('agent-wizard-with-model');
@@ -186,12 +217,14 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
     await click(invite);
     const retry = modal + ' button[aria-label=' + q(await label('common.retry')) + ']';
     await waitFor(() => js('!!document.querySelector(' + q(retry) + ')'), 'retry failed invitation');
+    const created = await createdSession(previous);
+    assert.equal(created.provider, saved.id);
+    assert.equal(created.model, saved.models[0].id);
     await click(retry);
     await waitFor(() => js('Boolean(window.copiedAgentInvite)'), 'retried invitation copied');
     await js('delete navigator.clipboard.writeText');
     assert.equal((await sessions()).length, previous.size + 1);
-    await closeWizard();
-    await waitFor(() => js('new URL(location.href).searchParams.get("session") === ' + q(created.id)), 'retry keeps the same session');
+    await enterCreatedSession(created.id);
     await capture('agent-session-with-model');
     await input(editor, '可以在这里继续对话');
     assert.equal(await js(`document.querySelector(${q(editor)}).value`), '可以在这里继续对话');
@@ -232,17 +265,26 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
     try {
       await api('/providers/' + encodeURIComponent(restored.id), 'PATCH', {baseURL: 'http://127.0.0.1:' + provider.address().port + '/v1'});
       const existing = new Set((await sessions()).map(session => session.id));
+      const composerPosition = () => js(`(() => {
+        const { left, right, bottom } = document.querySelector(${q(editor)}).getBoundingClientRect();
+        return { left, right, bottom };
+      })()`);
+      const draftPosition = await composerPosition();
       await enter();
       await waitFor(async () => (await sessions()).some(session => !existing.has(session.id)), 'Enter creates chat');
       const added = (await sessions()).filter(session => !existing.has(session.id));
       assert.equal(added.length, 1);
       assert.equal(added[0].provider, restored.id);
       await waitFor(async () => (await api('/sessions/' + added[0].id + '/turns')).turns.some(turn => turn.status === 'completed' && turn.messages.some(m => m.role === 'user' && m.text === text)), 'ordinary first turn');
+      await waitFor(() => js(`!!document.querySelector('[data-session-id="${added[0].id}"] [data-composer-text-input]')`), 'first conversation composer');
+      assert.deepEqual(await composerPosition(), draftPosition, 'sending the first message keeps the input in place');
       check('Enter sends the retained draft in an ordinary conversation using the selected model');
 
       const scope = '/sessions/' + noModelSession.id;
       await js(`import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{session:${q(noModelSession.id)}}}))`);
-      const picker = '[data-session-id=' + q(noModelSession.id) + '] button[aria-label=' +
+      const sessionSelector = '[data-session-id=' + q(noModelSession.id) + ']';
+      await click(sessionSelector + ' [data-external-agent-unlock]');
+      const picker = sessionSelector + ' button[aria-label=' +
         q(await label('session.model') + ': ' + await label('picker.selectModel')) + ']';
       await waitFor(() => js(`!!document.querySelector(${q(picker)})`), 'model picker in the originally model-free conversation');
       await click(picker);

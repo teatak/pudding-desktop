@@ -2,7 +2,7 @@ import { useComposerDrop, type DroppedFilesBatch } from "@/hooks/useComposerDrop
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUp, Cable, Upload, X } from "@/components/icons";
+import { ArrowRight, ArrowUp, Cable, Upload, X } from "@/components/icons";
 import {
   useCallback,
   useEffect,
@@ -37,10 +37,13 @@ import {
   type ProviderProfile,
   type Session,
 } from "@/api/client";
+import type { AssistantAppearance } from "@/api/assistant";
 import { queryKeys } from "@/api/queryKeys";
 import { studioKeys, listStudioItems } from "@/studio/client";
 import { deliverUserMessage } from "@/lib/messageDelivery";
+import { AssistantComposerAvatar } from "@/components/assistant/AssistantAvatar";
 import { ChatColumn } from "@/components/ChatColumn";
+import { ChatWelcome, ChatWelcomePrompt } from "@/components/ChatWelcome";
 import { ComposerAddButton } from "@/components/ComposerAddMenu";
 import { ComposerSeasonalDecor } from "@/components/ComposerSeasonalDecor";
 import {
@@ -62,7 +65,7 @@ import type { ApprovalMode, ApprovalModel } from "@/contracts/api";
 import { DraftProjectName, ApprovalModePicker, SessionApprovalPicker } from "@/components/ProjectComposerControls";
 import { resolveReasoningEffortForSelection } from "@/lib/reasoningEffort";
 import { AppTooltip } from "@/components/AppTooltip";
-import { ShellActionButton } from "@/components/ShellActionButton";
+import { agentSetupClientNames, ExternalAgentsDialog } from "@/components/session-rail/ExternalAgentsDialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -123,7 +126,7 @@ export function draftModelStatus(catalog: ReturnType<typeof useModelCatalog>, va
   return "unavailable";
 }
 
-export function canCreateExternalAgentSession(
+function canCreateExternalAgentSession(
   capabilities: { configuration: boolean; sessionManagement: boolean },
   widgetDraft?: string,
 ) {
@@ -137,8 +140,10 @@ type DraftApprovalProps = {
   onApprovalModelChange: (model?: ApprovalModel) => void;
 };
 
-export function DraftConversation({ token, projectID, widgetDraft, ...approval }: DraftApprovalProps & {
+export function DraftConversation({ token, projectID, widgetDraft, assistantSetup, onAgentSessionCreated, ...approval }: DraftApprovalProps & {
   token: string; projectID?: string; widgetDraft?: string;
+  assistantSetup?: { title: string; appearance: AssistantAppearance };
+  onAgentSessionCreated?: (id: string) => void;
 }) {
   const { locale, t } = useI18n();
   const capabilities = useClientCapabilities();
@@ -169,7 +174,11 @@ export function DraftConversation({ token, projectID, widgetDraft, ...approval }
   const modelStatus = draftModelStatus(providersQuery, modelValue);
   const draftModelIsValid = modelStatus === "available";
   const composerModelValue = draftModelIsValid ? modelValue : emptyDraftModel;
+  const catalogLoading = modelValue.provider === antigravityProfileID ? providersQuery.localQuery.isFetching
+    : modelValue.provider === codexProfileID ? providersQuery.codex.account.isFetching || providersQuery.codex.models.isFetching
+    : providersQuery.isPending;
   const showPresetSetup = capabilities.configuration && providersQuery.isSuccess && !hasConfiguredModel;
+  const assistantAppearance = showPresetSetup ? assistantSetup?.appearance : undefined;
   const externalAgentAvailable = canCreateExternalAgentSession(capabilities, widgetDraft);
   const userMessagesPending = capabilities.configuration && userMessagesQuery.isPending;
   const starterPrompts = useMemo(
@@ -259,9 +268,39 @@ export function DraftConversation({ token, projectID, widgetDraft, ...approval }
     return <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" />;
   }
 
+  const title = showPresetSetup
+    ? assistantSetup?.title ?? t(externalAgentAvailable ? "session.create" : "draft.setupTitle")
+    : widgetDraft ? t(isNewWidgetDraftTarget(widgetDraft) ? "studio.createWithAI" : "studio.continueTitle")
+    : userMessage?.title || t("draft.title");
+  const description = showPresetSetup
+    ? !externalAgentAvailable && t("draft.setupDescription")
+    : !widgetDraft && (userMessage?.subtitle || userMessage?.link) ? (
+      <span data-user-message-id={userMessage.id}>
+        {userMessage.subtitle}
+        {userMessage.link && (
+          <>
+            {userMessage.subtitle ? " " : null}
+            <a
+              className="text-foreground/75 underline decoration-border underline-offset-4 hover:text-foreground"
+              href={userMessage.link.url}
+              rel="noreferrer noopener"
+              target="_blank"
+              onClick={(event) => {
+                event.preventDefault();
+                void openExternalURL(event.currentTarget.href);
+              }}
+            >
+              {userMessage.link.label}
+            </a>
+          </>
+        )}
+      </span>
+    ) : null;
+
   return (
     <div
       className="pudding-draft-stage relative flex min-h-0 flex-1 flex-col overflow-hidden [&.file-drop-target-active_.pudding-drop-overlay]:opacity-100"
+      data-assistant-appearance={assistantAppearance ? "" : undefined}
       data-file-drop-target={showPresetSetup ? undefined : ""}
       data-pudding-drop-target={showPresetSetup ? undefined : "draft"}
       onDragEnter={showPresetSetup ? undefined : handleDragEnter}
@@ -269,105 +308,63 @@ export function DraftConversation({ token, projectID, widgetDraft, ...approval }
       onDragOver={showPresetSetup ? undefined : handleDragOver}
       onDrop={showPresetSetup ? undefined : handleDrop}
     >
-      <div className="pudding-draft-body">
-        <div className="pudding-draft-title" aria-busy={!showPresetSetup && userMessagesPending}>
-          {showPresetSetup ? (
-            <h1 className="pudding-draft-heading">{t(externalAgentAvailable ? "session.create" : "draft.setupTitle")}</h1>
-          ) : userMessagesPending ? (
-            <Skeleton className="h-8 w-72 max-w-[60vw]" />
-          ) : (
-            <h1 className="pudding-draft-heading">{widgetDraft ? t(isNewWidgetDraftTarget(widgetDraft) ? "studio.createWithAI" : "studio.continueTitle") : userMessage?.title || t("draft.title")}</h1>
-          )}
-        </div>
-        {showPresetSetup && !externalAgentAvailable ? (
-          <div className="pudding-draft-subtitle-slot">
-            <p className="pudding-draft-subtitle">{t("draft.setupDescription")}</p>
-          </div>
-        ) : !showPresetSetup && !widgetDraft && (userMessage?.subtitle || userMessage?.link) ? (
-          <div className="pudding-draft-subtitle-slot">
-            <p className="pudding-draft-subtitle" data-user-message-id={userMessage?.id}>
-              {userMessage?.subtitle}
-              {userMessage?.link ? (
-                <>
-                  {userMessage.subtitle ? " " : null}
-                  <a
-                    className="text-foreground/75 underline decoration-border underline-offset-4 hover:text-foreground"
-                    href={userMessage.link.url}
-                    rel="noreferrer noopener"
-                    target="_blank"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void openExternalURL(event.currentTarget.href);
-                    }}
-                  >
-                    {userMessage.link.label}
-                  </a>
-                </>
-              ) : null}
-            </p>
+      <ChatWelcome heading="h1" title={title} loading={!showPresetSetup && userMessagesPending} description={description}>
+        {capabilities.configuration && !widgetDraft && !showPresetSetup && (starterPromptsQuery.isPending || starterPrompts.length > 0) ? (
+          <div aria-busy={starterPromptsQuery.isPending} className="mt-6 flex flex-wrap justify-center gap-2">
+            {starterPromptsQuery.isPending ? (
+              <>
+                <Skeleton aria-hidden="true" className="h-7 w-44 rounded-full" />
+                <Skeleton aria-hidden="true" className="h-7 w-36 rounded-full" />
+                <Skeleton aria-hidden="true" className="h-7 w-52 rounded-full" />
+              </>
+            ) : starterPrompts.map((item, index) => (
+              <ChatWelcomePrompt key={item.id} onClick={() => setQuickSubmit({ id: Date.now() + index, text: item.prompt })}>
+                {item.label}
+              </ChatWelcomePrompt>
+            ))}
           </div>
         ) : null}
-        <div className={cn(
-          "pudding-draft-stack",
-          showPresetSetup && "pudding-draft-stack-with-setup",
-          !showPresetSetup && !widgetDraft && "pudding-draft-stack-with-greeting",
-        )}>
-          {capabilities.configuration ? (
-            <DraftPresetSetup
-              visible={showPresetSetup}
-              profiles={profiles.flatMap(profile => profile.configuration ? [profile.configuration] : [])}
-              presets={getOrderedProviderPresets(locale)}
-              token={token}
-              onCreated={(profile, model) => {
-                setModelValue({ provider: profile.id, model });
-              }}
-            />
-          ) : null}
-          {(!showPresetSetup || !widgetDraft) && (
-            <DraftComposer
-              {...approval}
-              key={draftKey}
-              draftKey={draftKey}
-              widgetDraft={widgetDraft}
-              droppedFiles={droppedFiles}
-              quickSubmit={quickSubmit}
-              projectID={projectID}
-              token={token}
-              needsModelSetup={showPresetSetup}
-              modelReady={draftModelIsValid}
-              modelValue={composerModelValue}
-              onModelValueChange={setModelValue}
-            />
-          )}
-          {capabilities.configuration && !widgetDraft && !showPresetSetup && (starterPromptsQuery.isPending || starterPrompts.length > 0) ? (
-            <ChatColumn
-              aria-busy={starterPromptsQuery.isPending}
-              className="pudding-draft-suggestions mt-8 flex flex-wrap items-center justify-center gap-2 px-2"
-            >
-              {starterPromptsQuery.isPending ? (
-                <>
-                  <Skeleton aria-hidden="true" className="h-8 w-44 rounded-full" />
-                  <Skeleton aria-hidden="true" className="h-8 w-36 rounded-full" />
-                  <Skeleton aria-hidden="true" className="h-8 w-52 rounded-full" />
-                </>
-              ) : (
-                starterPrompts.map((item, index) => {
-                  return (
-                    <button
-                      key={item.id}
-                      className="rounded-full border border-input bg-background px-4 py-1.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground"
-                      type="button"
-                      onClick={() => setQuickSubmit({ id: Date.now() + index, text: item.prompt })}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })
-              )}
-            </ChatColumn>
-          ) : null}
-        </div>
-      </div>
+        {externalAgentAvailable && onAgentSessionCreated && (
+          <NewAgentSessionButton
+            token={token}
+            projectID={projectID}
+            approvalMode={approval.approvalMode}
+            approvalModel={approval.approvalModel}
+            modelValue={composerModelValue}
+            loading={modelStatus === "pending" && catalogLoading}
+            showPresetSetup={showPresetSetup}
+            onCreated={onAgentSessionCreated}
+          />
+        )}
+        {capabilities.configuration ? (
+          <DraftPresetSetup
+            visible={showPresetSetup}
+            profiles={profiles.flatMap(profile => profile.configuration ? [profile.configuration] : [])}
+            presets={getOrderedProviderPresets(locale)}
+            token={token}
+            onCreated={(profile, model) => {
+              setModelValue({ provider: profile.id, model });
+            }}
+          />
+        ) : null}
+      </ChatWelcome>
+      {(!showPresetSetup || !widgetDraft) && (
+        <DraftComposer
+          {...approval}
+          key={draftKey}
+          draftKey={draftKey}
+          widgetDraft={widgetDraft}
+          droppedFiles={droppedFiles}
+          quickSubmit={quickSubmit}
+          projectID={projectID}
+          token={token}
+          needsModelSetup={showPresetSetup}
+          assistantAppearance={assistantAppearance}
+          modelReady={draftModelIsValid}
+          modelValue={composerModelValue}
+          onModelValueChange={setModelValue}
+        />
+      )}
       {!showPresetSetup ? <DraftDropOverlay active={dragActive} /> : null}
     </div>
   );
@@ -440,82 +437,72 @@ export async function submitDraftConversation({
   return created;
 }
 
-export function NewAgentSessionButton({ token, projectID, approvalMode, approvalModel, onCreated }: {
+function NewAgentSessionButton({ token, projectID, approvalMode, approvalModel, modelValue, loading, showPresetSetup, onCreated }: {
   approvalMode: ApprovalMode;
   approvalModel?: ApprovalModel;
-  token: string;
-  projectID?: string;
-  onCreated: (id: string) => void | Promise<void>;
-}) {
-  const { t } = useI18n();
-  const modelValue = useDraftStore((state) => state.model);
-  const providersQuery = useModelCatalog(token, true);
-  const modelStatus = draftModelStatus(providersQuery, modelValue);
-  const resolvedModel = modelStatus === "available" ? modelValue : emptyDraftModel;
-  let catalogLoading = providersQuery.isPending;
-  if (modelValue.provider === antigravityProfileID) {
-    catalogLoading = providersQuery.localQuery.isFetching;
-  } else if (modelValue.provider === codexProfileID) {
-    catalogLoading = providersQuery.codex.account.isFetching || providersQuery.codex.models.isFetching;
-  }
-  return (
-    <NewAgentSessionAction
-      approvalMode={approvalMode}
-      approvalModel={approvalModel}
-      key={JSON.stringify([projectID, resolvedModel.provider, resolvedModel.model, approvalMode, approvalModel])}
-      token={token}
-      projectID={projectID}
-      modelValue={resolvedModel}
-      loading={modelStatus === "pending" && catalogLoading}
-      label={t("agent.connect")}
-      onCreated={onCreated}
-    />
-  );
-}
-
-function NewAgentSessionAction({ token, projectID, approvalMode, approvalModel, modelValue, loading, label, onCreated }: {
-  approvalMode: ApprovalMode;
-  approvalModel?: ApprovalModel;
-  token: string;
-  projectID?: string;
   modelValue: DraftModelValue;
   loading: boolean;
-  label: string;
-  onCreated: (id: string) => void | Promise<void>;
+  token: string;
+  projectID?: string;
+  showPresetSetup: boolean;
+  onCreated: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const client = useQueryClient();
-  const [requestID] = useState(newClientID);
-  const create = useMutation({
-    mutationFn: () => {
-      const { provider, model } = modelValue;
-      return provider && model
-        ? createSession(token, { clientRequestID: requestID, projectID, approvalMode, approvalModel, provider, model })
-        : createSession(token, { clientRequestID: requestID, projectID, approvalMode, approvalModel, externalAgent: true });
-    },
-    onSuccess: async (created) => {
-      cacheCreatedSession(client, created);
-      client.setQueryData(queryKeys.session(created.id), created);
-      void client.invalidateQueries({ queryKey: queryKeys.sessions(), exact: true });
-      if (projectID) void client.invalidateQueries({ queryKey: queryKeys.projects() });
-      await onCreated(created.id);
-    },
-    onError: (error) => toast.error(error.message),
-  });
-  return (
-    <AppTooltip content={label}>
-      <ShellActionButton
+  const [request, setRequest] = useState<Parameters<typeof createSession>[1]>();
+
+  function openSetup() {
+    const input = { clientRequestID: newClientID(), projectID, approvalMode, approvalModel };
+    const { provider, model } = modelValue;
+    setRequest(provider && model
+      ? { ...input, provider, model }
+      : { ...input, externalAgent: true });
+  }
+
+  return <>
+    <div className={showPresetSetup ? "mt-5" : "mt-8 flex flex-col items-center gap-2"}>
+      <Button
+        type="button"
         data-draft-action="create-agent-session"
-        aria-label={label}
+        aria-label={t("agent.connectExternal")}
+        aria-description={showPresetSetup ? t("agent.connectExternalHint") : undefined}
         aria-haspopup="dialog"
-        disabled={loading || create.isPending}
-        className="pudding-toolbar-icon-button"
-        size="icon-sm"
-        onClick={() => create.mutate()}
+        disabled={loading}
+        variant={showPresetSetup ? "outline" : "secondary"}
+        className={showPresetSetup
+          ? "h-auto w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left whitespace-normal"
+          : "h-auto min-h-9 max-w-full gap-2 rounded-full px-4 py-1.5 whitespace-normal"}
+        onClick={openSetup}
       >
-        {create.isPending ? <Spinner /> : <Cable />}
-      </ShellActionButton>
-    </AppTooltip>
-  );
+        {showPresetSetup ? <>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"><Cable className="size-4.5" /></span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span>{t("agent.connectExternal")}</span>
+            <span className="text-xs font-normal text-muted-foreground">{t("agent.connectExternalHint")}</span>
+          </span>
+          <ArrowRight className="text-muted-foreground" />
+        </> : <><Cable />{t("agent.connectExternal")}</>}
+      </Button>
+      {!showPresetSetup && (
+        <span className="text-center text-xs text-muted-foreground">{agentSetupClientNames.join(t("agent.clientSeparator"))}</span>
+      )}
+    </div>
+    {request && <ExternalAgentsDialog
+      token={token}
+      createSession={async () => {
+        const created = await createSession(token, request);
+        cacheCreatedSession(client, created);
+        client.setQueryData(queryKeys.session(created.id), created);
+        void client.invalidateQueries({ queryKey: queryKeys.sessions(), exact: true });
+        if (projectID) void client.invalidateQueries({ queryKey: queryKeys.projects() });
+        return created.id;
+      }}
+      onClose={(sessionID) => {
+        setRequest(undefined);
+        if (sessionID) onCreated(sessionID);
+      }}
+    />}
+  </>;
 }
 
 function DraftPresetSetup({
@@ -536,7 +523,7 @@ function DraftPresetSetup({
   const { t } = useI18n();
 
   return (
-    <div className={cn("pudding-draft-preset-panel", !visible && "hidden")}>
+    <div className={visible ? "mt-6" : "hidden"}>
       {visible && <h2 className="mb-2 text-sm font-medium">{t("draft.modelProviders")}</h2>}
       {visible ? <ProviderPresetGrid className="pudding-draft-preset-grid" presets={presets} onSelect={setSelected}>
         <ProviderCustomCard onSelect={() => setCustomOpen(true)} />
@@ -584,6 +571,7 @@ function DraftComposer({
   quickSubmit,
   projectID,
   needsModelSetup,
+  assistantAppearance,
   modelReady,
   modelValue,
   onModelValueChange,
@@ -595,6 +583,7 @@ function DraftComposer({
   quickSubmit: QuickSubmit | null;
   projectID?: string;
   needsModelSetup: boolean;
+  assistantAppearance?: AssistantAppearance;
   modelReady: boolean;
   modelValue: DraftModelValue;
   onModelValueChange: (model: DraftModelValue) => void;
@@ -1261,7 +1250,7 @@ function DraftComposer({
 
   return (
     <>
-      <form className="relative shrink-0" onSubmit={form.handleSubmit(submitDraft)}>
+      <form className="relative shrink-0 pb-4" onSubmit={form.handleSubmit(submitDraft)}>
         <ChatColumn>
           <div ref={selectionGuardRef} className="relative">
             {mentionMenuOpen ? (
@@ -1416,6 +1405,7 @@ function DraftComposer({
               </Tooltip>
             </div>
           </div>
+          {assistantAppearance ? <AssistantComposerAvatar appearance={assistantAppearance} /> : null}
           </div>
         </ChatColumn>
       </form>

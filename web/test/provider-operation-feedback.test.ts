@@ -636,28 +636,51 @@ test("a late voice approval response cannot grant full access to another project
   assert.deepEqual(approvalModes, ["auto", "auto"]);
 });
 
-test("connecting an Agent waits for the remembered model and creates the session with that model", async (t) => {
-  const { NewAgentSessionButton } = await server.ssrLoadModule("/src/components/DraftConversation.tsx");
+test("connecting an Agent waits for the remembered model and creates a session only when copying an invite", async (t) => {
+  const { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } = await import("@tanstack/react-router");
+  const { DraftConversation } = await server.ssrLoadModule("/src/components/DraftConversation.tsx");
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { studioKeys } = await server.ssrLoadModule("/src/studio/client.ts");
   const { useDraftStore } = await server.ssrLoadModule("/src/state/draftStore.ts");
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  client.setQueryData(queryKeys.starterPrompts(), { items: [] });
+  client.setQueryData(queryKeys.userMessages(), { items: [] });
+  client.setQueryData(queryKeys.plugins(), { plugins: [] });
+  client.setQueryData(queryKeys.skills(), { skills: [] });
+  client.setQueryData(studioKeys.all, { items: [] });
   client.setQueryData(queryKeys.providers(), { providers: [] });
   client.setQueryData(queryKeys.codexAccount(), { installed: false, active: "", accounts: [] });
   const model = { provider: "local_agent:antigravity", model: "flash" };
-  const previous = useDraftStore.getState().model;
+  const previous = useDraftStore.getState();
   useDraftStore.setState({ model });
+  const previousBridge = window.puddingElectronDesktop;
+  Object.assign(window, { puddingElectronDesktop: { widgetMCP: {
+    config: async () => ({ command: "puddingd", args: ["mcp"] }),
+    status: async () => ({ connectedCount: 0, hasBound: true }),
+    onInviteRedeemed: () => () => {},
+  } } });
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => copied.push(text) } });
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   t.after(async () => {
     await act(() => root.unmount());
-    client.clear(); container.remove(); useDraftStore.setState({ model: previous });
+    client.clear(); container.remove(); useDraftStore.setState(previous);
+    window.puddingElectronDesktop = previousBridge;
+    Reflect.deleteProperty(navigator, "clipboard");
   });
   let finishCatalog: (response: Response) => void;
   let created: string | undefined;
-  const requests: Array<{ provider?: string; model?: string; externalAgent?: boolean }> = [];
+  const approvalModel = { enabled: true, ...model };
+  const requests: Array<{ provider?: string; model?: string; externalAgent?: boolean; projectID?: string; approvalMode?: string; approvalModel?: typeof approvalModel }> = [];
   t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
     const path = new URL(url, "http://localhost").pathname;
     if (path === "/desktop/local-agent-catalog") return new Promise<Response>(resolve => { finishCatalog = resolve; });
+    if (path === "/projects") return Response.json({ projects: [] });
+    if (path === "/sessions" && init.method !== "POST") return Response.json({ sessions: [] });
+    if (path === "/sessions/connected/mcp-agents") return Response.json(init.method === "POST"
+      ? { invite: "fixture", expiresAt: new Date(Date.now() + 600_000).toISOString() }
+      : { bindings: [] });
     assert.equal(path, "/sessions");
     assert.equal(init.method, "POST");
     requests.push(JSON.parse(String(init.body)));
@@ -665,9 +688,13 @@ test("connecting an Agent waits for the remembered model and creates the session
     return Response.json({ id: "connected", title: "", ...model, activeMode: "chat", modeLease: "none", approvalMode: "auto",
       pinned: false, pinnedOrder: 0, running: false, backgroundProcessCount: 0, createdAt: now, updatedAt: now, lastActivityAt: now });
   });
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
   await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
-    createElement(NewAgentSessionButton, { token: "test", approvalMode: "auto", onCreated: (id: string) => { created = id; } })))));
+    createElement(RouterContextProvider, { router }, createElement(DraftConversation, {
+      token: "test", projectID: "project-a", approvalMode: "auto", approvalModel, onAgentSessionCreated: (id: string) => { created = id; },
+    }))))));
   const button = () => container.querySelector<HTMLButtonElement>('[data-draft-action="create-agent-session"]')!;
+  const close = () => document.querySelector<HTMLButtonElement>('[role="dialog"] [data-slot="dialog-close"]')!.click();
   assert.equal(button().disabled, true);
   await act(() => button().click());
   assert.equal(requests.length, 0);
@@ -675,8 +702,22 @@ test("connecting an Agent waits for the remembered model and creates the session
     models: [{ id: model.model, displayName: "Flash", reasoningOptions: [], defaultReasoning: "" }] })); await tick(); });
   assert.equal(button().disabled, false);
   await act(async () => { button().click(); await tick(); });
+  assert.ok(document.querySelector('[role="dialog"]')?.textContent?.includes(translate("agent.newSessionAccess")));
+  await act(close);
+  assert.equal(created, undefined);
+  assert.equal(requests.length, 0);
+  await act(() => button().click());
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>(`[role="dialog"] button[aria-label="${translate("agent.invite")}"]`)!.click();
+    await tick();
+  });
+  assert.deepEqual(copied, [translate("agent.invitation", { code: "fixture" })]);
+  await act(close);
   assert.equal(created, "connected");
   assert.equal(requests.length, 1);
+  assert.equal(requests[0].projectID, "project-a");
+  assert.equal(requests[0].approvalMode, "auto");
+  assert.deepEqual(requests[0].approvalModel, approvalModel);
   assert.equal(requests[0].provider, model.provider);
   assert.equal(requests[0].model, model.model);
   assert.equal(requests[0].externalAgent, undefined);

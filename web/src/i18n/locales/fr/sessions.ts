@@ -1,5 +1,9 @@
 export default {
   "agent.connect": "Connecter un agent",
+  "agent.connectExternal": "Connecter un agent externe",
+  "agent.connectExternalHint": "Utilisez votre agent via MCP sans configurer de modèle dans Pudding.",
+  "agent.clientSeparator": " · ",
+  "agent.newSessionAccess": "« Copier l’invitation » crée une conversation. Une fois connecté, l’agent peut utiliser les outils et les autorisations de cette conversation.",
   "agent.manage": "Gérer l’agent",
   "agent.replace": "Changer d’agent",
   "agent.replaceHint": "Envoyez l’invitation au chat qui prendra le relais. Le chat actuel reste connecté jusqu’à la connexion du nouveau.",

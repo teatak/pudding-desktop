@@ -40,9 +40,24 @@ module.exports = async function ({ api, js, waitFor, click: clickControl, clickT
   assert.equal(await js(`!!document.querySelector('${form}')`), false);
   // No model configured: reuse model setup, never require assistant onboarding.
   assert.equal((await api('/assistant')).assistant.name, '');
+  await waitFor(() => js(`!!document.querySelector('${page} textarea')`), 'assistant model setup composer');
+  assert.ok(await js(`import('/src/i18n/index.ts').then(({translate}) => {
+    const root = document.querySelector('${page}');
+    const greeting = translate('assistant.welcome.title').replace('{name}', translate('assistant.defaultName'));
+    return [...root.querySelectorAll('h1')].some(h => h.textContent === greeting)
+      && [...root.querySelectorAll('h2')].some(h => h.textContent === translate('draft.modelProviders'));
+  })`), 'the assistant greeting accompanies the provider choices');
+  assert.equal(await js(`document.querySelectorAll('${page} form [data-slot="mascot-scene-v1"]').length`), 1);
+  const composerPosition = () => js(`(() => {
+    const { left, right, bottom } = document.querySelector('${page} [data-composer-text-input]').getBoundingClientRect();
+    return { left, right, bottom };
+  })()`);
+  const setupPosition = await composerPosition();
+  await screenshot('assistant-model-setup-light');
   await api('/providers','POST',{id:'assistant-smoke',displayName:'Assistant fixture',protocol:'openai-compatible',baseURL:'http://127.0.0.1:9/v1',apiKey:'fixture',models:[{id:'fixture'},{id:'fixture-second'}]});
   await cache(`client.invalidateQueries({queryKey:['providers']});`);
   await waitFor(() => js(`!!document.querySelector('${page} [data-session-id] [data-conversation-composer] textarea')`), 'bound assistant conversation composer');
+  assert.deepEqual(await composerPosition(), setupPosition, 'configuring the first model keeps the assistant input in place');
   const initial = await api('/assistant');
   assert.equal(initial.assistant.appearance.eyewear,'classic');
   const sessionID = initial.assistant.sessionID;

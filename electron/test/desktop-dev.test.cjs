@@ -113,10 +113,24 @@ test('Windows config uses exe output and only Windows build steps', t => {
   assert.equal(config.env.PUDDING_LANGUAGE_SERVER_GOARCH, 'amd64');
   const calls = [];
   prepareDevelopment(config, (file, args, options) => calls.push({ file, args, options }));
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.ok(calls[0].args.includes('language-servers-ready'));
   assert.ok(calls[1].args.includes(`DAEMON_OUT=${config.daemonBin}`));
   assert.ok(calls.every(call => !['codesign', 'swift', 'bash'].includes(call.file)));
+});
+
+test('Windows dev prepares the matching MXC runtime by default and respects the opt-out', t => {
+  const base = fixture(t);
+  for (const arch of ['x64', 'arm64']) {
+    for (const env of [{}, { PUDDING_WINDOWS_COMMAND_SANDBOX: '1' }, { PUDDING_WINDOWS_COMMAND_SANDBOX: '0' }]) {
+      const config = resolveDevConfig({ ...base, platform: 'win32', arch, env });
+      const destinations = [];
+      prepareDevelopment(config, (_, args) => {
+        if (path.basename(args[0]) === 'prepare-windows-mxc.cjs') destinations.push(args.slice(1));
+      });
+      assert.deepEqual(destinations, env.PUDDING_WINDOWS_COMMAND_SANDBOX === '0' ? [] : [[path.dirname(config.daemonBin), arch]]);
+    }
+  }
 });
 
 test('Windows ARM64 launcher derives the same architecture for daemon and language servers', t => {

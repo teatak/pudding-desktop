@@ -1,5 +1,9 @@
 export default {
   "agent.connect": "에이전트 연결",
+  "agent.connectExternal": "외부 에이전트 연결",
+  "agent.connectExternalHint": "Pudding에서 모델을 설정하지 않고도 MCP로 기존 에이전트를 사용할 수 있습니다.",
+  "agent.clientSeparator": " · ",
+  "agent.newSessionAccess": "‘초대 복사’를 누르면 새 대화가 생성됩니다. 연결된 에이전트는 이 대화의 도구와 권한을 사용할 수 있습니다.",
   "agent.manage": "에이전트 관리",
   "agent.replace": "에이전트 변경",
   "agent.replaceHint": "작업을 이어받을 채팅에 초대를 보내세요. 새 채팅이 연결될 때까지 기존 연결은 유지됩니다.",

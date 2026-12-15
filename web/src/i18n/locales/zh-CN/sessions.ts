@@ -1,5 +1,9 @@
 export default {
   "agent.connect": "连接 Agent",
+  "agent.connectExternal": "连接外部 Agent",
+  "agent.connectExternalHint": "通过 MCP 使用已有的 Agent，无需在 Pudding 中配置模型。",
+  "agent.clientSeparator": " · ",
+  "agent.newSessionAccess": "复制邀请会新建对话，Agent 连接后可使用该对话的工具和权限。",
   "agent.manage": "管理 Agent",
   "agent.replace": "更换 Agent",
   "agent.replaceHint": "复制邀请，发给要接手的聊天。新聊天连接成功后，原绑定才会断开。",
