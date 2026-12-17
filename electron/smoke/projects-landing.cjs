@@ -172,14 +172,45 @@ module.exports = async ({api, js, waitFor, click, clickText, input, check, scree
     assert.deepEqual(contents.split('\n').filter(line => ordered.includes(line)), ordered);
     await click('[data-project-edit]');
     assert.deepEqual(await folderOrder(), ordered);
-    await js(`document.querySelector(${q(folderLabel(extra[0]))}).focus()`);
-    send({type:'keyDown', keyCode:'Tab'});
-    send({type:'keyUp', keyCode:'Tab'});
-    await waitFor(() => js(`document.querySelector(${q(primary)}).matches(':focus-visible')`), 'keyboard focus on the primary action');
-    send({type:'keyDown', keyCode:'Return'});
-    send({type:'char', keyCode:'\r'});
-    send({type:'keyUp', keyCode:'Return'});
-    await waitFor(async () => (await folderOrder())[0] === extra[0], 'keyboard promotion');
+    await js(`Promise.all(document.querySelector('[role="dialog"]').getAnimations().map(a=>a.finished))`);
+    // Promote the second folder, then switch back to the original order.
+    const reducedMotion = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+    for (const dir of [extra[1], folder]) {
+      const motion = js(`new Promise(resolve => {
+        const row = document.querySelector(${q(directoryRow(dir))});
+        const frames = [row.getBoundingClientRect()];
+        row.addEventListener('click', async () => {
+          do {
+            await new Promise(requestAnimationFrame);
+            frames.push(row.getBoundingClientRect());
+          } while (frames.length < 3 || row.getAnimations().length);
+          resolve(frames.map(({x,y}) => ({x,y})));
+        }, {once:true, capture:true});
+      })`);
+      await click(directoryRow(dir)+' [data-project-make-primary]');
+      const positions = await motion;
+      assert.equal((await folderOrder())[0], dir);
+      assert.ok(positions.every(p => p.x === positions[0].x), 'promotion stays on the vertical axis');
+      const moved = positions.some(p => p.y < positions[0].y && p.y > positions.at(-1).y);
+      assert.equal(moved, !reducedMotion, 'promotion animates in both directions unless motion is reduced');
+    }
+    assert.deepEqual(await folderOrder(), ordered);
+    check('switching the primary folder back and forth keeps vertical motion and respects reduced motion');
+
+    // The smoke window opens inactive. Chromium hides :focus-visible in a background window.
+    const debug = window.webContents.debugger;
+    debug.attach('1.3');
+    try {
+      await debug.sendCommand('Emulation.setFocusEmulationEnabled', {enabled:true});
+      await js(`document.querySelector(${q(folderLabel(extra[0]))}).focus()`);
+      send({type:'keyDown', keyCode:'Tab'});
+      send({type:'keyUp', keyCode:'Tab'});
+      await waitFor(() => js(`document.querySelector(${q(primary)}).matches(':focus-visible')`), 'keyboard focus on the primary action');
+      send({type:'keyDown', keyCode:'Return'});
+      send({type:'char', keyCode:'\r'});
+      send({type:'keyUp', keyCode:'Return'});
+      await waitFor(async () => (await folderOrder())[0] === extra[0], 'keyboard promotion');
+    } finally { debug.detach(); }
     assert.deepEqual(await folderOrder(), [extra[0], folder, extra[1]]);
     await cancel();
     assert.deepEqual((await api(`/projects/${linked.id}`)).rootDirs, ordered);

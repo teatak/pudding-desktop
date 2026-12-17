@@ -6,6 +6,7 @@ import { useI18n } from "@/i18n";
 import { isReferenceSelectionShortcut, referenceSelectionShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 
 type SelectionAction = { text: string; first: DOMRect; last: DOMRect };
+const THIRD_CLICK_GRACE_MS = 200;
 
 export function TranscriptSelectionAction({ conversationRef, composerRef, onQuote }: {
   conversationRef: RefObject<HTMLDivElement | null>;
@@ -14,54 +15,85 @@ export function TranscriptSelectionAction({ conversationRef, composerRef, onQuot
 }) {
   const { t } = useI18n();
   const [action, setAction] = useState<SelectionAction>();
+  const [waitingForThirdClick, setWaitingForThirdClick] = useState(false);
   const columnRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const actionRef = useRef<HTMLDivElement>(null);
   const canQuote = useCallback(() => !!composerRef.current?.querySelector("[data-composer-text-input]:enabled"), [composerRef]);
 
   useEffect(() => {
     const conversation = conversationRef.current!;
     let selecting = false;
+    let releaseFrame = 0;
+    let wordTimer = 0;
     const dismiss = () => setAction(undefined);
     const update = () => {
       if (selecting) return;
       const selection = window.getSelection();
       if (selection?.rangeCount !== 1 || selection.isCollapsed || !conversation.contains(selection.anchorNode)) return dismiss();
-      const range = selection.getRangeAt(0);
-      // A reply can contain tool rows between paragraphs. Keep the whole range in one text body.
-      const common = range.commonAncestorContainer;
-      const element = common instanceof Element ? common : common.parentElement;
-      const body = element?.closest("[data-transcript-viewport] [data-transcript-message-text]");
-      if (!body || body.closest("[data-compact-message-id]") || isEditableTarget(document.activeElement) || !canQuote()) return dismiss();
-      const text = selection.toString();
+      const range = selection.getRangeAt(0).cloneRange();
+      const start = range.startContainer;
+      const element = start instanceof Element ? start : start.parentElement;
+      const body = element?.closest("[data-transcript-message-text]");
+      if (!body || body.closest("[data-compact-message-id]") || !body.closest("[data-transcript-viewport]")?.contains(range.endContainer)) return dismiss();
+      if (isEditableTarget(document.activeElement) || !canQuote()) return dismiss();
+      let text = selection.toString();
+      // Chromium can end a triple-click at the start of the next tool row.
+      // Ignore the paragraph break, but reject any actual text outside the body.
+      if (!body.contains(range.endContainer)) {
+        const tail = range.cloneRange();
+        tail.setStartAfter(body);
+        if (tail.toString().trim()) return dismiss();
+        range.setEnd(body, body.childNodes.length);
+        text = text.replace(/\n+$/, "");
+      }
       if (!text.trim()) return dismiss();
       const rects = range.getClientRects();
       if (!rects.length) return dismiss();
       setAction({ text, first: rects[0], last: rects[rects.length - 1] });
     };
-    // Wait for the drag to finish, including when the pointer leaves this pane.
-    const start = (event: PointerEvent) => {
-      if (buttonRef.current?.contains(event.target as Node)) return;
+    const clearPending = () => {
+      window.cancelAnimationFrame(releaseFrame);
+      window.clearTimeout(wordTimer);
+    };
+    const cancel = () => {
+      clearPending();
+      selecting = false;
+      setWaitingForThirdClick(false);
       dismiss();
+    };
+    const start = (event: PointerEvent) => {
+      if (actionRef.current?.contains(event.target as Node)) return;
+      cancel();
       selecting = event.target instanceof Element && conversation.contains(event.target) &&
         !!event.target.closest("[data-transcript-viewport]");
     };
     const finish = () => {
       if (!selecting) return;
-      selecting = false;
-      update();
+      // Chromium still exposes the old selection on pointerup when clicking
+      // inside it. Read once after the mouse's default action has run.
+      releaseFrame = window.requestAnimationFrame(() => {
+        selecting = false;
+        update();
+      });
     };
-    const cancel = () => {
-      selecting = false;
-      dismiss();
+    const deferWord = () => {
+      if (!selecting) return;
+      // A third click selects the paragraph. Defer only the word's button
+      // so the quote shortcut stays available during this interval.
+      setWaitingForThirdClick(true);
+      wordTimer = window.setTimeout(() => setWaitingForThirdClick(false), THIRD_CLICK_GRACE_MS);
     };
     document.addEventListener("pointerdown", start, true);
     document.addEventListener("pointerup", finish, true);
+    document.addEventListener("dblclick", deferWord, true);
     document.addEventListener("pointercancel", cancel, true);
     document.addEventListener("selectionchange", update);
     window.addEventListener("blur", cancel);
     return () => {
+      clearPending();
       document.removeEventListener("pointerdown", start, true);
       document.removeEventListener("pointerup", finish, true);
+      document.removeEventListener("dblclick", deferWord, true);
       document.removeEventListener("pointercancel", cancel, true);
       document.removeEventListener("selectionchange", update);
       window.removeEventListener("blur", cancel);
@@ -97,38 +129,42 @@ export function TranscriptSelectionAction({ conversationRef, composerRef, onQuot
 
   // Stay in the reading column, clear of the toolbar, composer and side panel.
   useLayoutEffect(() => {
-    if (!action) return;
+    if (!action || waitingForThirdClick) return;
     const column = columnRef.current!.getBoundingClientRect();
-    const button = buttonRef.current!;
+    const surface = actionRef.current!;
     const gap = 6;
-    const above = action.first.top - column.top - button.offsetHeight - gap;
+    const above = action.first.top - column.top - surface.offsetHeight - gap;
     const below = action.last.bottom - column.top + gap;
     // Anchor to the highlighted line even when a short quote wraps at the edge.
     const line = above >= gap ? action.first : action.last;
-    const left = line.left + (line.width - button.offsetWidth) / 2 - column.left;
-    const maxTop = column.height - button.offsetHeight - gap;
-    button.style.left = Math.max(0, Math.min(left, column.width - button.offsetWidth)) + "px";
-    button.style.top = Math.max(gap, Math.min(above >= gap ? above : below, maxTop)) + "px";
-  }, [action]);
+    const left = line.left + (line.width - surface.offsetWidth) / 2 - column.left;
+    const maxTop = column.height - surface.offsetHeight - gap;
+    surface.style.left = Math.max(0, Math.min(left, column.width - surface.offsetWidth)) + "px";
+    surface.style.top = Math.max(gap, Math.min(above >= gap ? above : below, maxTop)) + "px";
+  }, [action, waitingForThirdClick]);
 
-  if (!action) return null;
+  if (!action || waitingForThirdClick) return null;
   const shortcut = referenceSelectionShortcut();
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-30 bottom-[var(--pudding-composer-overlay-height)]">
       <ChatColumn innerRef={columnRef} className="relative h-full">
-        <button
-          ref={buttonRef}
-          data-transcript-selection-action
-          type="button"
-          aria-keyshortcuts={shortcut.aria}
-          aria-label={t("project.browserReferenceSelection")}
-          className="pointer-events-auto absolute inline-flex h-8 max-w-full items-center gap-1.5 rounded-md border border-border bg-popover px-3 text-xs font-medium text-popover-foreground shadow-lg hover:bg-interactive-hover"
+        <div
+          ref={actionRef}
+          className="pointer-events-auto absolute inline-flex max-w-full rounded-md border border-border bg-popover text-xs font-medium text-popover-foreground shadow-lg"
           onPointerDown={(event) => event.preventDefault()}
-          onClick={add}
         >
-          <span>{t("project.browserReferenceSelectionShort")}</span>
-          <kbd className={shortcutKeycapClassName}>{shortcut.label}</kbd>
-        </button>
+          <button
+            data-transcript-selection-action
+            type="button"
+            aria-keyshortcuts={shortcut.aria}
+            aria-label={t("project.browserReferenceSelection")}
+            className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-md px-3 hover:bg-interactive-hover"
+            onClick={add}
+          >
+            <span>{t("project.browserReferenceSelectionShort")}</span>
+            <kbd className={shortcutKeycapClassName}>{shortcut.label}</kbd>
+          </button>
+        </div>
       </ChatColumn>
     </div>
   );

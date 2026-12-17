@@ -511,6 +511,15 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
     dockSplitRatioRef.current = dockSplitRatio;
   }, [dockSplitRatio]);
 
+  useLayoutEffect(() => {
+    if (consoleInteracting) return;
+    // 等最终比例写入 DOM 再撤掉拖动宽度。提前测量会短暂恢复旧宽度，
+    // 使浏览器把贴底位置夹回较短的内容。拖回原比例时也要清理。
+    if (agentConsoleRef.current?.style.removeProperty("--agent-console-live-width")) {
+      syncNativeResizeTargets();
+    }
+  }, [consoleInteracting, dockSplitRatio]);
+
   useEffect(
     () => () => {
       dockResizeCleanupRef.current?.();
@@ -667,9 +676,6 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
       }
       cleaned = true;
       window.cancelAnimationFrame(resizeFrame);
-      // 最终比例可能没变，结束时也必须撤销拖动宽度，恢复声明式布局约束。
-      agentConsoleNode.style.removeProperty("--agent-console-live-width");
-      syncNativeResizeTargets();
       resizeShield.remove();
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);

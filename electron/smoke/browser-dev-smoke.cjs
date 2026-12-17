@@ -1152,6 +1152,26 @@ async function checkBrowserActionSafety(tab, baseURL) {
   await guest.executeJavaScript('document.querySelector("#actions").lastElementChild.textContent="Delete certificate";void 0');
   await assert.rejects(click(target.ref),/expired or changed/);
   assert.deepEqual(await guest.executeJavaScript('window.actionHits'),['Create certificate']);
+
+  currentCheck = "a dashboard redraws the same action between observation and click";
+  await seed('<div id="cache"></div>', `
+    window.refreshActions = () => {
+      const html = '<input type="button" value="清理 DNS 缓存"/>';
+      const box = document.getElementById('cache');
+      if (box.innerHTML !== html) box.innerHTML = html;
+    };
+    refreshActions();
+    document.body.onclick = event => actionHits.push([event.target.parentElement.id, event.isTrusted]);
+  `);
+  const cacheButton = (await observe()).elements.find(el=>el.inputType==='button');
+  await guest.executeJavaScript('refreshActions()');
+  const refreshed = await click(cacheButton.ref);
+  assert.notEqual(refreshed.result.ref,cacheButton.ref);
+  await guest.executeJavaScript('refreshActions()');
+  await click(cacheButton.selector);
+  assert.deepEqual(await guest.executeJavaScript('actionHits'),[['cache',true],['cache',true]]);
+
+  currentCheck = "changed action captions and external names";
   await seed('<input id="action" type="button" value="Save draft"><span id="verb">Save draft</span><button id="external" aria-labelledby="verb">✓</button><label for="address">Shipping address</label><input id="address" value="original">');
   const beforeRename = await observe();
   const previous = id => beforeRename.elements.find(el=>el.selector===id).ref;

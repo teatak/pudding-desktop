@@ -331,9 +331,19 @@ function pageTargets() {
     if (contains) matches = matches.filter(el => text(el).includes(contains[3]) && visible(el));
     return matches;
   };
-  const resolve = selector => {
+  const resolve = (selector, {forClick = false} = {}) => {
     if (selector.startsWith('pudding-ref:')) {
-      const saved = state.refs.get(selector), el = saved?.node.deref();
+      const saved = state.refs.get(selector);
+      let el = saved?.node.deref();
+      // A polling page can recreate a button in place. Consume the old ref
+      // once, before pointer movement. Later validation pins the new node.
+      if (forClick && saved?.button && !el?.isConnected) {
+        state.refs.delete(selector);
+        const candidates = query(saved.button.selector);
+        if (candidates.length === 1 && property(candidates[0], 'parentNode') === saved.button.parent.deref()) {
+          el = candidates[0];
+        }
+      }
       if (!el?.isConnected || viewOf(el)?.document !== property(el, 'ownerDocument') || !allRoots().includes(rootOf(el)) || identity(el) !== saved.identity) {
         state.refs.delete(selector);
         throw new Error('target reference expired or changed; observe again');
@@ -448,7 +458,7 @@ function pageTargets() {
       el = el.shadowRoot?.activeElement || el.contentDocument.activeElement;
     return el;
   };
-  return { state, attr, matches, property, viewOf, localRect, editingHost, parent, query, ref, resolve, resolveForWait, resolveAllForWait, bounds, visible, disabled, hit, contains, point, scroll, active, text, ariaName, accessibleName, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation, hasAction };
+  return { state, attr, matches, property, viewOf, localRect, editingHost, parent, query, ref, resolve, resolveForWait, resolveAllForWait, bounds, visible, disabled, hit, contains, point, scroll, active, text, ariaName, accessibleName, actionInput, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation, hasAction };
 }
 
 // The candidate and the currently tracked popup are separate. An action inside

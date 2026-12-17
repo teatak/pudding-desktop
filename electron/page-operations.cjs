@@ -101,14 +101,14 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
   // Repeated rows often share the same name or aria-label. Check each CSS
   // candidate only once per observation, across all reachable roots.
   const uniqueTargets = new Map();
-  const selectorFor = (el, ref) => {
+  const selectorFor = (el, ref, button = false) => {
     const tagName = page.property(el, 'tagName').toLowerCase();
-    const unique = (selector) => {
+    const unique = (selector, target = el) => {
       if (!uniqueTargets.has(selector)) {
         const matches = page.query(selector);
         uniqueTargets.set(selector, matches.length === 1 ? matches[0] : null);
       }
-      return uniqueTargets.get(selector) === el;
+      return uniqueTargets.get(selector) === target;
     };
     const id = page.attr(el, 'id');
     if (id && unique("#" + CSS.escape(id))) return "#" + CSS.escape(id);
@@ -117,6 +117,22 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
       if (!value || value.length > 160) continue;
       const selector = tagName + "[" + attr + "=" + CSS.escape(value) + "]";
       if (unique(selector)) return selector;
+    }
+    if (button) {
+      // Only action inputs have a public caption in value. Never use the
+      // contents of an editable (or password) field as a selector.
+      const value = tagName === 'input' && page.attr(el, 'value');
+      const leaf = value && value.length <= 160
+        ? 'input[type=' + el.type + '][value="' + CSS.escape(value) + '"]'
+        : tagName === 'button' ? 'button' : '';
+      const parent = page.property(el, 'parentElement');
+      const parentID = parent && page.attr(parent, 'id');
+      if (leaf && parentID) {
+        const anchor = '#' + CSS.escape(parentID);
+        const scoped = anchor + ' > ' + leaf;
+        if (unique(anchor, parent) && unique(scoped)) return scoped;
+      }
+      if (value && leaf && unique(leaf)) return leaf;
     }
     // In the browser, prefer the observed node to an expensive, unstable
     // nth-of-type path. Widgets still expose positional CSS when possible.
@@ -170,6 +186,12 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
     const value = page.controlValue(el);
     const rect = page.bounds(el);
     const ref = page.ref(el);
+    const button = ${structure} && (tag === 'button' || page.actionInput(el));
+    const selector = selectorFor(el, ref, button);
+    if (button) {
+      page.state.refs.get(ref).button = selector === ref ? undefined
+        : {selector, parent: new WeakRef(page.property(el, 'parentNode'))};
+    }
     const round = (n) => Math.round(n * 100) / 100;
     elements.push({
       index,
@@ -184,7 +206,7 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
       ...(page.matches(el, 'input[type="file"]') ? {multiple:el.multiple, hidden:!visible(el), accept:el.accept,
         directory:el.webkitdirectory, files:Array.from(el.files).slice(0,10).map(file=>({name:file.name,size:file.size,type:file.type}))} : {}),
       ...(value !== undefined ? {value: value.slice(0,160), ...(value.length > 160 ? {valueTruncated:true} : {})} : {}),
-      selector: selectorFor(el, ref),
+      selector,
       ref,
       ...(el === activeControl ? {focused: true} : {}),
       ...(inputType ? {inputType} : {}),
@@ -230,7 +252,7 @@ function clickTargetScript(input, method, trackPopup = false) {
   const selector = ${JSON.stringify(String(input.selector || ""))};
   const x = ${JSON.stringify(input.x ?? null)}, y = ${JSON.stringify(input.y ?? null)};
   const forClick = ${method === 'pointer'};
-  const el = selector ? page.resolve(selector) : ${input.requireObservation
+  const el = selector ? page.resolve(selector, {forClick}) : ${input.requireObservation
     ? `page.validateObservation(${JSON.stringify(input.observationID || '')}, x, y)` : 'page.hit(x, y)'};
   if (!el) throw new Error("target element not found");
   if (${method !== 'hover'} && page.disabled(el)) throw new Error("target element is not interactable");

@@ -159,6 +159,52 @@ test('browser selectors for identical row actions stay with the observed row aft
   } finally {window.close();}
 });
 
+test('browser clicks can reacquire a replaced button only before pointer input in its original scope',async()=>{
+  const {observeScript,clickTargetScript,clickValidateScript}=require('../page-operations.cjs');
+  const {window}=new JSDOM('<body><section id="tools" data-id="one"></section><section id="other"></section></body>',{runScripts:'outside-only'});
+  const {document}=window;
+  const tools=document.getElementById('tools'),other=document.getElementById('other');
+  window.CSS={escape:value=>value};
+  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
+  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  document.elementFromPoint=()=>tools.firstElementChild;
+  const observe=()=>JSON.parse(window.eval(observeScript(0,10,0,{structure:true,text:false}))).elements[0];
+  const prepare=(ref,method='pointer')=>window.eval(clickTargetScript({selector:ref,requireObservation:true},method));
+  const button='<input type="button" value="Clear">';
+  try {
+    tools.innerHTML=other.innerHTML=button;
+    const first=observe();
+    tools.innerHTML=button;
+    assert.deepEqual([...document.querySelectorAll(first.selector)],[tools.firstElementChild]);
+    const current=JSON.parse(await prepare(first.ref));
+    assert.notEqual(current.ref,first.ref);
+    assert.doesNotThrow(()=>window.eval(clickValidateScript()));
+    await assert.rejects(prepare(first.ref),/reference expired/);
+
+    const beforeHover=observe();
+    await prepare(beforeHover.ref);
+    tools.innerHTML=button;
+    assert.throws(()=>window.eval(clickValidateScript()),/reference expired/,'never retarget after moving the pointer');
+    for(const replace of [
+      ()=>{tools.innerHTML=button+button;},
+      ()=>{tools.innerHTML='<input type="button" value="Publish">';},
+      ()=>{tools.dataset.id='two';tools.innerHTML=button;},
+    ]) {
+      const {ref}=observe();
+      replace();
+      await assert.rejects(prepare(ref),/reference expired/);
+      tools.innerHTML=button;
+    }
+    tools.removeAttribute('id');
+    other.replaceChildren();
+    const unscoped=observe();
+    assert.equal(document.querySelector(unscoped.selector),tools.firstElementChild);
+    tools.replaceChildren();
+    other.innerHTML=button;
+    await assert.rejects(prepare(unscoped.ref),/reference expired/,'a different container now owns the only match');
+  } finally {window.close();}
+});
+
 test('observations prioritize viewport controls and paginate all offscreen targets without gaps', async()=>{
   const menus=Array.from({length:125},(_,i)=>`<button id="menu${i}">Menu ${i}</button>`).join('');
   const dom=new JSDOM(`<body>${menus}<button id="create">Create certificate</button><button id="partial">Partly visible</button><button id="hidden" style="display:none">Hidden</button></body>`,{runScripts:'outside-only'});

@@ -33,9 +33,9 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   })()`),'split composer reachable');
   await input(main+' textarea','保留原来的草稿');
   await input(split+' textarea','这段话是什么意思？');
-  const dragText = async (container, text) => {
+  const textRects = async (container, text) => {
     await paint();
-    const [first, last] = await js(`(() => {
+    return js(`(() => {
       const walker = document.createTreeWalker(document.querySelector('${container}'), NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const node = walker.currentNode, start = node.data.indexOf(${q(text)});
@@ -47,8 +47,11 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
         return [rects[0].toJSON(), rects.at(-1).toJSON()];
       }
     })()`);
-    const zoom = window.webContents.getZoomFactor();
-    const point = (rect,x) => ({x:Math.round(x*zoom),y:Math.round((rect.top+rect.height/2)*zoom)});
+  };
+  const zoom = window.webContents.getZoomFactor();
+  const point = (rect,x) => ({x:Math.round(x*zoom),y:Math.round((rect.top+rect.height/2)*zoom)});
+  const dragText = async (container, text) => {
+    const [first, last] = await textRects(container,text);
     const end = point(last,last.right-1);
     window.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point(first,first.left+1)});
     await paint();
@@ -97,8 +100,10 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
 
   // Two text blocks around a file tool, in the same assistant message.
   const path = 'web/src/components/transcript/TranscriptList.tsx';
+  const paragraph = '我会先查看源文件，确认三击选中整段文字之后也能直接添加到对话。即使这段说明在窗口中自动换行，下面紧挨着工具记录，也应该只引用这段话。';
   const parts = [
-    {type:'text',text:'查看源文件。'},
+    {type:'thought',text:'检查相关文件。'},
+    {type:'text',text:paragraph},
     {type:'tool_use',id:'read',name:'builtin_file_slice',args:{path}},
     {type:'tool_result',id:'read',name:'builtin_file_slice',ok:true,content:JSON.stringify({path,content:'example'})},
     {type:'text',text:'查看完毕。'},
@@ -116,6 +121,49 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   })()`);
   const toolReply = main+' [data-transcript-message-role=assistant]';
   await waitFor(()=>js(`document.querySelector('${toolReply}')?.textContent.includes(${q(path)})`),'file tool in primary');
+
+  const [line] = await textRects(toolReply,paragraph);
+  const target = point(line,line.left+24);
+  const mainAction = main+' [data-transcript-selection-action]';
+  const clickText = async clickCount => {
+    for (const type of ['mouseDown','mouseUp']) window.webContents.sendInputEvent({type,button:'left',clickCount,...target});
+    await paint();
+  };
+  await clickText(1);
+  await clickText(2);
+  await waitFor(()=>js(`!!document.querySelector('${mainAction}')`),'quote action after double-click');
+  // A final DOM check misses a button that reappears for a single frame.
+  await js(`(() => {
+    const button = () => document.querySelector('${mainAction}');
+    let previous = button();
+    const shows = [];
+    const observer = new MutationObserver(() => {
+      const current = button();
+      if (current && current !== previous) shows.push(getSelection().toString().trim());
+      previous = current;
+    });
+    observer.observe(document.querySelector('${main}'),{childList:true,subtree:true});
+    window.finishQuoteTrace = () => {
+      observer.disconnect();
+      delete window.finishQuoteTrace;
+      return shows;
+    };
+  })()`);
+  await clickText(1);
+  assert.ok(await js(`getSelection().isCollapsed && !document.querySelector('${mainAction}')`),'click clears the word and its action');
+
+  // A native triple-click also selects the break before the file tool.
+  for (const count of [1,2,3]) await clickText(count);
+  assert.equal(await js('getSelection().toString().trim()'),paragraph);
+  await waitFor(()=>js(`!!document.querySelector('${mainAction}')`),'quote action after triple-click');
+  assert.deepEqual(await js('window.finishQuoteTrace()'),[paragraph],'no stale action on deselect or intermediate word action on triple-click');
+  check('clearing a word hides its action and triple-click shows only the paragraph action');
+  await screenshot('transcript-paragraph');
+  await click(mainAction);
+  assert.equal(await js(`document.querySelector('${main} ${card}').title`),paragraph);
+  await click(main+' '+card+' button');
+  check('triple-click quotes the whole paragraph without the next tool row or trailing line breaks');
+
   const commandLabel = await js(`import('/src/i18n/index.ts').then(m=>m.translate('transcript.toolCommandRun'))`);
   for (const text of [path,commandLabel]) {
     // Releasing the pointer on a summary can expand it and move the next row.
@@ -128,6 +176,14 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
     assert.equal(await js('getSelection().toString()'),text);
     assert.equal(await js(`document.querySelectorAll('${card}').length`),0);
   }
+  // Ending at offset zero still includes the tool if the endpoint is the next paragraph.
+  await js(`(() => {
+    const [first,second] = document.querySelectorAll('${toolReply} [data-transcript-message-text]');
+    getSelection().setBaseAndExtent(first,0,second,0);
+  })()`);
+  await paint();
+  assert.ok((await js('getSelection().toString()')).includes(path));
+  assert.equal(await js(`document.querySelectorAll('[data-transcript-selection-action]').length`),0);
   await js(`getSelection().selectAllChildren(document.querySelector('${toolReply}'))`);
   await paint();
   assert.ok((await js('getSelection().toString()')).includes(path));

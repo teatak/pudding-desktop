@@ -8,6 +8,12 @@ const {
 } = require("../browser-permissions.cjs");
 
 class FakeSession extends EventEmitter {
+  preloads = [];
+
+  registerPreloadScript(script) {
+    this.preloads.push(script);
+  }
+
   setPermissionCheckHandler(handler) {
     this.permissionCheckHandler = handler;
   }
@@ -27,6 +33,7 @@ test("managed browser denies remote content permissions and device selection", (
   configureManagedBrowserPermissions(browserSession);
 
   assert.equal(managedBrowserPartition, "persist:pudding-default");
+  assert.deepEqual(browserSession.preloads.map(script => script.type).sort(), ["frame", "service-worker"]);
   assert.equal(browserSession.permissionCheckHandler(), false);
   assert.equal(browserSession.devicePermissionHandler(), false);
   let permissionGranted = true;

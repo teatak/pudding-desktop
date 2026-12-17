@@ -1,4 +1,5 @@
 const {randomUUID} = require('node:crypto');
+const path = require('node:path');
 const {browserContentsLifetime}=require('./browser-contents-lifetime.cjs');
 const managedBrowserPartition = 'persist:pudding-default';
 const configuredSessions = new WeakMap();
@@ -13,7 +14,12 @@ function configureManagedBrowserPermissions(session, controller) {
     else callback(false);
   });
   session.setDevicePermissionHandler(() => false);
-  if (!configured) for (const name of ['select-hid-device','select-serial-port','select-usb-device']) session.on(name, denyDeviceSelection);
+  if (!configured) {
+    for (const type of ['frame', 'service-worker']) {
+      session.registerPreloadScript({type, filePath: path.join(__dirname, 'browser-badge-preload.cjs')});
+    }
+    for (const name of ['select-hid-device','select-serial-port','select-usb-device']) session.on(name, denyDeviceSelection);
+  }
   configuredSessions.set(session, {controller});
 }
 function denyDeviceSelection(event, ...args) {

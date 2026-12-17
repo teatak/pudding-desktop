@@ -1,3 +1,4 @@
+const {isolateAppBadge}=require('./browser-badge-preload.cjs');
 const bindingName='__puddingWebAuthnFrameState';
 const trackerKey='pudding.browser.webauthn.frame';
 
@@ -58,8 +59,10 @@ class WebAuthnFrameObserver {
       await send('Page.enable');
       await send('Runtime.enable');
       await send('Runtime.addBinding',{name:bindingName});
+      // Session preloads don't run in child frames with nodeIntegrationInSubFrames off.
       await send('Page.addScriptToEvaluateOnNewDocument',{
-        source:`(${trackFrame.toString()})(${JSON.stringify(bindingName)},${JSON.stringify(trackerKey)});`,runImmediately:true,
+        source:`if (window.top !== window) (${isolateAppBadge.toString()})();
+          (${trackFrame.toString()})(${JSON.stringify(bindingName)},${JSON.stringify(trackerKey)});`,runImmediately:true,
       });
       // OOPIFs have their own CDP session. Pause only new iframe targets until
       // the lifecycle hook is installed, including nested cross-site frames.

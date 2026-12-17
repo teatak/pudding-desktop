@@ -8,8 +8,9 @@ import { useI18n } from "@/i18n";
 import { pathBasename } from "@/lib/displayPath";
 import { cn } from "@/lib/utils";
 
-// “Make primary” also moves rows without starting a drag.
-const animateDirectoryMove: AnimateLayoutChanges = (args) => defaultAnimateLayoutChanges({ ...args, wasDragging: true });
+// A button move doesn't update dnd-kit's last drag index, so returning to
+// that index must still animate. Keep the default behavior for actual drags.
+const animateDirectoryMove: AnimateLayoutChanges = (args) => !args.wasDragging || defaultAnimateLayoutChanges(args);
 
 export function ProjectDirectoryRows({ paths, disabled, onChange }: {
   paths: string[];
@@ -67,12 +68,14 @@ function DirectoryRow({ path, multiple, primary, disabled, onMakePrimary, onRemo
     disabled: disabled || !multiple,
     animateLayoutChanges: animateDirectoryMove,
   });
+  // Reordering can reuse positions measured during the dialog's opening zoom.
+  const rowTransform = transform && !isDragging ? { ...transform, x: 0 } : transform;
   return (
     <li
       ref={setNodeRef}
       data-project-directory={path}
       className={cn("relative flex min-w-0 items-center gap-2 border-b px-3 py-2 motion-reduce:transition-none!", isDragging && "z-10 bg-card shadow-sm")}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
+      style={{ transform: CSS.Translate.toString(rowTransform), transition }}
     >
       {multiple ? (
         <Button

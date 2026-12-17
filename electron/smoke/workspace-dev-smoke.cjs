@@ -380,9 +380,12 @@ async function verifyNativeWindowChrome(sessionID) {
 }
 const visible = `(el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'`;
 async function reloadRenderer() {
-  // Wait for the new document rather than accepting the old tree during reload.
   window.focus();
   await waitFor(() => window.isFocused(), 'reload window focused');
+  await reloadSmokeDocument();
+}
+async function reloadSmokeDocument() {
+  // Wait for the new document rather than accepting the old tree during reload.
   await new Promise(resolve => {
     window.webContents.once('did-finish-load', resolve);
     window.webContents.reload();
@@ -1149,20 +1152,44 @@ async function verifyConversationResize(sessionID) {
     check(`${name}: responsive width restored and next drag stays continuous`);
   }
   await record("divider-resize", () => dragDivider(140, 80, 20));
-  await record("collapse-at-latest", () => click('button[aria-label="收起工作区"]'));
-  await record("open-at-latest", () => click('button[aria-label="打开工作区"]'));
+  // Finish at a different width. If the last move is still pending on release,
+  // its ResizeObserver callback can hide a scroll jump during the handoff.
+  const originalWidth = (await js(measure)).width;
+  for (const [name, width] of [["wide", 820], ["narrow", originalWidth]]) {
+    await record(`divider-release-${name}`, async () => {
+      const {x, y, chatWidth} = await dividerGeometry();
+      const endX = Math.round(x + width - chatWidth);
+      window.webContents.sendInputEvent({type:"mouseMove", x, y});
+      window.webContents.sendInputEvent({type:"mouseDown", x, y, button:"left", clickCount:1});
+      window.webContents.sendInputEvent({type:"mouseMove", x:endX, y, button:"left"});
+      await waitFor(() => js(`window.__paintedWidth === ${width} && ${measure}.gap < 2`), `${name}: pinned before release`);
+      window.webContents.sendInputEvent({type:"mouseUp", x:endX, y, button:"left", clickCount:1});
+      window.webContents.sendInputEvent({type:"mouseMove", x:endX-Math.round(width/2), y});
+    });
+    assert.equal((await js(measure)).width, width, `${name}: released width is retained`);
+  }
+  const labels = await js(`import('/src/i18n/index.ts').then(({translate}) =>
+    ['rail.collapse', 'rail.expand', 'workspace.focus', 'workspace.exitFocus', 'workspace.collapse', 'workspace.open']
+      .map(key => translate(key, 'zh-CN')))`);
+  const clickLabel = label => click(`button[aria-label="${label}"]`);
+  const [collapse, open] = labels.slice(-2);
+  await record("collapse-at-latest", () => clickLabel(collapse));
+  await record("open-at-latest", () => clickLabel(open));
   const point = await js(`(() => { const r=${viewport}.getBoundingClientRect(); return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+100)}; })()`);
   window.webContents.sendInputEvent({type:"mouseMove", ...point});
   window.webContents.sendInputEvent({type:"mouseWheel", ...point, deltaX:0, deltaY:1600});
   await delay(600);
-  await js(`(() => { const v=${viewport}, top=v.getBoundingClientRect().top;
+  // The viewport extends under the toolbar. Locate the turn at the first
+  // readable pixel so the last 40px aren't already behind the toolbar.
+  const readingTop = `v.getBoundingClientRect().top + parseFloat(getComputedStyle(v).scrollPaddingTop)`;
+  await js(`(() => { const v=${viewport}, top=${readingTop};
     window.__readingTurnID=Array.from(v.querySelectorAll('[data-transcript-turn-id]')).find(el => el.getBoundingClientRect().bottom > top+1).dataset.transcriptTurnId;
   })()`);
   await record("history-divider-resize", () => dragDivider(140, 80, 20));
-  // Leave only the end of the reading turn below the viewport top. Widening
+  // Leave only the end of the reading turn below the toolbar. Widening
   // lifts that end above the top; the same turn must stay anchored while the
   // column narrows back.
-  await js(`(() => { const v=${viewport}, top=v.getBoundingClientRect().top;
+  await js(`(() => { const v=${viewport}, top=${readingTop};
     const turns=Array.from(v.querySelectorAll('[data-transcript-turn-id]'));
     const turn=turns[turns.findIndex(el => el.getBoundingClientRect().bottom > top+1)-1];
     v.scrollTop += turn.getBoundingClientRect().bottom-top-40;
@@ -1182,8 +1209,8 @@ async function verifyConversationResize(sessionID) {
     window.setContentSize(1440, 920);
     await delay(400);
   }
-  for (const label of ["收起边栏", "展开边栏", "专注", "退出专注", "收起工作区", "打开工作区"]) {
-    await record(`resize-${label}`, () => click(`button[aria-label="${label}"]`));
+  for (const label of labels) {
+    await record(`resize-${label}`, () => clickLabel(label));
   }
   await input(`.pudding-conversation[data-session-id="${sessionID}"] textarea`, "改变宽度时，输入框换行也不能让消息跳动。".repeat(6));
   await delay(400);
@@ -3003,7 +3030,15 @@ db.commit();db.close()`, path.join(home,'data/pudding.db'), primary.id, text]);
   if (process.env.PUDDING_SMOKE_SCENARIO === "conversation-restore") {
     await Promise.all([seedConversation(primary.id), seedConversation(secondary.id)]);
   }
-  if (["conversation-resize", "conversation-markdown-resize"].includes(process.env.PUDDING_SMOKE_SCENARIO)) await seedConversation(primary.id);
+  const resizeConversation = ["conversation-resize", "conversation-markdown-resize"].includes(process.env.PUDDING_SMOKE_SCENARIO);
+  if (resizeConversation) {
+    // The 24 long turns must fit without triggering context compaction.
+    await api("/providers", "POST", {
+      id:"mock", displayName:"Conversation mock", protocol:"openai-compatible",
+      baseURL:"http://127.0.0.1:1/v1", apiKey:"fixture", models:[{id:"mock", contextWindow:128000, limits:{maxOutputTokens:2048}}],
+    });
+    await seedConversation(primary.id);
+  }
   if (process.env.PUDDING_SMOKE_SCENARIO === "conversation-markdown-resize") {
     // The echo provider flattens newlines. Seed canonical Markdown in this
     // disposable database before the renderer fetches its messages.
@@ -3023,6 +3058,9 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   const widgetCount = (Boolean(widgetScenario) || ['assistant-activity', 'assistant-setup', 'assistant-halloween', 'conversation-feedback', 'transcript-selection', 'floating-baseline', 'studio-workspace', 'browser-tab-sizing', 'browser-screenshot', 'browser-link-loading', 'split-focus', 'question-notifications', 'background-notifications', 'studio-archive', 'studio', 'studio-appearance', 'content-plugins', 'documents', 'document-leases', 'page-stream-edit', 'page-stream-live', 'sheets', 'studio-write-recovery', 'studio-creation-recovery', 'studio-conversation', 'studio-composer-menus', 'studio-session-picker', 'studio-assistant', 'studio-floating-layers', 'studio-collaboration', 'page-content-names', 'studio-page-controls', 'studio-editor-idle', 'studio-docx', 'docx-ai', 'docx-ai-live', 'catalog-preview', 'extension-compatibility', 'pocket-studio-layout', 'pocket-studio-files', 'gomoku-live', 'pocket-studio-live', 'gmail-board-live'].includes(process.env.PUDDING_SMOKE_SCENARIO)) ? 0 : ["app-navigation", "archive-navigation", "automation-presentation", "context-compaction", "context-budget", "project-activity", "overview"].includes(process.env.PUDDING_SMOKE_SCENARIO) ? 1 : process.env.PUDDING_SMOKE_SCENARIO === "artifact-visibility" ? 3 : 20;
   if (!["canvas-migration", ...windowsScenarios].includes(process.env.PUDDING_SMOKE_SCENARIO)) for (let i = 1; i <= widgetCount; i++) await seedWidget(primary.id,`smoke-${String(i).padStart(2,"0")}`,`Widget ${String(i).padStart(2,"0")}`,`Widget ${i}\n${"Persistent content.\n".repeat(100)}`);
   await prepareSmokeWindow();
+  // Live turn events can populate the renderer before the fixture rewrites
+  // Markdown and assigns the canonical Studio mount IDs in SQLite.
+  if (resizeConversation) await reloadSmokeDocument();
   if (windowsScenarios.includes(process.env.PUDDING_SMOKE_SCENARIO)) {
     assert.equal(process.platform, 'win32');
     assert.equal(process.execPath.toLowerCase(), path.join(repo, 'web/node_modules/electron/dist/electron.exe').toLowerCase());
@@ -3586,7 +3624,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
     assert.deepEqual(rendererErrors, [], "renderer identity/layout errors");
     return;
   }
-  if (["conversation-resize", "conversation-markdown-resize"].includes(process.env.PUDDING_SMOKE_SCENARIO)) {
+  if (resizeConversation) {
     await verifyConversationResize(primary.id);
     assert.deepEqual(rendererErrors, [], "renderer identity/layout errors");
     return;

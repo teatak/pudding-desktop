@@ -2,13 +2,39 @@ const assert=require('node:assert/strict');
 const http=require('node:http');
 const path=require('node:path');
 const fs=require('node:fs');
-const {BrowserWindow}=require('electron');
+const {app,BrowserWindow}=require('electron');
 const {showBrowserPermission}=require('../browser-permission-prompt.cjs');
 const {nativeText}=require('../native-i18n.cjs');
 const mediaReady=async predicate=>{const deadline=Date.now()+5000;while(Date.now()<deadline){if(await predicate()) return;await new Promise(resolve=>setTimeout(resolve,50));}throw new Error('media result timed out');};
 
+async function checkDockBadge(target,{worker=false}={}) {
+  if (process.platform!=='darwin') return;
+  const previous=app.getBadgeCount();
+  try {
+    app.setBadgeCount(7);
+    assert.equal(app.getBadgeCount(),7,'host can set its own Dock badge');
+    await target.executeJavaScript('navigator.setAppBadge(4)');
+    assert.equal(app.getBadgeCount(),7,'page cannot replace the host badge');
+    await target.executeJavaScript('navigator.clearAppBadge()');
+    assert.equal(app.getBadgeCount(),7,'page cannot clear the host badge');
+    if (worker) {
+      await target.executeJavaScript(`(async()=>{
+        const registration=await navigator.serviceWorker.register('/badge.js');
+        await navigator.serviceWorker.ready;
+        await registration.unregister();
+      })()`);
+      assert.equal(app.getBadgeCount(),7,'service worker cannot replace the host badge');
+    }
+  } finally {app.setBadgeCount(previous);}
+}
+
 module.exports=async({host,tab,waitUntil,smokeHome})=>{
-  const server=http.createServer((_req,res)=>{
+  const server=http.createServer((req,res)=>{
+    if (req.url==='/badge.js') {
+      res.setHeader('Content-Type','application/javascript');
+      res.end("self.addEventListener('install',event=>event.waitUntil(navigator.setAppBadge(4)))");
+      return;
+    }
     res.setHeader('Content-Type','text/html');
     res.end(`<!doctype html><button id="capture">Capture</button><div id="result"></div><script>
       window.count=0;window.result='';
@@ -29,6 +55,8 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
   try {
     await host.loadURL({...request,url:base});
     const contents=host.getSlot(request).webContents;
+    step='dock-badge';
+    await checkDockBadge(contents,{worker:true});
     const result=async expected=>mediaReady(async()=>await contents.executeJavaScript('window.result')===expected).catch(async error=>{console.error('media diagnostics',await contents.executeJavaScript('({result:window.result,error:window.resultError})'),host.permissions.list());throw error;});
     step='initial-denial';
     const clicked=host.click({...request,selector:'#capture'}).catch(error=>{assert.equal(error.code,'browser_permission_required')});
@@ -57,6 +85,7 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
     await waitUntil(()=>{frame=contents.mainFrame.frames.find(frame=>frame.url===cross+'/frame');return frame && !frame.detached;});
     assert.notEqual(frame.processId,contents.mainFrame.processId);
     await waitUntil(async()=>await frame.executeJavaScript('typeof capture')==='function');
+    await checkDockBadge(frame);
     await frame.executeJavaScript('capture();void 0',true);await waitUntil(()=>prompts.length===3);
     assert.equal(prompts[2].data.origin,cross);assert.equal(prompts[2].data.topOrigin,base);
     prompts[2].resolve(true);await mediaReady(async()=>await frame.executeJavaScript('window.result')==='capturing');
@@ -75,6 +104,7 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
     const windowID=host.listWindows(host.getSlot(request))[0].windowID,popup={...request,windowID};
     const popupContents=host.getSlot(popup).webContents;
     await waitUntil(()=>!popupContents.isLoading());
+    await checkDockBadge(popupContents);
     await popupContents.executeJavaScript('capture();void 0',true);await waitUntil(()=>prompts.length===5);
     await host.closeTab(popup);await waitUntil(()=>prompts[4].signal.aborted);
     prompts[4].resolve(true);assert.deepEqual(host.permissions.list(),[]);
