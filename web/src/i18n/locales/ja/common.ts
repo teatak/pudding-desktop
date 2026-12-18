@@ -234,6 +234,8 @@ export default {
   "inputFlow.custom": "その他",
   "inputFlow.customPlaceholder": "自分の答えを入力してください",
   "inputFlow.confirm": "確認する",
+  "inputFlow.yes": "はい",
+  "inputFlow.no": "いいえ",
   "inputFlow.completed": "完成した",
   "inputFlow.details": "詳細",
   "inputFlow.confirmed": "確認された",

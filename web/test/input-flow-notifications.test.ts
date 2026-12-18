@@ -111,7 +111,7 @@ test("native notification suppression, delays and failures cannot block the ques
   }
 });
 
-test("an Antigravity form submits the original choice IDs and the separate Other answer", async () => {
+test("ACP forms preserve choice IDs, separate Other answers and typed field values", async () => {
   const dom = new JSDOM("<!doctype html><body></body>", {url: "http://localhost"});
   const globals = {window: dom.window, document: dom.window.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement,
     HTMLInputElement: dom.window.HTMLInputElement, IS_REACT_ACT_ENVIRONMENT: true};
@@ -132,7 +132,7 @@ test("an Antigravity form submits the original choice IDs and the separate Other
     assert.ok(option, label);
     await React.act(async () => { option.click(); });
   }
-  async function enterOther(value: string) {
+  async function enterValue(value: string) {
     const input = container.querySelector("input");
     assert.ok(input);
     await React.act(async () => {
@@ -150,7 +150,7 @@ test("an Antigravity form submits the original choice IDs and the separate Other
     await choose("Blue");
     await choose("Circle");
     await choose("Square");
-    await enterOther("Triangle");
+    await enterValue("Triangle");
     const confirm = Array.from(container.querySelectorAll("button")).find(button => button.textContent === translate("inputFlow.confirm"));
     assert.ok(confirm);
     await React.act(async () => { confirm.click(); });
@@ -165,13 +165,33 @@ test("an Antigravity form submits the original choice IDs and the separate Other
       })));
     });
     // A typed "2" is literal free text even when an option has that same wire ID.
-    await enterOther("2");
+    await enterValue("2");
     const send = Array.from(container.querySelectorAll("button")).find(button => button.textContent === translate("composer.send"));
     assert.ok(send);
     await React.act(async () => { send.click(); });
     assert.deepEqual(results[1].result, {type: "user_input_result", title: "Two questions", q1_other: "2"});
     const customCard = renderToStaticMarkup(React.createElement(FormResultCard, {part: results[1].formResult}));
     assert.match(JSDOM.fragment(customCard).textContent!, /Color2/);
+
+    const typed = {...request, id: "turn:acp:typed", args: {...request.args, steps: [
+      {id: "enabled", type: "single_select", title: "Enabled", options: [{value: true}, {value: false}]},
+      {id: "count", type: "number_input", title: "Count", integer: true, min: 0, max: 2},
+    ]}};
+    await React.act(async () => {
+      root.render(React.createElement(QueryClientProvider, {client}, React.createElement(InputFlowPanel, {
+        key: typed.id, request: typed, onSubmit: submission => results.push(submission),
+      })));
+    });
+    await choose(translate("inputFlow.no"));
+    const submit = Array.from(container.querySelectorAll("button")).find(button => button.textContent === translate("composer.send"));
+    assert.ok(submit);
+    await enterValue("1.5");
+    assert.equal(submit.disabled, true);
+    await enterValue("0");
+    await React.act(async () => { submit.click(); });
+    assert.deepEqual(results[2].result, {type: "user_input_result", title: "Two questions", enabled: false, count: 0});
+    const typedCard = renderToStaticMarkup(React.createElement(FormResultCard, {part: results[2].formResult}));
+    assert.ok(JSDOM.fragment(typedCard).textContent!.includes(translate("inputFlow.no")));
   } finally {
     await React.act(async () => { root.unmount(); });
     client.clear();

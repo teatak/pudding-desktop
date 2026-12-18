@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
-  normalizeInputFlow, numberValue, parseRecord, stringValue,
+  booleanOptionLabel, normalizeInputFlow, numberValue, parseRecord, stringValue,
   type FormInputFlowSchema, type RepeatInputFlowSchema, type InputFlowSchema,
   type InputFlowStep, type InputFlowAfterItem,
 } from "@/lib/inputFlowSchema";
@@ -586,7 +586,8 @@ function OptionList({
   const answer = value.trim();
   const menuItems: Array<ChoiceMenuItem<{ type: "option"; option: InputFlowOption } | { type: "custom" }>> = options.map((option, index) => ({
     id: String(index),
-    label: stringValue(option.title) || stringValue(option.label) || String(optionValue(option)),
+    label: stringValue(option.title) || stringValue(option.label) ||
+      (typeof option.value === "boolean" ? booleanOptionLabel(option.value, t) : String(optionValue(option))),
     value: { type: "option", option },
   }));
   if (step.allowCustom) {
@@ -674,6 +675,7 @@ function TextInputStep({
     step.type !== "number_input" ||
     (text.length > 0 &&
       Number.isFinite(numericValue) &&
+      (!step.integer || Number.isInteger(numericValue)) &&
       (typeof step.min !== "number" || numericValue >= step.min) &&
       (typeof max !== "number" || numericValue <= max));
   const valid = text.length > 0 && numberValid;

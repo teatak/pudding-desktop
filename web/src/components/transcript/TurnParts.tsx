@@ -72,7 +72,7 @@ import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
 import { currentDisplayToolName, genericACPToolPreview, isGenericACPTool, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
-import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPTool, markdownToolSummary } from "@/lib/acpToolPresentation";
+import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPQuestion, isACPTool, markdownToolSummary } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
 
@@ -519,7 +519,7 @@ export function mergeYieldedCommandParts(
 // Markdown images remain separate content parts and already break the run.
 function breaksProcessRun(part: Extract<TurnPartVM, { type: "tool_use" }>) {
   const name = part.name || part.resultName;
-  return name === "builtin_request_user_input" || name === "antigravity.ask_question";
+  return name === "builtin_request_user_input" || isACPQuestion(name);
 }
 
 function isActiveProcessPart(part: TurnPartVM) {
@@ -1476,7 +1476,7 @@ function ToolUsePart({
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);
   const showDetails = title.genericACP || codeTool || hasMediaPreview || Boolean(observationDetails) || Boolean(markdown);
-  const nativeQuestionPending = toolName === "antigravity.ask_question" && part.resultOk === undefined && !result && !failed;
+  const nativeQuestionPending = isACPQuestion(toolName) && part.resultOk === undefined && !result && !failed;
   if ((toolName === "builtin_request_user_input" || nativeQuestionPending) && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
     const requestID = typeof value.requestID === "string" ? value.requestID : part.turnID && part.id ? `${part.turnID}:${part.id}` : undefined;

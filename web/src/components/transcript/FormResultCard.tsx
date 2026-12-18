@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ContentPart } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
+import { booleanOptionLabel } from "@/lib/inputFlowSchema";
 import { cn } from "@/lib/utils";
 
 type FormResultPart = Extract<ContentPart, { type: "form_result" }>;
@@ -125,7 +126,7 @@ function ResultField({
     return null;
   }
   const sensitive = isSensitiveStep(step);
-  const formatted = value === undefined ? "" : formatStepValue(step, value, t("inputFlow.confirmed"));
+  const formatted = value === undefined ? "" : formatStepValue(step, value, t);
   const displayValue = sensitive && !revealed ? "••••••••" : [formatted, customText].filter(Boolean).join("、");
   return (
     <div className={cn("min-w-0", isFullWidthStep(step, value ?? customText) && "sm:col-span-2")}>
@@ -185,13 +186,14 @@ function normalizeSteps(value: unknown): FormStep[] {
   });
 }
 
-function formatStepValue(step: FormStep, value: unknown, confirmed: string): string {
+function formatStepValue(step: FormStep, value: unknown, t: (key: string) => string): string {
   if (step.type === "confirm" && value === true) {
-    return confirmed;
+    return t("inputFlow.confirmed");
   }
   if (step.type === "single_select" || step.type === "multi_select") {
     const values = step.type === "multi_select" && Array.isArray(value) ? value : [value];
-    return values.map((item) => optionLabel(step.options, item) || formatValue(item)).join("、");
+    return values.map((item) => optionLabel(step.options, item) ||
+      (typeof item === "boolean" ? booleanOptionLabel(item, t) : formatValue(item))).join("、");
   }
   return formatValue(value);
 }
@@ -211,7 +213,7 @@ function optionLabel(options: unknown[] | undefined, value: unknown) {
     }
     const optionValue = record.value !== undefined ? record.value : record.data ?? record.title ?? record.label;
     if (comparableValue(optionValue) === target) {
-      return stringValue(record.title) || stringValue(record.label) || formatValue(optionValue);
+      return stringValue(record.title) || stringValue(record.label);
     }
   }
   return "";

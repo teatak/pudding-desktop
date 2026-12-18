@@ -234,6 +234,8 @@ export default {
   "inputFlow.custom": "其他",
   "inputFlow.customPlaceholder": "輸入自訂內容",
   "inputFlow.confirm": "確定",
+  "inputFlow.yes": "是",
+  "inputFlow.no": "否",
   "inputFlow.completed": "已完成",
   "inputFlow.details": "資訊",
   "inputFlow.confirmed": "已確認",

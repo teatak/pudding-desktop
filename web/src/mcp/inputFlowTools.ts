@@ -177,6 +177,7 @@ function inputStepSchema(types: string[], formStep = false) {
       },
       min: { type: "number", description: "Minimum number, or minimum selections for multi_select." },
       max: { type: "number", description: "Maximum number, or maximum selections for multi_select." },
+      integer: { type: "boolean", description: "For number_input, require a whole number." },
       maxFrom: { type: "string", description: "Path from prior selected step, such as room.data.availNum." },
       allowCustom: { type: "boolean", description: "For single_select only: show one always-visible custom text input alongside the options. Defaults to false. Custom text is returned as a string under this step's id." },
       ...(formStep ? {customField: {type: "string", description: "For a form choice with a separate Other field, return free text under this key and selections under the step id."}} : {}),

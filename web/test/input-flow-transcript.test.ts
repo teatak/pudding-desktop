@@ -347,25 +347,26 @@ test("an accepted form answer keeps the tool and structured bubble before the RE
   assert.equal(useOverlayStore.getState().turnPhases[sessionID].activity, undefined, "answer is not generic steering activity");
 });
 
-test("a reloaded Antigravity question can be reopened only while the native request is waiting", () => {
-  useOverlayStore.getState().clearSession(sessionID);
-  const id = "acp:color";
-  const name = "antigravity.ask_question";
-  const question = message("native-question", "assistant", [{type: "tool_use", id, name, args: {}}]);
-  const result = message("native-result", "tool", [{type: "tool_result", id, name, ok: true, content: "{}"}]);
-  for (const [status, messages, visible] of [
-    ["waiting", [initial, question], true],
-    ["cancelled", [initial, question], false],
-    ["answered", [initial, question, result], false],
-  ] as const) {
-    const client = new QueryClient();
-    const requestID = `${turnID}:${id}`;
-    client.setQueryData(queryKeys.inputRequest(sessionID, requestID), {id: requestID, sessionID, turnID, status});
-    const row = renderTurn(view(messages), client);
-    const action = Array.from(row.querySelectorAll("button")).some(button => button.textContent === translate("inputFlow.answerLater"));
-    assert.equal(action, visible, status);
-  }
-});
+for (const name of ["antigravity.ask_question", "acp.ask_question"]) {
+  test(`a reloaded ${name} can be reopened only while the native request is waiting`, () => {
+    useOverlayStore.getState().clearSession(sessionID);
+    const id = "acp:color";
+    const question = message("native-question", "assistant", [{type: "tool_use", id, name, args: {}}]);
+    const result = message("native-result", "tool", [{type: "tool_result", id, name, ok: true, content: "{}"}]);
+    for (const [status, messages, visible] of [
+      ["waiting", [initial, question], true],
+      ["cancelled", [initial, question], false],
+      ["answered", [initial, question, result], false],
+    ] as const) {
+      const client = new QueryClient();
+      const requestID = `${turnID}:${id}`;
+      client.setQueryData(queryKeys.inputRequest(sessionID, requestID), {id: requestID, sessionID, turnID, status});
+      const row = renderTurn(view(messages), client);
+      const action = Array.from(row.querySelectorAll("button")).some(button => button.textContent === translate("inputFlow.answerLater"));
+      assert.equal(action, visible, status);
+    }
+  });
+}
 test("the first output ID in a terminal event cannot retire a later live answer", () => {
   begin();
   const cached = [initial, tool, toolResult, answer];

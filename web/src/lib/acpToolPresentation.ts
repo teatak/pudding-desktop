@@ -12,6 +12,10 @@ export function isACPTool(name: string) {
   return acpPrefix.test(name);
 }
 
+export function isACPQuestion(name: string | undefined) {
+  return name === "acp.ask_question" || name === "antigravity.ask_question";
+}
+
 type ACPToolDisplay = {
   icon: LucideIcon;
   nameKey: string;
@@ -76,6 +80,7 @@ const nativeTools: Record<string, ACPToolDisplay> = {
 
 export const acpToolDisplayMetadata: Record<string, ACPToolDisplay> = {
   ...Object.fromEntries(Object.entries(nativeTools).map(([name, display]) => [`antigravity.${name}`, display])),
+  "acp.ask_question": nativeTools.ask_question,
   "codex.commandExecution": { ...nativeTools.run_command, targetFields: ["command"] },
   "codex.fileChange": nativeTools.edit_file,
   "codex.mcpToolCall": nativeTools.call_mcp_tool,

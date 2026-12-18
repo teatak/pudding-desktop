@@ -234,6 +234,8 @@ export default {
   "inputFlow.custom": "다른",
   "inputFlow.customPlaceholder": "자신의 응답을 입력",
   "inputFlow.confirm": "확인",
+  "inputFlow.yes": "예",
+  "inputFlow.no": "아니요",
   "inputFlow.completed": "완료",
   "inputFlow.details": "세부 사항",
   "inputFlow.confirmed": "확인",

@@ -19,6 +19,7 @@ export type InputFlowStep = {
   customField?: string;
   customLabel?: string;
   id: string;
+  integer?: boolean;
   max?: number;
   maxFrom?: string;
   min?: number;
@@ -102,6 +103,7 @@ function normalizeStep(value: unknown): InputFlowStep | null {
     customField: stringValue(record.customField) || undefined,
     customLabel: stringValue(record.customLabel),
     id,
+    integer: record.integer === true || undefined,
     max: numberValue(record.max),
     maxFrom: stringValue(record.maxFrom),
     min: numberValue(record.min),
@@ -151,4 +153,8 @@ export function stringValue(value: unknown) {
 
 export function numberValue(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function booleanOptionLabel(value: boolean, t: (key: string) => string) {
+  return value ? t("inputFlow.yes") : t("inputFlow.no");
 }

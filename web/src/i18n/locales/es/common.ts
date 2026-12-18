@@ -234,6 +234,8 @@ export default {
   "inputFlow.custom": "Otros",
   "inputFlow.customPlaceholder": "Introduce su propia respuesta",
   "inputFlow.confirm": "Confirmar",
+  "inputFlow.yes": "Sí",
+  "inputFlow.no": "No",
   "inputFlow.completed": "finalizado",
   "inputFlow.details": "Detalles",
   "inputFlow.confirmed": "Confirmado",
