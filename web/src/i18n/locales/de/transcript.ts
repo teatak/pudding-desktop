@@ -60,6 +60,7 @@ export default {
   "transcript.toolAgentSearch": "Inhalte suchen",
   "transcript.toolAgentSwitchMode": "Modus wechseln",
   "transcript.processMultipleTools": "Mehrere Werkzeuge aufrufen",
+  "transcript.processToolCount": "{name} ×{count}",
   "transcript.toolBrowserDrag": "Auf Webseite ziehen",
   "transcript.errorRepeatedToolFailure": "Werkzeugaufrufe schlagen wiederholt fehl",
   "transcript.errorRepeatedToolFailureHint": "Wiederholte Versuche ergaben denselben Fehler. Die Aufgabe wurde angehalten. Ergänzen Sie Informationen oder ändern Sie das Vorgehen vor einem erneuten Versuch.",

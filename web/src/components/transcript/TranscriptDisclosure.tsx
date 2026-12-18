@@ -31,6 +31,7 @@ type TranscriptDisclosureProps = {
   summary?: ReactNode;
   summaryTabIndex?: number;
   title: ReactNode;
+  truncateTitleFirst?: boolean;
   onSummaryClick?: MouseEventHandler<HTMLElement>;
   onSummaryKeyDown?: KeyboardEventHandler<HTMLElement>;
   onToggle?: (event: ToggleEvent<HTMLDetailsElement>) => void;
@@ -84,6 +85,7 @@ export function TranscriptDisclosure({
   summary,
   summaryTabIndex = -1,
   title,
+  truncateTitleFirst,
   onSummaryClick,
   onSummaryKeyDown,
   onToggle,
@@ -162,8 +164,12 @@ export function TranscriptDisclosure({
       <TranscriptActivityIcon className={iconClassName}>{icon}</TranscriptActivityIcon>
       <span className="flex min-w-0 items-center gap-1.5">
         <TranscriptActivityLabel active={shimmerTitle} className="flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0 truncate">{title}</span>
-          {summary != null ? <span className="min-w-0 truncate text-muted-foreground">{summary}</span> : null}
+          <span className={cn("truncate", !truncateTitleFirst && "shrink-0")}>{title}</span>
+          {summary != null ? (
+            <span className={cn("min-w-0 truncate text-muted-foreground", truncateTitleFirst && "max-w-1/2 shrink-0")}>
+              {summary}
+            </span>
+          ) : null}
         </TranscriptActivityLabel>
         {failed ? (
           <CircleAlert className="size-3.5 shrink-0 text-destructive" />

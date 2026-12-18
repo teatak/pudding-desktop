@@ -740,6 +740,10 @@ test("puddingHostToolKind recognizes the shared host and both historical ID form
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_run_tool"), "call");
   assert.equal(puddingHostToolKind("acp_custom.mcp_pudding_host_discover_tools"), "tools");
   assert.equal(puddingHostToolKind("acp_custom.mcp_pudding_host_run_tool"), "call");
+  assert.equal(puddingHostToolKind("acp_custom.mcp__pudding_host__discover_tools"), "tools");
+  assert.equal(puddingHostToolKind("acp_custom.mcp__pudding_host__run_tool"), "call");
+  assert.equal(puddingHostToolKind("acp_custom.mcp__other__run_tool"), undefined);
+  assert.equal(puddingHostToolKind("acp_custom.mcp__pudding_host__run_tool_extra"), undefined);
   assert.equal(puddingHostToolKind("acp_custom.mcp_third_party_run_tool"), undefined);
   assert.equal(puddingHostToolKind("plugin.mcp_pudding_host_run_tool"), undefined);
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_run_tool"), undefined);
@@ -759,28 +763,36 @@ test("puddingHostToolKind recognizes the shared host and both historical ID form
   assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", "{bad"), undefined);
   assert.equal(puddingHostToolKind("qoder-cn.mcp_call", { toolName: "mcp__pudding__run_tool" }), undefined);
   assert.equal(puddingHostToolKind("qoder-cn.mcp_call", { toolName: "mcp__pudding_host__shell" }), undefined);
+  const args = { toolName: "mcp__pudding_host__run_tool", arguments: {} };
+  assert.equal(puddingHostToolKind("acp_custom.other", args, "other"), "call");
+  assert.equal(puddingHostToolKind("acp_custom.other", args, "execute"), undefined);
+  assert.equal(puddingHostToolKind("acp_custom.other", { ...args, server: "external" }, "other"), undefined);
+  assert.equal(puddingHostToolKind("acp_custom.mcp__other__run_tool", args, "other"), undefined);
 });
 
-for (const live of [false, true]) for (const name of ["antigravity.call_mcp_tool", "qoder-cn.mcp_call", "acp_custom.mcp_call", "acp_custom.call_mcp_tool"]) {
+for (const live of [false, true]) for (const name of ["antigravity.call_mcp_tool", "qoder-cn.mcp_call", "acp_custom.mcp_call", "acp_custom.call_mcp_tool", "acp_custom.Use a tool"]) {
   test(`${live ? "live" : "canonical"} ${name} host gateways merge and format like direct host tools while keeping third-party MCP calls`, () => {
     const gateway = (id: string, tool: string, args: object) => ({
-      id, name, ok: true,
-      args: name.endsWith(".mcp_call")
-        ? { toolName: "mcp__pudding_host__" + tool, arguments: args }
-        : { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: tool, Arguments: args },
+      id, name, ok: true, toolKind: name === "acp_custom.Use a tool" ? "other" : undefined,
+      args: name.endsWith(".call_mcp_tool")
+        ? { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: tool, Arguments: args }
+        : { toolName: "mcp__pudding_host__" + tool, arguments: args },
     });
     const calls = [
       gateway("acp:catalog", "discover_tools", { query: "builtin_file_read" }),
       gateway("acp:wrapper", "run_tool", { tool: "builtin_file_read", arguments: { path: "a.ts" } }),
-      { id: "file-read", name: "builtin_file_read", ok: true, args: { path: "a.ts" } },
-      { id: "acp:third-party", name: "antigravity.call_mcp_tool", ok: true, args: { ServerName: "github", ToolName: "get_issue", Arguments: { issue: 42 } } },
+      { id: "file-read", name: "builtin_file_read", ok: true, toolKind: undefined, args: { path: "a.ts" } },
+      { id: "acp:third-party", name: "antigravity.call_mcp_tool", ok: true, toolKind: undefined, args: { ServerName: "github", ToolName: "get_issue", Arguments: { issue: 42 } } },
     ];
     const parts = live ? partsFromOverlay({ sessionID: "lazy-mcp", turnID: "turn", status: "completed", text: "", parts: calls.map(call => ({
-      type: "tool", callID: call.id, name: call.name, phase: "ok", resultOk: true, argsText: JSON.stringify(call.args), resultContent: "{}",
+      type: "tool", callID: call.id, name: call.name, toolKind: call.toolKind, phase: "ok", resultOk: true, argsText: JSON.stringify(call.args), resultContent: "{}",
     })) }, "") : partsFromMessages([{ id: "reply", turnID: "turn", role: "assistant", parts: calls.flatMap(call => [
-      { type: "tool_use", id: call.id, name: call.name, args: call.args },
+      { type: "tool_use", id: call.id, name: call.name, toolKind: call.toolKind, args: call.args },
       { type: "tool_result", id: call.id, name: call.name, ok: true, content: "{}" },
     ]) }]);
+    const paired = mergeHostToolParts(parts).find((part: any) => part.id === "file-read");
+    assert.equal(paired.mcpCall?.id, "acp:wrapper");
+    assert.equal(paired.mcpCall.name, name, "retain the original gateway title in raw data");
     const t = (key: string) => translate(key, "en");
     const compact = render(parts).querySelector("summary")!;
     assert.ok(compact.textContent?.includes(t("transcript.toolFileRead")));
@@ -817,7 +829,7 @@ for (const live of [false, true]) for (const raw of [false, true]) {
   });
 }
 
-for (const name of ["codex.pudding_call", "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call"]) {
+for (const name of ["codex.pudding_call", "antigravity.mcp_pudding_host_e40da5cc3d9d00dc_pudding_call", "acp_custom.mcp__pudding_host__run_tool"]) {
   test(`${name} pairs exact inputs once, retaining repeated executions and calls that never reached a tool`, () => {
     const wrapper = (id: string, args: object) => ({ type: "tool_use", id, name, turnID: "turn", args: { tool: "builtin_file_search", arguments: args } });
     const execution = (id: string, args: object) => ({ type: "tool_use", id, name: "builtin_file_search", turnID: "turn", args });
@@ -837,6 +849,32 @@ for (const name of ["codex.pudding_call", "antigravity.mcp_pudding_host_e40da5cc
     assert.deepEqual(parts, before, "canonical tool records remain intact");
   });
 }
+
+test("a rejected host request keeps its own approval when the same input is retried", () => {
+  const args = { path: "one.txt" };
+  const wrapper = { type: "tool_use", name: "acp_custom.mcp_call", toolKind: "other", turnID: "t",
+    args: { toolName: "mcp__pudding_host__run_tool", arguments: { tool: "builtin_file_read", arguments: args } } };
+  const parts = [
+    { ...wrapper, id: "denied", approval: { source: "user", status: "denied" }, resultOk: false },
+    { ...wrapper, id: "retry", resultOk: true },
+    { type: "tool_use", id: "read", name: "builtin_file_read", turnID: "t", args, resultOk: true, approval: { source: "user", status: "approved" } },
+  ];
+  const merged = mergeHostToolParts(parts);
+  assert.deepEqual(merged.map((part: any) => [part.id, part.mcpCall?.id]), [["denied", "denied"], ["read", "retry"]]);
+  assert.equal(detailButtons(render(parts, true, true), "transcript.audit.title").length, 2);
+});
+
+test("only an ACP operation kind switches hosted file reads to counted summaries", () => {
+  const reads = (name: string, toolKind?: string) => ["one.txt", "two.txt"].flatMap(path => [
+    { type: "tool_use", id: "host:" + path, name, toolKind, args: { tool: "builtin_file_read", arguments: { path } }, resultOk: true },
+    { type: "tool_use", id: "read:" + path, name: "builtin_file_read", args: { path }, resultOk: true },
+  ]);
+  for (const name of ["codex.run_tool", "antigravity.mcp_pudding_host_run_tool"]) {
+    assert.equal(render(reads(name)).querySelector("summary")?.textContent, translate("transcript.processFilesRead", "en"));
+  }
+  assert.equal(render(reads("acp_custom.mcp__pudding_host__run_tool", "other")).querySelector("summary")?.textContent,
+    translate("transcript.processToolCount", { name: translate("transcript.toolFileRead", "en"), count: 2 }, "en"));
+});
 
 test("streamed MCP calls show the target immediately and keep the same row and open details during execution", async () => {
   const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
@@ -1299,6 +1337,57 @@ test("ACP history uses explicit update kinds only, preserves cancellation and ke
   const grouped = render([special, ...failed]).querySelector("summary")!.textContent!;
   assert.ok(grouped.includes(t("toolCommandRun")) && grouped.includes(t("toolAgentTask")) && grouped.includes(t("processHasErrors")));
 });
+
+for (const live of [true, false]) {
+  test(`${live ? "live" : "saved"} ACP groups count real operations in order and keep forwarding details`, () => {
+    const args = { path: "one.txt" };
+    const read = { name: "acp_custom.Read one.txt", toolKind: "read", args: { file_path: args.path } };
+    const search = { name: "acp_custom.find", toolKind: "search", args: { pattern: "marker" } };
+    const run = { name: "acp_custom.shell", toolKind: "execute", args: { command: "pwd" } };
+    const target = { tool: "builtin_file_read", arguments: args };
+    const gateway = { name: "acp_custom.mcp__pudding_host__run_tool", toolKind: "other", args: target };
+    const execution = { name: target.tool, args, toolKind: undefined };
+    const calls = [
+      { name: "acp_custom.mcp__pudding_host__discover_tools", toolKind: "other", args: {} },
+      read, search, gateway, execution, run, search,
+      { name: "acp_custom.mcp_call", toolKind: "other", args: { toolName: "mcp__pudding_host__run_tool", arguments: target } },
+      execution,
+    ];
+    const approval = { source: "user", status: "approved" };
+    const parts = live ? partsFromOverlay({ sessionID: "test", turnID: "t", status: "completed", text: "", parts:
+      calls.map(({ name, args, toolKind }, i) => ({
+        type: "tool", callID: String(i), name, toolKind, argsText: JSON.stringify(args), phase: "ok",
+        resultContent: "{}", resultOk: true, approval: i === 4 ? approval : undefined,
+      })) }, "") : partsFromMessages([{ id: "m", role: "assistant", turnID: "t", parts:
+      calls.flatMap(({ name, args, toolKind }, i) => [
+        { type: "tool_use", id: String(i), name, toolKind, args },
+        { type: "tool_result", id: String(i), name, ok: true, content: "{}", approval: i === 4 ? approval : undefined },
+      ]) }]);
+    const label = (key: string, count: number) => translate("transcript.processToolCount", {
+      name: translate("transcript." + key, "en"), count,
+    }, "en");
+    const expected = [label("toolFileRead", 3), label("toolAgentSearch", 2), label("toolCommandRun", 1)].join(" · ");
+    assert.equal(render(parts).querySelector("summary")?.textContent, expected);
+    const native = parts.filter((tool: { toolKind?: string }) => tool.toolKind && tool.toolKind !== "other");
+    assert.equal(render(native).querySelector("summary")?.textContent,
+      [label("toolFileRead", 1), label("toolAgentSearch", 2), label("toolCommandRun", 1)].join(" · "));
+    assert.equal(render([parts[2], parts[6]]).querySelector("summary")?.textContent, label("toolAgentSearch", 2));
+    const opened = render(parts, true, true);
+    assert.equal(opened.querySelector("summary")?.textContent, expected);
+    assert.equal(detailButtons(opened, "transcript.codeRawData").length, 6);
+    assert.equal(detailButtons(opened, "transcript.mcpCallRecord").length, 1);
+    assert.equal(detailButtons(opened, "transcript.audit.title").length, 1);
+    assert.deepEqual(mergeHostToolParts(parts).flatMap((tool: { id: string; mcpCall?: { id: string } }) =>
+      tool.mcpCall ? [[tool.id, tool.mcpCall.id]] : []),
+      [["4", "3"], ["8", "7"]]);
+    const failed = { ...gateway, type: "tool_use", turnID: "t", id: "failed", resultOk: false, args: {} };
+    const failure = render([...parts, failed], true, true);
+    assert.equal(failure.querySelector("summary")?.textContent, expected + translate("transcript.processHasErrors", "en"));
+    assert.equal(detailButtons(failure, "transcript.mcpCallRecord").length, 2);
+    const cancelled = render([...parts, { ...failed, summaryKind: "cancelled" }]);
+    assert.equal(cancelled.querySelector("summary")?.textContent, expected + translate("transcript.codeCancelled", "en"));
+  });
+}
 
 test("generic ACP tool rows shorten the preview, preserve details and group only unadapted calls", () => {
   const t = (key: string) => translate(key, "en");

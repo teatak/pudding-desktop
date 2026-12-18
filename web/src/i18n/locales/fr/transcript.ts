@@ -60,6 +60,7 @@ export default {
   "transcript.toolAgentSearch": "Rechercher du contenu",
   "transcript.toolAgentSwitchMode": "Changer de mode",
   "transcript.processMultipleTools": "Appeler plusieurs outils",
+  "transcript.processToolCount": "{name} ×{count}",
   "transcript.toolBrowserDrag": "Glisser sur la page",
   "transcript.errorRepeatedToolFailure": "Les appels aux outils échouent à répétition",
   "transcript.errorRepeatedToolFailureHint": "Les tentatives ont renvoyé la même erreur ; la tâche a été suspendue. Ajoutez des informations ou changez d’approche avant de réessayer.",

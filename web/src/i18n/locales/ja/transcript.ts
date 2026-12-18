@@ -60,6 +60,7 @@ export default {
   "transcript.toolAgentSearch": "内容を検索",
   "transcript.toolAgentSwitchMode": "モードを切り替え",
   "transcript.processMultipleTools": "複数のツールを呼び出す",
+  "transcript.processToolCount": "{name} {count} 回",
   "transcript.toolBrowserDrag": "ページ内でドラッグ",
   "transcript.errorRepeatedToolFailure": "ツール呼び出しが繰り返し失敗しています",
   "transcript.errorRepeatedToolFailureHint": "同じエラーが繰り返されたため、タスクを一時停止しました。情報を追加するか方法を見直してから再試行してください。",

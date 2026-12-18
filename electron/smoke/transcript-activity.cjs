@@ -19,16 +19,18 @@ import {flushSync} from 'react-dom';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {TurnParts, partsFromOverlay} from '/src/components/transcript/TurnParts.tsx';
 import {TooltipProvider} from '/src/components/ui/tooltip.tsx';
-import {setLocale} from '/src/i18n/index.ts';
+import {setLocale,translate} from '/src/i18n/index.ts';
 import '/src/styles.css';
 setLocale('zh-CN');
 const h = React.createElement;
 function Fixture() {
   const [spec, setSpec] = useState({session:'one', name:'builtin_file_slice', path:'internal/api/external_agents.go', phase:'ok'});
   window.fixture = next => flushSync(() => setSpec(current => ({...current,...next})));
-  const {session,name,path,phase,thought,open,dark,done} = spec;
+  const {session,name,path,phase,thought,open,dark,done,operations} = spec;
   document.documentElement.classList.toggle('dark', Boolean(dark));
-  const overlay = {sessionID:session, turnID:session, status:done?'completed':'streaming', text:'', parts:[
+  const overlay = {sessionID:session, turnID:session, status:done?'completed':'streaming', text:'', parts:operations?operations.map((toolKind,index)=>({
+    type:'tool',callID:String(index),name:'acp_example.action',toolKind,argsText:'{}',phase:index?'ok':'error',resultOk:index!==0,
+  })):[
     {type:'thought',text:'Inspect the implementation'},
     ...thought?[]:[{type:'tool',callID:name,name,phase,argsText:JSON.stringify({path}),resultOk:phase==='ok'?true:undefined,resultContent:'{}'}],
   ]};
@@ -39,6 +41,12 @@ function Fixture() {
     disclosure:{hasState:()=>true,isOpen:()=>Boolean(open),setOpen:()=>{}},
   }));
 }
+window.hasVisibleError = () => {
+  const header=document.querySelector('summary');
+  const error=Array.from(header.querySelectorAll('span')).find(el=>el.textContent===translate('transcript.processHasErrors'));
+  return error && error.clientWidth>0 && error.scrollWidth<=error.clientWidth &&
+    error.getBoundingClientRect().right<=header.getBoundingClientRect().right;
+};
 createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client:new QueryClient()},h(TooltipProvider,null,h(Fixture))));
 `;
 
@@ -137,6 +145,10 @@ async function run() {
   await media([]);
   await js('window.fixture({done:true})');await frame();
   assert.equal((await activity()).length,0,'finished history stops animating');
+  window.setContentSize(340,360);
+  await js(`window.fixture({session:'grouped',operations:['read','search','execute','edit','delete','move']})`);
+  await frame();
+  assert.equal(await js('window.hasVisibleError()'),true,'long operation counts leave room for the error status');
   assert.deepEqual(errors,[],'renderer has no errors');
   console.log(JSON.stringify({ok:true,checks:'activity coverage, global timeline, remounts, expand/collapse, narrow layout, light/dark pixels, reduced motion, forced colors, completion',output}));
 }

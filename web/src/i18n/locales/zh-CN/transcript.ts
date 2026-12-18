@@ -60,6 +60,7 @@ export default {
   "transcript.toolAgentSearch": "搜索内容",
   "transcript.toolAgentSwitchMode": "切换模式",
   "transcript.processMultipleTools": "调用多个工具",
+  "transcript.processToolCount": "{name} {count} 次",
   "transcript.toolBrowserDrag": "拖拽网页",
   "transcript.errorRepeatedToolFailure": "工具调用重复失败",
   "transcript.errorRepeatedToolFailureHint": "多次尝试得到相同错误，任务已暂停。可以补充信息或调整方案后重试。",

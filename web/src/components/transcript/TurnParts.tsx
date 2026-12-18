@@ -71,7 +71,7 @@ import { AntigravityWarningRow, parseAntigravityWarning } from "./TurnErrorRow";
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
-import { currentDisplayToolName, genericACPToolDisplay, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
+import { currentDisplayToolName, genericACPToolDisplay, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolDisplayNameKey, toolIcon } from "@/lib/toolPresentation";
 import { acpOperationSummary, acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPQuestion, isACPTool, markdownToolSummary } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
@@ -83,6 +83,8 @@ type CompactProcessPart = {
 };
 
 type RenderTurnPart = TurnPartVM | CompactProcessPart;
+type ProcessTool = Extract<TurnPartVM, { type: "tool_use" }>;
+type TranscriptTranslate = ReturnType<typeof useI18n>["t"];
 
 const processFileToolNames = new Set([
   "builtin_file_copy",
@@ -310,7 +312,7 @@ function isProcessPart(part: TurnPartVM) {
 
 function partHostToolKind(part: TurnPartVM): "tools" | "call" | undefined {
   return part.type === "tool_use"
-    ? puddingHostToolKind(part.name || part.resultName, part.argsText || part.args)
+    ? puddingHostToolKind(part.name || part.resultName, part.argsText || part.args, part.toolKind)
     : undefined;
 }
 
@@ -318,11 +320,16 @@ function isHostForwardingPart(part: TurnPartVM): boolean {
   return partHostToolKind(part) === "call";
 }
 
+function isForwardOnly(part: ProcessTool) {
+  return Boolean(part.mcpCall && part.mcpCall.id === part.id);
+}
+
 // Presentation only: show the target as soon as its forwarding input arrives,
 // then fill that same row with the exact execution in this turn. Keep the
 // forwarding key/position and the real execution ID; canonical records and
 // approval identities stay unchanged. Each execution is consumed only once.
 export function mergeHostToolParts(parts: TurnPartVM[]): TurnPartVM[] {
+  if (!parts.some(isHostForwardingPart)) return parts;
   const executions = new Map<string, number[]>();
   const projected = new Map<number, Extract<TurnPartVM, { type: "tool_use" }>>();
   const hidden = new Set<number>();
@@ -342,7 +349,10 @@ export function mergeHostToolParts(parts: TurnPartVM[]): TurnPartVM[] {
     const args = puddingHostToolArgs(part.name || part.resultName, normalizeRawToolValue(part.argsText || part.args));
     const target = typeof args?.tool === "string" ? args.tool.trim() || undefined : undefined;
     const key = callKey(target, args?.arguments, part.turnID);
-    const executionIndex = key ? executions.get(key)?.shift() : undefined;
+    // A blocked gateway never started its target. Leave the execution for a
+    // later retry, even if it used exactly the same arguments.
+    const blocked = part.approval && part.approval.status !== "approved";
+    const executionIndex = key && !blocked ? executions.get(key)?.shift() : undefined;
     const execution = executionIndex === undefined ? undefined : parts[executionIndex];
     const displayKey = part.key || (part.id ? `tool:${part.id}` : undefined);
     if (executionIndex !== undefined && execution?.type === "tool_use") {
@@ -574,7 +584,7 @@ function acpOperation(part: Extract<TurnPartVM, { type: "tool_use" }>) {
 }
 
 function toolPartIcon(part: Extract<TurnPartVM, { type: "tool_use" }>): TranscriptIcon {
-  return acpOperation(part)?.icon ?? toolIcon(part.name || part.resultName, part.argsText || part.args);
+  return acpOperation(part)?.icon ?? toolIcon(part.name || part.resultName, part.argsText || part.args, part.toolKind);
 }
 
 const computerTargetToolNames = new Set([
@@ -597,8 +607,7 @@ const computerUseProcessToolNames = new Set([
   ...computerTargetToolNames,
 ]);
 
-function sharedProcessDesktopAppID(parts: TurnPartVM[]): string | undefined {
-  const tools = parts.filter((part): part is Extract<TurnPartVM, { type: "tool_use" }> => part.type === "tool_use");
+function sharedProcessDesktopAppID(tools: ProcessTool[]): string | undefined {
   if (tools.length === 0) {
     return undefined;
   }
@@ -1175,17 +1184,15 @@ function ProcessCompactPart({
 }) {
   const { locale, t } = useI18n();
   const { handleSummaryClick, handleSummaryKeyDown, handleToggle, open } = useLocalDisclosure(defaultOpen, onOpenChange);
-  const mainParts = hiddenParts;
-  const hasBusinessTools = mainParts.some((part) => part.type === "tool_use" && !partHostToolKind(part));
-  const summaryParts = hasBusinessTools ? mainParts.filter((part) => part.type !== "tool_use" || partHostToolKind(part) !== "tools" || part.resultOk !== true)
-    : mainParts.some((part) => part.type === "tool_use") ? mainParts : hiddenParts;
+  const summary = groupProcessTools(hiddenParts, t);
   const activePart = currentProcessPart(hiddenParts);
   const activeTool = activePart?.type === "tool_use" ? activePart : undefined;
   const elapsed = useElapsedDuration(activeTool?.startedAt, locale);
-  const title = processCompactTitle(summaryParts, activePart, elapsed, t, hiddenParts);
+  const title = processCompactTitle(hiddenParts, activePart, elapsed, t, summary);
   const showHeaderActivity = title.active && !open;
-  const Icon = processCompactIcon(summaryParts, t);
-  const appID = sharedProcessDesktopAppID(summaryParts);
+  const { tools, groups } = summary;
+  const Icon = tools.length === 0 ? Lightbulb : groups.size === 1 ? toolPartIcon(tools[0]) : ListChecks;
+  const appID = sharedProcessDesktopAppID(tools);
   return (
     <TranscriptDisclosure
       contentClassName="py-0"
@@ -1194,12 +1201,13 @@ function ProcessCompactPart({
       shimmerTitle={showHeaderActivity}
       summary={title.summary || undefined}
       title={title.label}
+      truncateTitleFirst={!title.active}
       warning={title.warning}
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
       onToggle={handleToggle}
     >
-      {mainParts.length > 0 ? (
+      {hiddenParts.length > 0 ? (
         <div className="ml-[8.5px] mt-0.5 mb-1.5 min-w-0 max-w-full border-l border-border pl-3.5 dark:border-foreground/18">
           {hiddenParts.map((part, index) => renderPart(part, index, part === activePart))}
         </div>
@@ -1221,11 +1229,11 @@ function currentProcessPart(parts: TurnPartVM[]) {
 }
 
 function processCompactTitle(
-  parts: TurnPartVM[],
+  statusParts: TurnPartVM[],
   activePart: ReturnType<typeof currentProcessPart>,
   elapsed: string,
-  t: (key: string) => string,
-  statusParts = parts,
+  t: TranscriptTranslate,
+  summary: ReturnType<typeof groupProcessTools>,
 ) {
   if (activePart?.type === "thought") {
     return { active: true, failed: false, label: t("transcript.thinking"), summary: "" };
@@ -1239,49 +1247,52 @@ function processCompactTitle(
   const failed = statusParts.some((part) => part.type === "tool_use" && toolFailed(part));
   const cancelled = statusParts.some((part) => part.type === "tool_use" && acpToolCancelled(part));
   const decision = statusParts.some((part) => part.type === "tool_use" && part.summaryKind === "handoff_decision");
-  const missingPath = parts.some((part) => part.type === "tool_use" && toolMissingPath(part));
+  const missingPath = summary.tools.some(toolMissingPath);
   const warning = failed ? undefined : decision ? t("transcript.handoffDecision") : missingPath ? t("transcript.codePathNotFound") : undefined;
-  const tools = parts.filter((part) => part.type === "tool_use");
   return {
     active: false,
     failed,
-    label: processCompactLabel(tools, t),
+    label: processCompactLabel(summary, t),
     warning,
     summary: failed ? t("transcript.processHasErrors") : cancelled ? t("transcript.codeCancelled") : warning ?? "",
   };
 }
 
-function processCompactLabel(tools: Extract<TurnPartVM, { type: "tool_use" }>[], t: (key: string) => string) {
-  if (tools.length === 0) {
-    return t("transcript.processThought");
-  }
-
-  const fileLabel = processFileToolsLabel(tools, t);
-  if (fileLabel) {
-    return fileLabel;
-  }
-
-  const groupByKey = new Map<string, ProcessToolGroup>();
+// Count displayed operations after pairing MCP calls and folding command polls.
+// Keep every original row available for status, approvals and expanded details.
+function groupProcessTools(parts: TurnPartVM[], t: TranscriptTranslate) {
+  const all = parts.filter((part): part is ProcessTool => part.type === "tool_use");
+  const executions = all.filter(tool => !isForwardOnly(tool));
+  const hasBusinessTools = executions.some(tool => !partHostToolKind(tool));
+  const tools = hasBusinessTools
+    ? executions.filter(tool => partHostToolKind(tool) !== "tools" || tool.resultOk !== true)
+    : all;
+  const groups = new Map<string, { name: string; count: number }>();
   for (const tool of tools) {
-    const group = processToolGroup(tool, t);
-    const existing = groupByKey.get(group.key);
-    if (existing) {
-      if (group.key === "transcript.toolAgentCall") existing.i18nKey = "transcript.processMultipleTools";
-      continue;
-    }
-    groupByKey.set(group.key, group);
+    const name = tool.name || tool.resultName || "";
+    const args = tool.argsText || tool.args;
+    const label = processToolLabels[name] ?? acpOperation(tool)?.nameKey ?? toolDisplayNameKey(name, args, tool.toolKind);
+    const key = label ?? `tool:${name}`;
+    const existing = groups.get(key);
+    if (existing) existing.count++;
+    else groups.set(key, { name: label ? t(label) : toolDisplayName(name, t("transcript.tool"), t, args), count: 1 });
   }
-
-  return Array.from(groupByKey.values(), (group) => processToolGroupLabel(group, t)).join(" · ");
+  const counted = hasBusinessTools && tools.length > 1 && tools.some(tool => tool.toolKind || tool.mcpCall?.toolKind);
+  return { tools, groups, counted };
 }
 
-function processCompactIcon(parts: TurnPartVM[], t: (key: string) => string): TranscriptIcon {
-  const tools = parts.filter((part): part is Extract<TurnPartVM, { type: "tool_use" }> => part.type === "tool_use");
-  if (tools.length === 0) {
-    return Lightbulb;
+function processCompactLabel({ tools, groups, counted }: ReturnType<typeof groupProcessTools>, t: TranscriptTranslate) {
+  if (!tools.length) return t("transcript.processThought");
+  // Keep existing file summaries for Codex and untyped historical records.
+  if (!counted) {
+    const fileLabel = processFileToolsLabel(tools, t);
+    if (fileLabel) return fileLabel;
   }
-  const groups = new Set(tools.map((tool) => processToolGroup(tool, t).key));
-  return groups.size === 1 ? toolPartIcon(tools[0]) : ListChecks;
+  return Array.from(groups, ([key, { name, count }]) => {
+    if (counted) return t("transcript.processToolCount", { name, count });
+    if (key === "transcript.toolAgentCall" && count > 1) return t("transcript.processMultipleTools");
+    return name;
+  }).join(" · ");
 }
 
 function processFileToolsLabel(
@@ -1382,58 +1393,33 @@ function addUniqueToolPath(paths: string[], value: string) {
   }
 }
 
-type ProcessToolGroup = {
-  fallbackName?: string;
-  i18nKey?: string;
-  key: string;
+const processToolLabels: Record<string, string> = {
+  builtin_browser_back: "transcript.processToolBrowser",
+  builtin_browser_click: "transcript.processToolBrowser",
+  builtin_browser_close: "transcript.processToolBrowser",
+  builtin_browser_forward: "transcript.processToolBrowser",
+  builtin_browser_observe: "transcript.processToolBrowser",
+  builtin_browser_open: "transcript.processToolBrowser",
+  builtin_browser_reload: "transcript.processToolBrowser",
+  builtin_browser_screenshot: "transcript.processToolBrowser",
+  builtin_browser_scroll: "transcript.processToolBrowser",
+  builtin_browser_status: "transcript.processToolBrowser",
+  builtin_browser_press_key: "transcript.processToolBrowser",
+  builtin_browser_drag: "transcript.processToolBrowser",
+  builtin_browser_hover: "transcript.processToolBrowser",
+  builtin_browser_wait: "transcript.processToolBrowser",
+  builtin_browser_select: "transcript.processToolBrowser",
+  builtin_browser_type: "transcript.processToolBrowser",
+  builtin_computer_list_apps: "transcript.processToolComputer",
+  builtin_computer_use_app: "transcript.processToolComputer",
+  builtin_computer_quit_app: "transcript.processToolComputer",
+  builtin_computer_observe: "transcript.processToolComputer",
+  builtin_computer_act: "transcript.processToolComputer",
+  builtin_graphql_request: "transcript.processToolData",
+  builtin_rest_request: "transcript.processToolData",
+  builtin_web_fetch: "transcript.processToolBrowser",
+  builtin_web_search: "transcript.processToolWebSearch",
 };
-
-function processToolGroup(tool: Extract<TurnPartVM, { type: "tool_use" }>, t: (key: string) => string): ProcessToolGroup {
-  const name = tool.name || tool.resultName || "";
-  const operation = acpOperation(tool);
-  if (operation) {
-    const key = operation.nameKey;
-    return { key: operation.kind === "other" ? key : `tool:${t(key)}`, i18nKey: key };
-  }
-  const fallbackName = toolDisplayName(name, t("transcript.tool"), t, tool.argsText || tool.args);
-  const known: Record<string, string> = {
-    builtin_browser_back: "transcript.processToolBrowser",
-    builtin_browser_click: "transcript.processToolBrowser",
-    builtin_browser_close: "transcript.processToolBrowser",
-    builtin_browser_forward: "transcript.processToolBrowser",
-    builtin_browser_observe: "transcript.processToolBrowser",
-    builtin_browser_open: "transcript.processToolBrowser",
-    builtin_browser_reload: "transcript.processToolBrowser",
-    builtin_browser_screenshot: "transcript.processToolBrowser",
-    builtin_browser_scroll: "transcript.processToolBrowser",
-    builtin_browser_status: "transcript.processToolBrowser",
-    builtin_browser_press_key: "transcript.processToolBrowser",
-    builtin_browser_drag: "transcript.processToolBrowser",
-    builtin_browser_hover: "transcript.processToolBrowser",
-    builtin_browser_wait: "transcript.processToolBrowser",
-    builtin_browser_select: "transcript.processToolBrowser",
-    builtin_browser_type: "transcript.processToolBrowser",
-	builtin_computer_list_apps: "transcript.processToolComputer",
-	builtin_computer_use_app: "transcript.processToolComputer",
-	builtin_computer_quit_app: "transcript.processToolComputer",
-	builtin_computer_observe: "transcript.processToolComputer",
-	builtin_computer_act: "transcript.processToolComputer",
-    builtin_graphql_request: "transcript.processToolData",
-    builtin_rest_request: "transcript.processToolData",
-    builtin_web_fetch: "transcript.processToolBrowser",
-    builtin_web_search: "transcript.processToolWebSearch",
-  };
-  const i18nKey = known[name];
-  if (i18nKey) {
-    return { fallbackName, i18nKey, key: i18nKey };
-  }
-  return { fallbackName, key: `tool:${fallbackName}` };
-}
-
-function processToolGroupLabel(group: ProcessToolGroup, t: (key: string) => string) {
-  const translated = group.i18nKey ? t(group.i18nKey) : "";
-  return translated && translated !== group.i18nKey ? translated : group.fallbackName || t("transcript.tool");
-}
 
 function toolMarkdown(name: string, args: unknown, output: unknown, t: (key: string) => string) {
   if (name === ANTIGRAVITY_EXIT_PLAN_MODE || currentDisplayToolName(name) === PUDDING_HANDOFF_EXECUTION) {
@@ -2302,7 +2288,7 @@ function toolTitle(
       genericACP: true, unknownACP,
     };
   }
-  const baseTitle = toolDisplayName(name, t("transcript.tool"), t, part.argsText || part.args);
+  const baseTitle = toolDisplayName(name, t("transcript.tool"), t, part.argsText || part.args, part.toolKind);
   if (part.phase === "streaming_args") {
     return { label: t("transcript.toolPreparingName").replace("{name}", baseTitle), summary: "" };
   }

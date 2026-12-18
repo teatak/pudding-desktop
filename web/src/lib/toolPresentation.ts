@@ -298,35 +298,43 @@ function hostToolKindForToolName(tool: unknown): "tools" | "call" | undefined {
   if (tool === "run_tool" || tool === "pudding_call") return "call";
 }
 
+// The fully qualified MCP name can be the tool itself or the target of mcp_call.
+function qualifiedHostToolKind(tool: unknown) {
+  if (tool === "mcp__pudding_host__discover_tools") return "tools";
+  if (tool === "mcp__pudding_host__run_tool") return "call";
+}
+
 // Presentation only: this identifies transport records, never grants permission
 // or associates an ACP call with a particular business tool invocation.
-export function puddingHostToolKind(name: string | undefined, args?: unknown): "tools" | "call" | undefined {
+export function puddingHostToolKind(name: string | undefined, args?: unknown, toolKind?: string): "tools" | "call" | undefined {
   if (name?.startsWith("codex.")) return hostToolKindForToolName(name.slice("codex.".length));
   if (!name || !isACPTool(name)) return undefined;
   const action = name.slice(name.indexOf(".") + 1);
-  const direct = hostToolKindForToolName(action.match(puddingHostToolNamePattern)?.[1]);
-  if (direct) return direct;
-  if (action === "mcp_call") {
-    const tool = recordArg(args)?.toolName;
-    if (tool === "mcp__pudding_host__discover_tools") return "tools";
-    if (tool === "mcp__pudding_host__run_tool") return "call";
-    return undefined;
+  if (action.startsWith("mcp__")) return qualifiedHostToolKind(action);
+  if (action === "mcp_call") return qualifiedHostToolKind(recordArg(args)?.toolName);
+  if (action.startsWith("mcp_")) return hostToolKindForToolName(action.match(puddingHostToolNamePattern)?.[1]);
+  if (action === "call_mcp_tool") {
+    const input = recordArg(args);
+    if (typeof input?.ServerName !== "string" || !puddingHostServerPattern.test(input.ServerName)) return undefined;
+    return hostToolKindForToolName(input.ToolName);
   }
-  if (action !== "call_mcp_tool") return undefined;
+  // Some peers send only a title. Match Core's exact rawInput envelope for
+  // these calls, never a title or an incidental toolName field alone.
+  if (toolKind !== "other" || metadataFor(name)) return undefined;
   const input = recordArg(args);
-  if (typeof input?.ServerName !== "string" || !puddingHostServerPattern.test(input.ServerName)) return undefined;
-  return hostToolKindForToolName(input.ToolName);
+  if (input && Object.keys(input).length === 2 && "arguments" in input) return qualifiedHostToolKind(input.toolName);
 }
 
 export function puddingHostToolArgs(name: string | undefined, args: unknown): Record<string, unknown> | undefined {
   const input = recordArg(args);
   if (!input) return undefined;
-  if (name?.endsWith(".mcp_call")) return recordArg(input.arguments);
-  return name?.endsWith(".call_mcp_tool") ? recordArg(input.Arguments) : input;
+  if (name?.endsWith(".call_mcp_tool")) return recordArg(input.Arguments);
+  if (name?.endsWith(".mcp_call") || qualifiedHostToolKind(input.toolName)) return recordArg(input.arguments);
+  return input;
 }
 
-export function toolIcon(name: string | undefined, args?: unknown): LucideIcon | typeof PluginIcon {
-  const hostTool = puddingHostToolKind(name, args);
+export function toolIcon(name: string | undefined, args?: unknown, toolKind?: string): LucideIcon | typeof PluginIcon {
+  const hostTool = puddingHostToolKind(name, args, toolKind);
   if (hostTool === "tools") return BookOpen;
   if (hostTool === "call") return Plug;
   const metadata = metadataFor(name);
@@ -340,17 +348,21 @@ export function toolIcon(name: string | undefined, args?: unknown): LucideIcon |
 }
 
 export function genericACPToolDisplay(name: string, args: unknown, toolKind?: string) {
-  if ((!toolKind && !isACPTool(name)) || metadataFor(name) || puddingHostToolKind(name, args)) return;
+  if ((!toolKind && !isACPTool(name)) || metadataFor(name) || puddingHostToolKind(name, args, toolKind)) return;
   return acpOperationDisplay(toolKind, name);
 }
 
-export function toolDisplayName(name: string | undefined, fallback: string, t: Translate, args?: unknown) {
+export function toolDisplayNameKey(name: string, args?: unknown, toolKind?: string) {
+  const hostTool = puddingHostToolKind(name, args, toolKind);
+  if (hostTool) return hostTool === "tools" ? "transcript.toolPuddingCatalog" : "transcript.toolPuddingCall";
+  if (name.startsWith("plugin_mcp__") || name.startsWith("app_mcp__")) return "transcript.toolPluginMCP";
+  return metadataFor(name)?.nameKey;
+}
+
+export function toolDisplayName(name: string | undefined, fallback: string, t: Translate, args?: unknown, toolKind?: string) {
   if (!name) return fallback;
-  const hostTool = puddingHostToolKind(name, args);
-  if (hostTool) return t(hostTool === "tools" ? "transcript.toolPuddingCatalog" : "transcript.toolPuddingCall");
-  if (name.startsWith("plugin_mcp__") || name.startsWith("app_mcp__")) return t("transcript.toolPluginMCP");
-  const metadata = metadataFor(name);
-  if (metadata) return t(metadata.nameKey);
+  const key = toolDisplayNameKey(name, args, toolKind);
+  if (key) return t(key);
   const acp = isACPTool(name);
   const readable = (acp ? name.slice(name.indexOf(".") + 1) : name).replace(/^builtin_/, "").replace(/^mcp_/, "");
   return acp

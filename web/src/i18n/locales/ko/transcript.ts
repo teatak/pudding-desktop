@@ -60,6 +60,7 @@ export default {
   "transcript.toolAgentSearch": "내용 검색",
   "transcript.toolAgentSwitchMode": "모드 전환",
   "transcript.processMultipleTools": "여러 도구 호출",
+  "transcript.processToolCount": "{name} {count}회",
   "transcript.toolBrowserDrag": "페이지에서 드래그",
   "transcript.errorRepeatedToolFailure": "도구 호출이 반복해서 실패합니다",
   "transcript.errorRepeatedToolFailureHint": "같은 오류가 반복되어 작업을 일시 중지했습니다. 정보를 추가하거나 방법을 조정한 후 다시 시도하세요.",

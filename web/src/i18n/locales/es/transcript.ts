@@ -60,6 +60,7 @@ export default {
   "transcript.toolAgentSearch": "Buscar contenido",
   "transcript.toolAgentSwitchMode": "Cambiar de modo",
   "transcript.processMultipleTools": "Usar varias herramientas",
+  "transcript.processToolCount": "{name} ×{count}",
   "transcript.toolBrowserDrag": "Arrastrar en la página",
   "transcript.errorRepeatedToolFailure": "Las llamadas a herramientas siguen fallando",
   "transcript.errorRepeatedToolFailureHint": "Los intentos devolvieron el mismo error y la tarea se pausó. Añade información o ajusta el enfoque antes de reintentar.",
