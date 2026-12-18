@@ -214,9 +214,10 @@ window.fetch = async (input, init) => {
   if (url.pathname === "/desktop/acp-catalog" && (acpProvider === "local_agent:qoder" || acpProvider === "local_agent:qoder-cn")) {
     const first = !qoderRequests.includes(acpProvider);
     qoderRequests.push(acpProvider);
-    if (first && !qoderExecutor) return Response.json({ error: "local_agent_auth_required" }, { status: 400 });
+    if (first && !qoderExecutor && mode !== "local-agent-pair") return Response.json({ error: "local_agent_auth_required" }, { status: 400 });
+    const cn = acpProvider === "local_agent:qoder-cn";
     return Response.json({ status: "ready", image: true, audio: false, embeddedContext: true, sessionRestore: "resume", currentModelId: "quick",
-      models: [{ id: "quick", displayName: "Quick", costMultiplier: 0.18, canExecute: acpProvider === "local_agent:qoder-cn", reasoningOptions: [], defaultReasoning: "" }] });
+      models: [{ id: "quick", displayName: "Quick", costMultiplier: 0.18, canPlan: cn && !qoderExecutor, canExecute: cn, reasoningOptions: [], defaultReasoning: "" }] });
   }
   if (url.pathname === "/desktop/local-agent-catalog") {
     if (mode === "local-agent-error") return Response.json({ error: "local_agent_unavailable", detail: "Authentication required: run agy to sign in" }, { status: 400 });

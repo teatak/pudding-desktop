@@ -33,7 +33,7 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
   const id = "local_agent:qoder-cn";
   const input = { command: "qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true, env: { QODER_MCP_LAZY: "1" } };
-  const catalog = { status: "ready", models: [{ id: "auto", displayName: "Auto", reasoningOptions: [], defaultReasoning: "" }],
+  const catalog = { status: "ready", models: [{ id: "auto", displayName: "Auto", reasoningOptions: [], defaultReasoning: "", canPlan: true, canExecute: true }],
     image: true, audio: false, embeddedContext: true, currentModelId: "auto", sessionRestore: "resume" };
   const operations: string[] = [];
   const copied: string[] = [];
@@ -103,7 +103,7 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   await click('[data-agent-action="test"]');
   assert.deepEqual(operations, ["POST /desktop/agent-test"]);
   assert.deepEqual(Array.from(document.querySelectorAll("[data-agent-capability]"), node => node.getAttribute("data-agent-capability")),
-    ["text", "image", "embeddedContext", "resume"]);
+    ["text", "image", "embeddedContext", "plan", "execute", "resume"]);
   assert.deepEqual(agents, []);
   await click('[data-agent-action="save"]');
   assert.deepEqual(agents, [{ ...input, id }]);
@@ -604,25 +604,22 @@ for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antig
   const current = option("current");
   assert.equal(current?.getAttribute("aria-current"), "true", "ready Agent models are visible even while API models are loading");
   if (remote) await act(async () => { finishProviders(Response.json({ models: [] })); await tick(); });
-  const info = document.querySelector<HTMLButtonElement>(`button[aria-label="${translate("agents.capabilities")}"]`)!;
-  await act(async () => { info.focus(); await tick(); });
-  assert.ok(document.querySelector('[role="tooltip"] [data-agent-capability="resume"]'));
-  await act(() => info.blur());
+  assert.ok(!document.querySelector(`[data-model-profile-header] button[aria-label="${translate("agents.capabilities")}"]`));
 
   await act(async () => { refresh().click(); refresh().click(); await tick(); });
   assert.equal(catalogRequests, 2, "the initial load and one refresh each issue one request");
   assert.equal(refresh().disabled, true);
   assert.equal(status(), undefined);
-  assert.equal(option("current"), current);
+  assert.ok(option("current") === current, "refresh keeps the selected model mounted");
   assert.equal(option("previous")?.disabled, false);
 
   await reply(Response.json(remote ? { error: "local_agent_unavailable" } : { error: "local_agent_unavailable", detail: "catalog unavailable" }, { status: 503 }));
   assert.equal(status(), remote ? translate("picker.modelsRefreshFailed") : "catalog unavailable");
-  assert.equal(option("current"), current);
+  assert.ok(option("current") === current, "a failed refresh keeps the selected model mounted");
   await act(async () => { refresh().click(); await tick(); });
   assert.equal(option("previous")?.disabled, false);
   await reply(catalog("current", "new"));
-  assert.equal(option("previous"), null);
+  assert.ok(!option("previous"));
   assert.ok(option("new"));
   assert.equal(option("current")?.getAttribute("aria-current"), "true");
   assert.equal(status(), undefined);

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Broom, ChevronDown, ChevronRight, ExternalLink, Info, RefreshCw, RotateCcw } from "@/components/icons";
+import { Broom, ChevronDown, ChevronRight, ExternalLink, RefreshCw, RotateCcw } from "@/components/icons";
 import { AppTooltip, AppTooltipProvider } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -15,7 +15,6 @@ import {
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import type { ExecutionModel } from "@/contracts/api";
-import { AgentCapabilities } from "@/components/AgentCapabilities";
 import { AgentQuota } from "@/components/AgentQuota";
 import { CodexAccountMenu, CodexAccountStatus } from "@/components/CodexAccountMenu";
 import { BrandIcon } from "@/components/BrandIcons";
@@ -455,10 +454,6 @@ export function ModelReasoningPicker({
     const profile = capabilities.modelSettings ? catalogProfile.configuration : undefined;
     const codexSync = codexModels.isEnabled ? codexModels : codex.account;
     const localSync = catalogProfile.id === codexProfileID ? codexSync : agentStatus;
-    // Codex uses Pudding's app-server adapter for image, text file and thread support.
-    const agentCapabilities = viewingCodex
-      ? codexModels.data && { ...codexModels.data, image: true, audio: false, embeddedContext: true, sessionRestore: "resume" as const }
-      : agentStatus.data?.status === "ready" ? agentStatus.data : undefined;
     const unavailableCount = profile?.models.filter((m) => m.unavailable).length || 0;
     const syncable = isSyncableProfile(profile);
     return (
@@ -519,14 +514,6 @@ export function ModelReasoningPicker({
             {catalogProfile.localAgent && (
               <AgentQuota key={catalogProfile.id} token={token} provider={catalogProfile.id} remote={remoteAgents}
                 usageURL={viewingCodex && codex.active?.signedIn ? codexUsageURL : viewedACP?.agent.usageURL} />
-            )}
-            {catalogProfile.localAgent && agentCapabilities && (
-              <AppTooltip side="top" content={<AgentCapabilities catalog={agentCapabilities} />}>
-                <button type="button" aria-label={t("agents.capabilities")}
-                  className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-interactive-hover hover:text-foreground">
-                  <Info className="size-3.5" />
-                </button>
-              </AppTooltip>
             )}
             {catalogProfile.localAgent ? (
               <Tooltip>

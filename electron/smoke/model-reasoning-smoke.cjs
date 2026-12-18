@@ -640,10 +640,8 @@ async function run() {
     await waitFor(`Array.from(document.querySelectorAll('[role="status"]')).some(el => el.textContent.includes(${JSON.stringify(login)}))`);
     await clickSelector(`[data-model-profile-header] button[aria-label="${refresh}"]`);
     const info = JSON.stringify(`[data-model-profile-header] button[aria-label="${capabilities}"]`);
-    await waitFor(`Boolean(document.querySelector(${info}))`);
-    await evaluate(`document.querySelector(${info}).focus()`);
-    await waitFor(`Boolean(document.querySelector('[role="tooltip"] [data-agent-capability="resume"]'))`);
-    assert.equal(await evaluate(`Boolean(document.querySelector('[role="tooltip"] [data-agent-capability="execute"]'))`), id === "qoder-cn");
+    await waitFor(`Boolean(document.querySelector('[data-model-option="local_agent:${id}:quick"]'))`);
+    assert.equal(await evaluate(`Boolean(document.querySelector(${info}))`), false);
     assert.ok(await evaluate(`document.querySelector('[data-model-option="local_agent:${id}:quick"]').textContent.includes("0.18x")`));
     const quotaLabel = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) => translate("picker.viewQuota"))`);
     const trigger = `[data-model-profile-header] button[aria-label="${quotaLabel}"]`;
@@ -671,7 +669,7 @@ async function run() {
   await waitFor(`document.querySelector('${accountInHeader}')?.textContent === "codex@example.test" && document.querySelector('[data-model-option="local_agent:codex:fixture-model"]')`);
   assert.equal(await evaluate('document.querySelector("[data-model-profile-header]").innerText.trim()'), "codex@example.test");
   const codexActions = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
-    ["codex.manageUsage", "agents.capabilities"].map(key => translate(key)))`);
+    ["codex.manageUsage", "picker.syncModels"].map(key => translate(key)))`);
   for (const action of codexActions) {
     assert.ok(await evaluate(`Boolean(document.querySelector('[data-model-profile-header] button[aria-label="${action}"]'))`));
   }
@@ -1055,12 +1053,23 @@ async function run() {
   await clickSelector('[data-model-source="anthropic-smoke"]');
   await clickSelector(`[data-model-option="${opus}"]`);
   await waitFor('window.modelReasoningSmoke.snapshot().session.provider === "anthropic-smoke" && !window.modelReasoningSmoke.snapshot().pending');
-  assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).session.executionModel.provider, "local_agent:antigravity");
+  const agyExecutor = await evaluate("window.modelReasoningSmoke.snapshot().session.executionModel");
+  assert.equal(agyExecutor.provider, "local_agent:antigravity");
   console.log("PASS Codex → Codex, Codex → AGY and API → AGY with independent role capabilities");
 
-  currentCheck = "Qoder CN execution only";
-  await loadFixture("local-agent-qoder-executor");
+  currentCheck = "Qoder CN planning";
   const cn = "local_agent:qoder-cn";
+  await clickSelector(catalogTrigger);
+  await clickSelector(`[data-model-source="${cn}"]`);
+  await clickSelector(`[data-model-option="${cn}:quick"]`);
+  await waitFor(`window.modelReasoningSmoke.snapshot().session.provider === "${cn}" && !window.modelReasoningSmoke.snapshot().pending`);
+  const cnPair = await evaluate("window.modelReasoningSmoke.snapshot().session");
+  assert.equal(cnPair.model, "quick");
+  assert.deepEqual(cnPair.executionModel, agyExecutor);
+  console.log("PASS Qoder CN planning preserves the AGY executor");
+
+  currentCheck = "Qoder CN with an execution-only catalog";
+  await loadFixture("local-agent-qoder-executor");
   await waitFor(`${pairTrigger}?.getAttribute("aria-label").endsWith("Qoder CN · Quick")`);
   assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().qoderRequests"), [cn]);
   await clickSelector(catalogTrigger);
@@ -1079,7 +1088,7 @@ async function run() {
   const saved = await evaluate("window.modelReasoningSmoke.snapshot().session");
   assert.equal(saved.provider, "anthropic-smoke");
   assert.deepEqual(saved.executionModel, { provider: cn, model: "quick" });
-  console.log("PASS saved Qoder CN executor restores on demand, can be reselected and cannot plan");
+  console.log("PASS Qoder CN respects execution-only catalogs and restores a saved executor");
 }
 
 async function openProfileMenu() {
