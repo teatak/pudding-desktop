@@ -35,9 +35,9 @@ const metadata = [{ provider: "mock", model: "mock", label: "Safe browser model"
 test("an Antigravity draft waits for its own catalog before clearing a remembered choice", () => {
   const selection = { provider: "local_agent:antigravity", model: "flash" };
   const configured = providerModelCatalog([profile]);
-  const loading = { isSuccess: true, agentProfiles: { data: { agents: [{ id: selection.provider, enabled: true }] } }, profiles: configured, localQuery: { isSuccess: false } };
+  const loading = { isSuccess: true, agentProfiles: { data: { agents: [{ id: selection.provider, enabled: true }] } }, profiles: configured, selectedACP: { isSuccess: false } };
   assert.equal(draftModelStatus(loading, selection), "pending");
-  const ready = { ...loading, localQuery: { isSuccess: true }, profiles: [
+  const ready = { ...loading, selectedACP: { isSuccess: true }, profiles: [
     ...configured, localAgentModelCatalog({ status: "ready", models: [{ id: "flash" }] }),
   ] };
   assert.equal(draftModelStatus(ready, selection), "available");
@@ -49,7 +49,7 @@ test("an Antigravity draft waits for its own catalog before clearing a remembere
 test("Qoder waits for its own models and never inherits AGY capabilities or handoff roles", () => {
   const selection = { provider: "local_agent:qoder", model: "default" };
   const agy = localAgentModelCatalog({ status: "ready", audio: true, models: [{ id: selection.model, canPlan: true }] });
-  const catalog = { isSuccess: true, agentProfiles: { data: { agents: [{ id: selection.provider, enabled: true }] } }, profiles: [agy], localQuery: { isSuccess: true }, selectedACP: { isSuccess: false } };
+  const catalog = { isSuccess: true, agentProfiles: { data: { agents: [{ id: selection.provider, enabled: true }] } }, profiles: [agy], selectedACP: { isSuccess: false } };
   assert.equal(draftModelStatus(catalog, selection), "pending");
   assert.equal(draftModelStatus({ ...catalog, agentProfiles: { isPending: true } }, selection), "pending");
   assert.equal(draftModelStatus({ ...catalog, agentProfiles: { data: { agents: [] } } }, selection), "unavailable");
@@ -164,7 +164,7 @@ async function draftHTML(remote: boolean, selectedModel = "mock", options: { pro
   client.setQueryData(queryKeys.agents(), { agents: options.localAgent === "antigravity" ? [
     { id: "local_agent:antigravity", command: "agy", args: ["acp"], enabled: true, displayName: "Antigravity" },
   ] : [] });
-  if (options.localAgent === "antigravity") client.setQueryData(remote ? ["remote-antigravity-models", metadataURL] : queryKeys.localAgentCatalog(), {
+  if (options.localAgent === "antigravity") client.setQueryData(remote ? ["remote-antigravity-models", metadataURL] : queryKeys.acpCatalog("local_agent:antigravity"), {
     status: "ready", image: true, audio: false, embeddedContext: true,
     models: [
       { id: "flash", displayName: "ACP Flash", reasoningOptions: [{ value: "low", name: "Low" }], defaultReasoning: "low" },

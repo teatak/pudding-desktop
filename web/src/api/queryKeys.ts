@@ -4,7 +4,6 @@ export const queryKeys = {
   remoteCodexAccount: (base: string) => ["remote-codex-account", base] as const,
   remoteCodexModels: (base: string, id: string) => ["remote-codex-models", base, id] as const,
   agents: () => ["desktop", "agents"] as const,
-  localAgentCatalog: () => ["desktop", "local-agent-catalog"] as const,
   acpCatalog: (provider: string) => ["desktop", "acp-catalog", provider] as const,
   acpModel: (provider: string, model: string) => ["desktop", "acp-model", provider, model] as const,
   localAgentQuota: (provider: string, remote = false) => [remote ? "remote" : "desktop", "local-agent-quota", provider] as const,

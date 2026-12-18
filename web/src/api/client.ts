@@ -1631,9 +1631,8 @@ export function testAgent(token: string, input: AgentInput, signal?: AbortSignal
   return request(token, "/desktop/agent-test", acpCatalog, { method: "POST", body: JSON.stringify(input), signal });
 }
 
-export function fetchLocalAgentCatalog(token: string, signal?: AbortSignal) {
-  const path = usesCookieAuthentication() ? "/remote/models/antigravity" : "/desktop/local-agent-catalog";
-  return request(token, path, acpCatalog, { signal });
+export function fetchRemoteAntigravityCatalog(token: string, signal?: AbortSignal) {
+  return request(token, "/remote/models/antigravity", acpCatalog, { signal });
 }
 
 export function fetchACPCatalog(token: string, provider: string, signal?: AbortSignal, model?: string) {

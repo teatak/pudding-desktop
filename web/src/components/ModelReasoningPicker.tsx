@@ -273,12 +273,13 @@ export function ModelReasoningPicker({
   const viewedACP = providersQuery.acpQueries.find(entry => entry.agent.id === viewedProfile?.id);
   const effortProbe = providersQuery.modelProbes.find(entry => entry.provider === viewedProfile?.id
     && entry.provider === catalogSelection?.provider && entry.model === catalogSelection.model)?.query;
-  const agentStatus = viewedACP?.query ?? providersQuery.localQuery;
-  const needsLogin = !!viewedACP && agentStatus.error instanceof APIError && agentStatus.error.code === "local_agent_auth_required";
-  const installURL = viewedACP ? viewedACP.agent.installURL : agyPreset.installURL;
-  const login = viewedACP?.agent.login;
+  const agentStatus = viewedACP?.query ?? providersQuery.remoteQuery;
+  const setupAgent = viewingAntigravity ? undefined : viewedACP?.agent;
+  const needsLogin = !!setupAgent && agentStatus.error instanceof APIError && agentStatus.error.code === "local_agent_auth_required";
+  const installURL = setupAgent ? setupAgent.installURL : agyPreset.installURL;
+  const login = setupAgent?.login;
   const loginHint = typeof login === "object" ? t("agents.interactiveLogin", login)
-    : viewedACP && login ? t("picker.acpLogin", { agent: viewedACP.agent.displayName, command: login })
+    : setupAgent && login ? t("picker.acpLogin", { agent: setupAgent.displayName, command: login })
     : t("agents.login");
   const codexModels = codex.models;
   const showCodexAccount = viewingCodex && (capabilities.configuration || Boolean(remoteAgents && codex.account.data?.accounts.length));
@@ -517,7 +518,7 @@ export function ModelReasoningPicker({
           <div className="flex shrink-0 items-center gap-1">
             {catalogProfile.localAgent && (
               <AgentQuota key={catalogProfile.id} token={token} provider={catalogProfile.id} remote={remoteAgents}
-                usageURL={viewingCodex && codex.active?.signedIn ? codexUsageURL : viewedACP?.agent.usageURL} />
+                usageURL={viewingCodex && codex.active?.signedIn ? codexUsageURL : setupAgent?.usageURL} />
             )}
             {catalogProfile.localAgent ? (
               <Tooltip>
@@ -868,22 +869,22 @@ export function ModelReasoningPicker({
                   {showCodexAccount && <CodexAccountStatus catalog={codex} action={codexAction} manageAccounts={capabilities.configuration} />}
                   {showAgentPlaceholder ? (
                     <div role="status" className="space-y-2 p-2.5 text-xs text-muted-foreground">
-                      {viewedACP ? (
-                        <p>{agentStatus.isFetching ? t("picker.acpLoading", { agent: viewedACP.agent.displayName })
+                      {setupAgent ? (
+                        <p>{agentStatus.isFetching ? t("picker.acpLoading", { agent: setupAgent.displayName })
                           : needsLogin ? loginHint
-                          : agentStatus.error ? t("picker.modelsRefreshFailed") : t("picker.acpNotInstalled", { agent: viewedACP.agent.displayName })}</p>
+                          : agentStatus.error ? t("picker.modelsRefreshFailed") : t("picker.acpNotInstalled", { agent: setupAgent.displayName })}</p>
                       ) : (
                         <p>{t(agentStatus.isFetching ? "picker.agentLoading" : agentStatus.error ? "picker.agentUnavailable" : "picker.agentNotInstalled")}</p>
                       )}
-                      {installURL && !agentStatus.isFetching && (!viewedACP || !agentStatus.error) && (
+                      {installURL && !agentStatus.isFetching && (!setupAgent || !agentStatus.error) && (
                         <>
-                          {!viewedACP && <p>{t("picker.agentSetup", { command: agyPreset.login })}</p>}
+                          {!setupAgent && <p>{t("picker.agentSetup", { command: agyPreset.login })}</p>}
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             onClick={() => void openExternalURL(installURL)}
                           >
-                            <span>{viewedACP ? t("picker.acpInstall", { agent: viewedACP.agent.displayName }) : t("picker.agentInstall")}</span>
+                            <span>{setupAgent ? t("picker.acpInstall", { agent: setupAgent.displayName }) : t("picker.agentInstall")}</span>
                             <ExternalLink className="size-3 shrink-0 opacity-75" aria-hidden="true" />
                           </button>
                         </>

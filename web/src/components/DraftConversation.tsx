@@ -76,7 +76,7 @@ import { useImeCompositionGuard } from "@/hooks/useImeCompositionGuard";
 import { useSessionEvents } from "@/hooks/useSessionEvents";
 import { useResolvedModelSelection } from "@/hooks/useResolvedModelSelection";
 import { useModelCatalog } from "@/hooks/useModelCatalog";
-import { antigravityProfileID, codexProfileID, resolveCatalogModel } from "@/lib/modelCatalog";
+import { codexProfileID, isACPAgent, resolveCatalogModel } from "@/lib/modelCatalog";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { hasAPIAuthentication } from "@/state/apiTransport";
 import { useI18n } from "@/i18n";
@@ -118,15 +118,14 @@ const draftAttachmentSessionID = "draft";
 const emptyDraftModel: DraftModelValue = {};
 
 export function draftModelStatus(catalog: ReturnType<typeof useModelCatalog>, value: DraftModelValue) {
-  if (value.provider?.startsWith("local_agent:") && value.provider !== codexProfileID && !catalog.remoteAgents) {
+  const acpAgent = isACPAgent(value.provider);
+  if (acpAgent && !catalog.remoteAgents) {
     if (catalog.agentProfiles.isPending || catalog.agentProfiles.isError) return "pending";
     if (!catalog.agentProfiles.data.agents.some(profile => profile.id === value.provider && profile.enabled)) return "unavailable";
   }
-  const localAgent = value.provider === antigravityProfileID || value.provider === codexProfileID || catalog.selectedACP;
-  if (!localAgent && !catalog.isSuccess) return "pending";
+  if (!acpAgent && value.provider !== codexProfileID && !catalog.isSuccess) return "pending";
   if (resolveCatalogModel(catalog.profiles, value)) return "available";
-  if (value.provider === antigravityProfileID && !catalog.localQuery.isSuccess) return "pending";
-  if (catalog.selectedACP && (!catalog.selectedACP.isSuccess || catalog.selectedACP.isFetching)) return "pending";
+  if (acpAgent && catalog.selectedACP && (!catalog.selectedACP.isSuccess || catalog.selectedACP.isFetching)) return "pending";
   if (value.provider === codexProfileID && (!catalog.codex.account.isSuccess ||
     (catalog.codex.active?.planEnabled && !catalog.codex.models.isSuccess))) return "pending";
   return "unavailable";
@@ -184,7 +183,7 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
   const catalogLoading = modelValue.provider === codexProfileID
     ? providersQuery.codex.account.isFetching || providersQuery.codex.models.isFetching
     : modelValue.provider?.startsWith("local_agent:")
-      ? providersQuery.agentProfiles.isLoading || (providersQuery.selectedACP ?? providersQuery.localQuery).isFetching
+      ? providersQuery.agentProfiles.isLoading || !!providersQuery.selectedACP?.isFetching
       : providersQuery.isPending;
   const showPresetSetup = capabilities.configuration && providersQuery.isSuccess && !hasConfiguredModel &&
     !providersQuery.hasAgent && !providersQuery.agentProfiles.isLoading;

@@ -65,7 +65,7 @@ async function setup({ withModels = true, unboundAssistant = false, antigravityM
   globalThis.fetch = (url, init) => {
     const { pathname, searchParams } = new URL(String(url), "http://localhost");
     const availableModels = (ids: string[]) => ids.map(id => ({ id, displayName: id, reasoningOptions: [], defaultReasoning: "" }));
-    if (pathname.endsWith("/desktop/local-agent-catalog")) {
+    if (pathname.endsWith("/desktop/acp-catalog") && searchParams.get("provider") === "local_agent:antigravity") {
       return Promise.resolve(Response.json({
         status: antigravityModels.length ? "ready" : "not_installed",
         models: availableModels(antigravityModels),

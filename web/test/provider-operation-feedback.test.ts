@@ -344,7 +344,7 @@ test("the picker shows the right terminal or in-session login steps for each Age
   const qwen = { id: "local_agent:acp_qwen", displayName: "My Qwen", command: "/opt/bin/qwen", args: ["--acp"], enabled: true };
   const qoder = { ...qwen, id: "local_agent:qoder-cn", displayName: "Qoder CN", command: "qoderclicn" };
   client.setQueryData(queryKeys.agents(), { agents: [...configuredAgents.agents, qwen, qoder] });
-  client.setQueryData(queryKeys.localAgentCatalog(), { status: "not_installed", models: [] });
+  client.setQueryData(queryKeys.acpCatalog("local_agent:antigravity"), { status: "not_installed", models: [] });
   for (const agent of [qwen, qoder]) {
     await client.prefetchQuery({ queryKey: queryKeys.acpCatalog(agent.id), retry: false,
       queryFn: () => { throw new APIError(400, "local_agent_auth_required"); } });
@@ -599,7 +599,7 @@ test("a desktop picker restricted to Antigravity lets the user select its model 
   const client = new QueryClient();
   client.setQueryData(queryKeys.providers(), { providers: [profile] });
   client.setQueryData(queryKeys.agents(), configuredAgents);
-  client.setQueryData(queryKeys.localAgentCatalog(), {
+  client.setQueryData(queryKeys.acpCatalog("local_agent:antigravity"), {
     status: "ready", image: true, audio: false, embeddedContext: false,
     models: [{ id: "flash", displayName: "Flash", reasoningOptions: [], defaultReasoning: "" }],
   });
@@ -637,7 +637,7 @@ test("unsupported planning models let users pause an active handoff and preserve
     ...profile.models, { id: "text-only", capabilities: { tools: false } }, { id: "retired", unavailable: true },
   ] }] });
   client.setQueryData(queryKeys.agents(), configuredAgents);
-  client.setQueryData(queryKeys.localAgentCatalog(), {
+  client.setQueryData(queryKeys.acpCatalog("local_agent:antigravity"), {
     status: "ready", image: true, audio: false, embeddedContext: false, models: [flash, orchestrator],
   });
   const container = document.body.appendChild(document.createElement("div"));
@@ -700,7 +700,7 @@ test("unsupported planning models let users pause an active handoff and preserve
 
   // A catalog refresh can revoke the current planner's capability mid-conversation.
   await act(async () => {
-    client.setQueryData(queryKeys.localAgentCatalog(), {
+    client.setQueryData(queryKeys.acpCatalog("local_agent:antigravity"), {
       status: "ready", image: true, audio: false, embeddedContext: false, models: [{ ...flash, canPlan: false }, orchestrator],
     });
     await tick();
@@ -811,9 +811,10 @@ for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antig
   let finishRequest: (response: Response) => void;
   let catalogRequests = 0;
   t.mock.method(globalThis, "fetch", (url: string) => {
-    const path = new URL(url, "http://localhost").pathname;
+    const { pathname: path, searchParams } = new URL(url, "http://localhost");
     if (remote && path === "/d/fixture/remote/models") return new Promise<Response>(resolve => { finishProviders = resolve; });
-    assert.equal(path, remote ? "/d/fixture/api/remote/models/antigravity" : "/desktop/local-agent-catalog");
+    assert.equal(path, remote ? "/d/fixture/api/remote/models/antigravity" : "/desktop/acp-catalog");
+    if (!remote) assert.deepEqual([...searchParams], [["provider", "local_agent:antigravity"]]);
     catalogRequests++;
     return new Promise<Response>(resolve => { finishRequest = resolve; });
   });
@@ -1275,8 +1276,8 @@ test("connecting an Agent waits for the remembered model and creates a session o
   const approvalModel = { enabled: true, ...model };
   const requests: Array<{ provider?: string; model?: string; externalAgent?: boolean; projectID?: string; approvalMode?: string; approvalModel?: typeof approvalModel }> = [];
   t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
-    const path = new URL(url, "http://localhost").pathname;
-    if (path === "/desktop/local-agent-catalog") return new Promise<Response>(resolve => { finishCatalog = resolve; });
+    const { pathname: path, searchParams } = new URL(url, "http://localhost");
+    if (path === "/desktop/acp-catalog" && searchParams.get("provider") === "local_agent:antigravity") return new Promise<Response>(resolve => { finishCatalog = resolve; });
     if (path === "/projects") return Response.json({ projects: [] });
     if (path === "/sessions" && init.method !== "POST") return Response.json({ sessions: [] });
     if (path === "/sessions/connected/mcp-agents") return Response.json(init.method === "POST"

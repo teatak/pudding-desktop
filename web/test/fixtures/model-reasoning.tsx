@@ -225,7 +225,7 @@ window.fetch = async (input, init) => {
     return Response.json({ status: "ready", image: true, audio: false, embeddedContext: true, sessionRestore: "resume", currentModelId: "quick",
       models: [{ id: "quick", displayName: "Quick", costMultiplier: 0.18, canPlan: cn && !qoderExecutor, canExecute: cn, reasoningOptions: [], defaultReasoning: "" }] });
   }
-  if (url.pathname === "/desktop/local-agent-catalog") {
+  if (url.pathname === "/desktop/acp-catalog" && acpProvider === "local_agent:antigravity") {
     if (mode === "local-agent-error") return Response.json({ error: "local_agent_unavailable", detail: "Authentication required: run agy to sign in" }, { status: 400 });
     return Response.json({ status: mode === "local-agent-missing" ? "not_installed" : "ready", image: true, audio: false, embeddedContext: true,
       models: mode === "local-agent-missing" ? [] : [

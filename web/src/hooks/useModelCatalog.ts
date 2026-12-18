@@ -2,7 +2,7 @@ import { useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryRe
 import { useCodexCatalog } from "@/hooks/useCodexAccount";
 import { useAgentProfiles } from "@/hooks/useAgentProfiles";
 import { useEffect, useMemo, useCallback } from "react";
-import { APIError, fetchACPCatalog, fetchLocalAgentCatalog, listProviders } from "@/api/client";
+import { APIError, fetchACPCatalog, fetchRemoteAntigravityCatalog, listProviders } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { remoteModels } from "@/contracts/api";
 import { readACPCatalogCache, writeACPCatalogCache } from "@/lib/acpCatalogCache";
@@ -44,17 +44,19 @@ function mergeAgentCatalog(fresh: AgentCatalog, previous?: AgentCatalog): AgentC
   };
 }
 
-function agentCatalogQuery(client: QueryClient, token: string, provider: string, model?: string) {
+export function agentCatalogQuery(client: QueryClient, token: string, provider: string, model?: string) {
   const queryKey = queryKeys.acpCatalog(provider);
   const saved = client.getQueryState(queryKey) ? undefined : readACPCatalogCache(provider);
   return {
     queryKey,
     initialData: saved?.catalog,
     initialDataUpdatedAt: saved?.updatedAt,
-    retry: false,
+    staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false, retry: false,
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<AgentCatalog> => {
-      const fresh = await fetchACPCatalog(token, provider, signal, model);
-      const catalog = mergeAgentCatalog(fresh, client.getQueryData<AgentCatalog>(queryKey));
+      // AGY supplies every model's effort presets in one authoritative response.
+      const complete = provider === antigravityProfileID;
+      const fresh = await fetchACPCatalog(token, provider, signal, complete ? undefined : model);
+      const catalog = complete ? fresh : mergeAgentCatalog(fresh, client.getQueryData<AgentCatalog>(queryKey));
       writeACPCatalogCache(provider, catalog);
       return catalog;
     },
@@ -108,29 +110,28 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
   const agents = useMemo(() => desktopAgents
     ? (agentProfiles.data?.agents ?? []).filter(p => p.enabled).map(agentCatalogIdentity)
     : [], [desktopAgents, agentProfiles.data]);
-  const agy = agents.find(agent => agent.id === antigravityProfileID);
-  const chatAgents = useMemo(() => agents.filter(agent => isStandardACP(agent.id)), [agents]);
-  const combineACPQueries = useCallback((results: UseQueryResult<AgentCatalog>[]) =>
-    results.map((query, index) => ({ agent: chatAgents[index], query })), [chatAgents]);
-  const localQuery = useQuery({
-    queryKey: remoteAgents ? ["remote-antigravity-models", metadataURL] : queryKeys.localAgentCatalog(),
-    queryFn: ({ signal }) => fetchLocalAgentCatalog(token, signal),
-    enabled: (Boolean(agy) || remoteAgents) && hasAPIAuthentication(token), retry: false,
+  const remoteQuery = useQuery({
+    queryKey: ["remote-antigravity-models", metadataURL],
+    queryFn: ({ signal }) => fetchRemoteAntigravityCatalog(token, signal),
+    enabled: Boolean(remoteAgents) && hasAPIAuthentication(token), retry: false,
     staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
   });
-  // Flat pickers list every enabled agent. Conversation pickers probe only visible or selected agents.
+  // Keep AGY's eager discovery. Other desktop profiles are fetched on demand.
   const listAllACP = pickerOpen && !conversation;
+  const includePeers = includeLocalAgents !== "antigravity" && Boolean(conversation || listAllACP);
+  const chatAgents = useMemo(() => agents.filter(agent =>
+    agent.id === antigravityProfileID || (includePeers && isStandardACP(agent.id))), [agents, includePeers]);
+  const combineACPQueries = useCallback((results: UseQueryResult<AgentCatalog>[]) =>
+    results.map((query, index) => ({ agent: chatAgents[index], query })), [chatAgents]);
   const acpQueries = useQueries({
-    queries: desktopAgents && includeLocalAgents !== "antigravity" && (conversation || listAllACP) ? chatAgents.map(({ id }) => {
+    queries: chatAgents.map(({ id }) => {
       const planner = conversation?.provider === id ? conversation.model : undefined;
       const executor = conversation?.executorProvider === id ? conversation.executorModel : undefined;
       const target = conversation?.editingExecution ? executor || planner : planner || executor;
-      return {
-        ...agentCatalogQuery(client, token, id, target),
-        enabled: (listAllACP || conversation?.provider === id || conversation?.executorProvider === id || conversation?.viewedProvider === id) && hasAPIAuthentication(token),
-        staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
-      };
-    }) : [],
+      const active = id === antigravityProfileID || listAllACP || conversation?.provider === id ||
+        conversation?.executorProvider === id || conversation?.viewedProvider === id;
+      return { ...agentCatalogQuery(client, token, id, target), enabled: active && hasAPIAuthentication(token) };
+    }),
     combine: combineACPQueries,
   });
   const includeCodex = includeLocalAgents === true && (desktopAgents || remoteAgents);
@@ -145,25 +146,29 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
   const profiles = useMemo(() => {
     if (cookieAuthentication) {
       const available = availableModelCatalog(metadataQuery.data?.models || []);
-      if (remoteAgents && localQuery.data?.models.length) available.push(localAgentModelCatalog(localQuery.data));
+      if (remoteAgents && remoteQuery.data?.models.length) available.push(localAgentModelCatalog(remoteQuery.data));
       if (includeCodex && (codex.account.data?.accounts.length || codexModels?.length)) {
         available.push(codexModelCatalog(codexModels));
       }
       return available;
     }
     const configured = providerModelCatalog(providersQuery.data?.providers || []);
-    if (agy) configured.push(localAgentModelCatalog(localQuery.data, agy));
+    // Keep the existing display order of API profiles, AGY, Codex and other ACP agents.
+    const agy = acpQueries.find(({ agent }) => agent.id === antigravityProfileID);
+    if (agy) configured.push(localAgentModelCatalog(agy.query.data, agy.agent));
     if (includeCodex) configured.push(codexModelCatalog(activeCodexModels));
-    for (const { agent, query } of acpQueries) configured.push(localAgentModelCatalog(query.data, agent));
+    for (const { agent, query } of acpQueries) {
+      if (agent.id !== antigravityProfileID) configured.push(localAgentModelCatalog(query.data, agent));
+    }
     return configured;
-  }, [cookieAuthentication, metadataQuery.data, providersQuery.data, remoteAgents, agy, includeCodex, localQuery.data, codex.account.data, codexModels, activeCodexModels, acpQueries]);
+  }, [cookieAuthentication, metadataQuery.data, providersQuery.data, remoteAgents, includeCodex, remoteQuery.data, codex.account.data, codexModels, activeCodexModels, acpQueries]);
   useEffect(() => {
     useModelDisplayNameStore.getState().rememberProfiles(profiles);
   }, [profiles]);
   // A provider may serve both roles. Probe each selected model only once.
   const targets = acpQueries.flatMap(({ agent, query }) => {
     const catalog = query.data;
-    if (!conversation || !query.isEnabled || !query.isSuccess || query.isFetching || !catalog) return [];
+    if (agent.id === antigravityProfileID || !conversation || !query.isEnabled || !query.isSuccess || query.isFetching || !catalog) return [];
     return catalog.models.filter(item => (
       (agent.id === conversation.provider && item.id === conversation.model)
       || (agent.id === conversation.executorProvider && item.id === conversation.executorModel)
@@ -172,6 +177,7 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
   const probes = useQueries({ queries: targets.map(({ provider, model }) => agentModelQuery(client, token, provider, model)) });
   const modelProbes = targets.map(({ provider, model }, index) => ({ provider, model, query: probes[index] }));
   const query = cookieAuthentication ? metadataQuery : providersQuery;
-  const selectedACP = acpQueries.find(entry => entry.agent.id === conversation?.provider)?.query;
-  return { profiles, agentProfiles, hasAgent: agents.length > 0, localQuery, acpQueries, selectedACP, modelProbes, codex, remoteAgents, isPending: query.isPending, isFetching: query.isFetching, isLoading: query.isLoading, isSuccess: query.isSuccess, error: query.error, refetch: query.refetch };
+  const selectedACP = remoteAgents && conversation?.provider === antigravityProfileID
+    ? remoteQuery : acpQueries.find(entry => entry.agent.id === conversation?.provider)?.query;
+  return { profiles, agentProfiles, hasAgent: agents.length > 0, remoteQuery, acpQueries, selectedACP, modelProbes, codex, remoteAgents, isPending: query.isPending, isFetching: query.isFetching, isLoading: query.isLoading, isSuccess: query.isSuccess, error: query.error, refetch: query.refetch };
 }

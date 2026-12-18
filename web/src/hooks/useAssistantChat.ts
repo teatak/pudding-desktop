@@ -4,7 +4,7 @@ import { openAssistant } from "@/api/assistant";
 import { useAssistant } from "@/hooks/useAssistant";
 import { queryKeys } from "@/api/queryKeys";
 import { useModelCatalog } from "@/hooks/useModelCatalog";
-import { antigravityProfileID, codexProfileID, resolveCatalogModel } from "@/lib/modelCatalog";
+import { codexProfileID, isACPAgent, resolveCatalogModel } from "@/lib/modelCatalog";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { useI18n } from "@/i18n";
 import { hasAPIAuthentication } from "@/state/apiTransport";
@@ -24,8 +24,7 @@ export function useAssistantChat(token: string, enabled: boolean) {
   const provider = remembered?.provider ?? first?.id;
   const model = remembered?.model ?? first?.models[0]?.id;
   const loadingRememberedModel =
-    (lastModel.provider?.startsWith("local_agent:") && lastModel.provider !== codexProfileID && catalog.agentProfiles.isLoading) ||
-    (lastModel.provider === antigravityProfileID && catalog.localQuery.isLoading) ||
+    (isACPAgent(lastModel.provider) && catalog.agentProfiles.isLoading) ||
     catalog.selectedACP?.isLoading ||
     (lastModel.provider === codexProfileID && (catalog.codex.account.isLoading || catalog.codex.models.isLoading));
   const canOpen = enabled && !deleting && !readySnapshot && hasAPIAuthentication(token) && catalog.isSuccess && !loadingRememberedModel;

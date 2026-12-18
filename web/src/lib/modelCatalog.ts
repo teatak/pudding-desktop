@@ -25,8 +25,12 @@ export function agentCatalogIdentity(profile: AgentProfile) {
   };
 }
 
+export function isACPAgent(provider?: string) {
+  return !!provider?.startsWith("local_agent:") && provider !== codexProfileID;
+}
+
 export function isStandardACP(provider?: string) {
-  return provider?.startsWith("local_agent:") && provider !== antigravityProfileID && provider !== codexProfileID;
+  return isACPAgent(provider) && provider !== antigravityProfileID;
 }
 
 // Names retained for historical turns even if the corresponding entry was removed.

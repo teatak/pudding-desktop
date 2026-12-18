@@ -8,7 +8,7 @@ import { useModelCatalog } from "@/hooks/useModelCatalog";
 import { useVerticalScrollMask } from "@/hooks/useVerticalScrollMask";
 import { useI18n } from "@/i18n";
 import { formatModelLabel } from "@/lib/model";
-import { codexProfileID, type ModelCatalogProfile } from "@/lib/modelCatalog";
+import { antigravityProfileID, codexProfileID, type ModelCatalogProfile } from "@/lib/modelCatalog";
 import { providerBrandForModel } from "@/provider/presets";
 
 export type CatalogModelChoice = { provider: string; model: string; label: string };
@@ -48,12 +48,12 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
     .map(profile => ({ ...profile, models: profile.models.filter(model => !model.configuration?.unavailable) }))
     .filter(profile => profile.models.length > 0);
   const showLoading = profiles.length === 0 && (
-    catalog.isFetching || catalog.localQuery.isFetching || catalog.codex.account.isFetching || catalog.codex.models.isFetching
+    catalog.isFetching || catalog.remoteQuery.isFetching || catalog.codex.account.isFetching || catalog.codex.models.isFetching
     || catalog.agentProfiles.isFetching || catalog.acpQueries.some(({ query }) => query.isFetching)
   );
   const failedAgent = catalog.acpQueries.find(({ query }) => query.error)?.agent;
   const loadError = catalog.error || catalog.agentProfiles.error ? t("provider.loadFailed")
-    : catalog.localQuery.error ? t("picker.agentUnavailable")
+    : catalog.remoteQuery.error || failedAgent?.id === antigravityProfileID ? t("picker.agentUnavailable")
     : failedAgent ? t("picker.acpCatalogUnavailable", { agent: failedAgent.displayName })
     : catalog.codex.account.error || catalog.codex.models.error ? t("codex.unavailable") : null;
   const list = useRef<HTMLDivElement>(null);

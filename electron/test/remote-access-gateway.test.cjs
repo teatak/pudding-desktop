@@ -526,6 +526,7 @@ for (const mode of ["lan", "relay"]) {
     assert.deepEqual(f.calls.at(-1).body, select.body);
     for (const [method, path] of [
       ["GET", "/desktop/local-agent-catalog"], ["GET", "/desktop/local-agent-quota"], ["GET", "/desktop/codex/account"], ["GET", "/desktop/codex/models"],
+      ["GET", "/desktop/acp-catalog?provider=local_agent%3Aantigravity"], ["GET", "/desktop/acp-catalog?provider=local_agent%3Aqoder-cn"],
       ["POST", "/desktop/codex/account/login"], ["POST", "/desktop/codex/account/logout"],
       ["POST", "/remote/codex/account/login"], ["POST", "/remote/codex/account/logout"],
     ]) {

@@ -243,7 +243,7 @@ test("approval mode and background process controls stay active while idle-maske
   const reviewer = { enabled: true, provider: "local_agent:codex", model: "review" };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    const path = new URL(String(url), "http://localhost").pathname;
+    const { pathname: path, searchParams } = new URL(String(url), "http://localhost");
     if (init?.method === "PATCH" && path === `/sessions/${sessionID}`) {
       const body = JSON.parse(String(init.body || "{}"));
       patchBodies.push(body);
@@ -253,7 +253,7 @@ test("approval mode and background process controls stay active while idle-maske
     if (path === "/desktop/agents") return Response.json({ agents: [
       { id: "local_agent:antigravity", command: "agy", args: ["acp"], enabled: true, displayName: "Antigravity" },
     ] });
-    if (path === "/desktop/local-agent-catalog") return Response.json({
+    if (path === "/desktop/acp-catalog" && searchParams.get("provider") === "local_agent:antigravity") return Response.json({
       status: "ready", image: false, audio: false, embeddedContext: false,
       models: [{ id: "flash", displayName: "Flash", reasoningOptions: [], defaultReasoning: "" }],
     });
