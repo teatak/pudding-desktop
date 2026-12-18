@@ -104,7 +104,7 @@ test("touch can open and use AI approval settings without switching approval mod
   }
 });
 
-test("standard ACP uses the existing approval modes and requires a separate AI reviewer", async () => {
+test("standard ACP uses the existing approval modes and can follow the conversation model", async () => {
   const { ApprovalModePicker } = await server.ssrLoadModule("/src/components/ProjectComposerControls.tsx");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   const provider = "local_agent:qoder-cn";
@@ -122,8 +122,9 @@ test("standard ACP uses the existing approval modes and requires a separate AI r
     assert.deepEqual([...radios].map(button => button.getAttribute("aria-label")),
       ["ask", "auto", "full"].map(mode => t(`composer.projectApproval.${mode}`)));
     await act(() => document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.aiApproval")}"]`)!.click());
-    assert.ok(document.body.textContent?.includes(t("composer.acpApproval.selectReviewer")));
-    assert.ok(!document.body.textContent?.includes(t("composer.followConversationModel")));
+    assert.ok(document.body.textContent?.includes(t("composer.followConversationModel")));
+    const { formatModelLabel } = await server.ssrLoadModule("/src/lib/model.ts");
+    assert.ok(document.body.textContent?.includes(formatModelLabel("auto")));
     await act(() => radios[2].click());
     assert.deepEqual(modes, ["full"]);
   } finally {
@@ -144,6 +145,16 @@ test("changing a generic ACP reviewer updates only the current session", async c
   const other = { ...session, id: "second", approvalModel: undefined };
   client.setQueryData(queryKeys.sessions(), { sessions: [session, other] });
   client.setQueryData(queryKeys.providers(), { providers: [{ id: "api", displayName: "API", models: [{ id: "reviewer" }] }] });
+  const custom = { id: "local_agent:acp_custom", displayName: "My ACP", command: "my-cli", args: ["acp"], enabled: true };
+  const disabled = { ...custom, id: "local_agent:acp_disabled", enabled: false };
+  const offline = { ...custom, id: "local_agent:acp_offline", displayName: "Offline CLI" };
+  client.setQueryData(queryKeys.agents(), { agents: [custom, disabled, offline] });
+  await client.prefetchQuery({ queryKey: queryKeys.acpCatalog(offline.id), queryFn: () => { throw new Error("offline"); } });
+  for (const agent of [custom, disabled]) {
+    client.setQueryData(queryKeys.acpCatalog(agent.id), {
+      status: "ready", models: [{ id: "review", displayName: agent.enabled ? "Custom reviewer" : "Disabled reviewer", reasoningOptions: [] }],
+    });
+  }
   const requests: unknown[] = [];
   context.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
     const patch = JSON.parse(String(init.body));
@@ -158,10 +169,20 @@ test("changing a generic ACP reviewer updates only the current session", async c
     await render(session);
     await act(() => host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("composer.projectApproval")}:"]`)!.click());
     await act(() => document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.aiApproval")}"]`)!.click());
-    await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
+    const option = (name: string) => document.querySelector<HTMLElement>(`[role="option"][aria-label="${name}"]`);
+    assert.equal(option("Disabled reviewer"), null);
+    assert.ok(document.body.textContent?.includes(offline.displayName));
+    await act(async () => option("Reviewer")!.click());
     const reviewer = { enabled: true, provider: "api", model: "reviewer" };
     assert.deepEqual(requests, [["PATCH", "/sessions/first", { approvalModel: reviewer }]]);
     assert.deepEqual(client.getQueryData(queryKeys.sessions()), { sessions: [{ ...session, approvalModel: reviewer }, other] });
+    await act(async () => option("Custom reviewer")!.click());
+    const chosen = { enabled: true, provider: custom.id, model: "review" };
+    assert.deepEqual(requests.at(-1), ["PATCH", "/sessions/first", { approvalModel: chosen }]);
+    await render({ ...session, approvalModel: chosen });
+    await act(async () => document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.followConversationModel")}"]`)!.click());
+    assert.deepEqual(requests.at(-1), ["PATCH", "/sessions/first", { approvalModel: { enabled: true } }]);
+    assert.deepEqual(client.getQueryData(queryKeys.sessions()), { sessions: [session, other] });
     await render(other);
     assert.equal(document.querySelector('[role="switch"]')?.getAttribute("aria-checked"), "false");
     assert.equal(document.querySelector('[role="option"]'), null);

@@ -44,7 +44,7 @@ import {
   type ProjectGitStatusFile,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
-import { antigravityProfileID, codexProfileID } from "@/lib/modelCatalog";
+import { antigravityProfileID, codexProfileID, isStandardACP } from "@/lib/modelCatalog";
 import { gitCommitLanguageSetting, SETTINGS_KEYS } from "@/lib/appSettings";
 import {
   AppContextMenuContent,
@@ -431,7 +431,8 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
       if (mountedRef.current) {
         if (error instanceof APIError && error.code === "no_model") {
           const catalogKey = choice.provider === codexProfileID ? ["desktop", "codex-models"]
-            : choice.provider === antigravityProfileID ? queryKeys.localAgentCatalog() : queryKeys.providers();
+            : choice.provider === antigravityProfileID ? queryKeys.localAgentCatalog()
+            : isStandardACP(choice.provider) ? queryKeys.acpCatalog(choice.provider) : queryKeys.providers();
           void queryClient.invalidateQueries({ queryKey: catalogKey });
           toast.error(t("models.unavailableTip"));
           return "unavailable";

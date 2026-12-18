@@ -10,6 +10,7 @@ import { SteppedSlider } from "@/components/SteppedSlider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { setLocale } from "@/i18n";
 import { useSessionModelSettings } from "@/hooks/useSessionModelSettings";
+import { writeACPCatalogCache } from "@/lib/acpCatalogCache";
 import type { ResolvedModelSelection } from "@/lib/modelSelection";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
 import { applyTheme } from "@/theme/theme";
@@ -17,6 +18,11 @@ import "@/styles.css";
 
 const mode = new URLSearchParams(window.location.search).get("mode") || "draft";
 const localAgentMode = mode.startsWith("local-agent");
+// Each fixture supplies its own login state and model capabilities on the same origin.
+if (localAgentMode) {
+  writeACPCatalogCache("local_agent:qoder");
+  writeACPCatalogCache("local_agent:qoder-cn");
+}
 const offlineBuzzHive = mode.startsWith("deepseek-offline-");
 const deepSeekPair = mode === "deepseek-pair";
 const qoderExecutor = mode === "local-agent-qoder-executor";

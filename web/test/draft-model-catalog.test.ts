@@ -57,6 +57,9 @@ test("Qoder waits for its own models and never inherits AGY capabilities or hand
     models: [{ id: selection.model, displayName: "", reasoningOptions: [], defaultReasoning: "" }] }, agentCatalogIdentity({ id: selection.provider, command: "qodercli", displayName: "Qoder" }));
   const ready = { ...catalog, profiles: [agy, qoder], selectedACP: { isSuccess: true } };
   assert.equal(draftModelStatus(ready, selection), "available");
+  const refreshing = { ...ready, selectedACP: { isSuccess: true, isFetching: true } };
+  assert.equal(draftModelStatus(refreshing, selection), "available");
+  assert.equal(draftModelStatus(refreshing, { ...selection, model: "new" }), "pending");
   assert.equal(draftModelStatus(ready, { ...selection, model: "removed" }), "unavailable");
   const resolved = resolveCatalogModel(ready.profiles, selection);
   assert.equal(qoder.models[0].displayName, "Qoder");

@@ -85,7 +85,7 @@ export default {
   "schedule.completed": "완료됨",
   "schedule.failed": "실패",
   "schedule.localAgentStartDeclined": "이 실행에는 데스크톱 앱에서의 요청이 필요했습니다. Pudding 데스크톱 앱에서 ‘{action}’을 눌러 다시 실행하세요.",
-  "schedule.codexManualRun": "Codex는 직접 시작해야 합니다. 데스크톱 앱에서 ‘{action}’을 누르거나, 예약한 시간에 자동으로 실행하려면 연결된 대화에서 Antigravity 또는 API 모델을 선택하세요.",
+  "schedule.codexManualRun": "Codex는 직접 시작해야 합니다. 데스크톱 앱에서 ‘{action}’을 누르거나, 예약한 시간에 자동으로 실행하려면 연결된 대화에서 ACP 에이전트 또는 API 모델을 선택하세요.",
   "schedule.cancelled": "취소됨",
   "schedule.skipped": "건너뜀",
   "schedule.missed": "실행되지 않음",

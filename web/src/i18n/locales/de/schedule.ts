@@ -85,7 +85,7 @@ export default {
   "schedule.completed": "Abgeschlossen",
   "schedule.failed": "Fehlgeschlagen",
   "schedule.localAgentStartDeclined": "Dieser Lauf erforderte einen Start über die Desktop-App. Klicke in Pudding auf „{action}“, um ihn erneut zu starten.",
-  "schedule.codexManualRun": "Codex muss manuell gestartet werden. Klicke in der Desktop-App auf „{action}“ oder wähle für geplante Läufe in der verknüpften Unterhaltung Antigravity oder ein API-Modell.",
+  "schedule.codexManualRun": "Codex muss manuell gestartet werden. Klicke in der Desktop-App auf „{action}“ oder wähle für geplante Läufe in der verknüpften Unterhaltung einen ACP-Agenten oder ein API-Modell.",
   "schedule.cancelled": "Abgebrochen",
   "schedule.skipped": "Übersprungen",
   "schedule.missed": "Nicht gestartet",

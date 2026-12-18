@@ -76,11 +76,10 @@ export function SessionApprovalPicker({ session, token, onSaved }: { session: Se
     onApprovalModelChange={approvalModel => save.mutate({ approvalModel })} />;
 }
 
-function AutoApprovalSettings({ token, value, conversationModel, standardACP, onChange, busy, children }: {
+function AutoApprovalSettings({ token, value, conversationModel, onChange, busy, children }: {
   token: string;
   value?: ApprovalModel;
   conversationModel?: string;
-  standardACP: boolean;
   onChange: (model: ApprovalModel) => void;
   busy: boolean;
   children: ReactElement;
@@ -151,9 +150,9 @@ function AutoApprovalSettings({ token, value, conversationModel, standardACP, on
         </div>
         {value?.enabled && <ModelCatalogMenu token={token} disabled={busy}
           selected={value.provider && value.model ? { provider: value.provider, model: value.model } : undefined}
-          defaultLabel={standardACP ? t("composer.acpApproval.selectReviewer") : follow}
-          defaultDetail={!standardACP && conversationModel ? formatModelLabel(conversationModel) : undefined}
-          clearLabel={standardACP ? t("common.clear") : follow}
+          defaultLabel={follow}
+          defaultDetail={conversationModel ? formatModelLabel(conversationModel) : undefined}
+          clearLabel={follow}
           onClear={() => onChange({ enabled: true })}
           onSelect={({ provider, model }) => {
             if (provider !== value.provider || model !== value.model) onChange({ enabled: true, provider, model });
@@ -271,7 +270,7 @@ export function ApprovalModePicker({
               </button>
             );
             return mode === "auto" ? (
-              <AutoApprovalSettings key={mode} token={token} value={approvalModel} conversationModel={model} standardACP={standardACP} busy={busy} onChange={onApprovalModelChange}>
+              <AutoApprovalSettings key={mode} token={token} value={approvalModel} conversationModel={model} busy={busy} onChange={onApprovalModelChange}>
                 {button}
               </AutoApprovalSettings>
             ) : button;

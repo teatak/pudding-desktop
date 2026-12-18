@@ -5,6 +5,7 @@ import { useEffect, useMemo, useCallback } from "react";
 import { APIError, fetchACPCatalog, fetchLocalAgentCatalog, listProviders } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { remoteModels } from "@/contracts/api";
+import { readACPCatalogCache, writeACPCatalogCache } from "@/lib/acpCatalogCache";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import {
   availableModelCatalog, localAgentModelCatalog, providerModelCatalog, codexModelCatalog,
@@ -22,31 +23,40 @@ export async function loadAvailableModels(url: string) {
   return remoteModels.parse(payload);
 }
 
-export type LocalAgentChoices = boolean | "antigravity";
+export type LocalAgentChoices = boolean | "antigravity" | "acp";
 
-// A fresh response owns the model list and all metadata for the probed model.
+// A refresh replaces the list, but most ACP peers report levels for just one model.
+function mergeAgentCatalog(fresh: AgentCatalog, previous?: AgentCatalog): AgentCatalog {
+  // A single implicit CLI default also owns its levels without a currentModelId.
+  if (fresh.status !== "ready" || previous?.status !== "ready" || fresh.models.length === 1) return fresh;
+  const checked = new Set(previous.checkedModels);
+  if (previous.currentModelId) checked.add(previous.currentModelId);
+  return {
+    ...fresh,
+    checkedModels: fresh.models.filter(item => checked.has(item.id)).map(item => item.id),
+    models: fresh.models.map(item => {
+      if (item.id === fresh.currentModelId || item.reasoningOptions.length) return item;
+      const known = previous.models.find(old => old.id === item.id);
+      return known?.reasoningOptions.length
+        ? { ...item, reasoningOptions: known.reasoningOptions, defaultReasoning: known.defaultReasoning }
+        : item;
+    }),
+  };
+}
+
 function agentCatalogQuery(client: QueryClient, token: string, provider: string, model?: string) {
   const queryKey = queryKeys.acpCatalog(provider);
+  const saved = client.getQueryState(queryKey) ? undefined : readACPCatalogCache(provider);
   return {
     queryKey,
+    initialData: saved?.catalog,
+    initialDataUpdatedAt: saved?.updatedAt,
     retry: false,
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<AgentCatalog> => {
       const fresh = await fetchACPCatalog(token, provider, signal, model);
-      const previous = client.getQueryData<AgentCatalog>(queryKey);
-      if (!fresh.currentModelId || fresh.status !== "ready" || previous?.status !== "ready") return fresh;
-      const checked = new Set(previous.checkedModels);
-      if (previous.currentModelId) checked.add(previous.currentModelId);
-      return {
-        ...fresh,
-        checkedModels: fresh.models.filter(item => checked.has(item.id)).map(item => item.id),
-        models: fresh.models.map(item => {
-          if (item.id === fresh.currentModelId || item.reasoningOptions.length) return item;
-          const known = previous.models.find(old => old.id === item.id);
-          return known?.reasoningOptions.length
-            ? { ...item, reasoningOptions: known.reasoningOptions, defaultReasoning: known.defaultReasoning }
-            : item;
-        }),
-      };
+      const catalog = mergeAgentCatalog(fresh, client.getQueryData<AgentCatalog>(queryKey));
+      writeACPCatalogCache(provider, catalog);
+      return catalog;
     },
   };
 }
@@ -61,7 +71,10 @@ function agentModelQuery(client: QueryClient, token: string, provider: string, m
       const fresh = await fetchACPCatalog(token, provider, undefined, model);
       const result = fresh.models.find(item => item.id === model);
       if (!result || fresh.currentModelId !== model) return false;
-      client.setQueryData<AgentCatalog>(queryKeys.acpCatalog(provider), catalog => {
+      // Looking up one model doesn't refresh the rest of the list.
+      const key = queryKeys.acpCatalog(provider);
+      const updatedAt = client.getQueryState(key)?.dataUpdatedAt;
+      const merged = client.setQueryData<AgentCatalog>(key, catalog => {
         const entry = catalog?.models.find(item => item.id === model);
         if (!catalog || !entry || !needsAgentEffort(catalog, entry)) return undefined;
         return {
@@ -71,7 +84,8 @@ function agentModelQuery(client: QueryClient, token: string, provider: string, m
             ? { ...item, reasoningOptions: result.reasoningOptions, defaultReasoning: result.defaultReasoning }
             : item),
         };
-      });
+      }, { updatedAt });
+      if (merged) writeACPCatalogCache(provider, merged, updatedAt);
       return true;
     },
   };
@@ -104,15 +118,16 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
     enabled: (Boolean(agy) || remoteAgents) && hasAPIAuthentication(token), retry: false,
     staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
   });
-  // Discovery starts a CLI. Probe only the conversation, executor and visible catalog.
+  // Flat pickers list every enabled agent. Conversation pickers probe only visible or selected agents.
+  const listAllACP = pickerOpen && !conversation;
   const acpQueries = useQueries({
-    queries: includeLocalAgents === true && desktopAgents && conversation ? chatAgents.map(({ id }) => {
-      const planner = conversation.provider === id ? conversation.model : undefined;
-      const executor = conversation.executorProvider === id ? conversation.executorModel : undefined;
-      const target = conversation.editingExecution ? executor || planner : planner || executor;
+    queries: desktopAgents && includeLocalAgents !== "antigravity" && (conversation || listAllACP) ? chatAgents.map(({ id }) => {
+      const planner = conversation?.provider === id ? conversation.model : undefined;
+      const executor = conversation?.executorProvider === id ? conversation.executorModel : undefined;
+      const target = conversation?.editingExecution ? executor || planner : planner || executor;
       return {
         ...agentCatalogQuery(client, token, id, target),
-        enabled: (conversation.provider === id || conversation.executorProvider === id || conversation.viewedProvider === id) && hasAPIAuthentication(token),
+        enabled: (listAllACP || conversation?.provider === id || conversation?.executorProvider === id || conversation?.viewedProvider === id) && hasAPIAuthentication(token),
         staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
       };
     }) : [],
@@ -148,7 +163,7 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
   // A provider may serve both roles. Probe each selected model only once.
   const targets = acpQueries.flatMap(({ agent, query }) => {
     const catalog = query.data;
-    if (!conversation || !query.isEnabled || !catalog) return [];
+    if (!conversation || !query.isEnabled || !query.isSuccess || query.isFetching || !catalog) return [];
     return catalog.models.filter(item => (
       (agent.id === conversation.provider && item.id === conversation.model)
       || (agent.id === conversation.executorProvider && item.id === conversation.executorModel)

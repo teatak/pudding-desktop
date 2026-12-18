@@ -17,6 +17,7 @@ const server = await createTestViteServer();
 const { toast } = await server.ssrLoadModule("/src/lib/notifications.ts");
 const { ProviderSettings } = await server.ssrLoadModule("/src/components/settings/ProviderSettings.tsx");
 const { ModelReasoningPicker } = await server.ssrLoadModule("/src/components/ModelReasoningPicker.tsx");
+const { readACPCatalogCache, writeACPCatalogCache } = await server.ssrLoadModule("/src/lib/acpCatalogCache.ts");
 const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
 const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 after(() => dom.window.close());
@@ -32,6 +33,7 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   const root = createRoot(container);
   t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
   const id = "local_agent:qoder-cn";
+  t.after(() => writeACPCatalogCache(id));
   const input = { command: "qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true, env: { QODER_MCP_LAZY: "1" } };
   const catalog = { status: "ready", models: [{ id: "auto", displayName: "Auto", reasoningOptions: [], defaultReasoning: "", canPlan: true, canExecute: true }],
     image: true, audio: false, embeddedContext: true, currentModelId: "auto", sessionRestore: "resume" };
@@ -108,6 +110,7 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   await click('[data-agent-action="save"]');
   assert.deepEqual(agents, [{ ...input, id }]);
   assert.deepEqual(client.getQueryData(queryKeys.acpCatalog(id)), catalog);
+  assert.deepEqual(readACPCatalogCache(id).catalog, catalog);
   const preset = (command: string) => document.querySelector<HTMLButtonElement>(`[data-agent-preset="${command}"]`)!;
   const checkPresets = async () => {
     await click('[data-agent-action="add"]');
@@ -120,6 +123,7 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   await click(`[data-agent-id="${id}"] [role="switch"]`);
   assert.deepEqual(agents, [{ ...input, id, enabled: false }]);
   assert.equal(client.getQueryData(queryKeys.acpCatalog(id)), undefined);
+  assert.equal(readACPCatalogCache(id), undefined);
   await checkPresets();
   await click('[data-agent-action="delete"]');
   assert.equal(agents.length, 1);
@@ -240,6 +244,7 @@ test("adding an Agent preserves custom variables and selects the CLI current mod
   const root = createRoot(container);
   t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
   const id = "local_agent:qoder-cn";
+  t.after(() => writeACPCatalogCache(id));
   const initial = { command: "/opt/bin/qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true,
     env: { QODER_MCP_LAZY: "1", LANG: "en=x" } };
   const selected: string[][] = [];
@@ -368,6 +373,7 @@ test("ACP model changes save immediately and discover effort options independent
   const preferences = useReasoningEffortPreferenceStore.getState();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   const provider = "local_agent:qoder-cn";
+  t.after(() => writeACPCatalogCache(provider));
   const levels = ["high", "max", "low", "none"];
   const catalog = (currentModelId: string) => ({
     status: "ready", currentModelId, image: true, audio: false, embeddedContext: true,
@@ -377,8 +383,10 @@ test("ACP model changes save immediately and discover effort options independent
       reasoningOptions: ["dfmodel", "offline"].includes(id) && currentModelId === id ? levels.map(value => ({ value, name: value.toUpperCase() })) : [],
     })),
   });
-  client.setQueryData(queryKeys.agents(), { agents: [{ id: provider, command: "qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true }] });
-  client.setQueryData(queryKeys.acpCatalog(provider), catalog("auto"));
+  const agents = { agents: [{ id: provider, command: "qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true }] };
+  client.setQueryData(queryKeys.agents(), agents);
+  const updatedAt = Date.now() - 60_000;
+  client.setQueryData(queryKeys.acpCatalog(provider), catalog("auto"), { updatedAt });
   client.setQueryData(queryKeys.providers(), { providers: [] });
   let slow = Promise.withResolvers<void>();
   let offline = true;
@@ -443,6 +451,10 @@ test("ACP model changes save immediately and discover effort options independent
   await pick("fast");
   await act(async () => { slow.resolve(); await tick(); });
   assert.equal(trigger(), null);
+  const snapshot = readACPCatalogCache(provider);
+  assert.equal(snapshot.updatedAt, updatedAt, "looking up levels must not extend the lifetime of the model list");
+  assert.deepEqual(snapshot.catalog.models, catalog("dfmodel").models);
+  assert.ok(snapshot.catalog.checkedModels.includes("fast"));
   await open();
   assert.equal(option("fast").getAttribute("aria-current"), "true");
   await pick("dfmodel");
@@ -474,8 +486,18 @@ test("ACP model changes save immediately and discover effort options independent
   assert.deepEqual(requests, ["dfmodel", "fast", "offline", "offline"]);
   assert.equal(document.querySelector('[role="dialog"] [role="status"]'), null);
   assert.equal(trigger()?.dataset.effortLevel, "high");
+  await act(() => root.render(null));
+  client.clear();
+  client.setQueryData(queryKeys.agents(), agents);
+  client.setQueryData(queryKeys.providers(), { providers: [] });
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null, createElement(Picker)))));
+  await open();
+  await pick("fast");
+  assert.equal(trigger(), null);
+  await open();
   await pick("dfmodel");
   assert.equal(trigger()?.dataset.effortLevel, "none");
+  assert.equal(requests.length, 4, "restart restores both checked models, including the one without levels");
 
   // Reopening an existing conversation can hit a fresh provider cache for Auto.
   // The model must be immediately usable without clearing its saved effort.
@@ -512,6 +534,64 @@ test("ACP model changes save immediately and discover effort options independent
   await open();
   assert.equal(document.querySelector("[data-execution-effort]")?.textContent, translate("provider.reasoningEffort.low"));
   assert.equal(executionChanges.length, 1);
+});
+
+test("ACP catalog shows stale levels immediately and refreshes only the reported model's levels", async t => {
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const provider = "local_agent:fixture";
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  client.setQueryData(queryKeys.agents(), { agents: [{ id: provider, command: "fixture", args: [], displayName: "Fixture", enabled: true }] });
+  client.setQueryData(queryKeys.providers(), { providers: [] });
+  const model = (id: string, level = "") => ({
+    id, displayName: id, defaultReasoning: level, reasoningOptions: level ? [{ value: level, name: level }] : [],
+  });
+  const catalog = { status: "ready", currentModelId: "one", image: true, audio: false, embeddedContext: false };
+  writeACPCatalogCache(provider, {
+    ...catalog, currentModelId: "two", models: [model("one", "low"), model("two", "high"), model("removed")],
+  }, Date.now() - 6 * 60_000);
+  const pending = Promise.withResolvers<void>();
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const query = new URL(url, "http://localhost");
+    if (query.pathname === "/desktop/codex/account") return Response.json({ installed: false, active: "", accounts: [], pending: false });
+    assert.equal(query.pathname, "/desktop/acp-catalog");
+    assert.equal(query.searchParams.get("provider"), provider);
+    requests.push(query.searchParams.get("model")!);
+    await pending.promise;
+    if (requests.length === 2) return Response.json({ error: "local_agent_unavailable", detail: "offline" }, { status: 503 });
+    return Response.json({ ...catalog, models: [model("one", requests.length === 1 ? "high" : ""), model("two"), model("new")] });
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear(); container.remove();
+    writeACPCatalogCache(provider);
+  });
+  const effort = () => container.querySelector<HTMLElement>("[data-effort-trigger]")?.dataset.effortLevel;
+  const refresh = () => act(async () => {
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.syncModels")}"]`)!.click();
+    await tick();
+  });
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+    createElement(ModelReasoningPicker, { token: "token", value: { provider, model: "one" }, reasoningValue: "", onReasoningChange() {} })))));
+  await act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+  assert.equal(effort(), "low");
+  assert.deepEqual(requests, ["one"]);
+  assert.ok(document.querySelector(`[data-model-option="${provider}:removed"]`));
+  await act(async () => { pending.resolve(); await tick(); });
+  assert.equal(effort(), "high");
+  assert.equal(document.querySelector(`[data-model-option="${provider}:removed"]`), null);
+  assert.ok(document.querySelector(`[data-model-option="${provider}:new"]`));
+  const saved = readACPCatalogCache(provider);
+  assert.deepEqual(saved.catalog.models, [model("one", "high"), model("two", "high"), model("new")]);
+  await refresh();
+  assert.equal(effort(), "high");
+  assert.deepEqual(readACPCatalogCache(provider), saved, "a failed manual refresh must preserve the last good snapshot");
+  await refresh();
+  assert.deepEqual(requests, ["one", "one", "one"]);
+  assert.equal(effort(), undefined);
+  assert.deepEqual(readACPCatalogCache(provider).catalog.models, [model("one"), model("two", "high"), model("new")]);
 });
 
 test("a desktop picker restricted to Antigravity lets the user select its model alongside API profiles", async () => {

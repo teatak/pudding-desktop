@@ -49,9 +49,13 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
     .filter(profile => profile.models.length > 0);
   const showLoading = profiles.length === 0 && (
     catalog.isFetching || catalog.localQuery.isFetching || catalog.codex.account.isFetching || catalog.codex.models.isFetching
+    || catalog.agentProfiles.isFetching || catalog.acpQueries.some(({ query }) => query.isFetching)
   );
-  const loadError = catalog.error ? "provider.loadFailed" : catalog.localQuery.error ? "picker.agentUnavailable"
-    : catalog.codex.account.error || catalog.codex.models.error ? "codex.unavailable" : null;
+  const failedAgent = catalog.acpQueries.find(({ query }) => query.error)?.agent;
+  const loadError = catalog.error || catalog.agentProfiles.error ? t("provider.loadFailed")
+    : catalog.localQuery.error ? t("picker.agentUnavailable")
+    : failedAgent ? t("picker.acpCatalogUnavailable", { agent: failedAgent.displayName })
+    : catalog.codex.account.error || catalog.codex.models.error ? t("codex.unavailable") : null;
   const list = useRef<HTMLDivElement>(null);
   useVerticalScrollMask(list, 16);
   const [search, setSearch] = useState({ text: "", listHeight: 0 });
@@ -134,7 +138,7 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
         </CommandList>
       </Command>
       {showLoading && <div role="status" className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground"><Spinner />{t("common.loading")}</div>}
-      {loadError && <div role="status" className="px-3 py-1.5 text-xs text-muted-foreground">{t(loadError)}</div>}
+      {loadError && <div role="status" className="px-3 py-1.5 text-xs text-muted-foreground">{loadError}</div>}
     </>
   );
 }

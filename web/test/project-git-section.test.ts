@@ -331,6 +331,41 @@ test('first-use selection generates once and follows the project across sessions
   assert.equal(drafts.length, 4, 'the first click after clearing opens the picker without generating');
 });
 
+test('Git drafts use the selected custom ACP profile and only refresh its unavailable model list', async t => {
+  const ui = await setup(t, 0, 1, 'acp-draft');
+  const provider = 'local_agent:acp_fixture';
+  const agent = { id: provider, displayName: 'My CLI', command: 'my-cli', args: ['acp'], enabled: true };
+  ui.client.setQueryData(queryKeys.agents(), { agents: [agent] });
+  ui.client.setQueryData(queryKeys.providers(), { providers: [] });
+  const catalog = (id: string) => ({
+    status: 'ready', image: false, audio: false, embeddedContext: false,
+    models: [{ id, displayName: id, reasoningOptions: [], defaultReasoning: '' }],
+  });
+  ui.client.setQueryData(queryKeys.acpCatalog(provider), catalog('old'));
+  const requests: string[] = [];
+  const attempts: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const query = new URL(url, 'http://localhost');
+    if (query.pathname === '/desktop/codex/account') return Response.json({ installed: false, accounts: [] });
+    if (query.pathname === '/desktop/acp-catalog') {
+      requests.push(query.searchParams.get('provider')!);
+      return Response.json(catalog('new'));
+    }
+    assert.ok(query.pathname.endsWith('/commit/draft'));
+    const body = JSON.parse(String(init.body));
+    attempts.push([body.provider, body.model]);
+    return body.model === 'old' ? Response.json({ error: 'no_model' }, { status: 400 }) : Response.json({ message: 'fix: ACP' });
+  });
+  await act(async () => ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!.click());
+  await act(async () => modelOption(provider, 'old').click());
+  await waitFor(() => document.querySelector('[role="option"][aria-label="new"]') != null, 'replacement ACP model is loaded');
+  assert.deepEqual(requests, [provider]);
+  assert.deepEqual(attempts, [[provider, 'old']]);
+  await act(async () => modelOption(provider, 'new').click());
+  assert.deepEqual(attempts, [[provider, 'old'], [provider, 'new']]);
+  assert.equal(ui.textarea.value, 'fix: ACP');
+});
+
 test('a removed commit model opens the picker and waits for an explicit replacement', async t => {
   const ui = await setup(t, 0, 1, 'removed-model');
   ui.client.setQueryData(['providers'], { providers: [{ id: 'p', displayName: 'P', models: [{ id: 'gone' }, { id: 'replacement' }] }] });

@@ -1620,7 +1620,7 @@ export async function deleteAgent(token: string, id: string) {
 
 // Discovery metadata belongs to the local ACP endpoints. AGY uses its
 // dedicated catalog, including when testing an unsaved profile.
-const acpCatalog = localAgentCatalog.extend({
+export const acpCatalog = localAgentCatalog.extend({
   models: z.array(localAgentModel.extend({ costMultiplier: z.number().nonnegative().optional() })),
   currentModelId: z.string().optional(),
   sessionRestore: z.enum(["resume", "load", "history"]).optional(),

@@ -20,9 +20,10 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAgentProfiles } from "@/hooks/useAgentProfiles";
 import { useI18n } from "@/i18n";
+import { writeACPCatalogCache } from "@/lib/acpCatalogCache";
 import { agentPreset, agentPresets, type AgentPreset } from "@/lib/agentPresets";
 import { openExternalURL } from "@/lib/desktopBridge";
-import { antigravityProfileID } from "@/lib/modelCatalog";
+import { antigravityProfileID, isStandardACP } from "@/lib/modelCatalog";
 import { toast } from "@/lib/notifications";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { usesCookieAuthentication } from "@/state/apiTransport";
@@ -79,10 +80,16 @@ function AgentPresets({ agents, onSelect }: { agents: AgentProfile[]; onSelect: 
 
 async function refreshAgents(client: QueryClient, id: string, verified?: ACPCatalog) {
   const queryKey = id === antigravityProfileID ? queryKeys.localAgentCatalog() : queryKeys.acpCatalog(id);
+  const standard = isStandardACP(id);
+  if (standard) {
+    // A reset would restore the previous configuration's initialData from disk.
+    client.removeQueries({ queryKey, exact: true });
+    writeACPCatalogCache(id, verified);
+  }
   // Reuse an unchanged draft's probe so saving it doesn't launch the CLI again.
   if (verified?.status === "ready") client.setQueryData(queryKey, verified);
   await client.invalidateQueries({ queryKey: queryKeys.agents(), exact: true });
-  if (verified?.status !== "ready") await client.resetQueries({ queryKey, exact: true });
+  if (!standard && verified?.status !== "ready") await client.resetQueries({ queryKey, exact: true });
   await client.resetQueries({ queryKey: queryKeys.localAgentQuota(id), exact: true });
 }
 
@@ -120,7 +127,8 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
   const save = useMutation({
     mutationFn: (draft: AgentDraft) => saveAgent(token, agentInput(draft, t("agents.invalidEnv")), existing?.id),
     onSuccess: async (saved) => {
-      await refreshAgents(client, saved.id, check.data);
+      const verified = isStandardACP(saved.id) && !saved.enabled ? undefined : check.data;
+      await refreshAgents(client, saved.id, verified);
       if (onCreated && saved.enabled) {
         const agy = saved.id === antigravityProfileID;
         try {
@@ -129,6 +137,7 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
             queryFn: ({ signal }) => agy ? fetchLocalAgentCatalog(token, signal) : fetchACPCatalog(token, saved.id, signal),
             retry: false, staleTime: 5 * 60_000,
           });
+          if (!agy && verified?.status !== "ready") writeACPCatalogCache(saved.id, catalog);
           const model = catalog.models.find(item => item.id === catalog.currentModelId) ?? catalog.models[0];
           if (catalog.status === "ready" && model) onCreated(saved.id, model.id);
           else toast.error(t("agents.savedOffline"));

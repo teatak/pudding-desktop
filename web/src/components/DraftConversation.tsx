@@ -126,7 +126,7 @@ export function draftModelStatus(catalog: ReturnType<typeof useModelCatalog>, va
   if (!localAgent && !catalog.isSuccess) return "pending";
   if (resolveCatalogModel(catalog.profiles, value)) return "available";
   if (value.provider === antigravityProfileID && !catalog.localQuery.isSuccess) return "pending";
-  if (catalog.selectedACP && !catalog.selectedACP.isSuccess) return "pending";
+  if (catalog.selectedACP && (!catalog.selectedACP.isSuccess || catalog.selectedACP.isFetching)) return "pending";
   if (value.provider === codexProfileID && (!catalog.codex.account.isSuccess ||
     (catalog.codex.active?.planEnabled && !catalog.codex.models.isSuccess))) return "pending";
   return "unavailable";

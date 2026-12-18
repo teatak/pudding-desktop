@@ -1182,7 +1182,8 @@ function TaskForm({
   const values = form.watch();
   const { profiles } = useModelCatalog(
     token,
-    !task && values.sessionID === newSessionValue ? "antigravity" : false,
+    !task && values.sessionID === newSessionValue ? "acp" : false,
+    true,
   );
   const modelAvailable = profiles.some(
     (profile) =>
