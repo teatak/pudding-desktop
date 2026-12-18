@@ -68,14 +68,15 @@ test("drag updates the shared width without animation, and saves once on release
   assert.equal(readPanelPixelSize(layoutStorageKeys.sessionRailWidth, sessionRailLayout.defaultWidthPx, sessionRailLayout.minWidthPx, sessionRailLayout.maxWidthPx), 300);
 });
 
-test("focus changes the conversation layout without changing sidebar responsiveness", () => {
+test("only the docked layout reserves space for the saved conversation split", () => {
   const constraints = { dockedMinimumWidth: workspaceLayout.drawerBreakpointPx, railChatMinimumWidth: 220 + workspaceLayout.minChatPx, thirdColumnMinimumWidth: workspaceLayout.minWorkspacePx };
   for (const layoutWidth of [500, 760, 1200, 1600]) {
     for (const leftGroupRatio of [0.4, 0.55, 0.7]) {
       const input = { constraints, layoutWidth, leftGroupRatio, workspaceDockRequested: true };
       const normal = resolveCenteredLayoutPresentation({ ...input, focused: false });
       const focused = resolveCenteredLayoutPresentation({ ...input, focused: true });
-      assert.equal(focused.railResponsiveCollapsed, normal.railResponsiveCollapsed);
+      assert.equal(normal.railResponsiveCollapsed, layoutWidth === 500 || (layoutWidth === 1200 && leftGroupRatio === 0.4));
+      assert.equal(focused.railResponsiveCollapsed, layoutWidth === 500);
       assert.equal(focused.workspaceOverlay, false);
     }
   }
@@ -85,6 +86,9 @@ test("manual and responsive collapse preserve resized width without manual toggl
   rail.toggleRail();
   assert.equal(readRail().animating, false);
   assert.equal(readRail().style["--shell-sidebar-width"], "0px");
+  rail.setRailResponsiveCollapsed(true);
+  rail.setRailResponsiveCollapsed(false);
+  assert.equal(readRail().collapsed, true);
   rail.finishRailAnimation();
   rail.toggleRail();
   rail.finishRailAnimation();

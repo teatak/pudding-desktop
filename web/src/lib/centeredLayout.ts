@@ -1,3 +1,5 @@
+const focusedRailBreakpointPx = 720;
+
 export type CenteredLayoutConstraints = {
   dockedMinimumWidth: number;
   railChatMinimumWidth: number;
@@ -49,10 +51,18 @@ export function resolveCenteredLayoutPresentation({
     };
   }
 
+  // In focus mode the conversation floats, so the saved split takes no space.
+  if (focused) {
+    return {
+      railResponsiveCollapsed: layoutWidth < focusedRailBreakpointPx,
+      workspaceOverlay: false,
+    };
+  }
+
   if (layoutWidth < dockedMinimumWidth) {
     return {
       railResponsiveCollapsed: layoutWidth < railChatMinimumWidth,
-      workspaceOverlay: !focused,
+      workspaceOverlay: true,
     };
   }
 

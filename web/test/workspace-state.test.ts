@@ -196,15 +196,24 @@ test("renderer restart preserves mixed drag order, selected resource and closed 
 const { resolveCenteredLayoutPresentation } = await import("../src/lib/centeredLayout.ts");
 const constraints = { dockedMinimumWidth: 800, railChatMinimumWidth: 688, thirdColumnMinimumWidth: 380 };
 
-test("focus fills the remaining workspace while retaining the sidebar's responsive state", () => {
-  for (const [layoutWidth, railResponsiveCollapsed] of [[560, true], [720, false], [1024, true], [1440, false]] as const) {
+test("focus only auto-collapses the sidebar below 720px and never overlays the workspace", () => {
+  for (const [layoutWidth, railResponsiveCollapsed] of [
+    [560, true], [599, true], [600, true], [620, true], [719, true],
+    [720, false], [800, false], [1024, false], [1440, false],
+  ] as const) {
     assert.deepEqual(resolveCenteredLayoutPresentation({ constraints, layoutWidth, leftGroupRatio: 0.55, workspaceDockRequested: true, focused: true }), {
       railResponsiveCollapsed, workspaceOverlay: false,
     });
   }
 });
 
-test("leaving focus restores normal responsive layout without a forced collapsed rail", () => {
+test("leaving focus restores the normal sidebar and workspace breakpoints", () => {
+  assert.deepEqual(resolveCenteredLayoutPresentation({ constraints, layoutWidth: 719, leftGroupRatio: 0.55, workspaceDockRequested: true, focused: false }), {
+    railResponsiveCollapsed: false, workspaceOverlay: true,
+  });
+  assert.deepEqual(resolveCenteredLayoutPresentation({ constraints, layoutWidth: 1024, leftGroupRatio: 0.55, workspaceDockRequested: true, focused: false }), {
+    railResponsiveCollapsed: true, workspaceOverlay: false,
+  });
   assert.deepEqual(resolveCenteredLayoutPresentation({ constraints, layoutWidth: 1440, leftGroupRatio: 0.55, workspaceDockRequested: true, focused: false }), {
     railResponsiveCollapsed: false, workspaceOverlay: false,
   });
