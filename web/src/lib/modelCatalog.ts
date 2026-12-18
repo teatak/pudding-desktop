@@ -1,6 +1,6 @@
-import type { AgentProfile, ProviderModel, ProviderProfile } from "@/api/client";
+import type { ACPCatalog, AgentProfile, ProviderModel, ProviderProfile } from "@/api/client";
 import { agentPreset } from "@/lib/agentPresets";
-import type { LocalAgentCatalog, LocalAgentModel, RemoteModel } from "@/contracts/api";
+import type { LocalAgentModel, RemoteModel } from "@/contracts/api";
 import type { ResolvedModelSelection } from "@/lib/modelSelection";
 
 // Picker display data does not imply access to a provider's configuration.
@@ -21,7 +21,7 @@ export function agentCatalogIdentity(profile: AgentProfile) {
   const preset = agentPreset(profile.command);
   return {
     id: profile.id, displayName: profile.displayName, brand: preset?.brand ?? profile.displayName,
-    login: preset?.login, installURL: preset?.installURL,
+    login: preset?.login, installURL: preset?.installURL, usageURL: preset?.usageURL,
   };
 }
 
@@ -47,7 +47,7 @@ export function codexModelCatalog(models: LocalAgentModel[] = []): ModelCatalogP
   };
 }
 
-export function localAgentModelCatalog(catalog?: LocalAgentCatalog, agent?: ReturnType<typeof agentCatalogIdentity>): ModelCatalogProfile {
+export function localAgentModelCatalog(catalog?: ACPCatalog, agent?: ReturnType<typeof agentCatalogIdentity>): ModelCatalogProfile {
   const identity = agent
     ? { id: agent.id, displayName: agent.displayName, brand: agent.brand }
     : { id: antigravityProfileID, displayName: "Antigravity" };
@@ -55,7 +55,7 @@ export function localAgentModelCatalog(catalog?: LocalAgentCatalog, agent?: Retu
     ...identity, localAgent: true,
     models: catalog?.status === "ready" ? catalog.models.map(model => ({
       id: model.id, displayName: agent && model.id === "default" && !model.displayName ? agent.displayName : model.displayName, localAgent: model,
-      configuration: { id: model.id, capabilities: { image: catalog.image, audio: catalog.audio, tools: true } },
+      configuration: { id: model.id, costMultiplier: model.costMultiplier, capabilities: { image: catalog.image, audio: catalog.audio, tools: true } },
     })) : [],
   };
 }

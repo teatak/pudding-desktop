@@ -3,6 +3,7 @@ import {
   approvalModel,
   executionModel,
   localAgentCatalog,
+  localAgentModel,
   localAgentQuota,
   createSessionRequest,
   scheduledTask,
@@ -1609,6 +1610,7 @@ export async function deleteAgent(token: string, id: string) {
 // Discovery metadata belongs to the local ACP endpoints. AGY uses its
 // dedicated catalog, including when testing an unsaved profile.
 const acpCatalog = localAgentCatalog.extend({
+  models: z.array(localAgentModel.extend({ costMultiplier: z.number().nonnegative().optional() })),
   currentModelId: z.string().optional(),
   sessionRestore: z.enum(["resume", "load", "history"]).optional(),
 });
@@ -1619,14 +1621,28 @@ export function testAgent(token: string, input: AgentInput, signal?: AbortSignal
 }
 
 export function fetchLocalAgentCatalog(token: string, signal?: AbortSignal) {
-  return request(token, "/desktop/local-agent-catalog", localAgentCatalog, { signal });
+  const path = usesCookieAuthentication() ? "/remote/models/antigravity" : "/desktop/local-agent-catalog";
+  return request(token, path, acpCatalog, { signal });
 }
 
 export function fetchACPCatalog(token: string, provider: string, signal?: AbortSignal) {
   return request(token, `/desktop/acp-catalog?provider=${encodeURIComponent(provider)}`, acpCatalog, { signal });
 }
 
-export function fetchLocalAgentQuota(token: string, { refresh = false, remote = false, signal }: { refresh?: boolean; remote?: boolean; signal?: AbortSignal } = {}) {
+const acpQuota = z.object({
+  credits: z.array(z.object({
+    kind: z.enum(["plan", "addon", "organization"]),
+    remaining: z.number().nonnegative(),
+    total: z.number().positive().optional(),
+  })).min(1),
+  expiresAt: z.iso.datetime({ offset: true }).optional(),
+});
+export type ACPCreditQuota = z.infer<typeof acpQuota>;
+
+export async function fetchLocalAgentQuota(token: string, provider: string, { refresh = false, remote = false, signal }: { refresh?: boolean; remote?: boolean; signal?: AbortSignal } = {}) {
+  if (!remote && provider !== "local_agent:antigravity") {
+    return request(token, `/desktop/acp-quota?provider=${encodeURIComponent(provider)}`, acpQuota, { signal });
+  }
   const base = remote ? "/remote/quota/antigravity" : "/desktop/local-agent-quota";
   const path = refresh ? `${base}?refresh=1` : base;
   return request(token, path, localAgentQuota, { signal });

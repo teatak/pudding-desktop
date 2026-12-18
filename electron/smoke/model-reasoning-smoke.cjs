@@ -644,6 +644,20 @@ async function run() {
     await evaluate(`document.querySelector(${info}).focus()`);
     await waitFor(`Boolean(document.querySelector('[role="tooltip"] [data-agent-capability="resume"]'))`);
     assert.equal(await evaluate(`Boolean(document.querySelector('[role="tooltip"] [data-agent-capability="execute"]'))`), id === "qoder-cn");
+    assert.ok(await evaluate(`document.querySelector('[data-model-option="local_agent:${id}:quick"]').textContent.includes("0.18x")`));
+    const quotaLabel = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) => translate("picker.viewQuota"))`);
+    const trigger = `[data-model-profile-header] button[aria-label="${quotaLabel}"]`;
+    await clickSelector(trigger);
+    await waitFor(`Boolean(document.querySelector('[role="meter"][aria-valuenow="${id === "qoder" ? 0.8 : 0.35}"]'))`);
+    const balances = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) => {
+      const panel = document.querySelector('[role="dialog"][aria-label="' + translate("picker.quotaAccount") + '"]');
+      return { text: panel.innerText, meters: panel.querySelectorAll('[role="meter"]').length };
+    })`);
+    assert.match(balances.text, /99\.7%/);
+    assert.ok(balances.text.includes("2,991 / 3,000"));
+    assert.ok(balances.text.includes("5,285"));
+    assert.equal(balances.meters, 2, "an unknown total must not produce a percentage ring");
+    await clickSelector(trigger);
     await clickSelector(`[data-model-option="local_agent:${id}:quick"]`);
     await waitFor(`window.modelReasoningSmoke.snapshot().selection.provider === "local_agent:${id}"`);
     assert.equal(await evaluate("window.modelReasoningSmoke.snapshot().selection.model"), "quick");
@@ -656,6 +670,11 @@ async function run() {
   const accountInHeader = "[data-model-profile-header] [data-codex-account-trigger]";
   await waitFor(`document.querySelector('${accountInHeader}')?.textContent === "codex@example.test" && document.querySelector('[data-model-option="local_agent:codex:fixture-model"]')`);
   assert.equal(await evaluate('document.querySelector("[data-model-profile-header]").innerText.trim()'), "codex@example.test");
+  const codexActions = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
+    ["codex.manageUsage", "agents.capabilities"].map(key => translate(key)))`);
+  for (const action of codexActions) {
+    assert.ok(await evaluate(`Boolean(document.querySelector('[data-model-profile-header] button[aria-label="${action}"]'))`));
+  }
   await clickSelector(accountInHeader);
   await waitFor('document.querySelector(\'[role="menuitemradio"][aria-checked="true"]\')?.textContent === "codex@example.test"');
   const [addAccountLabel, manageUsageLabel, signOutLabel, loginLabel] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>

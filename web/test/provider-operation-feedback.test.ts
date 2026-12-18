@@ -434,7 +434,7 @@ for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antig
   });
   const reply = (response: Response) => act(async () => { finishRequest(response); await tick(); });
   const catalog = (...ids: string[]) => Response.json({
-    status: "ready", image: true, audio: false, embeddedContext: false,
+    status: "ready", image: true, audio: false, embeddedContext: false, sessionRestore: "resume",
     models: ids.map(id => ({ id, displayName: id, reasoningOptions: [], defaultReasoning: "" })),
   });
   const option = (id: string) => document.querySelector<HTMLButtonElement>(`[data-model-option="local_agent:antigravity:${id}"]`);
@@ -451,6 +451,10 @@ for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antig
   const current = option("current");
   assert.equal(current?.getAttribute("aria-current"), "true", "ready Agent models are visible even while API models are loading");
   if (remote) await act(async () => { finishProviders(Response.json({ models: [] })); await tick(); });
+  const info = document.querySelector<HTMLButtonElement>(`button[aria-label="${translate("agents.capabilities")}"]`)!;
+  await act(async () => { info.focus(); await tick(); });
+  assert.ok(document.querySelector('[role="tooltip"] [data-agent-capability="resume"]'));
+  await act(() => info.blur());
 
   await act(async () => { refresh().click(); refresh().click(); await tick(); });
   assert.equal(catalogRequests, 2, "the initial load and one refresh each issue one request");
@@ -471,8 +475,31 @@ for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antig
   assert.equal(status(), undefined);
 });
 
+test("Qoder shows exact empty and full balances only at the endpoints", async (t) => {
+  const { AgentQuota } = await server.ssrLoadModule("/src/components/AgentQuota.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const provider = "local_agent:qoder-cn";
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const update = (remaining: number) => client.setQueryData(queryKeys.localAgentQuota(provider), {
+    credits: [{ kind: "plan", remaining, total: 3000 }],
+  });
+  update(0);
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+    createElement(AgentQuota, { token: "test", provider, remote: false })))));
+  await act(() => container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.viewQuota")}"]`)!.click());
+  for (const [remaining, percent] of [[0, "0%"], [1, "<0.1%"], [3, "0.1%"], [2997, "99.9%"], [2999, ">99.9%"], [3000, "100%"]] as const) {
+    await act(async () => { update(remaining); await tick(); });
+    const meter = document.querySelector(`[role="meter"][aria-label="${translate("picker.quotaPlan")}"]`)!;
+    assert.equal(meter.getAttribute("aria-valuetext"), translate("picker.quotaRemaining", { percent }));
+    assert.equal(Number(meter.getAttribute("aria-valuenow")), remaining / 3000);
+  }
+});
+
 test("remote Antigravity quota opens the native popover over the remote API instead of window.open", async (t) => {
-  const { AntigravityQuota } = await server.ssrLoadModule("/src/components/AntigravityQuota.tsx");
+  const { AgentQuota } = await server.ssrLoadModule("/src/components/AgentQuota.tsx");
   const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
   const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
   const { configureRemoteAPIBase, initAPIBase } = await server.ssrLoadModule("/src/state/apiBase.ts");
@@ -496,13 +523,13 @@ test("remote Antigravity quota opens the native popover over the remote API inst
     const parsed = new URL(url, "http://localhost");
     quotaPaths.push(parsed.pathname + parsed.search);
     return Promise.resolve(Response.json({
-      groups: [{ name: "Gemini", windows: [{ window: "5h", remainingFraction: 0.8 }] }],
+      groups: [{ name: "Gemini", windows: [{ window: "5h", remainingFraction: 0.8 }, { window: "weekly", remainingFraction: 0.001 }] }],
     }));
   });
 
   await act(() => root.render(createElement(QueryClientProvider, { client },
     createElement(AppTooltipProvider, null,
-      createElement(AntigravityQuota, { token: "", remote: true })))));
+      createElement(AgentQuota, { token: "", provider: "local_agent:antigravity", remote: true })))));
   const trigger = container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.viewQuota")}"]`)!;
   assert.ok(trigger, "remote quota trigger should render a button, not an external link");
   await act(async () => { trigger.click(); await tick(); });
@@ -510,6 +537,7 @@ test("remote Antigravity quota opens the native popover over the remote API inst
   assert.deepEqual(quotaPaths, ["/d/fixture/api/remote/quota/antigravity"]);
   const dialog = document.querySelector(`[aria-label="${translate("picker.quotaAccount")}"]`);
   assert.ok(dialog?.textContent?.includes("Gemini"));
+  assert.ok(dialog?.textContent?.includes(translate("picker.quotaRemaining", { percent: "<1%" })));
 
   const refreshBtn = dialog!.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.quotaRefresh")}"]`)!;
   await act(async () => { refreshBtn.click(); await tick(); });

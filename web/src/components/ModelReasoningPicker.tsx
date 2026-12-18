@@ -16,7 +16,7 @@ import {
 import { queryKeys } from "@/api/queryKeys";
 import type { ExecutionModel } from "@/contracts/api";
 import { AgentCapabilities } from "@/components/AgentCapabilities";
-import { AntigravityQuota } from "@/components/AntigravityQuota";
+import { AgentQuota } from "@/components/AgentQuota";
 import { CodexAccountMenu, CodexAccountStatus } from "@/components/CodexAccountMenu";
 import { BrandIcon } from "@/components/BrandIcons";
 import { AppDropdownMenuContent, AppDropdownMenuRadioItem, AppDropdownMenuSeparator } from "@/components/AppMenu";
@@ -29,7 +29,7 @@ import {
 import { canUseModelRole, modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
 import { antigravityProfileID, codexProfileID, resolveCatalogModel, type ModelCatalogProfile } from "@/lib/modelCatalog";
 import { useModelCatalog, type LocalAgentChoices } from "@/hooks/useModelCatalog";
-import { useCodexAction } from "@/hooks/useCodexAccount";
+import { codexUsageURL, useCodexAction } from "@/hooks/useCodexAccount";
 import { useProviderModelSync } from "@/hooks/useProviderModelSync";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import {
@@ -452,6 +452,10 @@ export function ModelReasoningPicker({
     const profile = capabilities.modelSettings ? catalogProfile.configuration : undefined;
     const codexSync = codexModels.isEnabled ? codexModels : codex.account;
     const localSync = catalogProfile.id === codexProfileID ? codexSync : agentStatus;
+    // Codex uses Pudding's app-server adapter for image, text file and thread support.
+    const agentCapabilities = viewingCodex
+      ? codexModels.data && { ...codexModels.data, image: true, audio: false, embeddedContext: true, sessionRestore: "resume" as const }
+      : agentStatus.data?.status === "ready" ? agentStatus.data : undefined;
     const unavailableCount = profile?.models.filter((m) => m.unavailable).length || 0;
     const syncable = isSyncableProfile(profile);
     return (
@@ -509,11 +513,12 @@ export function ModelReasoningPicker({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {catalogProfile.id === antigravityProfileID && (
-              <AntigravityQuota token={token} remote={providersQuery.remoteAgents} />
+            {catalogProfile.localAgent && (
+              <AgentQuota key={catalogProfile.id} token={token} provider={catalogProfile.id} remote={remoteAgents}
+                usageURL={viewingCodex && codex.active?.signedIn ? codexUsageURL : viewedACP?.agent.usageURL} />
             )}
-            {viewedACP?.agent.id === catalogProfile.id && viewedACP.query.data?.status === "ready" && (
-              <AppTooltip side="top" content={<AgentCapabilities catalog={viewedACP.query.data} />}>
+            {catalogProfile.localAgent && agentCapabilities && (
+              <AppTooltip side="top" content={<AgentCapabilities catalog={agentCapabilities} />}>
                 <button type="button" aria-label={t("agents.capabilities")}
                   className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-interactive-hover hover:text-foreground">
                   <Info className="size-3.5" />

@@ -2,9 +2,9 @@ import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query
 import { useCodexCatalog } from "@/hooks/useCodexAccount";
 import { useAgentProfiles } from "@/hooks/useAgentProfiles";
 import { useEffect, useMemo, useCallback } from "react";
-import { APIError, type ACPCatalog, fetchACPCatalog, fetchLocalAgentCatalog, listProviders, request } from "@/api/client";
+import { APIError, type ACPCatalog, fetchACPCatalog, fetchLocalAgentCatalog, listProviders } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
-import { localAgentCatalog, remoteModels } from "@/contracts/api";
+import { remoteModels } from "@/contracts/api";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { availableModelCatalog, localAgentModelCatalog, providerModelCatalog, codexModelCatalog, agentCatalogIdentity, antigravityProfileID } from "@/lib/modelCatalog";
 import { remoteMetadataURL } from "@/state/apiBase";
@@ -41,9 +41,7 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
     results.map((query, index) => ({ agent: chatAgents[index], query })), [chatAgents]);
   const localQuery = useQuery({
     queryKey: remoteAgents ? ["remote-antigravity-models", metadataURL] : queryKeys.localAgentCatalog(),
-    queryFn: ({ signal }) => remoteAgents
-      ? request(token, "/remote/models/antigravity", localAgentCatalog, { signal })
-      : fetchLocalAgentCatalog(token, signal),
+    queryFn: ({ signal }) => fetchLocalAgentCatalog(token, signal),
     enabled: (Boolean(agy) || remoteAgents) && hasAPIAuthentication(token), retry: false,
     staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
   });

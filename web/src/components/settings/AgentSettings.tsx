@@ -81,7 +81,7 @@ async function refreshAgents(client: QueryClient, id: string, verified?: ACPCata
   if (verified?.status === "ready") client.setQueryData(queryKey, verified);
   await client.invalidateQueries({ queryKey: queryKeys.agents(), exact: true });
   if (verified?.status !== "ready") await client.resetQueries({ queryKey, exact: true });
-  if (id === antigravityProfileID) await client.resetQueries({ queryKey: queryKeys.localAgentQuota(), exact: true });
+  await client.resetQueries({ queryKey: queryKeys.localAgentQuota(id), exact: true });
 }
 
 export function AgentDialog({ token, agents, existing, initial, onClose, onCreated }: {

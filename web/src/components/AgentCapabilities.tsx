@@ -1,7 +1,7 @@
 import type { ACPCatalog } from "@/api/client";
 import { useI18n } from "@/i18n";
 
-export function AgentCapabilities({ catalog }: { catalog: ACPCatalog }) {
+export function AgentCapabilities({ catalog }: { catalog: Omit<ACPCatalog, "status"> }) {
   const { t } = useI18n();
   const features = [
     ["text", t("agents.text")],
