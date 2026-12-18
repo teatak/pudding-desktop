@@ -105,6 +105,8 @@ function UsagePanel({
   const lastTotal = last ? inputTokens(last) + outputTokens(last) : null;
   // Some agents report occupancy alone and return placeholder zero totals.
   const ratioOnly = usage.contextUsageRatio != null && contextTokens === null && usage.contextWindow === 0;
+  const showLast = !ratioOnly || (lastTotal ?? 0) > 0;
+  const showCumulative = !ratioOnly || usage.cumulativeTotalTokens > 0;
   const lastLabel = usage.lastTurnUsage !== undefined ? "usage.lastTurnTotal"
     : usage.lastUsageScope ? lastUsageLabels[usage.lastUsageScope] : "usage.lastReported";
   const compactPercent =
@@ -191,18 +193,18 @@ function UsagePanel({
       </div>
       {usage.lastTurnRoleUsage?.length ? (
         usage.lastTurnRoleUsage.map(role => <RoleUsageSection key={role.role} turnTotal={lastTotal} usage={role} />)
-      ) : (
-        <UsageSection label={t(lastLabel)} tokens={ratioOnly && !lastTotal ? null : last}
-          notReportedLabel={ratioOnly ? t("usage.modelNotReported") : undefined} />
+      ) : showLast ? (
+        <UsageSection label={t(lastLabel)} tokens={last} />
+      ) : null}
+      {showCumulative && (
+        <UsageSection label={t("usage.sessionCumulative")} tokens={{
+          inputUncachedTokens: usage.cumulativeInputUncachedTokens,
+          inputCachedTokens: usage.cumulativeInputCachedTokens,
+          cacheCreationTokens: usage.cumulativeCacheCreationTokens,
+          outputContentTokens: usage.cumulativeOutputContentTokens,
+          outputReasoningTokens: usage.cumulativeOutputReasoningTokens,
+        }} />
       )}
-      <UsageSection label={t("usage.sessionCumulative")} notReportedLabel={t("usage.modelNotReported")}
-        tokens={ratioOnly && !usage.cumulativeTotalTokens ? null : {
-        inputUncachedTokens: usage.cumulativeInputUncachedTokens,
-        inputCachedTokens: usage.cumulativeInputCachedTokens,
-        cacheCreationTokens: usage.cumulativeCacheCreationTokens,
-        outputContentTokens: usage.cumulativeOutputContentTokens,
-        outputReasoningTokens: usage.cumulativeOutputReasoningTokens,
-      }} />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import type { LocalAgentModel, RemoteModel } from "@/contracts/api";
 import type { ResolvedModelSelection } from "@/lib/modelSelection";
 
 // Picker display data does not imply access to a provider's configuration.
-export type ModelCatalogModel = { id: string; displayName?: string; configuration?: ProviderModel; localAgent?: LocalAgentModel };
+export type ModelCatalogModel = { id: string; displayName?: string; configuration?: ProviderModel; localAgent?: ResolvedModelSelection["localAgent"] };
 export type ModelCatalogProfile = {
   id: string;
   displayName: string;
@@ -47,14 +47,24 @@ export function codexModelCatalog(models: LocalAgentModel[] = []): ModelCatalogP
   };
 }
 
-export function localAgentModelCatalog(catalog?: ACPCatalog, agent?: ReturnType<typeof agentCatalogIdentity>): ModelCatalogProfile {
+// A standard ACP catalog can describe the effort selector for just its current model.
+export type AgentCatalog = ACPCatalog & { checkedModels?: string[] };
+
+export function needsAgentEffort(catalog: AgentCatalog, model: LocalAgentModel) {
+  return Boolean(catalog.currentModelId && catalog.currentModelId !== model.id
+    && !model.reasoningOptions.length && !catalog.checkedModels?.includes(model.id));
+}
+
+export function localAgentModelCatalog(catalog?: AgentCatalog, agent?: ReturnType<typeof agentCatalogIdentity>): ModelCatalogProfile {
   const identity = agent
     ? { id: agent.id, displayName: agent.displayName, brand: agent.brand }
     : { id: antigravityProfileID, displayName: "Antigravity" };
   return {
     ...identity, localAgent: true,
     models: catalog?.status === "ready" ? catalog.models.map(model => ({
-      id: model.id, displayName: agent && model.id === "default" && !model.displayName ? agent.displayName : model.displayName, localAgent: model,
+      id: model.id, displayName: agent && model.id === "default" && !model.displayName ? agent.displayName : model.displayName,
+      localAgent: isStandardACP(identity.id) && needsAgentEffort(catalog, model)
+        ? { ...model, reasoningUnknown: true } : model,
       configuration: { id: model.id, costMultiplier: model.costMultiplier, capabilities: { image: catalog.image, audio: catalog.audio, tools: true } },
     })) : [],
   };

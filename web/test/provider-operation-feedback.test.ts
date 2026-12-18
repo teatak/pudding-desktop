@@ -362,6 +362,158 @@ test("the picker shows the right terminal or in-session login steps for each Age
   assert.equal(open.mock.calls[0].arguments[0], "https://antigravity.google/docs/getting-started/?tab=cli");
 });
 
+test("ACP model changes save immediately and discover effort options independently in the background", async t => {
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useReasoningEffortPreferenceStore } = await server.ssrLoadModule("/src/state/reasoningEffortPreferenceStore.ts");
+  const preferences = useReasoningEffortPreferenceStore.getState();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  const provider = "local_agent:qoder-cn";
+  const levels = ["high", "max", "low", "none"];
+  const catalog = (currentModelId: string) => ({
+    status: "ready", currentModelId, image: true, audio: false, embeddedContext: true,
+    models: ["auto", "dfmodel", "fast", "offline"].map(id => ({
+      id, displayName: id, canPlan: true, canExecute: true,
+      defaultReasoning: ["dfmodel", "offline"].includes(id) && currentModelId === id ? "high" : "",
+      reasoningOptions: ["dfmodel", "offline"].includes(id) && currentModelId === id ? levels.map(value => ({ value, name: value.toUpperCase() })) : [],
+    })),
+  });
+  client.setQueryData(queryKeys.agents(), { agents: [{ id: provider, command: "qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true }] });
+  client.setQueryData(queryKeys.acpCatalog(provider), catalog("auto"));
+  client.setQueryData(queryKeys.providers(), { providers: [] });
+  let slow = Promise.withResolvers<void>();
+  let offline = true;
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const query = new URL(url, "http://localhost");
+    if (query.pathname === "/desktop/codex/account") return Response.json({ installed: false, active: "", accounts: [], pending: false });
+    assert.equal(query.pathname, "/desktop/acp-catalog");
+    assert.equal(query.searchParams.get("provider"), provider);
+    const model = query.searchParams.get("model")!;
+    requests.push(model);
+    if (model === "dfmodel") await slow.promise;
+    if (model === "offline" && offline) return Response.json({ error: "local_agent_unavailable", detail: "probe failed" }, { status: 503 });
+    return Response.json(catalog(model));
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear(); container.remove();
+    for (const id of ["dfmodel", "fast", "offline"]) {
+      const key = `${provider}:${id}`;
+      preferences.setForModel(key, preferences.byModel[key] || "");
+    }
+    const executorKey = `execution:${provider}:offline`;
+    preferences.setForModel(executorKey, preferences.byModel[executorKey] || "");
+  });
+  const changes: string[] = [];
+  function Picker() {
+    const [value, setValue] = useState({ provider, model: "auto" });
+    const [effort, setEffort] = useState("");
+    return createElement(ModelReasoningPicker, { token: "token", value, onChange: setValue, reasoningValue: effort,
+      onReasoningChange: ({ model }: { model: string }, next: string) => {
+        changes.push(`${model}:${next}`);
+        setEffort(next);
+        useReasoningEffortPreferenceStore.getState().setForModel(`${provider}:${model}`, next);
+      },
+    });
+  }
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null, createElement(Picker)))));
+  const open = async () => {
+    await act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+    await act(tick);
+  };
+  const option = (model: string) => document.querySelector<HTMLButtonElement>(`[data-model-option="${provider}:${model}"]`)!;
+  const pick = async (model: string) => {
+    assert.equal(option(model).disabled, false);
+    await act(async () => { option(model).click(); });
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+    await act(tick);
+  };
+  await open();
+  assert.deepEqual(requests, []);
+  await pick("dfmodel");
+  assert.deepEqual(changes, ["dfmodel:"]);
+  assert.deepEqual(requests, ["dfmodel"]);
+  const trigger = () => container.querySelector<HTMLElement>("[data-effort-trigger]");
+  assert.equal(trigger(), null);
+  await open();
+  assert.equal(option("dfmodel").getAttribute("aria-current"), "true");
+  assert.equal(option("dfmodel").getAttribute("aria-busy"), "true");
+  await pick("fast");
+  await act(async () => { slow.resolve(); await tick(); });
+  assert.equal(trigger(), null);
+  await open();
+  assert.equal(option("fast").getAttribute("aria-current"), "true");
+  await pick("dfmodel");
+  assert.equal(trigger()?.dataset.effortLevel, "high");
+  await act(() => trigger()!.click());
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-pressed]'));
+  assert.deepEqual(buttons.map(b => b.textContent), ["none", "low", "high", "max"].map(value => translate(`provider.reasoningEffort.${value}`)));
+  await act(() => buttons[0].click());
+  assert.equal(trigger()?.dataset.effortLevel, "none");
+  await open();
+  await pick("fast");
+  assert.equal(trigger(), null);
+  await open();
+  await pick("dfmodel");
+  assert.deepEqual(requests, ["dfmodel", "fast"]);
+  assert.deepEqual(changes, ["dfmodel:", "fast:", "dfmodel:high", "dfmodel:none", "fast:", "dfmodel:none"]);
+  await open();
+  await pick("offline");
+  await open();
+  assert.equal(option("offline").getAttribute("aria-current"), "true");
+  assert.equal(document.querySelector('[role="dialog"] [role="status"]')?.textContent, "probe failed");
+  assert.equal(trigger(), null);
+  assert.equal(changes.at(-1), "offline:");
+  offline = false;
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.syncModels")}"]`)!.click();
+    await tick();
+  });
+  assert.deepEqual(requests, ["dfmodel", "fast", "offline", "offline"]);
+  assert.equal(document.querySelector('[role="dialog"] [role="status"]'), null);
+  assert.equal(trigger()?.dataset.effortLevel, "high");
+  await pick("dfmodel");
+  assert.equal(trigger()?.dataset.effortLevel, "none");
+
+  // Reopening an existing conversation can hit a fresh provider cache for Auto.
+  // The model must be immediately usable without clearing its saved effort.
+  await act(() => root.render(null));
+  const { useResolvedModelSelection } = await server.ssrLoadModule("/src/hooks/useResolvedModelSelection.ts");
+  const { resolveReasoningEffortForSelection } = await server.ssrLoadModule("/src/lib/reasoningEffort.ts");
+  const executionChanges: ExecutionModel[] = [];
+  function SavedConversation() {
+    const value = { provider, model: "dfmodel" };
+    const model = useResolvedModelSelection("token", value);
+    const [executionValue, setExecutionValue] = useState<ExecutionModel>();
+    return createElement(AppTooltipProvider, null,
+      createElement("output", null, model && resolveReasoningEffortForSelection(model, "none")),
+      createElement(ModelReasoningPicker, {
+        token: "token", value, reasoningValue: "none", onReasoningChange() {},
+        allowExecution: true, executionValue,
+        onExecutionChange(next: ExecutionModel) { executionChanges.push(next); setExecutionValue(next); },
+      }));
+  }
+  slow = Promise.withResolvers<void>();
+  client.setQueryData(queryKeys.acpCatalog(provider), catalog("auto"));
+  preferences.setForModel(`execution:${provider}:offline`, "low");
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(SavedConversation))));
+  assert.equal(container.querySelector("output")?.textContent, "none");
+  assert.equal(trigger(), null);
+  await open();
+  await act(() => document.querySelector<HTMLButtonElement>("[data-execution-picker]")!.click());
+  await pick("offline");
+  assert.deepEqual(executionChanges, [{ provider, model: "offline", reasoningEffort: "low" }]);
+  assert.deepEqual(requests.slice(4), ["dfmodel", "offline"]);
+  await act(async () => { slow.resolve(); await tick(); });
+  assert.equal(container.querySelector("output")?.textContent, "none");
+  assert.equal(trigger()?.dataset.effortLevel, "none");
+  await open();
+  assert.equal(document.querySelector("[data-execution-effort]")?.textContent, translate("provider.reasoningEffort.low"));
+  assert.equal(executionChanges.length, 1);
+});
+
 test("a desktop picker restricted to Antigravity lets the user select its model alongside API profiles", async () => {
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
   const client = new QueryClient();

@@ -405,6 +405,8 @@ export function Composer({
     : "";
   const reasoningEffort = resolvedModelKey && session.reasoningModelKey === resolvedModelKey ? session.reasoningEffort || "" : "";
   const effectiveReasoningEffort = resolveReasoningEffortForSelection(resolvedModelDetails, reasoningEffort);
+  // Discovering an ACP default must not trigger a second save that blocks sending.
+  const needsEffortSave = reasoningEffort !== effectiveReasoningEffort && (Boolean(reasoningEffort) || !isStandardACP(session.provider));
   const { update: updateModelSettings, pending: modelSettingsPending } = useSessionModelSettings(token, sessionID);
   const normalizationAttemptRef = useRef("");
   const setSessionReasoningEffort = useCallback(
@@ -418,7 +420,7 @@ export function Composer({
     [updateModelSettings],
   );
   useEffect(() => {
-    if (!resolvedModelDetails || modelSettingsPending || reasoningEffort === effectiveReasoningEffort) {
+    if (!resolvedModelDetails || modelSettingsPending || !needsEffortSave) {
       return;
     }
     const attemptKey = JSON.stringify([sessionID, resolvedModelKey, reasoningEffort, effectiveReasoningEffort]);
@@ -428,7 +430,7 @@ export function Composer({
     }
     normalizationAttemptRef.current = attemptKey;
     setSessionReasoningEffort(resolvedModelDetails, effectiveReasoningEffort);
-  }, [sessionID, resolvedModelKey, reasoningEffort, effectiveReasoningEffort, resolvedModelDetails, modelSettingsPending, setSessionReasoningEffort]);
+  }, [sessionID, resolvedModelKey, reasoningEffort, effectiveReasoningEffort, needsEffortSave, resolvedModelDetails, modelSettingsPending, setSessionReasoningEffort]);
 
   const ensureSessionReasoning = useCallback(async () => {
     // Core checks ACP options on the actual session before accepting input.
@@ -1170,7 +1172,7 @@ export function Composer({
               inheritsApprovalMode={Boolean(parentSessionID)}
               reasoningEffort={reasoningEffort}
               sendEnabled={sendEnabled}
-              audioInputDisabled={!resolvedModelDetails || reasoningEffort !== effectiveReasoningEffort}
+              audioInputDisabled={!resolvedModelDetails || needsEffortSave}
               session={session}
               showSendButton={showSendButton}
               showStopButton={showStopButton}

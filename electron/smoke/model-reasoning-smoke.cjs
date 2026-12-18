@@ -1006,10 +1006,12 @@ async function run() {
     return evaluate(`(() => {
       const footer = ${footer}.getBoundingClientRect();
       const dialog = ${dialog};
+      const panel = dialog.getBoundingClientRect();
       const header = dialog.querySelector("[data-model-profile-header]").getBoundingClientRect();
       return {
+        left: panel.left,
         footer: footer.height,
-        popover: dialog.getBoundingClientRect().height,
+        popover: panel.height,
         list: Math.round(footer.top - header.bottom),
       };
     })()`);

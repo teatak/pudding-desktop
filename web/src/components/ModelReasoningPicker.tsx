@@ -33,7 +33,7 @@ import { codexUsageURL, useCodexAction } from "@/hooks/useCodexAccount";
 import { useProviderModelSync } from "@/hooks/useProviderModelSync";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import {
-  STANDARD_REASONING_EFFORT_OPTIONS,
+  AGENT_EFFORT_ORDER,
   reasoningEffortOptionsForSelection,
   recommendedReasoningEffortForSelection,
   resolveReasoningEffortForSelection,
@@ -41,7 +41,7 @@ import {
 import { getEffortColor, SteppedSlider } from "@/components/SteppedSlider";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Popover, PopoverAnchor, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
 import { useSessionModelSettings } from "@/hooks/useSessionModelSettings";
 import { formatModelLabel } from "@/lib/model";
@@ -96,7 +96,6 @@ export function ModelReasoningPicker({
   const showSlider = executionSlider || popoverMode === "effort";
   const interactedOutsideRef = useRef(false);
   const triggerButtonRef = useRef<HTMLButtonElement>(null);
-  const catalogAnchorRef = useRef<HTMLSpanElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
   const flyoutOpenTimerRef = useRef<number | null>(null);
   const flyoutCloseTimerRef = useRef<number | null>(null);
@@ -167,14 +166,18 @@ export function ModelReasoningPicker({
   }, [closeFlyoutNow, open, pickerDisabled]);
 
   const selectedProvider = session?.provider || value?.provider || "";
+  const selectedModel = session?.model || value?.model || "";
   const configured = session ? session.executionModel : executionValue;
   const savedExecutor = allowExecution && configured && "provider" in configured ? configured : undefined;
   const executor = savedExecutor?.disabled ? undefined : savedExecutor;
   const [viewedProfileID, setViewedProfileID] = useState(selectedProvider);
   const providersQuery = useModelCatalog(token, allowLocalAgents, open, {
     provider: selectedProvider,
+    model: selectedModel,
     executorProvider: open ? savedExecutor?.provider : executor?.provider,
+    executorModel: savedExecutor?.model,
     viewedProvider: open ? viewedProfileID : undefined,
+    editingExecution: open && editingExecution,
   });
   const codexAction = useCodexAction(token);
   const profiles = providersQuery.profiles;
@@ -187,7 +190,6 @@ export function ModelReasoningPicker({
     () => profiles.filter((profile) => profile.localAgent || profile.models.some((model) => model.id)),
     [profiles],
   );
-  const selectedModel = session?.model || value?.model || "";
   const activeProfile = profiles.find((p) => p.id === selectedProvider);
   const currentModelAvailable = Boolean(
     selectedProvider &&
@@ -269,6 +271,8 @@ export function ModelReasoningPicker({
   const { remoteAgents, codex } = providersQuery;
   const viewingAntigravity = viewedProfile?.id === antigravityProfileID;
   const viewedACP = providersQuery.acpQueries.find(entry => entry.agent.id === viewedProfile?.id);
+  const effortProbe = providersQuery.modelProbes.find(entry => entry.provider === viewedProfile?.id
+    && entry.provider === catalogSelection?.provider && entry.model === catalogSelection.model)?.query;
   const agentStatus = viewedACP?.query ?? providersQuery.localQuery;
   const needsLogin = !!viewedACP && agentStatus.error instanceof APIError && agentStatus.error.code === "local_agent_auth_required";
   const installURL = viewedACP ? viewedACP.agent.installURL : agyPreset.installURL;
@@ -648,11 +652,6 @@ export function ModelReasoningPicker({
             }
           }}
         >
-          {allowExecution && (
-            <PopoverAnchor asChild>
-              <span ref={catalogAnchorRef} aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-full" />
-            </PopoverAnchor>
-          )}
           {executor ? (
             <span aria-hidden data-orchestration className="relative inline-block size-4 shrink-0">
               <PickerBrandIcon
@@ -726,7 +725,7 @@ export function ModelReasoningPicker({
       </Tooltip>
       <PopoverContent
         ref={contentRef}
-        align="center"
+        align="end"
         className={cn(
           "max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0",
           !showSlider && "sm:w-80",
@@ -736,10 +735,6 @@ export function ModelReasoningPicker({
         sideOffset={8}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          // Keep the right-aligned anchor at its opening width while the button
-          // itself can switch between one and two icons.
-          const anchor = catalogAnchorRef.current;
-          if (anchor && triggerButtonRef.current) anchor.style.width = `${triggerButtonRef.current.getBoundingClientRect().width}px`;
           contentRef.current?.focus({ preventScroll: true });
         }}
         onPointerDownOutside={(event) => {
@@ -759,7 +754,6 @@ export function ModelReasoningPicker({
           }
         }}
         onCloseAutoFocus={(event) => {
-          catalogAnchorRef.current?.style.removeProperty("width");
           if (onAfterClose) {
             event.preventDefault();
             if (!interactedOutsideRef.current) {
@@ -905,6 +899,7 @@ export function ModelReasoningPicker({
                         editingExecution={editingExecution}
                         canPick={canPick}
                         disabled={modelSettingsPending}
+                        probingModel={effortProbe?.isFetching && catalogSelection ? modelSelectionKey(catalogSelection) : undefined}
                         hoveredModelID={hoveredFlyout?.profile.id === viewedProfile.id ? hoveredFlyout.modelID : null}
                         isCurrentProfile={catalogSelection?.provider === viewedProfile.id}
                         profile={viewedProfile}
@@ -916,6 +911,11 @@ export function ModelReasoningPicker({
                       {(viewingAntigravity || viewedACP) && agentStatus.isRefetchError && !agentStatus.isFetching && (
                         <p role="status" className="break-words px-2.5 py-1.5 text-xs text-destructive">
                           {remoteAgents ? t("picker.modelsRefreshFailed") : agentStatus.error.message}
+                        </p>
+                      )}
+                      {agentStatus.isSuccess && !agentStatus.isFetching && (effortProbe?.error || effortProbe?.data === false) && (
+                        <p role="status" className="break-words px-2.5 py-1.5 text-xs text-destructive">
+                          {effortProbe.error?.message || t("picker.modelsRefreshFailed")}
                         </p>
                       )}
                     </>
@@ -1113,7 +1113,7 @@ function reasoningOptionLabel(value: string, selection: ResolvedModelSelection |
   if (selection?.provider === codexProfileID && (value === "ultra" || value === "persistent")) {
     return t(`provider.reasoningEffort.${value}`);
   }
-  return (STANDARD_REASONING_EFFORT_OPTIONS as readonly string[]).includes(value)
+  return AGENT_EFFORT_ORDER.includes(value)
     ? t(`provider.reasoningEffort.${value}`)
     : selection?.localAgent?.reasoningOptions.find(option => option.value === value)?.name || value;
 }
@@ -1240,6 +1240,7 @@ function ProfileModels({
   canPick,
   disabled,
   hoveredModelID,
+  probingModel,
   isCurrentProfile,
   onHoverLeave,
   onHoverModel,
@@ -1254,6 +1255,7 @@ function ProfileModels({
   canPick: (selection: ResolvedModelSelection | null) => boolean;
   disabled: boolean;
   hoveredModelID: string | null;
+  probingModel?: string;
   isCurrentProfile: boolean;
   onHoverLeave: () => void;
   onHoverModel: (flyout: HoveredModelEffortFlyout) => void;
@@ -1295,6 +1297,7 @@ function ProfileModels({
           <button
             key={model.id}
             data-model-option={`${profile.id}:${model.id}`}
+            aria-busy={probingModel === rowModelKey || undefined}
             aria-current={selected ? "true" : undefined}
             className={cn(
               "group/model-row flex h-[30px] w-full min-w-0 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-[13px] cursor-default",
@@ -1351,7 +1354,7 @@ function ProfileModels({
                 </span>
               ) : null}
             </span>
-            {hasEffortFlyout ? (
+            {probingModel === rowModelKey ? <Spinner className="size-3 shrink-0" /> : hasEffortFlyout ? (
               <span className="flex shrink-0 items-center gap-0.5 text-[11px] leading-none">
                 <span
                   className={cn(

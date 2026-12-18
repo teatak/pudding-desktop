@@ -7,7 +7,7 @@ export type ResolvedModelSelection = {
   providerBrand?: string;
   providerProtocol?: ProviderProfile["protocol"];
   modelConfig?: ProviderModel;
-  localAgent?: LocalAgentModel;
+  localAgent?: LocalAgentModel & { reasoningUnknown?: boolean };
 };
 
 export function modelSelectionKey(selection: { provider: string; model: string }): string {

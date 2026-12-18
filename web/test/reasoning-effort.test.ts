@@ -48,6 +48,22 @@ test("ACP models use only negotiated effort options and defaults", () => {
   assert.deepEqual(reasoningEffortOptionsForSelection({ ...value, localAgent: { ...value.localAgent, reasoningOptions: [] } }), []);
 });
 
+test("agent effort choices follow intensity without changing the announced default or wire values", () => {
+  const choices = ["high", "max", "low", "none"];
+  const value = { provider: "local_agent:qoder-cn", model: "dfmodel", localAgent: {
+    id: "dfmodel", displayName: "DeepSeek-Flash", defaultReasoning: "high",
+    reasoningOptions: choices.map(value => ({ value, name: value })),
+  } };
+  assert.deepEqual(reasoningEffortOptionsForSelection(value), ["none", "low", "high", "max"]);
+  assert.equal(resolveReasoningEffortForSelection(value), "high");
+  assert.equal(resolveReasoningEffortForSelection(value, "none"), "none");
+  value.localAgent.defaultReasoning = "";
+  assert.equal(resolveReasoningEffortForSelection(value), "high");
+  assert.deepEqual(value.localAgent.reasoningOptions.map(option => option.value), choices);
+  value.localAgent.reasoningOptions.push({ value: "custom", name: "Custom" });
+  assert.deepEqual(reasoningEffortOptionsForSelection(value), [...choices, "custom"]);
+});
+
 test("Haiku and older Claude models do not get a synthesized effort parameter", () => {
   for (const model of ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-4-5", "claude-opus-4"]) {
     const value = selection(model);

@@ -141,10 +141,12 @@ async function checkExactTokens(container: Element, formatted: string, value: nu
   assert.equal(document.querySelector('[role="tooltip"]'), null);
 }
 
+const ratioContext = { contextSource: "agent", contextUsedTokens: null, contextWindow: 0, contextEstimatedTokens: 0 };
+
 for (const ratio of [0, 0.122395]) {
   test(`agent occupancy ${ratio} displays without fabricated capacity or token totals`, async t => {
     t.mock.method(globalThis, "fetch", async () => Response.json({
-      ...reported, contextSource: "agent", contextUsedTokens: null, contextWindow: 0, contextEstimatedTokens: 0,
+      ...reported, ...ratioContext,
       contextUsageRatio: ratio, lastTurnUsage: zero, cumulativeInputUncachedTokens: 0, cumulativeInputCachedTokens: 0,
       cumulativeOutputContentTokens: 0, cumulativeOutputReasoningTokens: 0, cumulativeTotalTokens: 0,
       cumulativeInputTokens: 0, cumulativeOutputTokens: 0,
@@ -154,11 +156,25 @@ for (const ratio of [0, 0.122395]) {
     assert.ok(displayedText(panel)?.includes(ratio ? "12.2%" : "0%"));
     assert.ok(!displayedText(panel)?.includes(translate("usage.unavailable")));
     assert.ok(!displayedText(panel)?.includes(" / "));
-    for (const label of ["usage.lastTurnTotal", "usage.sessionCumulative"]) {
-      const section = usageSection(panel, translate(label));
-      assert.ok(section.textContent?.includes(translate("usage.modelNotReported")));
-      assert.equal(section.querySelector("button"), null);
-    }
+    assert.equal(panel.querySelector("section[aria-label]"), null);
+    assert.ok(!displayedText(panel)?.includes(translate("usage.modelNotReported")));
+    assert.ok(!displayedText(panel)?.includes("--"));
+    assert.equal(panel.querySelector("button[aria-expanded]"), null);
+  });
+}
+
+for (const lastTurnUsage of [null, turn]) {
+  test(`agent occupancy preserves conversation totals ${lastTurnUsage ? "with" : "without"} a turn report`, async t => {
+    t.mock.method(globalThis, "fetch", async () => Response.json({
+      ...reported, ...ratioContext, contextUsageRatio: 0.182, lastTurnUsage,
+    }));
+    const { panel } = await openUsagePanel(t);
+    assert.ok(displayedText(panel)?.includes("18.2%"));
+    const headings = Array.from(panel.querySelectorAll("section[aria-label] h3"), displayedText);
+    assert.deepEqual(headings, [
+      ...(lastTurnUsage ? [translate("usage.lastTurnTotal") + "37K"] : []),
+      translate("usage.sessionCumulative") + "223M",
+    ]);
   });
 }
 

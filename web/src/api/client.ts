@@ -1636,8 +1636,10 @@ export function fetchLocalAgentCatalog(token: string, signal?: AbortSignal) {
   return request(token, path, acpCatalog, { signal });
 }
 
-export function fetchACPCatalog(token: string, provider: string, signal?: AbortSignal) {
-  return request(token, `/desktop/acp-catalog?provider=${encodeURIComponent(provider)}`, acpCatalog, { signal });
+export function fetchACPCatalog(token: string, provider: string, signal?: AbortSignal, model?: string) {
+  const query = new URLSearchParams({ provider });
+  if (model) query.set("model", model);
+  return request(token, `/desktop/acp-catalog?${query}`, acpCatalog, { signal });
 }
 
 const acpQuota = z.object({

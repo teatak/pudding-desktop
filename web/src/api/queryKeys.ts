@@ -6,6 +6,7 @@ export const queryKeys = {
   agents: () => ["desktop", "agents"] as const,
   localAgentCatalog: () => ["desktop", "local-agent-catalog"] as const,
   acpCatalog: (provider: string) => ["desktop", "acp-catalog", provider] as const,
+  acpModel: (provider: string, model: string) => ["desktop", "acp-model", provider, model] as const,
   localAgentQuota: (provider: string, remote = false) => [remote ? "remote" : "desktop", "local-agent-quota", provider] as const,
   browserSiteInfo: (sessionID: string, tabID: string) => ["desktop", "browser", "siteInfo", sessionID, tabID] as const,
   browserSiteData: () => ["desktop", "browser", "siteData"] as const,

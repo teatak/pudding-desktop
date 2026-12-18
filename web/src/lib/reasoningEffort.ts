@@ -1,6 +1,7 @@
 import type { ResolvedModelSelection } from "@/lib/modelSelection";
 
 export const STANDARD_REASONING_EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max"] as const;
+export const AGENT_EFFORT_ORDER: readonly string[] = ["none", ...STANDARD_REASONING_EFFORT_OPTIONS];
 // UI choices are product preferences. Provider-specific wire mappings live in
 // pudding-core/internal/provider/reasoning.go, not in the saved selection.
 const OPENAI_RECOMMENDED_EFFORT = new Map<string, string>([
@@ -91,7 +92,14 @@ export function reasoningEffortOptionsForSelection(selection: ResolvedModelSelec
   if (!selection) {
     return [];
   }
-  if (selection.localAgent) return selection.localAgent.reasoningOptions.map(option => option.value);
+  if (selection.localAgent) {
+    const options = selection.localAgent.reasoningOptions.map(option => option.value);
+    // Agents can list the default first. Preserve unfamiliar scales in their original order.
+    if (options.every(value => AGENT_EFFORT_ORDER.includes(value))) {
+      options.sort((a, b) => AGENT_EFFORT_ORDER.indexOf(a) - AGENT_EFFORT_ORDER.indexOf(b));
+    }
+    return options;
+  }
   if (selection.providerProtocol === "anthropic") {
     return ANTHROPIC_EFFORT_MODELS.has(selection.model) ? [...STANDARD_REASONING_EFFORT_OPTIONS] : [];
   }
@@ -127,13 +135,16 @@ export function recommendedReasoningEffortForSelection(selection: ResolvedModelS
   if (isDeepSeek && options.includes("high")) {
     return "high";
   }
-  return options.includes("medium") ? "medium" : options[0];
+  // Reordering the menu must not change the agent's original fallback.
+  return options.includes("medium") ? "medium" : selection.localAgent?.reasoningOptions[0]?.value ?? options[0];
 }
 
 export function resolveReasoningEffortForSelection(
   selection: ResolvedModelSelection | null,
   preferredValue = "",
 ): string {
+  // Until the agent advertises this model's choices, keep its own saved preference.
+  if (selection?.localAgent?.reasoningUnknown) return preferredValue;
   const options = reasoningEffortOptionsForSelection(selection);
   return options.includes(preferredValue)
     ? preferredValue

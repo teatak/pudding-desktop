@@ -40,6 +40,16 @@ const COLOR_PALETTE: EffortColorConfig[] = [
   },
 ];
 
+// Off plus all five effort levels needs a sixth stop to distinguish medium and high.
+const SIX_LEVEL_PALETTE: EffortColorConfig[] = [
+  ...COLOR_PALETTE.slice(0, 2),
+  {
+    bg: "bg-gradient-to-b from-cyan-400 to-cyan-500 dark:from-cyan-400/85 dark:to-cyan-500/90",
+    text: "text-cyan-700 dark:text-cyan-400 font-semibold",
+  },
+  ...COLOR_PALETTE.slice(2),
+];
+
 const THUMB_SIZE = 20;
 const TRACK_PADDING = 2;
 const DRAG_THRESHOLD_PX = 3;
@@ -56,9 +66,10 @@ export function getEffortColor(index: number, totalOptions: number): EffortColor
   if (totalOptions <= 1) {
     return COLOR_PALETTE[COLOR_PALETTE.length - 1]!;
   }
-  const paletteIndex = Math.round((index / (totalOptions - 1)) * (COLOR_PALETTE.length - 1));
-  const clamped = Math.max(0, Math.min(paletteIndex, COLOR_PALETTE.length - 1));
-  return COLOR_PALETTE[clamped]!;
+  const palette = totalOptions === 6 ? SIX_LEVEL_PALETTE : COLOR_PALETTE;
+  const paletteIndex = Math.round((index / (totalOptions - 1)) * (palette.length - 1));
+  const clamped = Math.max(0, Math.min(paletteIndex, palette.length - 1));
+  return palette[clamped]!;
 }
 
 export function SteppedSlider({
