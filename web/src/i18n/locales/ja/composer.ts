@@ -87,6 +87,7 @@ export default {
   "composer.deliveryUnconfirmed": "送信を確認できません",
   "composer.steerNotActive": "このターンには現在指示を追加できません",
   "composer.steerBlocked": "Agent に追加指示を送る前に、保留中の承認や質問に回答してください。メッセージは保持されています。",
+  "composer.steerFailed": "Agent から追加指示の受信確認がありません。メッセージは会話に保存されています。再送前にご確認ください。",
   "composer.turnRunning": "会話は既に流れている.",
   "composer.noModel": "この会話のモデルはありません. モデルやプロバイダー設定を確認してください.",
   "composer.providerConfig": "プロバイダー設定は利用できません.APIキーまたはベースURLをチェックしてください.",

@@ -87,6 +87,7 @@ export default {
   "composer.deliveryUnconfirmed": "发送状态未确认",
   "composer.steerNotActive": "这一轮暂时无法接收引导",
   "composer.steerBlocked": "请先处理待审批事项或回答问题，再引导 Agent。消息已保留。",
+  "composer.steerFailed": "Agent 未确认收到引导。消息已保留在对话中，请核对后再决定是否重发。",
   "composer.turnRunning": "当前对话正在生成回复。",
   "composer.noModel": "当前对话没有可用模型，请检查模型或服务商配置。",
   "composer.providerConfig": "服务商配置不可用，请检查 API Key 或 Base URL。",

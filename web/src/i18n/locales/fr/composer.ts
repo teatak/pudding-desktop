@@ -87,6 +87,7 @@ export default {
   "composer.deliveryUnconfirmed": "Envoi non confirmé",
   "composer.steerNotActive": "Ce tour ne peut pas recevoir de consignes pour le moment",
   "composer.steerBlocked": "Répondez à la demande d’approbation ou à la question en attente avant de guider l’Agent. Votre message est conservé.",
+  "composer.steerFailed": "L’Agent n’a pas confirmé la réception de votre instruction. Votre message est enregistré dans la conversation. Vérifiez-la avant de le renvoyer.",
   "composer.turnRunning": "La conversation est déjà en streaming.",
   "composer.noModel": "Aucun modèle disponible pour cette conversation. Vérifiez le modèle ou les paramètres du fournisseur.",
   "composer.providerConfig": "La configuration du fournisseur n'est pas disponible. Vérifiez la clé API ou l'URL de base.",

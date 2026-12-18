@@ -39,6 +39,7 @@ import { refreshInputRequestForQueuedInput } from "@/lib/inputFlowQueries";
 import { createSessionEventBatcher } from "@/lib/sessionEventBatcher";
 import { notifyIfBackground } from "@/lib/desktopBridge";
 import { translate } from "@/i18n";
+import { toast } from "@/lib/notifications";
 import { apiURL } from "@/state/apiBase";
 import { requestBrowserReveal } from "@/state/browserRevealStore";
 import { isStaleSessionEvent, isTurnPhaseActive, useOverlayStore } from "@/state/overlayStore";
@@ -237,6 +238,10 @@ export function openSessionEventSource({
     // attempt's sidebar activity. Apply the same ordering boundary to all caches.
     const state = useOverlayStore.getState();
     if (isStaleSessionEvent(state, data)) return;
+    if (data.kind === "input.steer_failed") {
+      toast.error(translate("composer.steerFailed"), { position: "top-center" });
+      return;
+    }
     const notifyCompleted = data.kind === "turn.completed" && nativeNotifications;
     // Standalone compaction uses the same completion event but never starts a
     // running turn. Check the saved message when the completion has no live turn.
@@ -369,6 +374,7 @@ export function openSessionEventSource({
   source.addEventListener("input.queued", handleMessage);
   source.addEventListener("input.updated", handleMessage);
   source.addEventListener("input.steered", handleMessage);
+  source.addEventListener("input.steer_failed", handleMessage);
   source.addEventListener("audio.bindings", handleMessage);
   source.addEventListener("audio.input_level", handleMessage);
   source.addEventListener("approval.requested", handleMessage);

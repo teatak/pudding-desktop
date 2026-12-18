@@ -276,7 +276,7 @@ test("reconnecting and leaving the app surface pending approvals from the canoni
   }
 });
 
-test("an ACP context notice fetches its canonical turn without completing the active turn", async (t) => {
+test("ACP steering failures and context notices leave the active turn running", async (t) => {
   const sessionID = "acp-context", turnID = "turn";
   const at = "2026-11-25T00:00:00Z";
   const turn = { id: turnID, sessionID, clientMessageID: "input", status: "running", createdAt: at, updatedAt: at, messages: [],
@@ -299,6 +299,12 @@ test("an ACP context notice fetches its canonical turn without completing the ac
   state.applyEvent({kind: "turn.started", sessionID, turnID, seq: 1, clientMessageID: "input"});
   const source = openSessionEventSource({queryClient: client, sessionID, token: "test", syncMessages: true, applyEvent: state.applyEvent});
   try {
+    const { toast } = await server.ssrLoadModule("/src/lib/notifications.ts");
+    const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
+    const failure = t.mock.method(toast, "error", () => {});
+    listeners.get("input.steer_failed")!({ data: JSON.stringify({kind: "input.steer_failed", sessionID, turnID}) });
+    assert.equal(failure.mock.calls[0].arguments[0], translate("composer.steerFailed"));
+    assert.equal(useOverlayStore.getState().runningTurns[sessionID], turnID);
     listeners.get("turn.local_agent_context")!({ data: JSON.stringify({kind: "turn.local_agent_context", sessionID, turnID, seq: 2, payload: turn.localAgentContext}) });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(requests, 1);

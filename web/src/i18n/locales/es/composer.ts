@@ -87,6 +87,7 @@ export default {
   "composer.deliveryUnconfirmed": "Envío sin confirmar",
   "composer.steerNotActive": "Este turno no puede recibir indicaciones ahora",
   "composer.steerBlocked": "Responde primero a la aprobación o pregunta pendiente antes de dar nuevas indicaciones al Agent. Tu mensaje se ha conservado.",
+  "composer.steerFailed": "El Agent no confirmó la recepción de tu indicación. El mensaje se guardó en la conversación. Revísala antes de reenviarlo.",
   "composer.turnRunning": "La conversación ya está en streaming.",
   "composer.noModel": "No hay un modelo disponible para esta conversación. Revisa la configuración del modelo o del proveedor.",
   "composer.providerConfig": "Configuración del proveedor no está disponible. Compruebe la clave de API o URL base.",

@@ -50,7 +50,8 @@ export function agentCatalogQuery(client: QueryClient, token: string, provider: 
   return {
     queryKey,
     initialData: saved?.catalog,
-    initialDataUpdatedAt: saved?.updatedAt,
+    // Keep cached model choices visible while checking a pre-steering snapshot.
+    initialDataUpdatedAt: saved?.catalog.models.some(item => item.canSteer === undefined) ? 0 : saved?.updatedAt,
     staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false, retry: false,
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<AgentCatalog> => {
       // AGY supplies every model's effort presets in one authoritative response.

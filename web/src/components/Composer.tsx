@@ -199,8 +199,6 @@ export function Composer({
   // provider 暂无 delta,overlay 不知道有 turn 在跑——session.running 兜底,
   // 保证停止按钮不丢(cancel 按 sessionID 取消,无需 turnID)。
   const runningTurnID = useOverlayStore((state) => state.runningTurns[sessionID]);
-  // Standard ACP prompts are serialized. A second message can still be queued.
-  const steerableTurnID = isStandardACP(session.provider) ? undefined : runningTurnID;
   const externalAgent = useRunningExternalAgent(token, sessionID, runningTurnID);
   const overlayRunning = Boolean(runningTurnID);
   const overlayPhaseActive = useOverlayStore((state) => isTurnPhaseActive(state.turnPhases[sessionID]));
@@ -256,6 +254,10 @@ export function Composer({
     return { provider: session.provider, model: session.model };
   }, [session.model, session.provider]);
   const resolvedModelDetails = useResolvedModelSelection(token, session);
+  // Enter still queues. The shortcut and queued message action share the same target.
+  const steerableTurnID = isStandardACP(session.provider) &&
+    (!resolvedModelDetails?.localAgent?.canSteer || pendingApproval?.sessionID === sessionID || pendingInputFlow?.sessionID === sessionID)
+    ? undefined : runningTurnID;
   const localAgentSession = (session.provider || resolvedModelDetails?.provider || "").startsWith("local_agent:");
   const [attachmentPreviewIndex, setAttachmentPreviewIndex] = useState<number | null>(null);
   const [capturingPhoto, setCapturingPhoto] = useState(false);

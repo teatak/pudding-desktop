@@ -87,6 +87,7 @@ export default {
   "composer.deliveryUnconfirmed": "전송 여부를 확인할 수 없습니다",
   "composer.steerNotActive": "현재 이 턴에 추가 지시를 보낼 수 없습니다",
   "composer.steerBlocked": "Agent에게 추가 지시를 보내기 전에 대기 중인 승인이나 질문에 응답하세요. 메시지는 보관되어 있습니다.",
+  "composer.steerFailed": "Agent가 추가 지시를 받았는지 확인되지 않았습니다. 메시지는 대화에 저장되었으니 다시 보내기 전에 확인하세요.",
   "composer.turnRunning": "대화는 이미 스트리밍 중입니다.",
   "composer.noModel": "이 대화를 위한 모델은 없습니다. 모델이나 공급업체의 설정을 확인하세요.",
   "composer.providerConfig": "제공자 구성은 사용할 수 없습니다. API 키 또는 기본 URL를 확인하십시오.",

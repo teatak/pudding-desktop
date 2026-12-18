@@ -378,7 +378,7 @@ test("ACP model changes save immediately and discover effort options independent
   const catalog = (currentModelId: string) => ({
     status: "ready", currentModelId, image: true, audio: false, embeddedContext: true,
     models: ["auto", "dfmodel", "fast", "offline"].map(id => ({
-      id, displayName: id, canPlan: true, canExecute: true,
+      id, displayName: id, canPlan: true, canExecute: true, canSteer: true,
       defaultReasoning: ["dfmodel", "offline"].includes(id) && currentModelId === id ? "high" : "",
       reasoningOptions: ["dfmodel", "offline"].includes(id) && currentModelId === id ? levels.map(value => ({ value, name: value.toUpperCase() })) : [],
     })),
@@ -1135,6 +1135,42 @@ test("a project conversation can still view and re-enable its executor after a P
   assert.deepEqual(patches, [{ path: `/sessions/${session.id}`, body: { executionModel: executor } }]);
   await render(false, "parent");
   assert.equal(picker().querySelector("[data-orchestration]"), null);
+});
+
+test("the composer offers queued guidance only to capable ACP agents and retains AGY and Codex guidance", async (t) => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const { client, session, renderContent, container } = await setupVoiceDraft(t, { codex: true });
+  const sessionID = session.id;
+  const provider = "local_agent:acp_custom";
+  const agy = "local_agent:antigravity";
+  client.setQueryData(queryKeys.agents(), { agents: [provider, agy].map(id => ({
+    id, displayName: id, command: "fixture", args: ["acp"], enabled: true,
+  })) });
+  client.setQueryData(queryKeys.queuedInputs(sessionID), { queuedInputs: [
+    { sessionID, clientMessageID: "next", text: "Next step", status: "queued" },
+  ] });
+  useOverlayStore.getState().applyEvent({ kind: "turn.started", seq: 1, sessionID, turnID: "active", clientMessageID: "first" });
+  t.after(() => useOverlayStore.getState().clearSession(sessionID));
+  const render = (id: string) => renderContent(createElement(Composer, { token: "", session: { ...session, provider: id, running: true } }));
+  const guide = () => container.querySelector(`button[aria-label="${translate("transcript.guideQueued")}"]`);
+  await render(provider);
+  assert.ok(container.querySelector('[data-queued-input="next"]'));
+  assert.equal(guide(), null);
+  for (const canSteer of [true, false]) {
+    await act(async () => {
+      client.setQueryData(queryKeys.acpCatalog(provider), { status: "ready", models: [
+        { id: session.model, displayName: "Fixture", reasoningOptions: [], defaultReasoning: "", canSteer },
+      ] });
+      await tick();
+    });
+    assert.equal(Boolean(guide()), canSteer);
+  }
+  for (const id of [agy, "local_agent:codex"]) {
+    await render(id);
+    assert.ok(guide(), id);
+  }
 });
 
 test("a Codex conversation can stop its microphone and start it again", async (t) => {

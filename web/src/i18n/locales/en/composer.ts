@@ -87,6 +87,7 @@ export default {
   "composer.deliveryUnconfirmed": "Delivery unconfirmed",
   "composer.steerNotActive": "This turn cannot accept guidance right now",
   "composer.steerBlocked": "Answer the pending approval or question before guiding the Agent. Your message has been kept.",
+  "composer.steerFailed": "The Agent didn’t confirm your instruction. Check the conversation before resending it. Your message is saved.",
   "composer.turnRunning": "A response is already being generated in this conversation.",
   "composer.noModel": "No available model for this conversation. Check the model or provider settings.",
   "composer.providerConfig": "Provider configuration is unavailable. Check the API key or base URL.",

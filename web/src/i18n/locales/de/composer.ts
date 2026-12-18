@@ -87,6 +87,7 @@ export default {
   "composer.deliveryUnconfirmed": "Zustellung unbestätigt",
   "composer.steerNotActive": "Dieser Durchlauf kann gerade keine Hinweise annehmen",
   "composer.steerBlocked": "Beantworte zuerst die ausstehende Genehmigungsanfrage oder Frage, bevor du den Agenten anleitest. Deine Nachricht bleibt erhalten.",
+  "composer.steerFailed": "Der Agent hat den Empfang deiner Anweisung nicht bestätigt. Deine Nachricht wurde im Chat gespeichert. Prüfe ihn vor dem erneuten Senden.",
   "composer.turnRunning": "Das Gespräch läuft bereits.",
   "composer.noModel": "Kein Modell für diese Unterhaltung verfügbar. Prüfe die Modell- oder Anbietereinstellungen.",
   "composer.providerConfig": "Anbieterkonfiguration nicht verfügbar. Prüfe den API-Schlüssel oder die Basis-URL.",
