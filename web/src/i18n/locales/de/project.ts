@@ -6,7 +6,7 @@ export default {
   "project.directorySource.project": "Projekt",
   "project.directorySource.session": "Unterhaltung",
   "project.directorySource.turn": "Dieser Durchgang",
-  "project.directorySource.scratch": "Temporäre Dateien",
+  "project.directorySource.scratch": "Sitzungsdateien",
 
   "diff.patchExcerpt": "Es werden nur Patch-Ausschnitte angezeigt; die Zeilennummern beziehen sich auf die Originaldateien.",
   "diff.patchSource": "Patch-Quelltext",

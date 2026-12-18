@@ -165,7 +165,7 @@ import {
   type ProviderModel,
   type ProviderProfile,
   type Project,
-  type ProjectBrowserRoot,
+  type ProjectBrowserRoot as CoreProjectBrowserRoot,
   type ProjectEntryMutation,
   type ProjectFile,
   type ProjectGitDiff,
@@ -248,8 +248,8 @@ export type PluginConnectionPayload = {
   endpointInsecureTLS?: Record<string, boolean>;
 };
 export type { PluginMCPOverride, PluginMCPOverrideResponse };
+export type ProjectBrowserRoot = CoreProjectBrowserRoot & { previousPaths?: Record<string, string> };
 export type {
-  ProjectBrowserRoot,
   ProjectEntryMutation,
   ProjectFile,
   ProjectGitBranch,
@@ -372,12 +372,23 @@ export function getProject(token: string, projectID: string): Promise<Project> {
   return request(token, `/projects/${encodeURIComponent(projectID)}`, project);
 }
 
-export function listProjectBrowserRoots(token: string, sessionID: string): Promise<{ projectID: string; roots: ProjectBrowserRoot[]; temporary?: boolean }> {
-  return request(
+type ProjectBrowserRoots = { projectID: string; roots: ProjectBrowserRoot[]; temporary?: boolean };
+
+export async function listProjectBrowserRoots(token: string, sessionID: string): Promise<ProjectBrowserRoots> {
+  const result: ProjectBrowserRoots & {
+    workspaceLinks?: { root: string; previousPaths: Record<string, string> };
+  } = await request(
     token,
     `/sessions/${encodeURIComponent(sessionID)}/project/tree`,
     projectBrowserRootsResponse,
   );
+  // An old link must never make a private Agent directory browsable.
+  const links = result.workspaceLinks;
+  if (links) {
+    const root = result.roots.find(item => item.temporary && item.path === links.root);
+    if (root) root.previousPaths = links.previousPaths;
+  }
+  return result;
 }
 
 export async function getSessionOutputImage(token: string, sessionID: string, path: string): Promise<File> {

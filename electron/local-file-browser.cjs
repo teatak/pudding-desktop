@@ -1,6 +1,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { fileURLToPath, pathToFileURL } = require("node:url");
+const { resolveLinkedFile } = require("./local-file-path.cjs");
 
 function createLocalFileBrowserOpener({ host, requestAPI, confirm }) {
   // Coalesce concurrent clicks, not permissions. The live tab owns its grant.
@@ -33,7 +34,7 @@ function createLocalFileBrowserOpener({ host, requestAPI, confirm }) {
     if (url.pathname.startsWith("//") || /%2f|%5c/i.test(url.pathname) || (url.hostname && url.hostname !== "localhost")) throw new Error("invalid file URL");
     const filename = fileURLToPath(url);
     if (/[\u0000-\u001f\u007f]/.test(filename + decodeURIComponent(url.hash))) throw new Error("invalid file URL");
-    const target = await fs.realpath(filename);
+    const { target } = await resolveLinkedFile(filename, () => requestAPI(`/sessions/${encodeURIComponent(sessionID)}/project/tree`));
     if (!(await fs.stat(target)).isFile()) throw new Error("not a regular file");
     const session = await requestAPI(`/sessions/${encodeURIComponent(sessionID)}`);
     let projectRoot = "";

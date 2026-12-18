@@ -63,7 +63,7 @@ export default {
   "workspace.recentType": "Type de contenu",
   "workspace.libraryLoadFailed": "Impossible de charger la bibliothèque",
   "workspace.savedVersion": "Version {revision}",
-  "workspace.sessionFiles": "Fichiers temporaires",
+  "workspace.sessionFiles": "Fichiers de la session",
   "workspace.filePreviewCharacters": "{count} caractères",
   "workspace.filePreviewLines": "{count} lignes",
   "workspace.filePreviewSnapshot": "Instantané en lecture seule",

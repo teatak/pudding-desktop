@@ -2,7 +2,7 @@ import { useComposerDrop, type DroppedFilesBatch } from "@/hooks/useComposerDrop
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, ArrowUp, Bot, Cable, Upload, X } from "@/components/icons";
+import { ArrowRight, ArrowUp, Bot, Cable, Upload, X, type LucideIcon } from "@/components/icons";
 import {
   useCallback,
   useEffect,
@@ -334,32 +334,28 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
             ))}
           </div>
         ) : null}
-        {showPresetSetup && capabilities.nativeActions && !widgetDraft && (
-          <Button type="button" variant="outline" data-draft-action="add-local-agent" aria-haspopup="dialog"
-            className="mt-5 h-auto w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left whitespace-normal"
-            onClick={() => setAddingAgent(true)}>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"><Bot className="size-4.5" /></span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span>{t("agents.add")}</span>
-              <span className="text-xs font-normal text-muted-foreground">{t("agents.draftHint")}</span>
-            </span>
-            <ArrowRight className="text-muted-foreground" />
-          </Button>
-        )}
+        <div className={showPresetSetup
+          ? "mt-5 grid grid-cols-1 gap-2 empty:hidden @2xl:grid-cols-2"
+          : "mt-8 flex flex-col items-center gap-2 empty:hidden"}>
+          {showPresetSetup && capabilities.nativeActions && !widgetDraft && (
+            <DraftAgentCard action="add-local-agent" icon={Bot} label={t("agents.add")} hint={t("agents.draftHint")}
+              onClick={() => setAddingAgent(true)} />
+          )}
+          {externalAgentAvailable && onAgentSessionCreated && (
+            <NewAgentSessionButton
+              token={token}
+              projectID={projectID}
+              approvalMode={approval.approvalMode}
+              approvalModel={approval.approvalModel}
+              modelValue={composerModelValue}
+              loading={modelStatus === "pending" && catalogLoading}
+              showPresetSetup={showPresetSetup}
+              onCreated={onAgentSessionCreated}
+            />
+          )}
+        </div>
         {addingAgent && <AgentDialog token={token} agents={providersQuery.agentProfiles.data?.agents ?? []} onClose={() => setAddingAgent(false)}
           onCreated={(provider, model) => setModelValue({ provider, model })} />}
-        {externalAgentAvailable && onAgentSessionCreated && (
-          <NewAgentSessionButton
-            token={token}
-            projectID={projectID}
-            approvalMode={approval.approvalMode}
-            approvalModel={approval.approvalModel}
-            modelValue={composerModelValue}
-            loading={modelStatus === "pending" && catalogLoading}
-            showPresetSetup={showPresetSetup}
-            onCreated={onAgentSessionCreated}
-          />
-        )}
         {capabilities.configuration ? (
           <DraftPresetSetup
             visible={showPresetSetup}
@@ -461,6 +457,28 @@ export async function submitDraftConversation({
   return created;
 }
 
+function DraftAgentCard({ action, icon: Icon, label, hint, disabled, onClick }: {
+  action: "add-local-agent" | "create-agent-session";
+  icon: LucideIcon;
+  label: string;
+  hint: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button type="button" variant="outline" data-draft-action={action} aria-haspopup="dialog"
+      aria-label={label} aria-description={hint} disabled={disabled} onClick={onClick}
+      className="h-auto min-w-0 justify-start gap-3 rounded-xl px-3 py-2.5 text-left whitespace-normal only:col-span-full">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"><Icon className="size-4.5" /></span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch">
+        <span>{label}</span>
+        <span className="text-xs font-normal text-balance text-muted-foreground">{hint}</span>
+      </span>
+      <ArrowRight className="text-muted-foreground" />
+    </Button>
+  );
+}
+
 function NewAgentSessionButton({ token, projectID, approvalMode, approvalModel, modelValue, loading, showPresetSetup, onCreated }: {
   approvalMode: ApprovalMode;
   approvalModel?: ApprovalModel;
@@ -484,33 +502,19 @@ function NewAgentSessionButton({ token, projectID, approvalMode, approvalModel, 
   }
 
   return <>
-    <div className={showPresetSetup ? "mt-2" : "mt-8 flex flex-col items-center gap-2"}>
-      <Button
-        type="button"
-        data-draft-action="create-agent-session"
-        aria-label={t("agent.connectExternal")}
-        aria-description={showPresetSetup ? t("agent.connectExternalHint") : undefined}
-        aria-haspopup="dialog"
-        disabled={loading}
-        variant={showPresetSetup ? "outline" : "secondary"}
-        className={showPresetSetup
-          ? "h-auto w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left whitespace-normal"
-          : "h-auto min-h-9 max-w-full gap-2 rounded-full px-4 py-1.5 whitespace-normal"}
-        onClick={openSetup}
-      >
-        {showPresetSetup ? <>
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"><Cable className="size-4.5" /></span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span>{t("agent.connectExternal")}</span>
-            <span className="text-xs font-normal text-muted-foreground">{t("agent.connectExternalHint")}</span>
-          </span>
-          <ArrowRight className="text-muted-foreground" />
-        </> : <><Cable />{t("agent.connectExternal")}</>}
-      </Button>
-      {!showPresetSetup && (
+    {showPresetSetup ? (
+      <DraftAgentCard action="create-agent-session" icon={Cable} label={t("agent.connectExternal")} hint={t("agent.connectExternalHint")}
+        disabled={loading} onClick={openSetup} />
+    ) : (
+      <>
+        <Button type="button" variant="secondary" data-draft-action="create-agent-session" aria-haspopup="dialog"
+          aria-label={t("agent.connectExternal")} disabled={loading} onClick={openSetup}
+          className="h-auto min-h-9 max-w-full gap-2 rounded-full px-4 py-1.5 whitespace-normal">
+          <Cable />{t("agent.connectExternal")}
+        </Button>
         <span className="text-center text-xs text-muted-foreground">{agentSetupClientNames.join(t("agent.clientSeparator"))}</span>
-      )}
-    </div>
+      </>
+    )}
     {request && <ExternalAgentsDialog
       token={token}
       createSession={async () => {

@@ -18,7 +18,7 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
     assert.equal(await js(`document.querySelector('[data-rail-assistant]')?.getAttribute('data-active')`), 'true');
     assert.equal(await js(`!!document.querySelector('[data-assistant-profile-trigger]')`), true);
     assert.equal(await js(`!!document.querySelector('[data-assistant-page] .pudding-composer-mascot-anchor .assistant-appearance')`), true);
-    assert.equal(await js(`!!document.querySelector('[data-chat-pane-role="primary"]')`), false);
+    assert.deepEqual(await js(`Array.from(document.querySelectorAll('[data-chat-pane-role="primary"]'), pane => pane.hasAttribute('data-assistant-page'))`), [true], 'assistant is the only primary conversation');
   };
   await navigate({session:ordinary.id});
   const historyLength = await js('history.length');
@@ -45,18 +45,32 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
     await api(`/sessions/${sessionID}/studio/items/${item.id}/open`, 'POST', {});
     await js(`Promise.all([import('/src/main.tsx'),import('/src/api/queryKeys.ts')]).then(([{router},{queryKeys}])=>router.options.context.queryClient.invalidateQueries({queryKey:queryKeys.studioMounts(${q(sessionID)})}))`);
   }
-  const toggle = '.pudding-workspace-focus-control button[aria-expanded]';
+  const toggle = '[data-workspace-toggle]';
   const settle = () => waitFor(() => js(`!document.querySelector('.pudding-workspace-stage[data-transition="opening"], .pudding-workspace-stage[data-transition="closing"]')`), 'workspace transition settles');
-  for (const [theme, width] of [['light',1440], ['dark',1100]]) {
+  for (const [theme, width, rail] of [['light',1680,'wide'], ['dark',1100,'toolbar']]) {
     window.setContentSize(width, 920);
     await js(`import('/src/theme/theme.ts').then(m=>m.setTheme('${theme}'))`);
     for (const [label, sessionID, search] of [['ordinary',ordinary.id,{session:ordinary.id}], ['assistant',assistantID,{view:'assistant'}]]) {
       const conversation = `.pudding-conversation[data-session-id="${sessionID}"]`;
-      const card = `${conversation} [data-conversation-activity-card]`;
+      const card = `${rail === 'wide' ? conversation : '[data-workspace-activity-preview]'} [data-conversation-activity-card]`;
+      const expectArtifact = async description => {
+        await waitFor(() => js(`document.querySelector(${q(conversation)})?.dataset.activityRail===${q(rail)}`), label+' activity layout '+rail);
+        if (rail === 'toolbar') {
+          window.webContents.sendInputEvent({type:'mouseMove', x:100, y:100});
+          await waitFor(() => js(`!document.querySelector('${toggle}:hover')`), 'pointer leaves the workspace toggle before hovering again');
+          const point = await js(`(() => {
+            const r = document.querySelector('${toggle}').getBoundingClientRect();
+            return {x:r.x+r.width/2, y:r.y+r.height/2};
+          })()`);
+          const zoom = window.webContents.getZoomFactor();
+          window.webContents.sendInputEvent({type:'mouseMove', x:Math.round(point.x*zoom), y:Math.round(point.y*zoom)});
+        }
+        await waitFor(() => js(`document.querySelector(${q(card)})?.textContent.includes(${q(item.name)})`), label+description);
+      };
       await navigate(search);
       await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspaceOpen(${q(sessionID)},false))`);
       await settle();
-      await waitFor(() => js(`!!document.querySelector(${q(card)})`), label+' closed workspace shows artifact');
+      await expectArtifact(' closed workspace shows artifact');
       await click(toggle);
       await waitFor(() => js(`document.querySelector('${toggle}')?.getAttribute('aria-expanded')==='true'`), 'workspace opens');
       await settle();
@@ -64,7 +78,7 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
       await screenshot(`${label}-workspace-${theme}`);
       await click(toggle);
       await settle();
-      await waitFor(() => js(`!!document.querySelector(${q(card)})`), label+' artifact returns after collapse');
+      await expectArtifact(' artifact returns after collapse');
       await click(card+' button');
       await waitFor(() => js(`document.querySelector('${toggle}')?.getAttribute('aria-expanded')==='true'`), 'artifact reveals workspace');
       await settle();
@@ -108,6 +122,7 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
   await screenshot('studio-assistant-avatar');
   // A legacy session-only route saved before this fix must recover on a cold
   // renderer with no assistant/profile query cache.
+  window.setContentSize(1680, 920);
   const reloadURL = await js(`(() => {
     localStorage.setItem('pudding.lastRoute.v1', JSON.stringify({session:${q(assistantID)}}));
     const url = new URL(location.href); url.search=''; url.hash=''; return url.href;
@@ -124,8 +139,8 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
   fs.mkdirSync(folder);
   execFileSync('git', ['init', '--quiet', folder]);
   fs.writeFileSync(path.join(folder, 'consent.txt'), 'Saved conversation directory\n');
-  const scratch = path.join(home, 'temp', '.code', assistantID);
-  fs.mkdirSync(scratch, {recursive:true});
+  const scratch = require('./session-workspace.cjs')(home, assistantID);
+  const {text} = await require('./ui-text.cjs')(js, {sessionFiles: 'workspace.sessionFiles'});
   assert.equal((await api(`/sessions/${assistantID}`)).projectID || '', '');
   assert.equal((await api('/projects')).projects.length, 0, 'opening the assistant creates no project');
   const chooseMenu = async () => {
@@ -154,22 +169,22 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
       const tempRoot = (await api(`/sessions/${sid}/project/tree`)).roots.find(root=>root.temporary);
       assert.ok(tempRoot, 'empty scratch stays authorized');
       await waitFor(() => js(`import('/src/main.tsx').then(({router})=>router.options.context.queryClient.getQueryData(['session',${q(sid)},'project','tree',${q(tempRoot.id)},'.'])?.entries.length===0)`), 'empty scratch listing loaded');
-      assert.equal(await js(`document.querySelector('[data-project-tree]').textContent.includes('临时文件')`), false);
+      assert.equal(await js(`document.querySelector('[data-project-tree]').textContent.includes(${q(text.sessionFiles)})`), false);
       const result = path.join(scratch, 'temporary-result.txt');
       fs.writeFileSync(result, 'temporary output');
-      await waitFor(() => js(`document.querySelector('[data-project-tree]')?.textContent.includes('临时文件')`), 'temporary folder appears after external file creation');
+      await waitFor(() => js(`document.querySelector('[data-project-tree]')?.textContent.includes(${q(text.sessionFiles)})`), 'session folder appears after external file creation');
       await screenshot('temporary-files-visible');
       await click('[data-project-workspace] button[aria-label="源代码管理"]');
       await waitFor(() => js(`document.querySelector('[data-project-git-list]')?.textContent.includes('consent.txt')`), 'Git status loaded');
-      assert.equal(await js(`document.querySelector('[data-project-git-list]').textContent.includes('临时文件')`), false, 'unversioned temporary files do not appear as a repository');
+      assert.equal(await js(`document.querySelector('[data-project-git-list]').textContent.includes(${q(text.sessionFiles)})`), false, 'unversioned session files do not appear as a repository');
       execFileSync('git', ['init', '--quiet', scratch]);
-      await waitFor(() => js(`document.querySelector('[data-project-git-repositories]')?.textContent.includes('临时文件')`), 'initialized scratch repository appears');
+      await waitFor(() => js(`document.querySelector('[data-project-git-repositories]')?.textContent.includes(${q(text.sessionFiles)})`), 'initialized scratch repository appears');
       fs.rmSync(path.join(scratch, '.git'), {recursive:true, force:true});
-      await waitFor(() => js(`!document.querySelector('[data-project-git-repositories]')?.textContent.includes('临时文件')`), 'removed scratch Git repository disappears');
+      await waitFor(() => js(`!document.querySelector('[data-project-git-repositories]')?.textContent.includes(${q(text.sessionFiles)})`), 'removed scratch Git repository disappears');
       await click('[data-project-workspace] button[aria-label="项目文件"]');
       fs.unlinkSync(result);
-      await waitFor(() => js(`!document.querySelector('[data-project-tree]')?.textContent.includes('临时文件')`), 'empty temporary folder disappears again');
-      check('file watching hides empty temporary folders and restores them when files arrive');
+      await waitFor(() => js(`!document.querySelector('[data-project-tree]')?.textContent.includes(${q(text.sessionFiles)})`), 'empty session folder disappears again');
+      check('file watching hides empty session folders and restores them when files arrive');
     }
     await waitFor(() => js(`!!document.querySelector('[data-project-workspace] button[aria-label="源代码管理"]')`), label+' Git without project');
     await click('[data-project-workspace] button[aria-label="源代码管理"]');

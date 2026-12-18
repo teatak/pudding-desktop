@@ -104,6 +104,35 @@ test("touch can open and use AI approval settings without switching approval mod
   }
 });
 
+test("standard ACP uses the existing approval modes and requires a separate AI reviewer", async () => {
+  const { ApprovalModePicker } = await server.ssrLoadModule("/src/components/ProjectComposerControls.tsx");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  const provider = "local_agent:qoder-cn";
+  client.setQueryData(queryKeys.agents(), { agents: [{ id: provider, displayName: "Qoder CN", command: "qoderclicn", args: ["--acp"], enabled: true }] });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const modes: string[] = [];
+  try {
+    await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(ApprovalModePicker, {
+      token: "", provider, model: "auto", value: "auto", approvalModel: { enabled: true },
+      onChange: (mode: string) => modes.push(mode),
+    }))));
+    await act(() => host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("composer.projectApproval")}:"]`)!.click());
+    const radios = document.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    assert.deepEqual([...radios].map(button => button.getAttribute("aria-label")),
+      ["ask", "auto", "full"].map(mode => t(`composer.projectApproval.${mode}`)));
+    await act(() => document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.aiApproval")}"]`)!.click());
+    assert.ok(document.body.textContent?.includes(t("composer.acpApproval.selectReviewer")));
+    assert.ok(!document.body.textContent?.includes(t("composer.followConversationModel")));
+    await act(() => radios[2].click());
+    assert.deepEqual(modes, ["full"]);
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    client.clear();
+  }
+});
+
 test("approval mode and background process controls stay active while idle-masked and during external execution", async () => {
   const { ExternalAgentComposerShell, useExternalAgentComposerMask } = await server.ssrLoadModule("/src/components/ExternalAgentComposerShell.tsx");
   const { ComposerToolbar } = await server.ssrLoadModule("/src/components/ComposerToolbar.tsx");

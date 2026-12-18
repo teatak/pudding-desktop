@@ -11,9 +11,15 @@
 
 - **Antigravity** 点击用量图标可查看各时段的剩余额度和重置时间。
 - **Qoder 和 Qoder CN** 模型名称旁显示 CLI 提供的积分消耗倍率。点击用量图标可查看剩余积分和套餐到期时间。两个版本分别查询。
-- **Codex 和 Cursor** 点击用量图标会打开官方用量页面。浏览器可能登录了不同账号，请核对账号。
+- **Codex、Grok Build 和已有的 Cursor CLI** 点击用量图标会打开官方用量页面。浏览器可能登录了不同账号，请核对账号。
 
 本机额度仅在打开用量面板时查询，结果缓存一分钟。面板里的刷新按钮可以立即重查。没有可用查询方式的 Agent 会隐藏用量图标。
+
+## 会话文件
+
+没有项目目录时，本地 Agent 默认在 `<PUDDING_HOME>/workspaces/<会话 ID>` 工作。代码模式没有其他授权目录时也使用这里。切换 Agent、关闭应用或归档会话都会保留文件和 CLI 写在这里的授权配置。只有永久删除会话时才会一起清理。项目本身的文件不受影响。
+
+命令和文件工具使用的系统临时目录仍会清理，需要保留的成果请放在项目或会话工作区。
 
 ## 添加 ACP Agent
 
@@ -34,12 +40,14 @@
 | [Antigravity](https://antigravity.google/download/) | `agy` | `acp` |
 | [Claude Code 适配器](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | 无 |
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) | `copilot` | `--acp`、`--stdio` |
-| [Cursor CLI](https://github.com/agentclientprotocol/registry/blob/main/cursor/agent.json) | `cursor-agent` | `acp` |
+| [Grok Build](https://docs.grok.com/build/overview) | `grok` | `agent`、`stdio` |
 | [Kimi Code](https://moonshotai.github.io/kimi-code/en/reference/kimi-acp.html) | `kimi` | `acp` |
 | [OpenCode](https://opencode.ai/docs/cli/acp/) | `opencode` | `acp` |
 | [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/integration-zed/) | `qwen` | `--acp` |
 | [Qoder](https://docs.qoder.com/cli/acp) | `qodercli` | `--acp` |
 | [Qoder CN](https://docs.qoder.cn/cli/installation) | `qoderclicn` | `--acp` |
+
+按[官方指引](https://docs.grok.com/build/overview)安装 Grok Build，在终端运行 `grok login` 登录。选择预设后，Pudding 会用 [`grok agent stdio`](https://docs.grok.com/build/cli/headless-scripting) 启动 ACP。已有的 Cursor CLI 配置继续使用原命令，可与 Grok Build 并存。
 
 Qoder 国际版也识别 `qoder`。两版分别使用 `qodercli login` 和 `qoderclicn login` 登录，模型列表和原生会话各自独立。
 
@@ -72,8 +80,19 @@ Qoder 国际版也识别 `qoder`。两版分别使用 `qodercli login` 和 `qode
 - 通用 ACP 读取 CLI 提供的模型、推理强度和输入能力。没有模型列表时使用 CLI 默认模型。验证连接后和模型选择器的信息图标中可查看支持的输入类型、推理强度调节和会话恢复方式。
 - 优先通过 `session/resume` 恢复原生会话，其次使用 `session/load`。两者都不支持时，Pudding 会带上近期对话片段继续。
 - 在普通 ACP 对话中，可以用 Enter 排队发送，暂不提供中途插话。
-- 支持本机桌面对话、流式回复和停止。Pudding 工具沿用会话审批设置。CLI 发来的原生授权请求由用户确认，CLI 自身的工具权限由它管理。
-- 通用 ACP 暂不提供远程对话、定时任务、审批模型和 Git 提交信息生成。Antigravity 保留已有的专用能力。
+- 支持本机桌面对话、流式回复和停止。通用 ACP 暂不提供远程对话、定时任务和 Git 提交信息生成，也不能充当审批模型。Antigravity 保留已有的专用能力。
+
+### 通用 ACP 对话的审批
+
+Pudding 工具沿用会话审批规则。确认连接、会话和当前轮次后，读取 Pudding 工具目录和进入工具调用入口可单次放行。实际操作仍需通过 Pudding 的权限检查。
+
+Agent 自行放行的操作不受影响。对于 Agent 发来的原生授权请求，Pudding 按收到请求时的档位处理。
+
+- **请求批准** 由你选择 Agent 提供的授权选项。
+- **替我审批** 在 AI 审批中选定独立的 Codex、Antigravity 或 API 模型后，可审核授权范围内能识别的命令和文件读写。未选择模型、审核超时或未通过时由你确认。
+- **完全访问** 对上述可识别的请求自动选择「允许一次」，不更改 Agent 自己的沙箱或长期授权。
+
+无法识别的操作、额外目录访问、第三方 MCP 和没有唯一单次允许选项的请求仍由你确认。
 
 ### Qoder CN 接力执行
 

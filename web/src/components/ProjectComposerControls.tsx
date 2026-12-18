@@ -76,10 +76,11 @@ export function SessionApprovalPicker({ session, token, onSaved }: { session: Se
     onApprovalModelChange={approvalModel => save.mutate({ approvalModel })} />;
 }
 
-function AutoApprovalSettings({ token, value, conversationModel, onChange, busy, children }: {
+function AutoApprovalSettings({ token, value, conversationModel, standardACP, onChange, busy, children }: {
   token: string;
   value?: ApprovalModel;
   conversationModel?: string;
+  standardACP: boolean;
   onChange: (model: ApprovalModel) => void;
   busy: boolean;
   children: ReactElement;
@@ -150,7 +151,9 @@ function AutoApprovalSettings({ token, value, conversationModel, onChange, busy,
         </div>
         {value?.enabled && <ModelCatalogMenu token={token} disabled={busy}
           selected={value.provider && value.model ? { provider: value.provider, model: value.model } : undefined}
-          defaultLabel={follow} defaultDetail={conversationModel ? formatModelLabel(conversationModel) : undefined} clearLabel={follow}
+          defaultLabel={standardACP ? t("composer.acpApproval.selectReviewer") : follow}
+          defaultDetail={!standardACP && conversationModel ? formatModelLabel(conversationModel) : undefined}
+          clearLabel={standardACP ? t("common.clear") : follow}
           onClear={() => onChange({ enabled: true })}
           onSelect={({ provider, model }) => {
             if (provider !== value.provider || model !== value.model) onChange({ enabled: true, provider, model });
@@ -188,9 +191,11 @@ export function ApprovalModePicker({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const agent = provider === antigravityProfileID ? "Antigravity" : provider === codexProfileID ? "Codex" : undefined;
+  const standardACP = Boolean(isStandardACP(provider));
   const CurrentApprovalIcon = value ? approvalModeIcons[value] : null;
   const currentLabel = value ? t(`composer.projectApproval.${value}`) : t("composer.projectApproval");
   function describeMode(mode: ApprovalMode) {
+    if (standardACP) return t(`composer.acpApproval.${mode}`);
     if (!agent) return t(`composer.projectApproval.${mode}.desc`);
     if (mode === "full") return t("composer.localAgentApproval.full");
     return t(`composer.${agent === "Codex" ? "codexApproval" : "agyApproval"}.${mode}`);
@@ -223,7 +228,7 @@ export function ApprovalModePicker({
         side="top"
         sideOffset={8}
       >
-        {provider && isStandardACP(provider) && <ACPApprovalScope token={token} provider={provider} />}
+        {provider && standardACP && <ACPApprovalScope token={token} provider={provider} />}
         <div role="radiogroup" aria-label={t("composer.projectApproval")} className="grid gap-0.5"
           aria-description={agent ? t("composer.localAgentApproval.scope", { agent }) : t("composer.projectApproval.scope")}>
           {approvalModes.map((mode) => {
@@ -266,7 +271,7 @@ export function ApprovalModePicker({
               </button>
             );
             return mode === "auto" ? (
-              <AutoApprovalSettings key={mode} token={token} value={approvalModel} conversationModel={model} busy={busy} onChange={onApprovalModelChange}>
+              <AutoApprovalSettings key={mode} token={token} value={approvalModel} conversationModel={model} standardACP={standardACP} busy={busy} onChange={onApprovalModelChange}>
                 {button}
               </AutoApprovalSettings>
             ) : button;

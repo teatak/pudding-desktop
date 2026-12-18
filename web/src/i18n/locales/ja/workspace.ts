@@ -63,7 +63,7 @@ export default {
   "workspace.recentType": "内容の種類",
   "workspace.libraryLoadFailed": "ライブラリを読み込めませんでした",
   "workspace.savedVersion": "バージョン {revision}",
-  "workspace.sessionFiles": "一時ファイル",
+  "workspace.sessionFiles": "セッションファイル",
   "workspace.filePreviewCharacters": "{count} 文字",
   "workspace.filePreviewLines": "{count} 行",
   "workspace.filePreviewSnapshot": "読み取り専用のスナップショット",

@@ -63,7 +63,7 @@ export default {
   "workspace.recentType": "내용 유형",
   "workspace.libraryLoadFailed": "라이브러리를 불러오지 못했습니다",
   "workspace.savedVersion": "버전 {revision}",
-  "workspace.sessionFiles": "임시 파일",
+  "workspace.sessionFiles": "세션 파일",
   "workspace.filePreviewCharacters": "{count} 문자",
   "workspace.filePreviewLines": "{count}줄",
   "workspace.filePreviewSnapshot": "읽기 전용 스냅샷",

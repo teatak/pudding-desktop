@@ -6,7 +6,7 @@ export default {
   "project.directorySource.project": "프로젝트",
   "project.directorySource.session": "이 대화",
   "project.directorySource.turn": "이번 턴",
-  "project.directorySource.scratch": "임시 파일",
+  "project.directorySource.scratch": "세션 파일",
 
   "diff.patchExcerpt": "패치에 포함된 부분만 표시합니다. 줄 번호는 원본 파일 기준입니다.",
   "diff.patchSource": "패치 원문",

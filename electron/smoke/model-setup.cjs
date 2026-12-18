@@ -6,6 +6,7 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
   const stage = '.pudding-draft-stage';
   const heading = stage + ' h1';
   const grid = '.pudding-draft-preset-grid';
+  const addLocal = '[data-draft-action="add-local-agent"]';
   const connect = '[data-draft-action="create-agent-session"]';
   const modal = '[role="dialog"]';
   const textarea = stage + ' textarea';
@@ -29,7 +30,7 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
   for (const theme of ['light', 'dark']) {
     await js('window.puddingElectronTheme.setTheme(' + q(theme) + ')');
     await waitFor(() => js('document.documentElement.classList.contains("dark") === ' + (theme === 'dark')), theme);
-    for (const [width, height] of [[1440, 900], [900, 640]]) {
+    for (const [width, height, sideBySide] of [[1440, 900, true], [640, 800, false], [900, 640, true]]) {
       window.setContentSize(width, height);
       await waitFor(() => js('innerWidth === ' + width), 'window resized');
       const geometry = await js(`(() => {
@@ -43,15 +44,20 @@ module.exports = async ({api, js, waitFor, click, clickElement, clickText, input
       assert.ok(geometry.count > 1);
       assert.ok(await js(`(() => {
         const title = document.querySelector(${q(heading)}).getBoundingClientRect();
-        const action = document.querySelector(${q(connect)}).getBoundingClientRect();
+        const local = document.querySelector(${q(addLocal)}).getBoundingClientRect();
+        const external = document.querySelector(${q(connect)}).getBoundingClientRect();
         const presets = document.querySelector(${q(grid)}).getBoundingClientRect();
         const box = document.querySelector(${q(textarea)}).closest('.pudding-chat-column').getBoundingClientRect();
         const bottomInset = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const aligned = (a, b) => Math.abs(a - b) < 1;
         return presets.bottom <= box.top && box.bottom <= innerHeight &&
-          Math.abs(innerHeight - box.bottom - bottomInset) < 1 &&
-          action.width > 0 && action.height > 0 && action.top >= title.bottom && action.bottom < presets.top &&
-          Math.abs(action.left - presets.left) < 1 && Math.abs(action.right - presets.right) < 1;
-      })()`), 'agent entry spans the width above the provider grid and the composer stays at the bottom');
+          aligned(innerHeight - box.bottom, bottomInset) &&
+          [local, external].every(card => card.width > 0 && card.height > 0 && card.top >= title.bottom && card.bottom < presets.top) &&
+          aligned(local.left, presets.left) && aligned(external.right, presets.right) && aligned(local.width, external.width) &&
+          (${sideBySide}
+            ? local.right < external.left && aligned(local.top, external.top) && aligned(local.bottom, external.bottom)
+            : local.bottom < external.top && aligned(local.left, external.left));
+      })()`), `agent cards align above the provider grid and the composer stays at the bottom (${theme}, ${width}px)`);
       await capture('model-setup-' + theme + '-' + width);
     }
   }

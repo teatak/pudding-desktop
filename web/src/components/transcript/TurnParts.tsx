@@ -71,7 +71,7 @@ import { AntigravityWarningRow, parseAntigravityWarning } from "./TurnErrorRow";
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
-import { currentDisplayToolName, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
+import { currentDisplayToolName, genericACPToolPreview, isGenericACPTool, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
 import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPTool, markdownToolSummary } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
@@ -1216,9 +1216,8 @@ function processCompactTitle(
   }
   if (activePart?.type === "tool_use") {
     const result = formatToolResult(activePart.resultContent);
-    const baseTitle = toolDisplayName(activePart.name || activePart.resultName || "", t("transcript.tool"), t, activePart.argsText || activePart.args);
-    const title = toolTitle(activePart, result, baseTitle, elapsed, t);
-    return { active: true, failed: false, ...title };
+    const title = toolTitle(activePart, result, elapsed, t);
+    return { active: true, failed: false, label: title.label, summary: title.genericACP ? "" : title.summary };
   }
 
   const failed = statusParts.some((part) => part.type === "tool_use" && toolFailed(part));
@@ -1226,17 +1225,17 @@ function processCompactTitle(
   const decision = statusParts.some((part) => part.type === "tool_use" && part.summaryKind === "handoff_decision");
   const missingPath = parts.some((part) => part.type === "tool_use" && toolMissingPath(part));
   const warning = failed ? undefined : decision ? t("transcript.handoffDecision") : missingPath ? t("transcript.codePathNotFound") : undefined;
+  const tools = parts.filter((part) => part.type === "tool_use");
   return {
     active: false,
     failed,
-    label: processCompactLabel(parts, t),
+    label: processCompactLabel(tools, t),
     warning,
     summary: failed ? t("transcript.processHasErrors") : cancelled ? t("transcript.codeCancelled") : warning ?? "",
   };
 }
 
-function processCompactLabel(parts: TurnPartVM[], t: (key: string) => string) {
-  const tools = parts.filter((part): part is Extract<TurnPartVM, { type: "tool_use" }> => part.type === "tool_use");
+function processCompactLabel(tools: Extract<TurnPartVM, { type: "tool_use" }>[], t: (key: string) => string) {
   if (tools.length === 0) {
     return t("transcript.processThought");
   }
@@ -1246,20 +1245,18 @@ function processCompactLabel(parts: TurnPartVM[], t: (key: string) => string) {
     return fileLabel;
   }
 
-  const groups: ProcessToolGroup[] = [];
   const groupByKey = new Map<string, ProcessToolGroup>();
   for (const tool of tools) {
     const group = processToolGroup(tool, t);
     const existing = groupByKey.get(group.key);
     if (existing) {
+      if (group.key === "transcript.toolAgentCall") existing.i18nKey = "transcript.processMultipleTools";
       continue;
     }
-    groups.push(group);
     groupByKey.set(group.key, group);
   }
 
-  const separator = " · ";
-  return groups.map((group) => processToolGroupLabel(group, t)).join(separator);
+  return Array.from(groupByKey.values(), (group) => processToolGroupLabel(group, t)).join(" · ");
 }
 
 function processCompactIcon(parts: TurnPartVM[], t: (key: string) => string): TranscriptIcon {
@@ -1377,6 +1374,9 @@ type ProcessToolGroup = {
 
 function processToolGroup(tool: Extract<TurnPartVM, { type: "tool_use" }>, t: (key: string) => string): ProcessToolGroup {
   const name = tool.name || tool.resultName || "";
+  if (isGenericACPTool(name, tool.argsText || tool.args)) {
+    return { key: "transcript.toolAgentCall", i18nKey: "transcript.toolAgentCall" };
+  }
   const fallbackName = toolDisplayName(name, t("transcript.tool"), t, tool.argsText || tool.args);
   const known: Record<string, string> = {
     builtin_browser_back: "transcript.processToolBrowser",
@@ -1455,14 +1455,13 @@ function ToolUsePart({
   const toolName = part.name || part.resultName || "";
   const markdown = toolMarkdown(toolName, part.argsText || part.args, result?.value, t);
   const mcpCall = part.mcpCall ?? (partHostToolKind(part) ? part : undefined);
-  const baseTitle = toolDisplayName(toolName, t("transcript.tool"), t, part.argsText || part.args);
   const codeTool = isCodeToolName(toolName);
   const hasMediaPreview = toolAttachmentsRenderInside(toolName) && Boolean(part.attachments?.length);
   const screenshotTool = isInspectionScreenshotTool(toolName);
   const elapsed = useElapsedDuration(part.startedAt, locale);
   const Icon = toolPartIcon(part);
   const appID = computerToolAppID(part);
-  const title = toolTitle(part, liveResult, baseTitle, elapsed, t, markdown);
+  const title = toolTitle(part, liveResult, elapsed, t, markdown);
   const activityActive = isExecutingTool(part) || (showActivitySpinner ?? part.active ?? false);
   const failed = toolFailed(part);
   const missingPath = codeTool && isMissingPathResult(result?.value);
@@ -1475,7 +1474,7 @@ function ToolUsePart({
     if (!computerUseProcessToolNames.has(toolName)) return "";
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);
-  const showDetails = codeTool || hasMediaPreview || Boolean(observationDetails) || Boolean(markdown);
+  const showDetails = title.genericACP || codeTool || hasMediaPreview || Boolean(observationDetails) || Boolean(markdown);
   const nativeQuestionPending = toolName === "antigravity.ask_question" && part.resultOk === undefined && !result && !failed;
   if ((toolName === "builtin_request_user_input" || nativeQuestionPending) && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
@@ -1519,13 +1518,14 @@ function ToolUsePart({
       open={open}
       shimmerTitle={activityActive}
       summary={title.summary || undefined}
-      summaryTabIndex={markdown ? 0 : undefined}
+      summaryTabIndex={markdown || title.genericACP ? 0 : undefined}
       title={title.label}
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
       onToggle={handleToggle}
     >
       <div className="grid min-w-0 max-w-full gap-2">
+        {title.genericACP ? <ACPToolDetails part={part} showRawInfo={showRawInfo} /> : null}
         {markdown ? (
           <div className="pudding-markdown">
             <MarkdownCodeBlock allowHtmlImages={false} sessionID={sessionID} text={markdown} token={token} />
@@ -2261,11 +2261,19 @@ function fieldCount(value: unknown): number | null {
 function toolTitle(
   part: Extract<TurnPartVM, { type: "tool_use" }>,
   result: ReturnType<typeof formatToolResult>,
-  baseTitle: string,
   elapsed: string,
   t: (key: string) => string,
   markdown?: string,
 ) {
+  const name = part.name || part.resultName || "";
+  const preview = genericACPToolPreview(name, part.argsText || part.args);
+  if (preview !== undefined) {
+    const status = acpToolCancelled(part) ? t("transcript.codeCancelled")
+      : toolFailed(part) ? t("transcript.toolFailed")
+      : part.phase === "running" ? elapsed : "";
+    return { label: t("transcript.toolAgentCall"), summary: [status, preview].filter(Boolean).join(" · "), genericACP: true };
+  }
+  const baseTitle = toolDisplayName(name, t("transcript.tool"), t, part.argsText || part.args);
   if (part.phase === "streaming_args") {
     return { label: t("transcript.toolPreparingName").replace("{name}", baseTitle), summary: "" };
   }
@@ -2276,7 +2284,6 @@ function toolTitle(
     };
   }
   if (acpToolCancelled(part)) return { label: baseTitle, summary: t("transcript.codeCancelled") };
-  const name = part.name || part.resultName || "";
   if (name === "antigravity.ask_question" && (part.summaryKind === "question_asked" ||
     (part.resultOk && (result?.value as { status?: string } | undefined)?.status === "awaiting_user"))) {
     return { label: baseTitle, summary: t("transcript.toolQuestionAsked") };
@@ -2593,6 +2600,18 @@ function rawToolJSON(toolName: string, args: unknown, result: unknown) {
     },
     null,
     2,
+  );
+}
+
+function ACPToolDetails({ part, showRawInfo }: {
+  part: Extract<TurnPartVM, { type: "tool_use" }>;
+  showRawInfo: boolean;
+}) {
+  const name = part.name || part.resultName || "";
+  return (
+    <pre className="pudding-transcript-card min-w-0 max-h-64 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-xs">
+      {showRawInfo ? rawToolJSON(name, part.argsText || part.args, part.resultContent) : name}
+    </pre>
   );
 }
 

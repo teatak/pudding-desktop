@@ -2,7 +2,7 @@ export default {
   "project.directorySource.project": "项目",
   "project.directorySource.session": "本会话",
   "project.directorySource.turn": "本轮",
-  "project.directorySource.scratch": "临时文件",
+  "project.directorySource.scratch": "会话文件",
 
   "diff.patchExcerpt": "仅显示补丁提供的片段，行号对应原文件。",
   "diff.patchSource": "补丁原文",

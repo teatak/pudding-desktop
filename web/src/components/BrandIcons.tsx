@@ -30,8 +30,8 @@ function CopilotIcon({ className }: { className?: string }) {
   );
 }
 
-// https://cdn.agentclientprotocol.com/registry/v1/latest/cursor.svg
-function CursorIcon({ className }: { className?: string }) {
+// Grok Build retains Cursor's cube. https://cdn.agentclientprotocol.com/registry/v1/latest/cursor.svg
+function GrokBuildIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 466.73 532.09" xmlns="http://www.w3.org/2000/svg" className={className} fill="currentColor" aria-hidden>
       <path d="M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z" />
@@ -403,6 +403,7 @@ const brandBackgrounds: Record<string, string> = {
   ollama: "#111111",
   claude: "#D97757",
   grok: "#000000",
+  "grok-build": "#000000",
   antigravity: "#FFFFFF",
   codex: "#FFFFFF",
   copilot: "#24292F",
@@ -430,6 +431,7 @@ const brandMarkColorClass: Record<string, string> = {
   openai: "text-foreground",
   ollama: "text-foreground",
   grok: "text-foreground",
+  "grok-build": "text-foreground",
   zhipu: "text-foreground",
   moonshot: "text-foreground",
   mcp: "text-foreground",
@@ -486,7 +488,8 @@ function BrandMark({ name, className }: { name: string; className?: string }) {
     case "copilot":
       return <CopilotIcon className={className} />;
     case "cursor":
-      return <CursorIcon className={className} />;
+    case "grok-build":
+      return <GrokBuildIcon className={className} />;
     case "opencode":
       return <OpenCodeIcon className={className} />;
     case "qoder":
@@ -600,6 +603,7 @@ export function BrandIcon({
   const isOpenRouter = normalizedName === "openrouter";
   const lightBackground =
     normalizedName === "gemini" ||
+    normalizedName === "grok-build" ||
     normalizedName === "ollama" ||
     normalizedName === "antigravity" ||
     normalizedName === "codex";

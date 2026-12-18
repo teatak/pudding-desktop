@@ -336,6 +336,21 @@ export function toolIcon(name: string | undefined, args?: unknown): LucideIcon |
   return Wrench;
 }
 
+export function isGenericACPTool(name: string, args?: unknown) {
+  return isACPTool(name) && !metadataFor(name) && !puddingHostToolKind(name, args);
+}
+
+// Only the transcript abbreviates native ACP titles. Approval prompts still
+// need their own display name, and the original call stays intact for details.
+export function genericACPToolPreview(name: string, args?: unknown) {
+  if (!isGenericACPTool(name, args)) return;
+  const text = name.slice(name.indexOf(".") + 1).trim().replace(/\s+/g, " ");
+  // Humanize simple identifiers without stripping command flags or path separators.
+  const preview = /^[\w ]+$/.test(text) ? text.replaceAll("_", " ") : text;
+  const chars = Array.from(preview);
+  return chars.length > 40 ? chars.slice(0, 37).join("") + "..." : preview;
+}
+
 export function toolDisplayName(name: string | undefined, fallback: string, t: Translate, args?: unknown) {
   if (!name) return fallback;
   const hostTool = puddingHostToolKind(name, args);

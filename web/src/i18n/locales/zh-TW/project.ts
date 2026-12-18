@@ -2,7 +2,7 @@ export default {
   "project.directorySource.project": "專案",
   "project.directorySource.session": "本對話",
   "project.directorySource.turn": "本輪",
-  "project.directorySource.scratch": "暫存檔案",
+  "project.directorySource.scratch": "對話檔案",
 
   "diff.patchExcerpt": "僅顯示補丁提供的片段，行號對應原始檔案。",
   "diff.patchSource": "補丁原文",

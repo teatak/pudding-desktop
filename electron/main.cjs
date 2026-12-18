@@ -1973,8 +1973,8 @@ ipcMain.handle("pudding:desktop:preview-local-image", (event, request) => {
 ipcMain.handle("pudding:desktop:preview-local-text", (event, request) => {
   assertTrustedSender(event);
   if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
-  return readLocalTextForPreview(request, async () =>
-    (await requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/tree`)).roots);
+  return readLocalTextForPreview(request, () =>
+    requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/tree`));
 });
 ipcMain.handle("pudding:browser:file-confirmation:subscribe", (event) => {
   const owner = assertTrustedSender(event);

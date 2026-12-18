@@ -6,7 +6,7 @@ export default {
   "project.directorySource.project": "プロジェクト",
   "project.directorySource.session": "この会話",
   "project.directorySource.turn": "このターン",
-  "project.directorySource.scratch": "一時ファイル",
+  "project.directorySource.scratch": "セッションファイル",
 
   "diff.patchExcerpt": "パッチ内の範囲のみ表示します。行番号は元のファイルに対応します。",
   "diff.patchSource": "パッチ原文",

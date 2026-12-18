@@ -63,7 +63,7 @@ export default {
   "workspace.recentType": "內容類型",
   "workspace.libraryLoadFailed": "資源庫載入失敗",
   "workspace.savedVersion": "版本 {revision}",
-  "workspace.sessionFiles": "暫存檔案",
+  "workspace.sessionFiles": "對話檔案",
   "workspace.filePreviewCharacters": "{count} 字元",
   "workspace.filePreviewLines": "{count} 行",
   "workspace.filePreviewSnapshot": "唯讀快照",

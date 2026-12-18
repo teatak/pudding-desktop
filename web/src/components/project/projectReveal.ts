@@ -23,14 +23,18 @@ export function resolveProjectFileReveal<T extends Pick<ProjectFileReveal, "root
     ? roots.find((root) => comparablePath(root.path) === comparablePath(rootPath))
     : undefined;
   const candidateAbsolute = absolutePath || (reveal.relativePath && isAbsolutePath(reveal.relativePath) ? normalizedPath(reveal.relativePath) : undefined);
-  const root = explicitRoot || roots
+  const link = candidateAbsolute || (rootPath && reveal.relativePath ? `${rootPath}/${reveal.relativePath}` : "");
+  const previous = explicitRoot ? undefined : previousWorkspaceSelection(roots, link);
+  const root = explicitRoot || previous?.root || roots
     .filter((candidate) => candidateAbsolute && pathIsWithin(candidate.path, candidateAbsolute))
     .sort((left, right) => normalizedPath(right.path).length - normalizedPath(left.path).length)[0];
   if (!root) {
     return undefined;
   }
   let rawRelative: string | undefined;
-  if (reveal.relativePath && pathIsWithin(root.path, reveal.relativePath)) {
+  if (previous) {
+    rawRelative = previous.path;
+  } else if (reveal.relativePath && pathIsWithin(root.path, reveal.relativePath)) {
     rawRelative = relativePathFromRoot(root.path, reveal.relativePath);
   } else if (candidateAbsolute && pathIsWithin(root.path, candidateAbsolute)) {
     rawRelative = relativePathFromRoot(root.path, candidateAbsolute);
@@ -47,6 +51,20 @@ export function resolveProjectFileReveal<T extends Pick<ProjectFileReveal, "root
     return fileRoot && comparablePath(`${fileRoot.path}/${file.path}`) === targetPath;
   });
   return existing ? { rootID: existing.rootID, path: existing.path } : { rootID: root.id, path: relativePath };
+}
+
+// Historical paths point into the already authorized session root. They
+// never become project roots or a base for resolving unrelated relative links.
+function previousWorkspaceSelection(roots: ProjectBrowserRoot[], path: string) {
+  if (!isAbsolutePath(path)) return;
+  for (const root of roots) {
+    if (!root.temporary || !root.previousPaths) continue;
+    for (const [previous, folder] of Object.entries(root.previousPaths)) {
+      const suffix = relativePathFromRoot(previous, path);
+      if (!suffix || suffix.split("/").includes("..")) continue;
+      return { root, path: [folder, suffix === "." ? "" : suffix].filter(Boolean).join("/") || "." };
+    }
+  }
 }
 
 function relativePathFromRoot(rootPath: string, absolutePath?: string) {

@@ -1181,7 +1181,9 @@ for (const live of [false, true]) {
       { name: "antigravity.list_resources", args: { server_name: "docs" }, output: null, ok: true, label: "transcript.toolAgentResources", summary: "docs" },
       { name: "antigravity.ask_question", args: {}, output: null, ok: true, label: "transcript.toolRequestUserInput", summary: t("transcript.toolAgentReturned") },
       { name: "antigravity.run_command", args: {}, output: { exit_code: -1 }, ok: false, label: "transcript.toolCommandRun", summary: t("transcript.toolFailed") },
-      { name: "antigravity.unknown_action", args: {}, output: null, ok: true, label: "unknown action", summary: t("transcript.toolAgentReturned") },
+      { name: "antigravity.unknown_action", args: {}, output: null, ok: true, label: "transcript.toolAgentCall", summary: "unknown action" },
+      { name: "qoder-cn.Search mcp_get", args: { toolName: "mcp__pudding_host__discover_tools" }, output: null, ok: true, label: "transcript.toolAgentCall", summary: "Search mcp get" },
+      { name: "acp_test.pwd && ls -la", args: {}, output: null, ok: true, label: "transcript.toolAgentCall", summary: "pwd && ls -la" },
     ]) {
       const result = JSON.stringify(call.name.startsWith("codex.") ? call.output : { sessionUpdate: "tool_call_update", toolCallId: "native", status: call.ok ? "completed" : "failed",
         rawOutput: call.output, content: [{ type: "content", content: { type: "text", text: "native output" } }] });
@@ -1193,14 +1195,56 @@ for (const live of [false, true]) {
       ] }]);
       const before = structuredClone(parts);
       const output = render(parts, true, true);
-      assert.ok(output.textContent?.includes(t(call.label)), `${call.name}: localized action`);
-      assert.ok(output.textContent?.includes(call.summary), `${call.name}: ${call.summary}`);
+      const header = output.querySelector("summary") ?? output;
+      assert.ok(header.textContent?.includes(t(call.label)), `${call.name}: localized action`);
+      assert.ok(header.textContent?.includes(call.summary), `${call.name}: ${call.summary}`);
       assert.ok(!output.textContent?.includes(t("transcript.toolReturnedItems").replace("{count}", "1")), "ACP content blocks are not retrieved data");
       assert.equal([...output.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === t("transcript.codeRawData")).length, 1, "original call remains inspectable");
       assert.deepEqual(parts, before, "formatting must not rename stored tools or change their results");
     }
   });
 }
+
+test("generic ACP tool rows shorten the preview, preserve details and group only unadapted calls", () => {
+  const t = (key: string) => translate(key, "en");
+  const label = t("transcript.toolAgentCall");
+  const command = "which qodercli 2>/dev/null || qodercli --version";
+  const preview = command.slice(0, 37) + "...";
+  const call = { type: "tool_use", id: "command", name: "qoder-cn." + command, args: { command, description: "Check version" }, resultOk: true, resultContent: '{"rawOutput":"1.2.0"}' };
+  const thought = { type: "thought", text: "Inspect tools" };
+  for (const tool of [call, { ...call, phase: "running", active: true, resultOk: undefined, resultContent: undefined }]) {
+    const collapsed = render([tool]);
+    assert.ok(collapsed.textContent?.includes(label));
+    assert.ok(collapsed.textContent?.includes(preview));
+    assert.ok(!collapsed.textContent?.includes(command));
+
+    const parts = [thought, tool];
+    assert.equal(render(parts).querySelector("summary")?.textContent, label);
+    const expanded = render(parts, true);
+    assert.equal(expanded.querySelector("summary")?.textContent, label);
+    assert.ok([...expanded.querySelectorAll("summary")].some(row => row.textContent?.includes(preview)));
+  }
+  const opened = render([call], true, true);
+  assert.ok(opened.textContent?.includes(call.name));
+  assert.ok(opened.textContent?.includes("Check version"));
+  assert.ok(opened.textContent?.includes("1.2.0"));
+  const privateView = render([call], true, false);
+  assert.ok(privateView.textContent?.includes(command));
+  assert.ok(!privateView.textContent?.includes("Check version"));
+  assert.ok(!privateView.textContent?.includes("1.2.0"));
+
+  const multiple = t("transcript.processMultipleTools");
+  const generic = [call, thought, { ...call, id: "lookup", name: "qoder-cn.Search mcp_get" },
+    { ...call, id: "custom", name: "antigravity.custom_action" }];
+  assert.equal(render(generic).querySelector("summary")?.textContent, multiple);
+  const read = { ...call, id: "read", name: "antigravity.read_file", args: { Path: "src/main.go" } };
+  assert.equal(render([call, read]).querySelector("summary")?.textContent, `${label} · ${t("transcript.toolFileRead")}`);
+  const grouped = render([...generic, read], true);
+  assert.equal(grouped.querySelector("summary")?.textContent, `${multiple} · ${t("transcript.toolFileRead")}`);
+  assert.ok(grouped.textContent?.includes("Search mcp get"));
+  assert.ok(grouped.textContent?.includes("src/main.go"));
+  assert.ok(render([{ ...call, resultOk: false }]).textContent?.includes(t("transcript.toolFailed")));
+});
 
 test("an Antigravity plan stays in its tool group and offers Markdown preview and source in live and saved turns", async (context) => {
   const name = "antigravity.exit_plan_mode";

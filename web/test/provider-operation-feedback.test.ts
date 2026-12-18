@@ -65,7 +65,7 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
     createElement(AgentSettings, { token: "token" })))));
   await act(tick);
   for (const [command, brand] of Object.entries({
-    agy: "antigravity", "claude-agent-acp": "claude", copilot: "copilot", "cursor-agent": "cursor",
+    agy: "antigravity", "claude-agent-acp": "claude", copilot: "copilot", grok: "grok-build",
     kimi: "moonshot", opencode: "opencode", qwen: "qwen", qodercli: "qoder", qoderclicn: "qoder-cn",
   })) {
     assert.ok(container.querySelector(`[data-agent-preset="${command}"] [data-brand-icon="${brand}"]`), command);
@@ -108,6 +108,37 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   assert.deepEqual(operations, ["POST /desktop/agent-test", "POST /desktop/agents",
     "PATCH /desktop/agents/" + id, "DELETE /desktop/agents/" + id]);
   assert.equal(preset("qoderclicn").disabled, false);
+});
+
+test("Grok Build is available alongside a saved Cursor CLI and keeps their commands and guides separate", async (t) => {
+  const { AgentDialog } = await server.ssrLoadModule("/src/components/settings/AgentSettings.tsx");
+  const { agentCatalogIdentity } = await server.ssrLoadModule("/src/lib/modelCatalog.ts");
+  const cursor = { id: "local_agent:cursor", command: "/opt/bin/cursor-agent", displayName: "My Cursor", args: ["acp", "--verbose"], enabled: true };
+  const client = new QueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const render = (existing?: typeof cursor) => act(() => root.render(createElement(QueryClientProvider, { client },
+    createElement(AgentDialog, { key: existing?.id ?? "new", token: "token", agents: [cursor], existing, onClose() {} }))));
+  const field = (name: string) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-agent-field="${name}"]`)!.value;
+  const open = t.mock.method(window, "open", () => null);
+  const guide = () => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-agent-dialog] button"))
+    .find(button => button.textContent?.trim() === translate("agents.guide"))!;
+
+  await render();
+  assert.equal(document.querySelector('[data-agent-preset="cursor-agent"]'), null);
+  const grok = document.querySelector<HTMLButtonElement>('[data-agent-preset="grok"]')!;
+  assert.equal(grok.disabled, false);
+  await act(() => grok.click());
+  assert.deepEqual(["name", "command", "args"].map(field), ["Grok Build", "grok", "agent\nstdio"]);
+  assert.ok(document.querySelector("[data-agent-dialog]")?.textContent?.includes("grok login"));
+  guide().click();
+
+  await render(cursor);
+  assert.equal(agentCatalogIdentity(cursor).brand, "cursor");
+  assert.deepEqual(["name", "command", "args"].map(field), [cursor.displayName, cursor.command, "acp\n--verbose"]);
+  guide().click();
+  assert.deepEqual(open.mock.calls.map(call => call.arguments[0]), ["https://docs.grok.com/build/overview", "https://cursor.com/docs/cli/overview"]);
 });
 
 test("adding an Agent preserves custom variables and selects the CLI current model even when listed second", async (t) => {

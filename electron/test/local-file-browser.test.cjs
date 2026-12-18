@@ -22,6 +22,7 @@ function fixture(t, nativeHost = false) {
   const requestAPI = async (route, method) => {
     state.requests.push([route, method]);
     if (method === "POST") { state.creates++; return { id: `tab-${state.creates}` }; }
+    if (route.endsWith("/project/tree")) return { roots: [], workspaceLinks: state.links?.[route.split("/")[2]] };
     if (route.startsWith("/sessions/")) return { projectID: state.hasProject ? "project-1" : "" };
     await state.onProjectRead?.();
     return { rootDirs: state.rootDirs };
@@ -128,6 +129,35 @@ test("text preview reads a clicked UTF-8 file and rejects binary, HTML, mismatch
   ]) {
     assert.deepEqual(await readLocalTextForPreview({ path: filename, resolvedPath: filename }), { ok: false, reason });
   }
+});
+
+test("old chat links open only the moved file, keep URL parameters and still require confirmation", async t => {
+  const f = fixture(t);
+  f.state.hasProject = false;
+  const old = path.join(f.home, "temp", ".code", "session-1");
+  const root = path.join(f.home, "workspaces", "session-1");
+  const name = "中文 #.html";
+  const folder = path.join(root, "Recovered Code");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, name), "saved");
+  const links = { root, previousPaths: { [old]: "Recovered Code" } };
+  f.state.links = { "session-1": links };
+  const previous = path.join(old, name);
+  assert.deepEqual(await f.open(f.owner, f.request(previous, "other")), { ok: false, reason: "not_found" });
+  assert.equal((await f.open(f.owner, f.request(previous))).ok, true);
+  const moved = path.join(folder, name);
+  assert.deepEqual(f.state.confirmations, [moved]);
+  assert.equal(f.state.grants[0].url, f.request(moved).url);
+  assert.deepEqual(f.state.grants[0].fileRoot, { file: moved });
+
+  const note = path.join(old, "note.txt");
+  fs.writeFileSync(path.join(folder, "note.txt"), "saved note");
+  const clicked = { path: note, resolvedPath: note };
+  const getTree = async () => ({ roots: [], workspaceLinks: links });
+  const result = await readLocalTextForPreview(clicked, getTree);
+  assert.equal(result.content, "saved note");
+  assert.deepEqual(await readLocalTextForPreview({ ...clicked, resolvedPath: moved }, getTree),
+    { ok: false, reason: "denied" });
 });
 
 test("project file opens without warning, keeps URL encoding/query/hash and reuses the live tab", async t => {

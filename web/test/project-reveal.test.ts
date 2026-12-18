@@ -89,3 +89,22 @@ test("root directory and filesystem-root targets have valid tree selections", ()
   assert.deepEqual(resolveProjectFileReveal(roots, { absolutePath: roots[0].path }), { rootID: roots[0].id, path: "." });
   assert.deepEqual(resolveProjectFileReveal([{ id: "all", name: "Disk", path: "/" }], { absolutePath: "/docs/a.md" }), { rootID: "all", path: "docs/a.md" });
 });
+
+test("stored links follow the matching workspace, including same-name recovered files", () => {
+  const root = {
+    id: "root-session", name: "s1", path: "/pudding/workspaces/s1", temporary: true,
+    previousPaths: {
+      "/pudding/local-agents/workspaces/s1": "",
+      "/pudding/temp/.code/s1": "Recovered Code 2",
+    },
+  };
+  const open = (absolutePath: string) => resolveProjectFileReveal([root], { absolutePath });
+  assert.deepEqual(open("/pudding/local-agents/workspaces/s1/notes.md"), { rootID: root.id, path: "notes.md" });
+  const code = { rootID: root.id, path: "Recovered Code 2/notes.md" };
+  assert.deepEqual(open("/pudding/temp/.code/s1/notes.md"), code);
+  assert.deepEqual(resolveProjectFileReveal([root], { rootPath: "/pudding/temp/.code/s1", relativePath: "notes.md" }), code);
+  assert.equal(open("/pudding/temp/.code/s11/notes.md"), undefined);
+  assert.equal(open("/pudding/temp/.code/s1/../s2/notes.md"), undefined);
+  assert.equal(open("/other/temp/.code/s1/notes.md"), undefined);
+  assert.equal(resolveProjectFileReveal([{ ...root, temporary: false }], { absolutePath: "/pudding/temp/.code/s1/notes.md" }), undefined);
+});

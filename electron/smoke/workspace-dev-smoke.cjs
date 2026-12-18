@@ -2222,9 +2222,13 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
     callback({});
   });
   const singleProject = await api('/projects', 'POST', { name: 'Single relative base', rootDirs: [projectRoot] });
-  const scratch = path.join(home, 'temp', '.code', sessionID);
-  fs.mkdirSync(scratch, {recursive:true});
+  const scratch = require('./session-workspace.cjs')(home, sessionID);
   fs.writeFileSync(path.join(scratch, 'gone.md'), '# Must not be used as fallback');
+  const oldCode = path.join(home, 'temp', '.code', sessionID);
+  fs.writeFileSync(path.join(home, 'data', 'workspace-meta', sessionID, 'paths.json'), JSON.stringify({ [oldCode]: 'Recovered Code' }));
+  fs.mkdirSync(path.join(scratch, 'Recovered Code'));
+  fs.writeFileSync(path.join(scratch, 'notes.md'), '# Different Agent file');
+  fs.writeFileSync(path.join(scratch, 'Recovered Code', 'notes.md'), '# MIGRATED_CODE_NOTE');
   await api(`/sessions/${sessionID}`, 'PATCH', {projectID:singleProject.id});
   const singleRoots = (await api(`/sessions/${sessionID}/project/tree`)).roots;
   assert.equal(singleRoots.filter(root=>!root.temporary).length,1);
@@ -2240,8 +2244,18 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   await clickElement(chatLink('Chat missing'));
   await waitFor(()=>js(`document.body.innerText.includes('目标文件或目录不存在')`),'missing chat path reports absence, not same-named scratch file');
   assert.ok(!(await doc()).some(x=>x.endsWith(':page.html')),'HTML link does not open source');
+  // Only a trusted click may request a one-shot native text preview. Neither
+  // route may grant the parent directory or open it via the project API.
+  const beforeEscape = entryRequests.length;
+  await js(`(${chatLink('Chat escape')}).click()`);
+  await waitFor(outsideFeedback,'scripted chat traversal remains outside the project');
+  const missingFeedback = () => js(`import('/src/i18n/index.ts').then(({ translate }) =>
+    [...document.querySelectorAll('[data-sonner-toast]')].some(el => el.textContent.includes(translate('project.browserFileUnavailable'))))`);
+  await waitFor(async () => !(await missingFeedback()), 'previous missing file warning has cleared');
   await clickElement(chatLink('Chat escape'));
-  await waitFor(outsideFeedback,'chat relative traversal does not gain file permissions');
+  await waitFor(missingFeedback, 'native preview reports the missing outside file');
+  assert.equal(entryRequests.length, beforeEscape, 'chat relative traversal cannot open a project entry');
+  assert.deepEqual((await api(`/sessions/${sessionID}/project/tree`)).roots, singleRoots, 'chat relative traversal does not gain file permissions');
   assert.equal((await api(`/sessions/${secondaryID}`)).projectID,originalProject);
   check('chat uses the sole live project root, excludes scratch, preserves source-relative documents and rejects missing/outside targets');
 
@@ -2260,6 +2274,8 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   await clickElement(chatLink('Chat relative'));
   await waitFor(()=>js(`document.body.innerText.includes('无法确定此相对链接的源文件或唯一项目目录')`),'detached chat does not reuse its former project or scratch as a base');
   assert.equal(entryRequests.length,before,'unresolved link does not access a file');
+  await clickElement(chatLink('Saved note'));
+  await waitFor(()=>js(`document.querySelector('[data-project-document]:not([hidden]) .pudding-crepe-content')?.textContent.includes('MIGRATED_CODE_NOTE')`), 'old chat link opens the recovered Code file with the same name');
   window.webContents.session.webRequest.onBeforeRequest(null);
   assert.equal(window.webContents.getURL(),initialURL);
   check('moving a chat changes its relative base; detaching it disables relative resolution without guessing a scratch root');
@@ -2356,6 +2372,16 @@ async function verifyChatImageLinks(sessionID, projectRoot) {
   await openChatImage('Invalid image');
   await waitFor(() => hasWarning('project.browserUnsupportedFile'), 'a non-image with an image extension is rejected');
   assert.ok(await visiblePoster('outside-poster.svg'), 'an invalid image preserves the visible preview');
+  // At narrow width the warning covers the file tab's close button.
+  await waitFor(async () => !(await hasWarning('project.browserUnsupportedFile')), 'invalid image warning has cleared');
+  // Each preview now owns a tab. Leave only the outside image for the
+  // last-tab close assertion below.
+  for (const name of ['project-poster.svg', 'relative-poster.svg', 'chat-poster.svg']) {
+    const selector = `[data-project-workspace] button[aria-label="${closeLabel} ${name}"]`;
+    await js(`document.querySelector(${q(selector)})?.click()`);
+    await waitFor(() => js(`!document.querySelector(${q(selector)})`), 'previous image closed: '+name);
+  }
+  assert.ok(await visiblePoster('outside-poster.svg'));
   window.setContentSize(672, 760);
   window.webContents.setZoomFactor(1.5);
   await waitFor(() => js(`document.querySelector('[data-project-workspace]').clientWidth < 420`), 'projectless preview in a narrow window');
@@ -2380,8 +2406,9 @@ async function verifyChatImageLinks(sessionID, projectRoot) {
   await click(closeOutside);
   const emptyProject = await api('/projects', 'POST', { name: 'Empty project', rootDirs: [] });
   await api(`/sessions/${sessionID}`, 'PATCH', { projectID: emptyProject.id });
-  const scratch = path.join(home, 'temp', '.code', sessionID);
-  fs.mkdirSync(scratch, { recursive: true });
+  // Move the preview fixture out before testing an empty Code workspace.
+  fs.renameSync(path.join(home, 'workspaces', sessionID, 'chat-poster.svg'), path.join(home, 'preview-fixture.svg'));
+  const scratch = require('./session-workspace.cjs')(home, sessionID);
   await api(`/sessions/${sessionID}/directories`, 'PUT', { rootDirs: [] });
   await waitFor(emptyStartFillsWorkspace, 'an empty scratch directory also leaves the start page full width');
 
@@ -2990,7 +3017,7 @@ db.commit();db.close()`, path.join(home, "data/pudding.db"), primary.id, JSON.st
     // Seed only the completed chat needed for this link scenario.
     let text;
     if (process.env.PUDDING_SMOKE_SCENARIO === 'chat-image-links') {
-      const imageDir = path.join(home, 'local-agents', 'workspaces', primary.id);
+      const imageDir = path.join(home, 'workspaces', primary.id);
       fs.mkdirSync(imageDir, { recursive: true, mode: 0o700 });
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600"><rect width="1200" height="1600" fill="teal"/></svg>';
       fs.writeFileSync(path.join(imageDir, 'chat-poster.svg'), svg);
@@ -3009,6 +3036,9 @@ db.commit();db.close()`, path.join(home, "data/pudding.db"), primary.id, JSON.st
       ].join('\n\n');
     } else {
       text = `[Chat absolute](${path.join(projectRoot,'main.ts')}#L12)\n\n[Chat relative](docs/guide.md)\n\n[Chat dot](./page.html)\n\n[Chat missing](gone.md)\n\n[Chat escape](../outside.md)\n\n[Chat web](${process.env.PUDDING_DEV_URL}/__workspace_smoke?from=markdown#intro)\n\n[Chat file](${pathToFileURL(path.join(home,'local-preview.html')).href}?from=markdown#intro)`;
+    }
+    if (process.env.PUDDING_SMOKE_SCENARIO === 'markdown-links') {
+      text += `\n\n[Saved note](${pathToFileURL(path.join(home, 'temp', '.code', primary.id, 'notes.md')).href})`;
     }
     await runFile('python3',['-c',`import sqlite3,json,sys,time
 with sqlite3.connect(sys.argv[1]) as db:

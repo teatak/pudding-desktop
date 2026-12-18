@@ -6,7 +6,7 @@ export default {
   "project.directorySource.project": "Projet",
   "project.directorySource.session": "Conversation",
   "project.directorySource.turn": "Ce tour",
-  "project.directorySource.scratch": "Fichiers temporaires",
+  "project.directorySource.scratch": "Fichiers de la session",
 
   "diff.patchExcerpt": "Seuls les extraits du patch sont affichés ; les numéros de ligne correspondent aux fichiers d’origine.",
   "diff.patchSource": "Source du patch",
