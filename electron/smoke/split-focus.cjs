@@ -31,15 +31,28 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
   })()`);
   const settled = () => waitFor(() => js(`document.querySelector('.pudding-workspace-stage')?.dataset.transition === 'idle' && !document.querySelector('[data-sidebar-animating]')`), 'workspace settled');
   const resetSplit = async () => {
-    await click(divider);
-    const point = await js(`(() => {const r=document.querySelector(${q(divider)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+    const point = await js(`(() => {
+      const handle = document.querySelector(${q(divider)});
+      const r = handle.getBoundingClientRect();
+      window.__splitClickHit = null;
+      document.addEventListener('click', event => { window.__splitClickHit = handle.contains(event.target); }, { once: true, capture: true });
+      return {x:r.x+r.width/2,y:r.y+r.height/2};
+    })()`);
     const zoom = window.webContents.getZoomFactor();
-    const target = {x:Math.round(point.x*zoom),y:Math.round(point.y*zoom)};
-    window.webContents.sendInputEvent({type:'mouseDown',...target,button:'left',clickCount:2});
-    window.webContents.sendInputEvent({type:'mouseUp',...target,button:'left',clickCount:2});
+    // Rounding the center of the 1px divider can hit the lower pane's header.
+    const target = {x:Math.round(point.x*zoom),y:Math.floor(point.y*zoom)};
+    window.webContents.sendInputEvent({type:'mouseMove', ...target});
+    for (const clickCount of [1, 2]) {
+      window.webContents.sendInputEvent({type:'mouseDown',...target,button:'left',clickCount});
+      window.webContents.sendInputEvent({type:'mouseUp',...target,button:'left',clickCount});
+    }
+    await waitFor(() => js('window.__splitClickHit !== null'), 'divider click delivered');
+    assert.equal(await js('window.__splitClickHit'), true, 'first click hits the divider');
+    await js('delete window.__splitClickHit');
     await waitFor(async () => Math.abs((await read()).ratio-0.5)<0.002, 'double click restores equal split');
   };
 
+  window.setContentSize(1600, 1000);
   await api('/providers', 'POST', {
     id: 'mock', displayName: 'Split focus mock', protocol: 'openai-compatible',
     baseURL: 'http://127.0.0.1:1/v1', apiKey: 'local-fixture',
@@ -52,11 +65,17 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
     const {layoutStorageKeys} = await import('/src/lib/layoutConstants.ts');
     savePanelLayout(layoutStorageKeys.splitRatio, {primary:60,split:40});
   })()`);
-  window.setContentSize(1600, 1000);
-  await js(`import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{session:${q(sessionID)},split:${q(secondaryID)}}}))`);
+  await settled();
+  await waitFor(async () => {
+    const [primary, split] = (await read()).ids;
+    return primary === sessionID && split === null;
+  }, 'primary conversation open alone');
+  await click(`[data-sidebar-session-menu="${secondaryID}"]`);
+  await click('[data-session-menu-action="open-split"]');
   await waitFor(() => js(`Boolean(document.querySelector(${q(`${pane('split')} textarea`)}))`), 'split composer mounted');
   await waitFor(async () => (await read()).ids.every((id, i) => id === ids[i]), 'both conversation bindings');
   await waitFor(async () => Math.abs((await read()).ratio - 0.6) < 0.002, 'custom vertical split ratio');
+  check('sidebar menu opens the chosen session below the current one at the saved ratio');
   await resetSplit();
   await js(`(async () => {
     const {router} = await import('/src/main.tsx');
@@ -137,6 +156,11 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
   assert.deepEqual(reset.ids, ids);
   assert.deepEqual(reset.drafts, drafts);
   assert.deepEqual(reset.retained, [true, true]);
+  const waitForFrame = async mode => {
+    const frame = '[data-focus-conversation] [data-studio-conversation-shell]';
+    await waitFor(() => js(`document.querySelector(${q(frame)})?.dataset.mode === ${q(mode)}`), `floating composer ${mode}`);
+    await js(`Promise.all(document.querySelector(${q(frame)}).getAnimations().map(a => a.finished))`);
+  };
   for (const [index, role] of roles.entries()) {
     await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspacePresentation(${q(ids[index])},'focused'))`);
     await waitFor(() => js(`document.querySelector(${q(pane(role))}).querySelector('textarea').checkVisibility()`), 'active floating composer');
@@ -152,9 +176,12 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
     // header, including when this source-Electron fixture is in the background.
     await click(`${pane(role)} textarea`);
     await js(`(()=>{const el=document.querySelector(${q(`${pane(role)} textarea`)});el.focus({preventScroll:true});el.dispatchEvent(new FocusEvent('focusin',{bubbles:true}))})()`);
+    await waitForFrame('compact');
     await click('[data-focus-conversation] [data-studio-history-toggle]');
+    await waitForFrame('full');
     await waitFor(() => js(`document.querySelector(${q(pane(role))})?.textContent.includes(${q(drafts[index])})`), `${role} expanded transcript updates`);
     await click('[data-focus-conversation] [data-studio-history-toggle]');
+    await waitForFrame('compact');
   }
   await click('button[aria-label="退出专注"]');
   await settled();

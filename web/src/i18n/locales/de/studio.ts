@@ -271,6 +271,7 @@ export default {
   "studio.refreshFailed": "Widget nicht aktualisiert",
   "studio.widgetError.connectionPending": "Die Verbindung wird automatisch wiederhergestellt. Bitte versuche es gleich erneut.",
   "studio.widgetError.runtime": "Widget Laufzeitfehler",
+  "studio.widgetError.action": "Antwort im Chat fehlgeschlagen",
   "studio.widgetError.load": "Widget nicht laden",
   "studio.widgetError.build": "Widget-Kompilierung fehlgeschlagen",
   "studio.widgetError.compatibility": "Inkompatibles Widget",

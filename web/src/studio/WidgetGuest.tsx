@@ -15,10 +15,11 @@ import {
   createWidgetRun,
   setWidgetParticipants,
 } from "./widgetRunClient";
-import { createElement, useLayoutEffect, useRef } from "react";
+import { createElement, useLayoutEffect, useRef, useState } from "react";
 import { desktopBridge, openExternalURL } from "@/lib/desktopBridge";
 import { toast } from "@/lib/notifications";
-import { isClipboardWriteRefusal } from "./widgetError";
+import { isClipboardWriteRefusal, widgetActionFailure } from "./widgetError";
+import { WidgetErrorPanel } from "./WidgetErrorPanel";
 import { useI18n } from "@/i18n";
 import { useRouter } from "@tanstack/react-router";
 import type { WidgetRequest } from "./WidgetFrame";
@@ -92,6 +93,8 @@ export function WidgetGuest({
   const sendLocale = useRef<() => void>(() => {});
   useLayoutEffect(() => { sendLocale.current(); }, [locale]);
   const runRef = useRef<WidgetRun | null>(null);
+  const dismissedActions = useRef(new Set<string>());
+  const [actionFailure, setActionFailure] = useState<ReturnType<typeof widgetActionFailure>>(null);
   const frame = useRef<WidgetWebview>(null);
   const compiledHTML = useRef(html);
   compiledHTML.current = html;
@@ -189,6 +192,8 @@ export function WidgetGuest({
       abortInflight.current();
       const previous = runRef.current;
       runRef.current = null;
+      dismissedActions.current.clear();
+      setActionFailure(null);
       runConnectionLost = false;
       resumeAfterReconnect = false;
       resumeGuestPending = false;
@@ -357,7 +362,9 @@ export function WidgetGuest({
       return result;
     };
     const updateRun = (run: WidgetRun | null) => {
+      if (runRef.current?.id !== run?.id) dismissedActions.current.clear();
       runRef.current = run;
+      setActionFailure(widgetActionFailure(run, translate.current("studio.untitled"), dismissedActions.current));
       node.dataset.widgetRun = run?.id || "";
       bindWidgetTarget(targetID, run?.id);
       send({ type: "runContext", run: run ? publicWidgetRun(run) : null });
@@ -978,6 +985,12 @@ export function WidgetGuest({
   }, [identity, sessionID, token, router]);
   return (
     <div className="flex h-full flex-col">
+      {actionFailure && (
+        <WidgetErrorPanel kind="action" detail={actionFailure.detail} onDismiss={() => {
+          for (const id of actionFailure.ids) dismissedActions.current.add(id);
+          setActionFailure(null);
+        }} />
+      )}
       {createElement("webview", {
         ref: frame,
         "data-widget-guest": identity,

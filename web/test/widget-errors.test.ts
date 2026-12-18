@@ -4,7 +4,8 @@ import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createTestViteServer } from "./vite-test-server.ts";
 import { widgetPage } from "../src/studio/pageControls.ts";
-import { isClipboardWriteRefusal, widgetErrorSummary, widgetBuildErrorDetails } from "../src/studio/widgetError.ts";
+import { isClipboardWriteRefusal, widgetActionFailure, widgetErrorSummary, widgetBuildErrorDetails } from "../src/studio/widgetError.ts";
+import type { WidgetRun } from "../contracts/widget.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost" });
 for (const name of ["window", "document", "navigator", "HTMLElement", "Element", "Node"] as const)
@@ -68,11 +69,41 @@ test("long errors start collapsed, expand safely and copy exact details; new err
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 
-test("runtime, load and compile labels and controls follow all three languages", async () => {
+test("only outstanding session failures surface, with host-only diagnostics and stable dismissal per attempt", async () => {
+  const { publicWidgetRun } = await server.ssrLoadModule("/src/studio/widgetRunClient.ts");
+  const first = { participantID: "black", active: true, attempt: 0, status: "failed" as const, error: "Missing local CLI" };
+  const second = { ...first, participantID: "white", error: "Account signed out" };
+  const run: WidgetRun = {
+    id: "run", title: "Board", targetID: "target", itemID: "board", revisionHash: "a".repeat(64), bindingVersion: 1, status: "running",
+    participants: [{ id: "black", sessionID: "private", name: "Black" }, { id: "white", sessionID: "other", name: "White" }],
+    receipts: [{ id: "invite", seq: 1, stateVersion: 1, audience: { kind: "all" }, delivery: "request-action",
+      topic: "invitation", message: "Join", deliveries: [first, second] }],
+  };
+  const guest = publicWidgetRun(run);
+  assert.equal(guest.receipts[0].deliveries[0].status, "failed");
+  assert.equal(guest.receipts[0].deliveries[0].error, undefined);
+  assert.equal(guest.participants[0].sessionID, undefined);
+  const failure = widgetActionFailure(run, "Untitled")!;
+  assert.match(failure.detail, /Black.*Missing local CLI/);
+  assert.match(failure.detail, /White.*Account signed out/);
+  const dismissed = new Set(failure.ids);
+  assert.equal(widgetActionFailure(structuredClone(run), "Untitled", dismissed), null);
+  first.attempt++;
+  const retry = widgetActionFailure(run, "Untitled", dismissed)!;
+  assert.match(retry.detail, /Black.*Missing local CLI/);
+  assert.doesNotMatch(retry.detail, /White/);
+  first.active = false;
+  assert.doesNotMatch(widgetActionFailure(run, "Untitled")!.detail, /Black/);
+  assert.equal(widgetActionFailure(run, "Untitled", dismissed), null);
+  run.receipts[0].deliveries[1] = { ...second, status: "completed" };
+  assert.equal(widgetActionFailure(run, "Untitled"), null);
+});
+
+test("widget error labels and controls follow the selected language", async () => {
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container);
   try {
-    for (const locale of ["en", "zh-CN", "zh-TW"]) for (const kind of ["runtime", "load", "build"]) {
+    for (const locale of ["en", "zh-CN", "zh-TW", "de", "es", "fr", "ja", "ko"]) for (const kind of ["runtime", "load", "build", "action"]) {
       await act(async () => { setLocale(locale); root.render(createElement(WidgetErrorPanel, { detail: "example", kind })); });
       assert.equal(container.querySelector("section")!.getAttribute("aria-label"), translate(`studio.widgetError.${kind}`, locale));
       assert.equal(container.querySelector("[data-widget-error-toggle]")!.getAttribute("aria-label"), translate("studio.widgetError.showDetails", locale));

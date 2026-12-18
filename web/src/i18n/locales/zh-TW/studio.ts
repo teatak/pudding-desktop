@@ -271,6 +271,7 @@ export default {
   "studio.refreshFailed": "重新整理小工具失敗",
   "studio.widgetError.connectionPending": "正在自動恢復連線，請稍後重試。",
   "studio.widgetError.runtime": "小工具執行錯誤",
+  "studio.widgetError.action": "對話回應失敗",
   "studio.widgetError.load": "無法載入小工具",
   "studio.widgetError.build": "小工具編譯失敗",
   "studio.widgetError.compatibility": "小工具不相容",

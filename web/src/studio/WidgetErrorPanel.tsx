@@ -6,9 +6,10 @@ import { copyText } from "@/lib/clipboard";
 import { widgetErrorSummary } from "./widgetError";
 import "./widgetError.css";
 
-export function WidgetErrorPanel({ detail, kind = "runtime" }: {
+export function WidgetErrorPanel({ detail, kind = "runtime", onDismiss }: {
   detail: string;
-  kind?: "runtime" | "load" | "build" | "compatibility";
+  kind?: "runtime" | "load" | "build" | "compatibility" | "action";
+  onDismiss?: () => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -48,7 +49,7 @@ export function WidgetErrorPanel({ detail, kind = "runtime" }: {
         {copy === "copied" ? t("common.copied") : copy === "failed" ? t("studio.widgetError.copyFailed") : ""}
       </span>
       {kind !== "compatibility" ? <ShellActionButton data-widget-error-dismiss size="icon-xs" aria-label={t("common.close")} title={t("common.close")}
-        onClick={() => setDismissed(true)}><X /></ShellActionButton> : null}
+        onClick={onDismiss ?? (() => setDismissed(true))}><X /></ShellActionButton> : null}
     </div>
     {expanded ? <pre id={id} data-widget-error-details className="widget-error-details font-mono text-xs text-foreground"
       tabIndex={0} role="region" aria-label={t("studio.widgetError.details")}>{detail}</pre> : null}

@@ -2,11 +2,27 @@ const assert = require('node:assert/strict');
 
 module.exports = async ({ js, click, waitFor, check, window, sessionID, nativeInput, screenPoint }) => {
   const q = JSON.stringify;
-  const nativeClick = async selector => {
-    await js(`window.__nativeChromeEvents=[]; document.addEventListener('pointerdown',e=>window.__nativeChromeEvents.push({x:e.clientX,y:e.clientY,matched:document.querySelector(${q(selector)})?.contains(e.target)}),{once:true,capture:true})`);
-    const point = screenPoint(await js(`(() => {const r=document.querySelector(${q(selector)}).getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}})()`));
+  const nativeClick = async (selector, control = selector) => {
+    const center = await js(`(() => {
+      const button = document.querySelector(${q(selector)});
+      const r = button.getBoundingClientRect();
+      window.__nativeChromeEvents = [];
+      // Hover can move the toggle into the drawer before mouse-down. Check
+      // the actual control hit by both events, even when the node changes.
+      for (const type of ['pointerdown', 'click']) {
+        document.addEventListener(type, event => {
+          window.__nativeChromeEvents.push([type, !!event.target.closest(${q(control)})]);
+        }, {once:true, capture:true});
+      }
+      return {x:r.x+r.width/2,y:r.y+r.height/2};
+    })()`);
+    const zoom = window.webContents.getZoomFactor();
+    window.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(center.x * zoom), y: Math.round(center.y * zoom) });
+    await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const point = screenPoint(center);
     await nativeInput('click', point.x, point.y);
-    assert.ok(await js('window.__nativeChromeEvents.some(event=>event.matched)'), `native pointer reaches ${selector}`);
+    await waitFor(() => js('window.__nativeChromeEvents.some(([type]) => type === "click")'), `native click reaches ${selector}`);
+    assert.deepEqual(await js('window.__nativeChromeEvents'), [['pointerdown', true], ['click', true]], `native pointer reaches ${selector}`);
   };
   const settled = () => waitFor(() => js(`!document.querySelector('[data-sidebar-animating]') && document.querySelector('.pudding-workspace-stage')?.dataset.transition === 'idle'`), 'chrome settled');
   const geometry = `(() => {
@@ -31,14 +47,15 @@ module.exports = async ({ js, click, waitFor, check, window, sessionID, nativeIn
   }
   check('sidebar collapse/expand title moves monotonically with workspace open and closed');
 
+  const [collapse, expand] = await js(`import('/src/i18n/index.ts').then(({translate}) => [translate('rail.collapse'), translate('rail.expand')])`);
   for (const width of [1600, 760]) {
     window.setContentSize(width, 1000);
     await click('button[aria-label="专注"]');
     await settled();
-    for (const label of ['收起边栏', '展开边栏']) {
-      await nativeClick(`[data-sidebar-toggle][aria-label="${label}"]`);
+    for (const [label, next] of [[collapse, expand], [expand, collapse]]) {
+      await nativeClick(`[data-sidebar-toggle][aria-label=${q(label)}]`, '[data-sidebar-toggle]');
       await settled();
-      await waitFor(() => js(`document.querySelector('[data-sidebar-toggle]')?.getAttribute('aria-label') === ${q(label === '收起边栏' ? '展开边栏' : '收起边栏')}`), 'focus sidebar toggled');
+      await waitFor(() => js(`document.querySelector('[data-sidebar-toggle]')?.getAttribute('aria-label') === ${q(next)}`), 'focus sidebar toggled');
     }
     // Give history two real app routes, then exercise its toolbar buttons while
     // focus is active and after returning to it.

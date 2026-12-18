@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
+const { createTestSafeStorage } = require('./fixtures/safe-storage.cjs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -8,22 +8,7 @@ const { PluginCredentialBridge } = require('../plugin-credential-bridge.cjs');
 
 async function fixture(t) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'pudding-plugin-vault-'));
-  const key = crypto.randomBytes(32);
-  const safeStorage = {
-    isEncryptionAvailable: () => true,
-    getSelectedStorageBackend: () => 'keychain',
-    async encryptStringAsync(value) {
-      const nonce = crypto.randomBytes(12);
-      const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
-      const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
-      return Buffer.concat([nonce, cipher.getAuthTag(), encrypted]);
-    },
-    async decryptStringAsync(value) {
-      const cipher = crypto.createDecipheriv('aes-256-gcm', key, value.subarray(0,12));
-      cipher.setAuthTag(value.subarray(12,28));
-      return { result: Buffer.concat([cipher.update(value.subarray(28)),cipher.final()]).toString('utf8') };
-    },
-  };
+  const safeStorage = createTestSafeStorage();
   const bridge = new PluginCredentialBridge({home,safeStorage});
   t.after(async()=>{await bridge.stop();await fs.rm(home,{recursive:true,force:true});});
   await bridge.start();

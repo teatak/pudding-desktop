@@ -271,6 +271,7 @@ export default {
   "studio.refreshFailed": "ウィジェットを更新できませんでした",
   "studio.widgetError.connectionPending": "接続を自動復元しています。しばらくしてからもう一度お試しください。",
   "studio.widgetError.runtime": "ウィジェット実行時のエラー",
+  "studio.widgetError.action": "会話の応答に失敗しました",
   "studio.widgetError.load": "widget をロードできない",
   "studio.widgetError.build": "ウィジェットコンパイルが失敗",
   "studio.widgetError.compatibility": "互換性のないウィジェット",

@@ -1,4 +1,33 @@
-import type { WidgetBuildResult } from "@/contracts/widget";
+import type { WidgetBuildResult, WidgetRun } from "@/contracts/widget";
+
+// Dismiss individual attempts. Resolving one failure must not resurface
+// the others on the next heartbeat, even if a new retry has identical text.
+export function widgetActionFailure(run: WidgetRun | null, untitled: string, dismissed?: ReadonlySet<string>) {
+  if (!run || run.status === "stopped") return null;
+  const failures = [];
+  for (const receipt of run.receipts) {
+    if (receipt.delivery !== "request-action") continue;
+    for (const delivery of receipt.deliveries) {
+      if (!delivery.active || delivery.status !== "failed") continue;
+      const member = run.participants.find(p => p.id === delivery.participantID);
+      if (!member?.sessionID) continue;
+      const id = JSON.stringify([run.id, receipt.seq, member.id, delivery.attempt]);
+      if (dismissed?.has(id)) continue;
+      failures.push({
+        id,
+        name: member.name.trim() || untitled,
+        reason: delivery.error?.trim(),
+      });
+    }
+  }
+  if (!failures.length) return null;
+  const names = [...new Set(failures.map(f => f.name))].join(", ");
+  const details = failures.map(f => [f.name, f.reason].filter(Boolean).join(" · "));
+  return {
+    ids: failures.map(f => f.id),
+    detail: failures.length === 1 ? details[0] : [names, ...details].join("\n"),
+  };
+}
 
 export function isClipboardWriteRefusal(detail: string) {
   const firstLine = detail.trim().split(/[\r\n]/, 1)[0];

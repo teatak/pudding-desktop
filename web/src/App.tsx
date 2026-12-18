@@ -539,7 +539,10 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
       group.setLayout(splitLayout.closed);
       return;
     }
-    group.setLayout(readSavedSplitLayout());
+    // 面板重新注册前仍有单屏的高度限制，立即恢复会被夹回 100% / 0%。
+    const layout = readSavedSplitLayout();
+    const frame = window.requestAnimationFrame(() => group.setLayout(layout));
+    return () => window.cancelAnimationFrame(frame);
   }, [showSplit, focused, standaloneViewActive, conversationLoadPending, splitGroupRef]);
 
   if (!hasAPIAuthentication(token)) {

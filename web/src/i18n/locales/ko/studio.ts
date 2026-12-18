@@ -271,6 +271,7 @@ export default {
   "studio.refreshFailed": "위젯을 업데이트하지 못했습니다",
   "studio.widgetError.connectionPending": "연결을 자동으로 복구하고 있습니다. 잠시 후 다시 시도하세요.",
   "studio.widgetError.runtime": "위젯 실행 시간 오류",
+  "studio.widgetError.action": "대화 응답 실패",
   "studio.widgetError.load": "위젯을 로드할 수 없습니다",
   "studio.widgetError.build": "위젯 컴파일 실패",
   "studio.widgetError.compatibility": "호환되지 않는 위젯",

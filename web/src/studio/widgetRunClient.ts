@@ -66,10 +66,14 @@ export const setWidgetRequests = (
     method: "PUT",
     body: JSON.stringify({ requests }),
   });
-// The guest receives host-assigned participant IDs, never routing session IDs.
+// Keep session IDs and provider/CLI diagnostics in the trusted desktop UI.
 export function publicWidgetRun(run: WidgetRun) {
   return {
     ...run,
+    receipts: run.receipts.map(receipt => ({
+      ...receipt,
+      deliveries: receipt.deliveries.map(({ error, ...delivery }) => delivery),
+    })),
     participants: run.participants.map(({ sessionID, externalID, ...participant }) => ({
       ...participant,
       kind: externalID ? "external" : sessionID ? "session" : "human",

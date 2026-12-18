@@ -271,6 +271,7 @@ export default {
   "studio.refreshFailed": "Échec de rafraîchir le widget",
   "studio.widgetError.connectionPending": "La connexion est en cours de rétablissement automatique. Réessayez dans un instant.",
   "studio.widgetError.runtime": "Erreur d'exécution du widget",
+  "studio.widgetError.action": "Échec de la réponse dans la conversation",
   "studio.widgetError.load": "Impossible de charger le widget",
   "studio.widgetError.build": "Compilation de widget échoué",
   "studio.widgetError.compatibility": "Widget incompatible",

@@ -271,6 +271,7 @@ export default {
   "studio.refreshFailed": "刷新小组件失败",
   "studio.widgetError.connectionPending": "正在自动恢复连接，请稍后重试。",
   "studio.widgetError.runtime": "小组件运行出错",
+  "studio.widgetError.action": "会话响应失败",
   "studio.widgetError.load": "无法加载小组件",
   "studio.widgetError.build": "小组件编译失败",
   "studio.widgetError.compatibility": "小组件不兼容",

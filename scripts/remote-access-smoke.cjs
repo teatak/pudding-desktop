@@ -14,6 +14,8 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { createTestTLS } = require('../electron/test/fixtures/remote-tls.cjs');
+const { createTestSafeStorage } = require('../electron/test/fixtures/safe-storage.cjs');
+const { PluginCredentialBridge } = require('../electron/plugin-credential-bridge.cjs');
 const { RemoteAccessGateway } = require('../electron/remote-access-gateway.cjs');
 const { RemoteTunnelClient } = require('../electron/remote-tunnel-client.cjs');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -130,9 +132,11 @@ async function run() {
   const coreBase = `http://127.0.0.1:${corePort}`, relayInternal = `http://127.0.0.1:${relayPort}`;
   const publicRelay = proxyServer(tls, () => relayInternal);
   const relayOrigin = `https://127.0.0.1:${await listen(publicRelay)}`;
+  const credentials = new PluginCredentialBridge({ home: coreHome, safeStorage: createTestSafeStorage() });
   let core, relay, gateway, tunnel, lan, sse, revokedSSE;
-    let connections = 0;
+  let connections = 0;
   try {
+    await credentials.start();
     core = child(coreBinary, ['--home', coreHome, '--addr', `127.0.0.1:${corePort}`, '--mock'], { PUDDING_HOME: coreHome, PUDDING_ELECTRON_MANAGED: '1', PUDDING_ELECTRON_BROWSER_BRIDGE_URL: '', PUDDING_ELECTRON_BROWSER_BRIDGE_TOKEN: '', PUDDING_ELECTRON_COMPUTER_BRIDGE_URL: '', PUDDING_ELECTRON_COMPUTER_BRIDGE_TOKEN: '' });
     const daemonToken = await eventually(async () => { if (core.startFailure) throw core.startFailure; return (await fs.readFile(path.join(coreHome, 'daemon.token'), 'utf8')).trim(); }, 'fresh core token');
     const localHeaders = { Authorization: `Bearer ${daemonToken}` };
@@ -183,7 +187,7 @@ async function run() {
       await remote(`/api/sessions/${session.id}`,{method:'PATCH',body:{provider:'mock',model:'alternate',reasoningEffort:'high'}});
       assert.equal((await local(`/sessions/${session.id}`)).value.model,'alternate');
       await remote(`/api/sessions/${session.id}`,{method:'PATCH',body:{approvalMode:'auto'},status:400});
-      const document=(await remote('/api/studio/items',{method:'POST',body:{kind:'doc',name:'Remote transport document'},status:201})).value;
+      const document=(await remote('/api/studio/items',{method:'POST',body:{kind:'page',name:'Remote transport document'},status:201})).value;
       const content=(await remote(`/api/studio/items/${document.id}/content`)).value;
       const text=`Saved through ${base===relayBase?'relay':'LAN'}`;
       await remote(`/api/studio/items/${document.id}/content`,{method:'PUT',body:{clientRequestID:crypto.randomUUID(),expectedHash:content.contentHash,body:text}});
@@ -317,6 +321,7 @@ async function run() {
     if (lan) await closeServer(lan);
     publicRelay.destroySockets(); await closeServer(publicRelay);
     await stopChild(relay); await stopChild(core, true);
+    await credentials.stop();
     await fs.rm(root, { recursive: true, force: true });
   }
   console.log('PASS remote access: real core + relay + Node gateway/client; LAN HTTP + trusted relay HTTPS/WSS; one-use authorization code/cookie; REST; upload/download/CSP/nosniff; SSE/cancel/resume; encoded canonical question reopen/answer/retry; device and relay revocation; desktop-owned deep links/assets and desktop-only UI updates; LAN after relay outage');
