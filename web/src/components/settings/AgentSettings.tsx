@@ -3,16 +3,18 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { APIError, deleteAgent, fetchACPCatalog, fetchLocalAgentCatalog, saveAgent, testAgent, type ACPCatalog, type AgentInput, type AgentProfile } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { AgentCapabilities } from "@/components/AgentCapabilities";
+import { AgentConfigBlock } from "@/components/AgentConfigBlock";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/AppDialog";
 import { BrandIcon } from "@/components/BrandIcons";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ConfirmationDialog";
-import { ArrowLeft, Check, ExternalLink, Plus, Trash } from "@/components/icons";
+import { ArrowLeft, Check, ChevronDown, ExternalLink, Plus, Trash } from "@/components/icons";
 import { ProviderCustomCard } from "@/components/ProviderPresetCreateDialog";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,7 +28,7 @@ import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { usesCookieAuthentication } from "@/state/apiTransport";
 import { AgentEnvironment, type EnvRow } from "./AgentEnvironment";
 import { CodexAccountSettings } from "./CodexAccountSettings";
-import { SETTINGS_CONTENT_CLASS, SettingsSection } from "./shared";
+import { SETTINGS_CARD_CLASS, SETTINGS_CONTENT_CLASS, SettingsSection } from "./shared";
 
 const blank: AgentInput = { displayName: "", command: "", args: [], enabled: true };
 
@@ -99,12 +101,20 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
   });
   const client = useQueryClient();
   const request = useRef<AbortController | null>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const [guideOpen, setGuideOpen] = useState(!existing);
   useEffect(() => () => request.current?.abort(), []);
   const check = useMutation({
     mutationFn: (draft: AgentDraft) => {
       const profile = agentInput(draft, t("agents.invalidEnv"));
       request.current = new AbortController();
       return testAgent(token, profile, request.current.signal);
+    },
+    onError: (error, draft) => {
+      if (error instanceof APIError && error.code === "local_agent_auth_required" && agentPreset(draft.command)) {
+        setGuideOpen(true);
+        if (fields.current) fields.current.scrollTop = 0;
+      }
     },
   });
   const save = useMutation({
@@ -130,6 +140,7 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
     },
   });
   function update(next: AgentDraft | undefined) {
+    if (!next) setGuideOpen(true);
     setInput(next);
     check.reset();
     save.reset();
@@ -154,7 +165,8 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
         </DialogHeader>
         {input ? (
           <>
-            <div className="-mx-1 grid min-h-0 auto-rows-max gap-3 overflow-y-auto p-1">
+            <div ref={fields} className="-mx-1 grid min-h-0 auto-rows-max gap-3 overflow-y-auto p-1">
+              {preset && <AgentHelp key={preset.command} preset={preset} open={guideOpen} onOpenChange={setGuideOpen} />}
               <label className="grid gap-1.5 text-sm">
                 {t("provider.name")}
                 <Input data-agent-field="name" value={input.displayName} disabled={busy}
@@ -170,7 +182,6 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
                 <Textarea className="max-h-36 min-h-10 font-mono text-sm" data-agent-field="args" value={input.args.join("\n")} disabled={busy}
                   onChange={event => update({ ...input, args: event.target.value ? event.target.value.split("\n") : [] })} />
               </label>
-              {preset && <AgentHelp preset={preset} />}
               <AgentEnvironment preset={preset} rows={input.envRows} disabled={busy}
                 onChange={envRows => update({ ...input, envRows })} />
             </div>
@@ -205,17 +216,38 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
   );
 }
 
-function AgentHelp({ preset }: { preset: AgentPreset }) {
+function AgentHelp({ preset, open, onOpenChange }: {
+  preset: AgentPreset;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const { t } = useI18n();
+  const { login } = preset;
+  const commands = typeof login === "string" ? [login] : login ? [login.command, login.prompt] : [];
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <button type="button" className="inline-flex items-center gap-1 text-foreground hover:underline"
-        onClick={() => void openExternalURL(preset.installURL)}>
-        {t("agents.guide")} <ExternalLink className="size-3" />
-      </button>
-      {typeof preset.login === "string" ? <code>{preset.login}</code>
-        : preset.login && <span>{t("agents.interactiveLogin", preset.login)}</span>}
-    </div>
+    <Collapsible className={SETTINGS_CARD_CLASS} open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger data-agent-action="guide" className="group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm font-medium hover:bg-interactive-hover">
+        {t("agents.guide")}
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground group-data-[state=open]:rotate-180" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ol className="list-decimal space-y-1.5 pr-3 pb-3 pl-8 text-[13px] leading-5 text-muted-foreground">
+          <li>
+            <button type="button" data-agent-action="install" className="inline-flex items-center gap-1 text-left text-foreground hover:underline"
+              onClick={() => void openExternalURL(preset.installURL)}>
+              {t("agents.install", { agent: preset.displayName })} <ExternalLink className="size-3 shrink-0" />
+            </button>
+          </li>
+          <li>
+            {typeof login === "object" ? t("agents.interactiveLogin", login) : login ? t("agents.runLogin") : t("agents.login")}
+            {commands.length > 0 && <div className="mt-1.5 flex gap-2 text-foreground">
+              {commands.map(command => <AgentConfigBlock key={command} value={command} label={t("agents.copyCommand", { command })} />)}
+            </div>}
+          </li>
+          <li>{t("agents.verifyLogin", { action: t("provider.testConnection") })}</li>
+        </ol>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

@@ -92,21 +92,28 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   await click(split+' button[type=submit]');
   const sent = split+' [data-transcript-message-role=user] [data-studio-reference]';
   await waitFor(()=>js(`document.querySelector('${sent}')?.title===${q(phrase)}`),'quote in the sent message');
-  const {messages} = await api(`/sessions/${secondaryID}/messages`);
-  const followup = messages.find(message=>message.role==='user' && message.text.includes('这段话是什么意思？'));
-  assert.ok(followup?.text.includes(phrase),'submitted text contains the quotation');
+  // The pending message can appear in the transcript before the daemon saves it.
+  let followup;
+  await waitFor(async () => {
+    const {messages} = await api(`/sessions/${secondaryID}/messages`);
+    followup = messages.find(message=>message.role==='user' && message.text.includes('这段话是什么意思？'));
+    return followup;
+  },'follow-up saved in the split session');
+  assert.ok(followup.text.includes(phrase),'submitted text contains the quotation');
   assert.equal(await js(`document.querySelector('${main} textarea').value`),'保留原来的草稿');
   check('manual send includes the quotation in the model input and shows the card on the user message');
 
   // Two text blocks around a file tool, in the same assistant message.
   const path = 'web/src/components/transcript/TranscriptList.tsx';
   const paragraph = '我会先查看源文件，确认三击选中整段文字之后也能直接添加到对话。即使这段说明在窗口中自动换行，下面紧挨着工具记录，也应该只引用这段话。';
+  const beforeLink = '我已检查', fileName = 'TranscriptList.tsx', afterLink = '，确认修改已生效。';
+  const linkedParagraph = beforeLink + fileName + afterLink;
   const parts = [
     {type:'thought',text:'检查相关文件。'},
     {type:'text',text:paragraph},
     {type:'tool_use',id:'read',name:'builtin_file_slice',args:{path}},
     {type:'tool_result',id:'read',name:'builtin_file_slice',ok:true,content:JSON.stringify({path,content:'example'})},
-    {type:'text',text:'查看完毕。'},
+    {type:'text',text:`${beforeLink}[${fileName}](${path})${afterLink}`},
     {type:'tool_use',id:'cmd',name:'builtin_command_run',args:{command:'pwd'}},
     {type:'tool_result',id:'cmd',name:'builtin_command_run',ok:true,content:JSON.stringify({exitCode:0,stdout:'/project'})},
   ];
@@ -125,8 +132,8 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   const [line] = await textRects(toolReply,paragraph);
   const target = point(line,line.left+24);
   const mainAction = main+' [data-transcript-selection-action]';
-  const clickText = async clickCount => {
-    for (const type of ['mouseDown','mouseUp']) window.webContents.sendInputEvent({type,button:'left',clickCount,...target});
+  const clickText = async (clickCount, position = target) => {
+    for (const type of ['mouseDown','mouseUp']) window.webContents.sendInputEvent({type,button:'left',clickCount,...position});
     await paint();
   };
   await clickText(1);
@@ -163,6 +170,19 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   assert.equal(await js(`document.querySelector('${main} ${card}').title`),paragraph);
   await click(main+' '+card+' button');
   check('triple-click quotes the whole paragraph without the next tool row or trailing line breaks');
+
+  assert.equal(await js(`document.querySelector('${toolReply} [data-file-link]')?.textContent`),fileName);
+  for (const text of [beforeLink,afterLink]) {
+    const [rect] = await textRects(toolReply,text);
+    const position = point(rect,rect.left+24);
+    for (const count of [1,2,3]) await clickText(count,position);
+    assert.equal(await js('getSelection().toString().trim()'),linkedParagraph);
+    await waitFor(()=>js(`!!document.querySelector('${mainAction}')`),'quote action for a paragraph containing a file link');
+    await click(mainAction);
+    assert.equal(await js(`document.querySelector('${main} ${card}').title`),linkedParagraph);
+    await click(main+' '+card+' button');
+  }
+  check('triple-click on either side of a file icon selects and quotes the entire paragraph');
 
   const commandLabel = await js(`import('/src/i18n/index.ts').then(m=>m.translate('transcript.toolCommandRun'))`);
   for (const text of [path,commandLabel]) {

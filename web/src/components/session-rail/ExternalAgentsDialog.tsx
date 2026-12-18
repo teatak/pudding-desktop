@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createAgentInvite, getSession, listExternalAgents, revokeExternalAgent } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
+import { AgentConfigBlock, useClipboardCopy } from "@/components/AgentConfigBlock";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/AppDialog";
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, RefreshCw } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useI18n } from "@/i18n";
-import { copyText } from "@/lib/clipboard";
 import { desktopBridge } from "@/lib/desktopBridge";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -28,32 +28,6 @@ function commandArgument(value: string) {
     ? value.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, "$&$&")
     : value.replace(/["\\$`]/g, "\\$&");
   return '"' + escaped + '"';
-}
-
-function useClipboardCopy() {
-  const copy = useMutation({ mutationFn: copyText, networkMode: "always", gcTime: 0 });
-  const { isSuccess, reset } = copy;
-  useEffect(() => {
-    if (!isSuccess) return;
-    const timer = window.setTimeout(reset, 2000);
-    return () => window.clearTimeout(timer);
-  }, [isSuccess, reset]);
-  return copy;
-}
-
-function ConfigBlock({ value, label }: { value: string; label: string }) {
-  const { t } = useI18n();
-  const copy = useClipboardCopy();
-  return <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border/70 bg-muted/40">
-      <pre className="selectable-text max-h-44 flex-1 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] py-2.5 pl-3 pr-10 font-mono text-xs leading-relaxed"><code>{value}</code></pre>
-      <Button type="button" variant="ghost" size="icon-xs" className="absolute top-1.5 right-1.5 text-muted-foreground"
-        title={label} aria-label={copy.isSuccess ? t("common.copied") : label} onClick={() => copy.mutate(value)}>
-        {copy.isSuccess ? <Check className="text-success" /> : <Copy />}
-      </Button>
-    </div>
-    {copy.error && <p role="alert" className="text-xs text-destructive">{t("agent.manualCopy")}</p>}
-  </div>;
 }
 
 // All panels share a grid cell so changing clients keeps the dialog in place.
@@ -87,15 +61,15 @@ function AgentSetupTabs({ enabled }: { enabled: boolean }) {
       {data && <div className="grid min-w-0 pt-2">
         <TabsContent value="Gemini App" forceMount className={setupPanelClass}>
           <p className="text-xs leading-relaxed text-muted-foreground">{t("agent.geminiSetup")}</p>
-          <ConfigBlock label={t("agent.copyCommand")} value={commandLine} />
+          <AgentConfigBlock label={t("agent.copyCommand")} value={commandLine} />
         </TabsContent>
         <TabsContent value="Codex" forceMount className={setupPanelClass}>
           <p className="text-xs leading-relaxed text-muted-foreground">{t("agent.codexSetup")}</p>
-          <ConfigBlock label={t("agent.config")} value={`[mcp_servers.pudding]\ncommand = ${JSON.stringify(data.command)}\nargs = ${JSON.stringify(data.args)}`} />
+          <AgentConfigBlock label={t("agent.config")} value={`[mcp_servers.pudding]\ncommand = ${JSON.stringify(data.command)}\nargs = ${JSON.stringify(data.args)}`} />
         </TabsContent>
         <TabsContent value="Antigravity" forceMount className={setupPanelClass}>
           <p className="text-xs leading-relaxed text-muted-foreground">{t("agent.antigravitySetup")}</p>
-          <ConfigBlock label={t("agent.config")} value={JSON.stringify({ mcpServers: { pudding: data } }, null, 2)} />
+          <AgentConfigBlock label={t("agent.config")} value={JSON.stringify({ mcpServers: { pudding: data } }, null, 2)} />
         </TabsContent>
       </div>}
     </Tabs>

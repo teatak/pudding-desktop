@@ -36,6 +36,11 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   const catalog = { status: "ready", models: [{ id: "auto", displayName: "Auto", reasoningOptions: [], defaultReasoning: "" }],
     image: true, audio: false, embeddedContext: true, currentModelId: "auto", sessionRestore: "resume" };
   const operations: string[] = [];
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+    writeText: async (text: string) => { copied.push(text); },
+  } });
+  t.after(() => { Reflect.deleteProperty(navigator, "clipboard"); });
   let agents: (typeof input & { id: string })[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
     const path = decodeURIComponent(new URL(url, "http://localhost").pathname);
@@ -75,14 +80,22 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
     assert.ok(container.querySelector(`[data-agent-preset="${command}"] [data-brand-icon="${brand}"]`), command);
   }
   await click('[data-agent-preset="qwen"]');
+  assert.equal(document.querySelector('[data-agent-action="guide"]')?.getAttribute("aria-expanded"), "true");
   assert.equal(document.querySelector<HTMLInputElement>('[data-agent-field="command"]')?.value, "qwen");
   assert.equal(document.querySelector<HTMLTextAreaElement>('[data-agent-field="args"]')?.value, "--acp");
   assert.ok(document.querySelector("[data-agent-dialog]")?.textContent?.includes(
     translate("agents.interactiveLogin", { command: "qwen", prompt: "/auth" })));
+  for (const command of ["qwen", "/auth"]) {
+    await click(`[data-agent-dialog] button[aria-label="${translate("agents.copyCommand", { command })}"]`);
+  }
+  assert.deepEqual(copied, ["qwen", "/auth"]);
   await closeDialog();
   await click('[data-agent-preset="qoderclicn"]');
   assert.equal(document.querySelector<HTMLInputElement>('[data-agent-field="command"]')?.value, input.command);
   assert.equal(document.querySelector<HTMLTextAreaElement>('[data-agent-field="args"]')?.value, "--acp");
+  await click(`[data-agent-dialog] button[aria-label="${translate("agents.copyCommand", { command: "qoderclicn login" })}"]`);
+  assert.deepEqual(copied, ["qwen", "/auth", "qoderclicn login"]);
+  assert.ok(document.querySelector(`[data-agent-dialog] button[aria-label="${translate("common.copied")}"]`));
   assert.deepEqual(operations, []);
   assert.equal(document.getElementById("QODER_MCP_LAZY")?.getAttribute("aria-checked"), "false");
   assert.equal(document.querySelector('[data-agent-field="threshold"]'), null);
@@ -129,8 +142,8 @@ test("Grok Build is available alongside a saved Cursor CLI and keeps their comma
     createElement(AgentDialog, { key: existing?.id ?? "new", token: "token", agents: [cursor], existing, onClose() {} }))));
   const field = (name: string) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-agent-field="${name}"]`)!.value;
   const open = t.mock.method(window, "open", () => null);
-  const guide = () => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-agent-dialog] button"))
-    .find(button => button.textContent?.trim() === translate("agents.guide"))!;
+  const guide = () => document.querySelector<HTMLButtonElement>('[data-agent-action="guide"]')!;
+  const install = () => document.querySelector<HTMLButtonElement>('[data-agent-action="install"]')!;
 
   await render();
   assert.equal(document.querySelector('[data-agent-preset="cursor-agent"]'), null);
@@ -139,13 +152,85 @@ test("Grok Build is available alongside a saved Cursor CLI and keeps their comma
   await act(() => grok.click());
   assert.deepEqual(["name", "command", "args"].map(field), ["Grok Build", "grok", "agent\nstdio"]);
   assert.ok(document.querySelector("[data-agent-dialog]")?.textContent?.includes("grok login"));
-  guide().click();
+  install().click();
 
   await render(cursor);
   assert.equal(agentCatalogIdentity(cursor).brand, "cursor");
   assert.deepEqual(["name", "command", "args"].map(field), [cursor.displayName, cursor.command, "acp\n--verbose"]);
-  guide().click();
+  assert.equal(guide().getAttribute("aria-expanded"), "false");
+  await act(() => guide().click());
+  install().click();
   assert.deepEqual(open.mock.calls.map(call => call.arguments[0]), ["https://docs.grok.com/build/overview", "https://cursor.com/docs/cli/overview"]);
+});
+
+test("Windows Agent launchers keep their preset, settings and saved identity", async (t) => {
+  const { AgentDialog } = await server.ssrLoadModule("/src/components/settings/AgentSettings.tsx");
+  const { agentCatalogIdentity } = await server.ssrLoadModule("/src/lib/modelCatalog.ts");
+  const shell = document.documentElement.dataset.shell;
+  document.documentElement.dataset.shell = "electron-windows";
+  t.after(() => {
+    if (shell === undefined) delete document.documentElement.dataset.shell;
+    else document.documentElement.dataset.shell = shell;
+  });
+  const saved = { id: "local_agent:acp_work", command: "C:\\用户\\Agent Tools\\QwEn.CmD", args: ["--acp"], displayName: "Work", enabled: true };
+  const identity = agentCatalogIdentity(saved);
+  assert.equal(identity.id, saved.id);
+  assert.equal(identity.brand, "qwen");
+  assert.deepEqual(identity.login, { command: "qwen", prompt: "/auth" });
+  for (const [command, brand] of [["AGY.EXE", "antigravity"], ["QODERCLI.BAT", "qoder"], ["QoderCliCN", "qoder-cn"], ["copilot.cmd", "copilot"], ["qwen.cmd.exe", "Work"]]) {
+    assert.equal(agentCatalogIdentity({ ...saved, command }).brand, brand, command);
+  }
+  const client = new QueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const render = (existing?: typeof saved) => act(async () => root.render(createElement(QueryClientProvider, { client },
+    createElement(AgentDialog, { key: existing?.id ?? "new", token: "token", agents: [saved], existing, onClose() {} }))));
+  await render();
+  assert.equal(document.querySelector<HTMLButtonElement>('[data-agent-preset="qwen"]')?.disabled, true);
+  await render(saved);
+  assert.equal(document.querySelector<HTMLInputElement>('[data-agent-field="command"]')?.value, saved.command);
+  assert.ok(document.querySelector('[data-agent-action="guide"]'));
+  assert.ok(document.getElementById("QWEN_USAGE_STATISTICS_ENABLED"));
+  document.documentElement.dataset.shell = "electron-mac";
+  assert.equal(agentCatalogIdentity({ ...saved, command: "/usr/local/bin/QwEn" }).brand, saved.displayName);
+});
+
+test("an authentication failure reveals the saved Agent's login command without changing its launch settings", async (t) => {
+  const { AgentDialog } = await server.ssrLoadModule("/src/components/settings/AgentSettings.tsx");
+  const existing = { id: "local_agent:work", command: "/opt/bin/qoderclicn", args: ["--acp"], displayName: "Work", enabled: true };
+  const client = new QueryClient({ defaultOptions: { mutations: { gcTime: Infinity } } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    calls.push(init.method + " " + new URL(url, "http://localhost").pathname);
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.command, existing.command);
+    assert.deepEqual(body.args, existing.args);
+    return calls.length === 1
+      ? Response.json({ error: "local_agent_auth_required" }, { status: 400 })
+      : Response.json({ status: "ready", models: [{ id: "auto", displayName: "Auto", reasoningOptions: [], defaultReasoning: "" }],
+          image: false, audio: false, embeddedContext: false });
+  });
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AgentDialog, {
+    token: "token", agents: [existing], existing, onClose() {},
+  }))));
+  const expanded = () => document.querySelector('[data-agent-action="guide"]')?.getAttribute("aria-expanded");
+  const verify = () => act(async () => {
+    document.querySelector<HTMLButtonElement>('[data-agent-action="test"]')!.click();
+    await tick();
+  });
+  assert.equal(expanded(), "false");
+  await verify();
+  assert.equal(expanded(), "true");
+  assert.equal(document.querySelector('[role="alert"]')?.textContent, translate("agents.login"));
+  assert.ok(document.querySelector(`[data-agent-dialog] button[aria-label="${translate("agents.copyCommand", { command: "qoderclicn login" })}"]`));
+  await verify();
+  assert.equal(document.querySelector('[role="alert"]'), null);
+  assert.ok(document.querySelector('[data-agent-capability="text"]'));
+  assert.deepEqual(calls, ["POST /desktop/agent-test", "POST /desktop/agent-test"]);
 });
 
 test("adding an Agent preserves custom variables and selects the CLI current model even when listed second", async (t) => {

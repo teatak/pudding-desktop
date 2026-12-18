@@ -1,4 +1,5 @@
 import type { AgentInput } from "@/api/client";
+import { isWindowsShell } from "@/state/shell";
 
 export type AgentPreset = Omit<AgentInput, "enabled"> & {
   brand: string;
@@ -32,7 +33,11 @@ export const agentPresets: AgentPreset[] = [
 const legacyCursor: AgentPreset = { displayName: "Cursor CLI", brand: "cursor", command: "cursor-agent", args: ["acp"], installURL: "https://cursor.com/docs/cli/overview", usageURL: "https://cursor.com/dashboard/usage" };
 
 export function agentPreset(command: string) {
-  const program = command.trim().split(/[\\/]/).pop()?.replace(/\.exe$/i, "");
+  const filename = command.trim().split(/[\\/]/).pop()!;
+  // Match the Windows launcher, while preserving the exact command for execution.
+  const program = isWindowsShell()
+    ? filename.toLowerCase().replace(/\.(exe|cmd|bat)$/, "")
+    : filename.replace(/\.exe$/i, "");
   if (program === legacyCursor.command) return legacyCursor;
   return agentPresets.find(item => item.command === (program === "qoder" ? "qodercli" : program));
 }

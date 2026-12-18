@@ -1650,7 +1650,11 @@ const markdownComponents: Components = {
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (href) onResolvedLinkClick?.(href); } }}
       >
         {isFileLink ? (
-          <ProjectFileTypeIcon className="mr-1 size-3.5 select-none align-[-0.125em]" path={filePath!} />
+          // Keep both elements inline so Chromium's triple-click selection crosses the icon.
+          <ProjectFileTypeIcon
+            className="mr-1 inline select-none [&>svg]:inline [&>svg]:size-3.5 [&>svg]:align-[-0.125em]"
+            path={filePath!}
+          />
         ) : null}
         {children}
       </a>
