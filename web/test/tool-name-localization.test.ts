@@ -5,7 +5,7 @@ import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
 const { createWidgetSourceTools } = await server.ssrLoadModule("/src/mcp/widgetSourceTools.ts");
-const { toolDisplayName, toolIcon, toolDisplayDescription, toolDisplayMetadata, pluginToolPresentation } = await server.ssrLoadModule("/src/lib/toolPresentation.ts");
+const { toolDisplayName, toolIcon, toolDisplayDescription, toolDisplayMetadata, pluginToolPresentation, genericACPToolDisplay } = await server.ssrLoadModule("/src/lib/toolPresentation.ts");
 const { acpToolDisplayMetadata, acpToolSummary } = await server.ssrLoadModule("/src/lib/acpToolPresentation.ts");
 const { toolDescriptions } = await server.ssrLoadModule("/src/i18n/toolDescriptions.ts");
 const { createWidgetInteractionTools } = await server.ssrLoadModule("/src/mcp/widgetInteractionTools.ts");
@@ -40,6 +40,14 @@ test("native ACP tools use localized actions without inheriting built-in descrip
     }
     assert.equal(toolIcon("antigravity.run_command"), toolIcon("builtin_command_run"));
     assert.equal(toolIcon("antigravity.read_file"), toolIcon("builtin_file_read"));
+    for (const kind of ["read", "edit", "search", "execute", "delete", "move", "fetch", "switch_mode", "think"]) {
+      const op = genericACPToolDisplay("acp_example.native", {}, kind);
+      assert.notEqual(t(op.nameKey), op.nameKey, `${locale}: ${kind}`);
+      assert.notEqual(op.icon, toolIcon("unknown_tool"), kind);
+      assert.equal(genericACPToolDisplay("qoder-cn.native", {}, kind).icon, op.icon);
+    }
+    assert.equal(genericACPToolDisplay("acp_example.native", {}, "read").icon, toolIcon("builtin_file_read"));
+    assert.equal(genericACPToolDisplay("acp_example.native", {}, "execute").icon, toolIcon("builtin_command_run"));
     assert.equal(toolDisplayName("antigravity.custom_action", "missing", t), "custom action");
     assert.equal(toolDisplayName("antigravity.customAction-v2", "missing", t), "custom Action v2");
     assert.equal(toolDisplayName("qoder.ReadFile", "missing", t), "Read File");

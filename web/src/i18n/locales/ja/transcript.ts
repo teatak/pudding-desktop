@@ -57,6 +57,8 @@ export default {
   "transcript.toolPuddingCatalog": "ツールとルールを読む",
   "transcript.toolPuddingCall": "Pudding ツールを呼び出す",
   "transcript.toolAgentCall": "ツール呼び出し",
+  "transcript.toolAgentSearch": "内容を検索",
+  "transcript.toolAgentSwitchMode": "モードを切り替え",
   "transcript.processMultipleTools": "複数のツールを呼び出す",
   "transcript.toolBrowserDrag": "ページ内でドラッグ",
   "transcript.errorRepeatedToolFailure": "ツール呼び出しが繰り返し失敗しています",

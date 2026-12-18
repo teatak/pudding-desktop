@@ -57,6 +57,8 @@ export default {
   "transcript.toolPuddingCatalog": "Leer herramientas y reglas de Pudding",
   "transcript.toolPuddingCall": "Usar herramienta de Pudding",
   "transcript.toolAgentCall": "Llamada a herramienta",
+  "transcript.toolAgentSearch": "Buscar contenido",
+  "transcript.toolAgentSwitchMode": "Cambiar de modo",
   "transcript.processMultipleTools": "Usar varias herramientas",
   "transcript.toolBrowserDrag": "Arrastrar en la página",
   "transcript.errorRepeatedToolFailure": "Las llamadas a herramientas siguen fallando",

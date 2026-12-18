@@ -57,6 +57,8 @@ export default {
   "transcript.toolPuddingCatalog": "讀取工具與規則",
   "transcript.toolPuddingCall": "呼叫 Pudding 工具",
   "transcript.toolAgentCall": "呼叫工具",
+  "transcript.toolAgentSearch": "搜尋內容",
+  "transcript.toolAgentSwitchMode": "切換模式",
   "transcript.processMultipleTools": "呼叫多個工具",
   "transcript.toolBrowserDrag": "拖曳網頁",
   "transcript.errorRepeatedToolFailure": "工具呼叫重複失敗",

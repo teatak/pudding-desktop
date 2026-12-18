@@ -1,5 +1,5 @@
 import { currentContentToolName } from "./contentToolCompat";
-import { acpToolDisplayMetadata, isACPTool } from "./acpToolPresentation";
+import { acpOperationDisplay, acpToolDisplayMetadata, isACPTool } from "./acpToolPresentation";
 import {
   Archive,
   RotateCcw,
@@ -279,7 +279,7 @@ function metadataFor(name: string | undefined) {
 // Older Antigravity transcripts include a connection ID in the host name.
 const puddingHostServer = "pudding_host(?:_(?:[0-9a-f]{16}|[0-9a-hjkmnp-tv-z]{12}))?";
 const puddingHostServerPattern = new RegExp(`^${puddingHostServer}$`);
-const puddingHostToolNamePattern = new RegExp(String.raw`^(?:codex\.|antigravity\.mcp_${puddingHostServer}_)(\w+)$`);
+const puddingHostToolNamePattern = new RegExp(String.raw`^mcp_${puddingHostServer}_(\w+)$`);
 
 function recordArg(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === "string") {
@@ -301,15 +301,18 @@ function hostToolKindForToolName(tool: unknown): "tools" | "call" | undefined {
 // Presentation only: this identifies transport records, never grants permission
 // or associates an ACP call with a particular business tool invocation.
 export function puddingHostToolKind(name: string | undefined, args?: unknown): "tools" | "call" | undefined {
-  const direct = hostToolKindForToolName(name?.match(puddingHostToolNamePattern)?.[1]);
+  if (name?.startsWith("codex.")) return hostToolKindForToolName(name.slice("codex.".length));
+  if (!name || !isACPTool(name)) return undefined;
+  const action = name.slice(name.indexOf(".") + 1);
+  const direct = hostToolKindForToolName(action.match(puddingHostToolNamePattern)?.[1]);
   if (direct) return direct;
-  if (name === "qoder-cn.mcp_call") {
+  if (action === "mcp_call") {
     const tool = recordArg(args)?.toolName;
     if (tool === "mcp__pudding_host__discover_tools") return "tools";
     if (tool === "mcp__pudding_host__run_tool") return "call";
     return undefined;
   }
-  if (name !== "antigravity.call_mcp_tool") return undefined;
+  if (action !== "call_mcp_tool") return undefined;
   const input = recordArg(args);
   if (typeof input?.ServerName !== "string" || !puddingHostServerPattern.test(input.ServerName)) return undefined;
   return hostToolKindForToolName(input.ToolName);
@@ -318,8 +321,8 @@ export function puddingHostToolKind(name: string | undefined, args?: unknown): "
 export function puddingHostToolArgs(name: string | undefined, args: unknown): Record<string, unknown> | undefined {
   const input = recordArg(args);
   if (!input) return undefined;
-  if (name === "qoder-cn.mcp_call") return recordArg(input.arguments);
-  return name === "antigravity.call_mcp_tool" ? recordArg(input.Arguments) : input;
+  if (name?.endsWith(".mcp_call")) return recordArg(input.arguments);
+  return name?.endsWith(".call_mcp_tool") ? recordArg(input.Arguments) : input;
 }
 
 export function toolIcon(name: string | undefined, args?: unknown): LucideIcon | typeof PluginIcon {
@@ -336,19 +339,9 @@ export function toolIcon(name: string | undefined, args?: unknown): LucideIcon |
   return Wrench;
 }
 
-export function isGenericACPTool(name: string, args?: unknown) {
-  return isACPTool(name) && !metadataFor(name) && !puddingHostToolKind(name, args);
-}
-
-// Only the transcript abbreviates native ACP titles. Approval prompts still
-// need their own display name, and the original call stays intact for details.
-export function genericACPToolPreview(name: string, args?: unknown) {
-  if (!isGenericACPTool(name, args)) return;
-  const text = name.slice(name.indexOf(".") + 1).trim().replace(/\s+/g, " ");
-  // Humanize simple identifiers without stripping command flags or path separators.
-  const preview = /^[\w ]+$/.test(text) ? text.replaceAll("_", " ") : text;
-  const chars = Array.from(preview);
-  return chars.length > 40 ? chars.slice(0, 37).join("") + "..." : preview;
+export function genericACPToolDisplay(name: string, args: unknown, toolKind?: string) {
+  if ((!toolKind && !isACPTool(name)) || metadataFor(name) || puddingHostToolKind(name, args)) return;
+  return acpOperationDisplay(toolKind, name);
 }
 
 export function toolDisplayName(name: string | undefined, fallback: string, t: Translate, args?: unknown) {

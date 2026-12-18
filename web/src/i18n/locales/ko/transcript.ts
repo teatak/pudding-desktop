@@ -57,6 +57,8 @@ export default {
   "transcript.toolPuddingCatalog": "도구 및 규칙 읽기",
   "transcript.toolPuddingCall": "Pudding 도구 호출",
   "transcript.toolAgentCall": "도구 호출",
+  "transcript.toolAgentSearch": "내용 검색",
+  "transcript.toolAgentSwitchMode": "모드 전환",
   "transcript.processMultipleTools": "여러 도구 호출",
   "transcript.toolBrowserDrag": "페이지에서 드래그",
   "transcript.errorRepeatedToolFailure": "도구 호출이 반복해서 실패합니다",

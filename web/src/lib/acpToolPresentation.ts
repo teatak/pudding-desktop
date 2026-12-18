@@ -1,10 +1,12 @@
 import {
-  BookOpen, BookOpenCheck, BotMessageSquare, Braces, Check, Clock3,
-  FileCheck, FilePenLine, Globe, Image, Keyboard, ListChecks,
+  ArrowLeftRight, BookOpen, BookOpenCheck, BotMessageSquare, Braces, Check, Clock3,
+  FileCheck, FilePenLine, Globe, Image, Keyboard, Lightbulb, ListChecks, MoveRight,
   ListTree, MessageSquareMore, MessageSquarePlus, MessagesSquare, NotebookPen, NotebookText, Plug, Search,
-  SearchCode, ShieldCheck, SquareTerminal, Target, Users,
+  SearchCode, ShieldCheck, SquareTerminal, Target, Trash2, Users, Wrench,
   type LucideIcon,
 } from "@/components/icons";
+import { diffLineLabels } from "@/components/diff/DiffLineCounts";
+import { pathBasename } from "./displayPath";
 
 const acpPrefix = /^(?:antigravity|qoder|qoder-cn|acp|acp_[a-z0-9]+)\./;
 
@@ -86,6 +88,31 @@ export const acpToolDisplayMetadata: Record<string, ACPToolDisplay> = {
   "codex.mcpToolCall": nativeTools.call_mcp_tool,
 };
 
+// ACP kinds are display hints. Keep the original tool identity, permission
+// handling and raw data independent of the compact transcript label.
+const fileFields = ["path", "file_path", "filePath", "Path", "AbsolutePath", "TargetFile", "targetFile", "File"];
+type ACPOperation = ACPToolDisplay & { kind: string };
+const operations: ACPOperation[] = [
+  { kind: "read", ...nativeTools.read_file, targetFields: fileFields },
+  { kind: "edit", ...nativeTools.edit_file, targetFields: fileFields },
+  { kind: "delete", icon: Trash2, nameKey: "transcript.toolFileDelete", targetFields: fileFields },
+  { kind: "move", icon: MoveRight, nameKey: "transcript.toolFileMove", targetFields: ["source", "from", "from_path", "oldPath", ...fileFields] },
+  { kind: "search", icon: SearchCode, nameKey: "transcript.toolAgentSearch", targetFields: ["query", "pattern", "Query", "Pattern"] },
+  { kind: "execute", ...nativeTools.run_command, targetFields: ["command", "cmd", "CommandLine", "commandLine"] },
+  { kind: "fetch", ...nativeTools.read_url_content, targetFields: ["url", "Url", "uri"] },
+  { kind: "think", icon: Lightbulb, nameKey: "transcript.thought" },
+  { kind: "switch_mode", icon: ArrowLeftRight, nameKey: "transcript.toolAgentSwitchMode", targetFields: ["mode", "modeId", "mode_id"] },
+  { kind: "mcp", ...nativeTools.call_mcp_tool, targetFields: ["toolName", "tool_name", "ToolName", "tool"] },
+];
+const operationByKind = new Map(operations.map(op => [op.kind, op]));
+const unknownOperation: ACPOperation = { kind: "other", icon: Wrench, nameKey: "transcript.toolAgentCall" };
+
+export function acpOperationDisplay(kind: string | undefined, name: string) {
+  const tool = name.slice(name.indexOf(".") + 1);
+  if ((!kind || kind === "other") && (tool === "mcp_call" || tool === "call_mcp_tool" || tool.startsWith("mcp__"))) kind = "mcp";
+  return operationByKind.get(kind ?? "") ?? unknownOperation;
+}
+
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
@@ -108,6 +135,59 @@ function compact(value: unknown, keepEnd = false) {
   const text = value.trim().replace(/\s+/g, " ");
   if (text.length <= 72) return text;
   return keepEnd ? `…${text.slice(-71)}` : `${text.slice(0, 71)}…`;
+}
+
+function firstField(input: Record<string, unknown> | undefined, fields: readonly string[] = []) {
+  for (const field of fields) {
+    const value = input?.[field];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+function fileTarget(path: string) {
+  return path.length > 40 ? pathBasename(path) : path;
+}
+
+export function acpOperationSummary(display: ACPOperation, name: string, args: unknown, result: unknown, t: (key: string) => string) {
+  const input = record(args);
+  const response = record(result);
+  const output = record(response?.rawOutput);
+  const title = name.slice(name.indexOf(".") + 1).trim().replace(/\s+/g, " ");
+  let target = firstField(input, display.targetFields);
+  let outcome = "";
+  if (display.kind === "other") {
+    // Humanize simple identifiers without stripping command flags or path separators.
+    const preview = /^[\w ]+$/.test(title) ? title.replaceAll("_", " ") : title;
+    const chars = Array.from(preview);
+    return chars.length > 40 ? chars.slice(0, 37).join("") + "..." : preview;
+  }
+  if (display.kind === "execute") {
+    const code = output?.exitCode ?? output?.exit_code;
+    if (typeof code === "number" && Number.isInteger(code) && code >= 0) {
+      outcome = t("transcript.codeExitCode").replace("{code}", String(code));
+    }
+  } else if (display.kind === "edit") {
+    if (!target && Array.isArray(response?.content)) {
+      target = firstField(record(response.content.find(item => record(item)?.type === "diff")), ["path"]);
+    }
+    const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) ? value : 0;
+    outcome = diffLineLabels(count(output?.additions), count(output?.deletions)).filter(Boolean).join(" ");
+  } else if (display.kind === "move") {
+    const to = firstField(input, ["destination", "to", "to_path", "newPath"]);
+    target = [target, to].filter(Boolean).map(fileTarget).join(" → ");
+  } else if (display.kind === "fetch") {
+    // Do not put URL credentials, signed query strings or fragments in the row.
+    const url = URL.parse(target || title);
+    return url && (url.protocol === "https:" || url.protocol === "http:") ? compact(url.host + url.pathname) : "";
+  } else if (display.kind === "mcp") {
+    target = (target || title).replace(/^mcp__[^\s]+?__/, "");
+  } else if (display.kind === "think") {
+    return "";
+  }
+  if (display.kind === "read" || display.kind === "edit" || display.kind === "delete") target = fileTarget(target);
+  const preview = target || (title === display.kind ? "" : title);
+  return [compact(preview), outcome].filter(Boolean).join(" · ");
 }
 
 export function markdownToolSummary(markdown: string) {

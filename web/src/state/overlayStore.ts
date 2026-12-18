@@ -71,6 +71,7 @@ export type AssistantOverlayPart =
       approval?: ToolApproval;
       callID: string;
       name?: string;
+      toolKind?: string;
       argsText: string;
       phase?: "streaming_args" | "running" | "ok" | "error";
       startedAt?: string;
@@ -310,6 +311,7 @@ function upsertToolPart(
     ...current,
     callID,
     name: event.name || current.name,
+    toolKind: event.toolKind ?? current.toolKind,
     phase,
     startedAt: phase === "running" ? current.startedAt ?? new Date().toISOString() : undefined,
     resultContent: outputEvent ? current.resultContent : event.content ?? current.resultContent,

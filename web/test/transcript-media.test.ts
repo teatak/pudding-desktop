@@ -738,6 +738,10 @@ for (const live of [false, true]) {
 test("puddingHostToolKind recognizes the shared host and both historical ID formats without matching external servers", () => {
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_discover_tools"), "tools");
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_host_run_tool"), "call");
+  assert.equal(puddingHostToolKind("acp_custom.mcp_pudding_host_discover_tools"), "tools");
+  assert.equal(puddingHostToolKind("acp_custom.mcp_pudding_host_run_tool"), "call");
+  assert.equal(puddingHostToolKind("acp_custom.mcp_third_party_run_tool"), undefined);
+  assert.equal(puddingHostToolKind("plugin.mcp_pudding_host_run_tool"), undefined);
   assert.equal(puddingHostToolKind("antigravity.mcp_pudding_run_tool"), undefined);
   assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding_host", ToolName: "discover_tools" }), "tools");
   assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding_host", ToolName: "run_tool" }), "call");
@@ -757,11 +761,11 @@ test("puddingHostToolKind recognizes the shared host and both historical ID form
   assert.equal(puddingHostToolKind("qoder-cn.mcp_call", { toolName: "mcp__pudding_host__shell" }), undefined);
 });
 
-for (const live of [false, true]) for (const name of ["antigravity.call_mcp_tool", "qoder-cn.mcp_call"]) {
+for (const live of [false, true]) for (const name of ["antigravity.call_mcp_tool", "qoder-cn.mcp_call", "acp_custom.mcp_call", "acp_custom.call_mcp_tool"]) {
   test(`${live ? "live" : "canonical"} ${name} host gateways merge and format like direct host tools while keeping third-party MCP calls`, () => {
     const gateway = (id: string, tool: string, args: object) => ({
       id, name, ok: true,
-      args: name === "qoder-cn.mcp_call"
+      args: name.endsWith(".mcp_call")
         ? { toolName: "mcp__pudding_host__" + tool, arguments: args }
         : { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: tool, Arguments: args },
     });
@@ -1220,6 +1224,81 @@ for (const live of [false, true]) {
     }
   });
 }
+
+test("ACP operation, target and result survive live updates, reconnect and history without changing tool identity", async (context) => {
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const { contentPart } = await server.ssrLoadModule("@/contracts/api");
+  const { turnToolEvent } = await server.ssrLoadModule("@/contracts/events");
+  const t = (key: string) => translate("transcript." + key, "en");
+  const cases = [
+    { kind: "read", args: { file_path: "/very/long/path/to/an/isolated/workspace/documents/notes.txt" }, label: "toolFileRead", target: "notes.txt" },
+    { kind: "search", args: { pattern: "acp_marker", path: "src" }, label: "toolAgentSearch", target: "acp_marker" },
+    { kind: "execute", args: { command: "wc -l demo.txt" }, label: "toolCommandRun", target: "wc -l demo.txt", output: { exit_code: 0 }, outcome: t("codeExitCode").replace("{code}", "0") },
+    { kind: "edit", args: { filePath: "src/page.ts" }, label: "toolFilePatch", target: "src/page.ts", output: { additions: 12, deletions: 3 }, outcome: "+12 −3" },
+    { kind: "delete", args: { path: "old.md" }, label: "toolFileDelete", target: "old.md" },
+    { kind: "move", args: { from: "old.md", to: "new.md" }, label: "toolFileMove", target: "old.md → new.md" },
+    { kind: "fetch", args: { url: "https://user:private@example.org/docs?token=private#private" }, label: "toolWebFetch", target: "example.org/docs" },
+    { kind: "think", args: {}, label: "thought", target: "" },
+    { kind: "switch_mode", args: { modeId: "plan" }, label: "toolAgentSwitchMode", target: "plan" },
+    { kind: "other", name: "acp_custom.mcp_call", args: { toolName: "mcp__docs__find_pages" }, label: "toolPluginMCP", target: "find_pages" },
+    { kind: "future_kind", args: { command: "private" }, label: "toolAgentCall", target: "native action" },
+  ];
+  for (const row of cases) {
+    const sessionID = "acp-session-" + row.kind, turnID = "acp-turn-" + row.kind, id = "acp:" + row.kind;
+    context.after(() => useOverlayStore.getState().clearSession(sessionID));
+    const name = row.name ?? "acp_custom.native_action";
+    const args = { ...row.args, description: "private" };
+    const event = { kind: "turn.tool", callID: id, name, sessionID, turnID };
+    const send = (data: object) => useOverlayStore.getState().applyEvent(turnToolEvent.parse({ ...event, ...data }));
+    const live = () => partsFromOverlay(useOverlayStore.getState().assistants[turnID], "", "executing_tool");
+    const label = t(row.label);
+    send({ phase: "running", toolKind: row.kind, argsText: "{}" });
+    send({ phase: "running", argsText: JSON.stringify(args) });
+    const running = render(live()).querySelector("summary")!.textContent!;
+    assert.ok(running.includes(row.label === "toolAgentCall" ? label : t("toolRunningName").replace("{name}", label)), row.kind);
+    assert.ok(running.includes(row.target) && !running.includes("private"), running);
+    const content = JSON.stringify({ sessionUpdate: "tool_call_update", status: "completed", rawOutput: row.output ?? "private" });
+    send({ phase: "ok", ok: true, content });
+    const use = contentPart.parse({ type: "tool_use", id, name, args, toolKind: row.kind });
+    const result = contentPart.parse({ type: "tool_result", id, name, content, ok: true });
+    const messages = [{ id: "reply", turnID, role: "assistant", parts: [use, result] }];
+    const joined = partsFromOverlay({ sessionID, turnID, status: "completed", text: "", parts: [
+      { type: "tool", callID: id, name, phase: "ok", resultContent: content, resultOk: true, argsText: "" },
+    ] }, "", undefined, messages);
+    for (const parts of [live(), partsFromMessages(messages), joined]) {
+      assert.equal(parts.length, 1);
+      assert.equal(parts[0].name, name);
+      const text = render(parts).querySelector("summary")!.textContent!;
+      assert.ok(text.includes(label) && text.includes(row.target), row.kind + " " + text);
+      if (row.outcome) assert.ok(text.includes(row.outcome), text);
+      assert.ok(!render(parts, true, false).textContent?.includes("private"));
+      assert.ok(render(parts, true, true).textContent?.includes("private"));
+    }
+  }
+});
+
+test("ACP history uses explicit update kinds only, preserves cancellation and keeps special tools intact", () => {
+  const t = (key: string) => translate("transcript." + key, "en");
+  const id = "acp:cmd", name = "acp_any.action";
+  const args = { command: "go test ./..." };
+  const legacy = (content: object) => partsFromMessages([{ id: "msg", turnID: "t", role: "assistant", parts: [
+    { type: "tool_use", id, name, args }, { type: "tool_result", id, name, content: JSON.stringify(content), ok: false },
+  ] }]);
+  const failed = legacy({ sessionUpdate: "tool_call_update", kind: "execute", rawOutput: { exitCode: 2 } });
+  const text = render(failed).textContent!;
+  for (const value of [t("toolCommandRun"), args.command, t("toolFailed"), t("codeExitCode").replace("{code}", "2")]) assert.ok(text.includes(value));
+  assert.ok(render(legacy({ kind: "execute" })).textContent?.includes(t("toolAgentCall")));
+  const cancelled = { type: "tool_use", name, id, args, toolKind: "execute", phase: "error", resultOk: false, summaryKind: "cancelled" };
+  for (const parts of [[cancelled], [{ type: "thought", text: "test" }, cancelled]]) {
+    const title = render(parts).querySelector("summary")!.textContent!;
+    assert.ok(title.includes(t("toolCommandRun")) && title.includes(t("codeCancelled")), title);
+    assert.ok(!title.includes(t("toolFailed")) && !title.includes(t("processHasErrors")));
+  }
+  const special = { type: "tool_use", name: "antigravity.manage_task", toolKind: "edit", args: { TaskId: "task-42" }, resultOk: true };
+  assert.ok(render([special]).textContent?.includes(t("toolAgentTask")));
+  const grouped = render([special, ...failed]).querySelector("summary")!.textContent!;
+  assert.ok(grouped.includes(t("toolCommandRun")) && grouped.includes(t("toolAgentTask")) && grouped.includes(t("processHasErrors")));
+});
 
 test("generic ACP tool rows shorten the preview, preserve details and group only unadapted calls", () => {
   const t = (key: string) => translate(key, "en");

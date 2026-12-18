@@ -57,6 +57,8 @@ export default {
   "transcript.toolPuddingCatalog": "读取工具与规则",
   "transcript.toolPuddingCall": "调用 Pudding 工具",
   "transcript.toolAgentCall": "调用工具",
+  "transcript.toolAgentSearch": "搜索内容",
+  "transcript.toolAgentSwitchMode": "切换模式",
   "transcript.processMultipleTools": "调用多个工具",
   "transcript.toolBrowserDrag": "拖拽网页",
   "transcript.errorRepeatedToolFailure": "工具调用重复失败",

@@ -141,6 +141,7 @@ export type TurnPartVM =
       liveStdout?: string;
       mcpCall?: Extract<TurnPartVM, { type: "tool_use" }>;
       name?: string;
+      toolKind?: string;
       phase?: "streaming_args" | "running" | "ok" | "error";
       startedAt?: string;
       resultContent?: string;

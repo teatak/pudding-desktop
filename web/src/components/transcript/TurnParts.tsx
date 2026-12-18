@@ -71,8 +71,8 @@ import { AntigravityWarningRow, parseAntigravityWarning } from "./TurnErrorRow";
 import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
-import { currentDisplayToolName, genericACPToolPreview, isGenericACPTool, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
-import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPQuestion, isACPTool, markdownToolSummary } from "@/lib/acpToolPresentation";
+import { currentDisplayToolName, genericACPToolDisplay, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
+import { acpOperationSummary, acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPQuestion, isACPTool, markdownToolSummary } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
 
@@ -569,8 +569,12 @@ function DesktopAppActivityIcon({ appID }: { appID: string }) {
   );
 }
 
+function acpOperation(part: Extract<TurnPartVM, { type: "tool_use" }>) {
+  return genericACPToolDisplay(part.name || part.resultName || "", part.argsText || part.args, part.toolKind);
+}
+
 function toolPartIcon(part: Extract<TurnPartVM, { type: "tool_use" }>): TranscriptIcon {
-  return toolIcon(part.name || part.resultName, part.argsText || part.args);
+  return acpOperation(part)?.icon ?? toolIcon(part.name || part.resultName, part.argsText || part.args);
 }
 
 const computerTargetToolNames = new Set([
@@ -699,11 +703,10 @@ export function partsFromOverlay(
   activePhaseName: TurnPhaseState["phase"] | undefined,
   messages: Message[] = [],
 ): TurnPartVM[] {
-  // Direct tool executions were already committed before their live event.
-  // Older daemons omitted argsText from that event; restore only the input of
-  // the same call ID, without replacing the live phase or result.
-  const savedArgs = new Map(messages.flatMap((message) => message.parts.flatMap((part) =>
-    part.type === "tool_use" ? [[part.id, part.args] as const] : [],
+  // A client joining mid-call can miss its initial snapshot. Supplement only
+  // the matching call, without replacing the live phase or result.
+  const savedTools = new Map(messages.flatMap((message) => message.parts.flatMap((part) =>
+    part.type === "tool_use" ? [[part.id, part] as const] : [],
   )));
   const overlayParts = orderedOverlayParts(overlay);
   const lastThoughtIndex = findLastOverlayPartIndex(overlayParts, "thought");
@@ -740,6 +743,7 @@ export function partsFromOverlay(
           }];
         }
         const pending = approvals.get(part.callID);
+        const saved = savedTools.get(part.callID);
         const unblocked = !pending || pending.status === "approved";
         // Core keeps this call open for the executor's receipt. Show the plan
         // immediately and leave activity and elapsed time to the actual work.
@@ -753,8 +757,9 @@ export function partsFromOverlay(
             active,
             carriesTurnActivity,
             attachments: part.attachments,
-            args: savedArgs.get(part.callID),
+            args: saved?.args,
             argsText: part.argsText,
+            toolKind: part.toolKind ?? saved?.toolKind,
             id: part.callID,
             approval: part.approval ?? (pending ? {
               source: "user",
@@ -791,7 +796,7 @@ function partFromContentPart(part: ContentPart): TurnPartVM | null {
     case "thought":
       return { type: "thought", text: part.text };
     case "tool_use":
-      return { type: "tool_use", args: part.args, id: part.id, name: part.name };
+      return { type: "tool_use", args: part.args, id: part.id, name: part.name, toolKind: part.toolKind };
     case "tool_result":
       return {
         attachments: part.attachments,
@@ -942,6 +947,15 @@ function legacyHandoffKind(part: Extract<TurnPartVM, { type: "tool_use" }>) {
   if (receipt.summary.startsWith("Verification needs successful checks or post-edit reads. Executor reported: ")) return "handoff_unverified";
 }
 
+// Older histories sometimes have the category only in the last native update.
+// Leave an untyped call alone if all we have is its free-form title.
+function legacyACPToolKind(part: Extract<TurnPartVM, { type: "tool_use" }>) {
+  if (!isACPTool(part.name || part.resultName || "") || !part.resultContent?.includes('"kind"')) return;
+  const update = asPlainRecord(normalizeRawToolValue(part.resultContent));
+  if ((update?.sessionUpdate === "tool_call" || update?.sessionUpdate === "tool_call_update") &&
+    typeof update.kind === "string" && update.kind) return update.kind;
+}
+
 function prepareTranscriptParts(parts: TurnPartVM[], completed: boolean) {
   let textIndex = 0;
   let attachmentIndex = 0;
@@ -960,6 +974,7 @@ function prepareTranscriptParts(parts: TurnPartVM[], completed: boolean) {
         return { ...part, key: `approval:${part.approvalID}` };
       case "tool_use":
         return { ...part, key: part.key ?? (part.id ? `tool:${part.id}` : `tool:${toolIndex++}`),
+          toolKind: part.toolKind ?? legacyACPToolKind(part),
           summaryKind: completed && legacyQuestionWasShown(part, index, parts) ? "question_asked" : part.summaryKind || legacyHandoffKind(part) };
       case "tool_result":
         return { ...part, key: part.id ? `tool-result:${part.id}` : `tool-result:${resultIndex++}` };
@@ -1218,7 +1233,7 @@ function processCompactTitle(
   if (activePart?.type === "tool_use") {
     const result = formatToolResult(activePart.resultContent);
     const title = toolTitle(activePart, result, elapsed, t);
-    return { active: true, failed: false, label: title.label, summary: title.genericACP ? "" : title.summary };
+    return { active: true, failed: false, label: title.label, summary: title.unknownACP ? "" : title.summary };
   }
 
   const failed = statusParts.some((part) => part.type === "tool_use" && toolFailed(part));
@@ -1375,8 +1390,10 @@ type ProcessToolGroup = {
 
 function processToolGroup(tool: Extract<TurnPartVM, { type: "tool_use" }>, t: (key: string) => string): ProcessToolGroup {
   const name = tool.name || tool.resultName || "";
-  if (isGenericACPTool(name, tool.argsText || tool.args)) {
-    return { key: "transcript.toolAgentCall", i18nKey: "transcript.toolAgentCall" };
+  const operation = acpOperation(tool);
+  if (operation) {
+    const key = operation.nameKey;
+    return { key: operation.kind === "other" ? key : `tool:${t(key)}`, i18nKey: key };
   }
   const fallbackName = toolDisplayName(name, t("transcript.tool"), t, tool.argsText || tool.args);
   const known: Record<string, string> = {
@@ -2271,12 +2288,19 @@ function toolTitle(
   markdown?: string,
 ) {
   const name = part.name || part.resultName || "";
-  const preview = genericACPToolPreview(name, part.argsText || part.args);
-  if (preview !== undefined) {
+  const operation = acpOperation(part);
+  if (operation) {
+    const unknownACP = operation.kind === "other";
+    const label = t(operation.nameKey);
+    const target = acpOperationSummary(operation, name, normalizeRawToolValue(part.argsText || part.args), result?.value, t);
     const status = acpToolCancelled(part) ? t("transcript.codeCancelled")
       : toolFailed(part) ? t("transcript.toolFailed")
       : part.phase === "running" ? elapsed : "";
-    return { label: t("transcript.toolAgentCall"), summary: [status, preview].filter(Boolean).join(" · "), genericACP: true };
+    return {
+      label: !unknownACP && part.phase === "running" ? t("transcript.toolRunningName").replace("{name}", label) : label,
+      summary: [status, target].filter(Boolean).join(" · "),
+      genericACP: true, unknownACP,
+    };
   }
   const baseTitle = toolDisplayName(name, t("transcript.tool"), t, part.argsText || part.args);
   if (part.phase === "streaming_args") {
@@ -2516,7 +2540,8 @@ function toolMissingPath(part: Extract<TurnPartVM, { type: "tool_use" }>) {
 }
 
 function acpToolCancelled(part: Extract<TurnPartVM, { type: "tool_use" }>): boolean {
-  return Boolean(part.mcpCall && part.resultOk !== false && part.phase !== "error" && acpToolCancelled(part.mcpCall)) || /^(antigravity|codex)\./.test(part.name || part.resultName || "") &&
+  const name = part.name || part.resultName || "";
+  return Boolean(part.mcpCall && part.resultOk !== false && part.phase !== "error" && acpToolCancelled(part.mcpCall)) || (isACPTool(name) || name.startsWith("codex.") || Boolean(part.toolKind)) &&
     (part.summaryKind === "cancelled" || part.resultContent === "cancelled");
 }
 
