@@ -31,16 +31,28 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
   })()`);
   const settled = () => waitFor(() => js(`document.querySelector('.pudding-workspace-stage')?.dataset.transition === 'idle' && !document.querySelector('[data-sidebar-animating]')`), 'workspace settled');
   const resetSplit = async () => {
-    const point = await js(`(() => {
+    const zoom = window.webContents.getZoomFactor();
+    // Changing the window from overlay to docked can still move the divider
+    // after the workspace reports its new presentation.
+    let target;
+    await waitFor(async () => {
+      const next = await js(`(() => {
+        const handle = document.querySelector(${q(divider)});
+        if (!handle || handle.getAttribute('aria-disabled') === 'true') return null;
+        const r = handle.getBoundingClientRect();
+        const x = Math.round((r.x + r.width / 2) * ${zoom});
+        const y = Math.floor((r.y + r.height / 2) * ${zoom});
+        return handle.contains(document.elementFromPoint(x / ${zoom}, y / ${zoom})) ? {x, y} : null;
+      })()`);
+      const stable = next && target?.x === next.x && target.y === next.y;
+      target = next;
+      return stable;
+    }, 'split divider stable and clickable');
+    await js(`(() => {
       const handle = document.querySelector(${q(divider)});
-      const r = handle.getBoundingClientRect();
       window.__splitClickHit = null;
       document.addEventListener('click', event => { window.__splitClickHit = handle.contains(event.target); }, { once: true, capture: true });
-      return {x:r.x+r.width/2,y:r.y+r.height/2};
     })()`);
-    const zoom = window.webContents.getZoomFactor();
-    // Rounding the center of the 1px divider can hit the lower pane's header.
-    const target = {x:Math.round(point.x*zoom),y:Math.floor(point.y*zoom)};
     window.webContents.sendInputEvent({type:'mouseMove', ...target});
     for (const clickCount of [1, 2]) {
       window.webContents.sendInputEvent({type:'mouseDown',...target,button:'left',clickCount});

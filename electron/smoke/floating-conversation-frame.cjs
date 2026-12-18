@@ -11,11 +11,13 @@ module.exports = async ({ js, click, waitFor, check, screenshot, window, root, n
     if (expected === 'compact') await waitFor(() => js(`!Array.from(document.querySelector(${q(root)}).querySelectorAll('[data-studio-conversation-history]')).some(el=>!el.hidden)`), 'compact history finished');
   };
   const action = type => type === "history" ? `${root} [data-studio-history-toggle]` : `${root} [data-studio-conversation-action="${type}"]`;
+  const readyHeader = async () => {
+    await js(`(()=>{const p=document.querySelector(${q(root)});if(p.querySelector('header').dataset.visible==='false'){const el=p.querySelector('textarea');el.focus({preventScroll:true});el.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));}})()`);
+    await waitFor(() => js(`document.querySelector(${q(root)}).querySelector('header').dataset.visible === 'true'`), 'floating header visible');
+    await js(`Promise.all(document.querySelector(${q(root)}).getAnimations({subtree:true}).map(a=>a.finished))`);
+  };
   const clickAction = async type => {
-    if (type === 'history') {
-      await js(`(()=>{const p=document.querySelector(${q(root)});if(p.querySelector('header').dataset.visible==='false'){const el=p.querySelector('textarea');el.focus({preventScroll:true});el.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));}})()`);
-      await js(`Promise.all(document.querySelector(${q(root)}).getAnimations({subtree:true}).map(a=>a.finished))`);
-    }
+    if (type === 'history') await readyHeader();
     await click(action(type));
   };
   const drag = async (selector, dx, dy) => {
@@ -63,7 +65,7 @@ module.exports = async ({ js, click, waitFor, check, screenshot, window, root, n
   await js('delete window.__frameBottoms;delete window.__frameRecording');
   // Compact chrome intentionally hides when focus leaves the input.
   await click(`${root} textarea`);
-  await js(`Promise.all(document.querySelector(${q(root)}).getAnimations({subtree:true}).map(animation=>animation.finished))`);
+  await readyHeader();
   const before = await rect(root);
   await drag(`${root} [data-studio-drag-handle]`, -50, -40);
   const moved = await rect(root);

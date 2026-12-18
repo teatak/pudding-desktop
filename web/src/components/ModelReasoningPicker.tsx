@@ -735,7 +735,7 @@ export function ModelReasoningPicker({
         ref={contentRef}
         align="end"
         className={cn(
-          "max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0",
+          "max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 motion-reduce:animate-none!",
           !showSlider && "sm:w-80",
         )}
         collisionPadding={8}
