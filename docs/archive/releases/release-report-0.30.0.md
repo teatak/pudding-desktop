@@ -1,6 +1,6 @@
 # Pudding 0.30.0
 
-This release follows 0.29.2 and includes Desktop changes through `d4441d34` and Core `9da60a45`. The database remains at schema version 80.
+This release follows 0.29.2 and includes Desktop changes through `891b84d3` and Core `9da60a45`. The database remains at schema version 80.
 
 ## Release Notes
 
@@ -17,6 +17,8 @@ This release follows 0.29.2 and includes Desktop changes through `d4441d34` and 
 
 ### Resume work across panes and widgets
 
+- In focus mode the sidebar collapses automatically only when the window is narrower than 720 pixels. Your manual preference is preserved when you leave focus mode.
+- With reduced motion enabled, the model picker opens without an animation.
 - Split conversations reopen at the saved ratio. Double-click the divider to restore equal panes.
 - Widgets can notify an agent while a question is waiting for your answer. If delivery fails, the desktop app shows which agent missed the request.
 
