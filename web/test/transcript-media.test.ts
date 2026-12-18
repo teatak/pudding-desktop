@@ -981,6 +981,22 @@ test("tool approval details preserve the review and user override in live and sa
     assert.equal(manual.getAttribute("aria-description"), t("approved"));
     const [denied] = await show(saved({ source: "user", status: "denied" }));
     assert.equal(denied.getAttribute("aria-description"), t("denied"));
+    for (const [source, reason, label] of [["rule", "safe_read", "ruleApproved"], ["user", "outside_scope", "approved"]]) {
+      const [badge] = await show(saved({ source, status: "approved", reason }));
+      assert.ok(badge.getAttribute("aria-description")?.includes(t(label)));
+      await act(async () => badge.click());
+      assert.ok(document.querySelector('[role="dialog"]')?.textContent?.includes(t("policy." + reason)));
+      await act(async () => badge.click());
+    }
+    useOverlayStore.getState().clearSession(sessionID);
+    const native = { turnID: "native-turn", callID: "acp:native" };
+    useOverlayStore.getState().applyEvent({ ...event, ...native, name: "acp.execute", phase: "running", argsText: JSON.stringify(args) });
+    useOverlayStore.getState().applyEvent({ ...prompt, ...native, approvalID: "acp", kind: "approval.requested",
+      approvalKind: "agent_permission", payload: { approvalReason: "no_reviewer" } });
+    const nativeParts = partsFromOverlay(useOverlayStore.getState().assistants[native.turnID], "", "awaiting_approval");
+    const [nativePending] = await show(nativeParts);
+    assert.ok(nativePending);
+    assert.ok(nativePending.getAttribute("aria-description")?.includes(t("policy.no_reviewer")));
   } finally {
     await act(async () => root.unmount());
     client.clear();

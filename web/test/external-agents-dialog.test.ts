@@ -133,6 +133,45 @@ test("standard ACP uses the existing approval modes and requires a separate AI r
   }
 });
 
+test("changing a generic ACP reviewer updates only the current session", async context => {
+  const { SessionApprovalPicker } = await server.ssrLoadModule("/src/components/ProjectComposerControls.tsx");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const session = {
+    id: "first", title: "", provider: "local_agent:acp_fixture", model: "auto", activeMode: "chat", modeLease: "none",
+    pinned: false, pinnedOrder: 0, createdAt: "", updatedAt: "", lastActivityAt: "", running: false,
+    backgroundProcessCount: 0, approvalMode: "auto", approvalModel: { enabled: true },
+  };
+  const other = { ...session, id: "second", approvalModel: undefined };
+  client.setQueryData(queryKeys.sessions(), { sessions: [session, other] });
+  client.setQueryData(queryKeys.providers(), { providers: [{ id: "api", displayName: "API", models: [{ id: "reviewer" }] }] });
+  const requests: unknown[] = [];
+  context.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
+    const patch = JSON.parse(String(init.body));
+    requests.push([init.method, new URL(url, "http://localhost").pathname, patch]);
+    return Response.json({ ...session, ...patch });
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const render = (current: unknown) => act(() => root.render(createElement(QueryClientProvider, { client },
+    createElement(AppTooltipProvider, null, createElement(SessionApprovalPicker, { token: "", session: current })))));
+  try {
+    await render(session);
+    await act(() => host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("composer.projectApproval")}:"]`)!.click());
+    await act(() => document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.aiApproval")}"]`)!.click());
+    await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
+    const reviewer = { enabled: true, provider: "api", model: "reviewer" };
+    assert.deepEqual(requests, [["PATCH", "/sessions/first", { approvalModel: reviewer }]]);
+    assert.deepEqual(client.getQueryData(queryKeys.sessions()), { sessions: [{ ...session, approvalModel: reviewer }, other] });
+    await render(other);
+    assert.equal(document.querySelector('[role="switch"]')?.getAttribute("aria-checked"), "false");
+    assert.equal(document.querySelector('[role="option"]'), null);
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    client.clear();
+  }
+});
+
 test("approval mode and background process controls stay active while idle-masked and during external execution", async () => {
   const { ExternalAgentComposerShell, useExternalAgentComposerMask } = await server.ssrLoadModule("/src/components/ExternalAgentComposerShell.tsx");
   const { ComposerToolbar } = await server.ssrLoadModule("/src/components/ComposerToolbar.tsx");

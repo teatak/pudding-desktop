@@ -47,7 +47,7 @@ export default {
   "picker.acpInstall": "Install {agent} CLI",
   "composer.acpApproval.scope": "Applies to Pudding tools and permission requests from {agent}. Actions the agent allows on its own are unaffected.",
   "composer.acpApproval.ask": "You confirm native operations when the agent asks.",
-  "composer.acpApproval.auto": "Select a reviewer for commands and file access. You decide if the model does not approve.",
+  "composer.acpApproval.auto": "Verified file reads in authorized folders are allowed automatically. AI can review other actions and ask you when needed.",
   "composer.acpApproval.full": "Pudding commands bypass the sandbox. Allow recognized agent commands and file access once. Ask for other requests.",
   "composer.acpApproval.selectReviewer": "Choose a reviewer or confirm requests yourself",
   "provider.models": "Models",

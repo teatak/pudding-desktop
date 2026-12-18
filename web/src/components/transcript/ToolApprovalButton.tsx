@@ -10,7 +10,9 @@ export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
   const { review, source, status } = approval;
   const passed = review ? review.decision === "allow" : status === "approved";
   const reason = review?.decision === "ask" || review?.decision === "deny" ? review.reason?.trim() : undefined;
-  const outcome = source === "model" ? t("transcript.audit.modelApproved") : t(`transcript.audit.${status}`);
+  const policyReason = approval.reason && t(`transcript.audit.policy.${approval.reason}`);
+  const outcome = source === "rule" ? t("transcript.audit.ruleApproved")
+    : source === "model" ? t("transcript.audit.modelApproved") : t(`transcript.audit.${status}`);
   const label = t("transcript.audit.title");
   const number = (amount: number) => amount.toLocaleString(locale, { maximumSignificantDigits: 10 });
   return (
@@ -22,7 +24,7 @@ export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
           size="icon-xs"
           className="size-5 rounded-md hover:bg-interactive-hover data-[state=open]:bg-interactive-selected"
           aria-label={label}
-          aria-description={review ? [t(`transcript.audit.${review.decision}`), outcome].join(" · ") : outcome}
+          aria-description={[review && t(`transcript.audit.${review.decision}`), outcome, policyReason].filter(Boolean).join(" · ")}
         >
           {passed ? (
             <ShieldCheck aria-hidden="true" className="size-3.5 text-success" />
@@ -38,6 +40,7 @@ export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
         className="max-h-(--radix-popover-content-available-height) w-fit min-w-48 max-w-[min(21rem,90vw)] gap-2 overflow-y-auto overscroll-contain p-3 text-xs"
       >
         <p className="font-medium text-foreground">{outcome}</p>
+        {policyReason && <p className="border-t pt-2 leading-relaxed text-muted-foreground">{policyReason}</p>}
         {review ? (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 border-t border-border pt-2 text-muted-foreground [&_dd]:text-right [&_dd]:tabular-nums [&_dd]:text-foreground">
             <dt>{t("transcript.audit.model")}</dt>

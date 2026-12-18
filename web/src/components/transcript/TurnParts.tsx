@@ -759,6 +759,7 @@ export function partsFromOverlay(
             approval: part.approval ?? (pending ? {
               source: "user",
               status: pending.status ?? "pending",
+              reason: toolApproval.shape.reason.safeParse(asPlainRecord(pending.payload)?.approvalReason).data,
               review: toolApproval.shape.review.safeParse(asPlainRecord(pending.payload)?.modelReview).data,
             } : undefined),
             turnID: overlay.turnID,

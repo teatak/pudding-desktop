@@ -47,7 +47,7 @@ export default {
   "picker.acpInstall": "{agent} CLI installieren",
   "composer.acpApproval.scope": "Gilt für Pudding-Werkzeuge und Anfragen von {agent}. Eigene Freigaben des Agenten bleiben unverändert.",
   "composer.acpApproval.ask": "Du bestätigst die Anfragen des Agenten.",
-  "composer.acpApproval.auto": "Wähle ein Modell für Befehle und Dateizugriffe. Ohne Freigabe entscheidest du.",
+  "composer.acpApproval.auto": "Geprüfte Lesezugriffe auf Dateien in freigegebenen Ordnern werden automatisch erlaubt. Die KI kann andere Aktionen prüfen und bei Bedarf nachfragen.",
   "composer.acpApproval.full": "Pudding-Befehle umgehen die Sandbox. Erkannte Agentenbefehle und Dateizugriffe einmal erlauben, sonst nachfragen.",
   "composer.acpApproval.selectReviewer": "Prüfmodell wählen oder selbst bestätigen",
   "provider.models": "Modelle",

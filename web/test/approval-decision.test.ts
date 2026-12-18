@@ -344,6 +344,18 @@ for (const action of ["approve", "deny"] as const) test(`ACP permission ${action
   } finally { await ui.cleanup(); }
 });
 
+test("native ACP prompts explain why approval stayed manual alongside the actual command", async () => {
+  const ui = await panel("agent", async () => assert.fail("prompt must wait for a decision"), "zh-CN", false, {
+    source: "Custom CLI", approvalReason: "no_reviewer",
+    toolCall: { kind: "execute", rawInput: { command: "echo fixture" } },
+    options: [{ optionId: "once", name: "Allow", kind: "allow_once" }, { optionId: "reject", name: "Reject", kind: "reject_once" }],
+  });
+  try {
+    assert.ok(document.querySelector("[data-approval-panel]")?.textContent?.includes(translate("transcript.audit.policy.no_reviewer", "zh-CN")));
+    assert.ok(document.querySelector("[data-approval-command]")?.textContent?.includes("echo fixture"));
+  } finally { await ui.cleanup(); }
+});
+
 test("command approval merges command and full non-truncated paths into one container", async () => {
   const longPath = "/Users/developer/workspace/github.com/teatak/pudding-desktop/.codex-tmp/acp-permissions/workspace";
   const ui = await panel("tool", async () => Response.json({ status: "approved", session: approvedSession }), "zh-CN", false, {

@@ -41,7 +41,8 @@ export function ContextUsageRing({ token, sessionID }: ContextUsageRingProps) {
   const contextTokens = usage?.contextUsedTokens !== undefined ? usage.contextUsedTokens
     : usage && !hasEstimate && (usage.contextWindow > 0 || usage.contextEstimatedTokens > 0) ? usage.contextEstimatedTokens : null;
   const contextPercent = usage && contextTokens !== null && usage.contextWindow > 0
-    ? Math.min(100, (contextTokens / usage.contextWindow) * 100) : null;
+    ? Math.min(100, (contextTokens / usage.contextWindow) * 100)
+    : usage?.contextUsageRatio != null ? usage.contextUsageRatio * 100 : null;
   const tone = (contextPercent ?? 0) >= 95 ? "danger" : (contextPercent ?? 0) >= 80 ? "warning" : "ok";
 
   return (
@@ -102,6 +103,8 @@ function UsagePanel({
     outputReasoningTokens: usage.lastOutputReasoningTokens,
   } : usage.lastTurnUsage;
   const lastTotal = last ? inputTokens(last) + outputTokens(last) : null;
+  // Some agents report occupancy alone and return placeholder zero totals.
+  const ratioOnly = usage.contextUsageRatio != null && contextTokens === null && usage.contextWindow === 0;
   const lastLabel = usage.lastTurnUsage !== undefined ? "usage.lastTurnTotal"
     : usage.lastUsageScope ? lastUsageLabels[usage.lastUsageScope] : "usage.lastReported";
   const compactPercent =
@@ -113,7 +116,14 @@ function UsagePanel({
     <div>
       <div className="space-y-2 px-3 py-2.5">
         <SectionHeader>{t("usage.contextWindow")}</SectionHeader>
-        {contextTokens !== null || usage.contextWindow > 0 ? (
+        {ratioOnly && contextPercent !== null ? (
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="font-medium text-muted-foreground">{t("usage.contextUsed")}</span>
+            <span className="text-base font-semibold tabular-nums">
+              {contextPercent > 0 && contextPercent < 0.1 ? "<0.1" : formatNumber(contextPercent, locale, 1)}%
+            </span>
+          </div>
+        ) : contextTokens !== null || usage.contextWindow > 0 ? (
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
             <div className="flex min-w-0 items-baseline gap-1.5">
               <span className="shrink-0 text-xs font-medium text-muted-foreground">{t("usage.contextUsed")}</span>
@@ -182,9 +192,11 @@ function UsagePanel({
       {usage.lastTurnRoleUsage?.length ? (
         usage.lastTurnRoleUsage.map(role => <RoleUsageSection key={role.role} turnTotal={lastTotal} usage={role} />)
       ) : (
-        <UsageSection label={t(lastLabel)} tokens={last} />
+        <UsageSection label={t(lastLabel)} tokens={ratioOnly && !lastTotal ? null : last}
+          notReportedLabel={ratioOnly ? t("usage.modelNotReported") : undefined} />
       )}
-      <UsageSection label={t("usage.sessionCumulative")} tokens={{
+      <UsageSection label={t("usage.sessionCumulative")} notReportedLabel={t("usage.modelNotReported")}
+        tokens={ratioOnly && !usage.cumulativeTotalTokens ? null : {
         inputUncachedTokens: usage.cumulativeInputUncachedTokens,
         inputCachedTokens: usage.cumulativeInputCachedTokens,
         cacheCreationTokens: usage.cumulativeCacheCreationTokens,

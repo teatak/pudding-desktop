@@ -47,7 +47,7 @@ export default {
   "picker.acpInstall": "{agent} CLI をインストール",
   "composer.acpApproval.scope": "Pudding ツールと {agent} からの権限リクエストに適用されます。エージェント自身が許可した操作には影響しません。",
   "composer.acpApproval.ask": "エージェントから要求された操作を自分で確認します。",
-  "composer.acpApproval.auto": "コマンドとファイル操作の審査モデルを選びます。承認されない場合は確認を求めます。",
+  "composer.acpApproval.auto": "許可されたフォルダー内で確認できたファイルの読み取りは自動で許可します。その他の操作は AI が審査し、必要に応じて確認を求めます。",
   "composer.acpApproval.full": "Pudding のコマンドはサンドボックス外で実行されます。識別できるエージェントのコマンドとファイル操作は今回のみ許可し、他は確認を求めます。",
   "composer.acpApproval.selectReviewer": "審査モデルを選ぶか、自分で確認します",
   "provider.models": "モデル",

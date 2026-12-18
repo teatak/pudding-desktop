@@ -141,6 +141,27 @@ async function checkExactTokens(container: Element, formatted: string, value: nu
   assert.equal(document.querySelector('[role="tooltip"]'), null);
 }
 
+for (const ratio of [0, 0.122395]) {
+  test(`agent occupancy ${ratio} displays without fabricated capacity or token totals`, async t => {
+    t.mock.method(globalThis, "fetch", async () => Response.json({
+      ...reported, contextSource: "agent", contextUsedTokens: null, contextWindow: 0, contextEstimatedTokens: 0,
+      contextUsageRatio: ratio, lastTurnUsage: zero, cumulativeInputUncachedTokens: 0, cumulativeInputCachedTokens: 0,
+      cumulativeOutputContentTokens: 0, cumulativeOutputReasoningTokens: 0, cumulativeTotalTokens: 0,
+      cumulativeInputTokens: 0, cumulativeOutputTokens: 0,
+    }));
+    const { panel } = await openUsagePanel(t);
+    assert.equal(panel.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow"), String(ratio * 100));
+    assert.ok(displayedText(panel)?.includes(ratio ? "12.2%" : "0%"));
+    assert.ok(!displayedText(panel)?.includes(translate("usage.unavailable")));
+    assert.ok(!displayedText(panel)?.includes(" / "));
+    for (const label of ["usage.lastTurnTotal", "usage.sessionCumulative"]) {
+      const section = usageSection(panel, translate(label));
+      assert.ok(section.textContent?.includes(translate("usage.modelNotReported")));
+      assert.equal(section.querySelector("button"), null);
+    }
+  });
+}
+
 for (const [scenario, payload, estimate, heading, total, context = "reported"] of [
   ["Antigravity", { ...reported, contextSource: "agent", contextUsedTokens: 194000, lastUsageScope: "turn", lastTurnUsage: turn }, false, "usage.lastTurnTotal", "37K"],
   ["Codex", { ...reported, contextSource: "agent", contextUsedTokens: 194000, lastUsageScope: "request", lastTurnUsage: turn }, false, "usage.lastTurnTotal", "37K"],

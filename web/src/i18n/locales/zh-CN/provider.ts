@@ -47,7 +47,7 @@ export default {
   "picker.acpInstall": "安装 {agent} CLI",
   "composer.acpApproval.scope": "适用于 Pudding 工具和 {agent} 发来的授权请求。Agent 自行放行的操作不受影响。",
   "composer.acpApproval.ask": "由你确认 Agent 发来的原生操作请求。",
-  "composer.acpApproval.auto": "选择审批模型审核命令和文件读写，未通过时询问你。",
+  "composer.acpApproval.auto": "自动允许授权目录内可核实的文件读取。其他操作可由 AI 审核，无法批准时询问你。",
   "composer.acpApproval.full": "Pudding 命令绕过沙箱。可识别的 Agent 命令和文件读写仅放行本次，其他请求仍询问。",
   "composer.acpApproval.selectReviewer": "请选择审批模型，未选择时由你确认",
   "provider.models": "模型",

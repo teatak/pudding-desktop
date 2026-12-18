@@ -15,6 +15,7 @@ import { DiffLineCounts } from "@/components/diff/DiffLineCounts";
 import { MarkdownCodeBlock } from "@/components/transcript/TurnParts";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toolApproval } from "@/contracts/api";
 import { useDesktopApplicationIdentity } from "@/hooks/useDesktopApplicationIdentity";
 import { useApprovalDiagnostics } from "@/hooks/useApprovalDiagnostics";
 import { useI18n } from "@/i18n";
@@ -371,6 +372,9 @@ export function ComposerApprovalBar({
         {!isComputerAppApproval && approvalReason ? <div className="text-sm leading-5 text-foreground/85">{approvalReason}</div> : null}
         {agentPermission ? (
           <>
+            {agentPermission.policyReason && (
+              <p className="text-xs text-muted-foreground">{t(`transcript.audit.policy.${agentPermission.policyReason}`)}</p>
+            )}
             {agentPermission.plan ? (
               <div className="pudding-markdown">
                 <MarkdownCodeBlock allowHtmlImages={false} sessionID={current.sessionID} text={agentPermission.plan} token={token} />
@@ -1180,6 +1184,7 @@ export function agentPermissionFromPayload(payload: unknown) {
 
   return {
     source,
+    policyReason: toolApproval.shape.reason.safeParse(data.approvalReason).data,
     toolName,
     toolKind,
     title,
