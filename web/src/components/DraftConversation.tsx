@@ -2,7 +2,7 @@ import { useComposerDrop, type DroppedFilesBatch } from "@/hooks/useComposerDrop
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, ArrowUp, Cable, Upload, X } from "@/components/icons";
+import { ArrowRight, ArrowUp, Bot, Cable, Upload, X } from "@/components/icons";
 import {
   useCallback,
   useEffect,
@@ -43,6 +43,7 @@ import { studioKeys, listStudioItems } from "@/studio/client";
 import { deliverUserMessage } from "@/lib/messageDelivery";
 import { AssistantComposerAvatar } from "@/components/assistant/AssistantAvatar";
 import { ChatColumn } from "@/components/ChatColumn";
+import { AgentDialog } from "@/components/settings/AgentSettings";
 import { ChatWelcome, ChatWelcomePrompt } from "@/components/ChatWelcome";
 import { ComposerAddButton } from "@/components/ComposerAddMenu";
 import { ComposerSeasonalDecor } from "@/components/ComposerSeasonalDecor";
@@ -117,10 +118,15 @@ const draftAttachmentSessionID = "draft";
 const emptyDraftModel: DraftModelValue = {};
 
 export function draftModelStatus(catalog: ReturnType<typeof useModelCatalog>, value: DraftModelValue) {
-  const localAgent = value.provider === antigravityProfileID || value.provider === codexProfileID;
+  if (value.provider?.startsWith("local_agent:") && value.provider !== codexProfileID && !catalog.remoteAgents) {
+    if (catalog.agentProfiles.isPending || catalog.agentProfiles.isError) return "pending";
+    if (!catalog.agentProfiles.data.agents.some(profile => profile.id === value.provider && profile.enabled)) return "unavailable";
+  }
+  const localAgent = value.provider === antigravityProfileID || value.provider === codexProfileID || catalog.selectedACP;
   if (!localAgent && !catalog.isSuccess) return "pending";
   if (resolveCatalogModel(catalog.profiles, value)) return "available";
   if (value.provider === antigravityProfileID && !catalog.localQuery.isSuccess) return "pending";
+  if (catalog.selectedACP && !catalog.selectedACP.isSuccess) return "pending";
   if (value.provider === codexProfileID && (!catalog.codex.account.isSuccess ||
     (catalog.codex.active?.planEnabled && !catalog.codex.models.isSuccess))) return "pending";
   return "unavailable";
@@ -148,13 +154,14 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
   const { locale, t } = useI18n();
   const capabilities = useClientCapabilities();
   const draftKey = widgetDraft ? widgetDraftKey(widgetDraft) : defaultDraftKey;
+  const [addingAgent, setAddingAgent] = useState(false);
   const [quickSubmit, setQuickSubmit] = useState<QuickSubmit | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [droppedFiles, setDroppedFiles] = useState<DroppedFilesBatch | null>(null);
   const modelValue = useDraftStore((state) => state.model);
   const setModelValue = useDraftStore((state) => state.setModel);
   const droppedFilesNonceRef = useRef(0);
-  const providersQuery = useModelCatalog(token, true);
+  const providersQuery = useModelCatalog(token, true, false, modelValue);
   const starterPromptsQuery = useQuery({
     queryKey: queryKeys.starterPrompts(),
     queryFn: () => fetchStarterPromptCatalog(),
@@ -174,10 +181,13 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
   const modelStatus = draftModelStatus(providersQuery, modelValue);
   const draftModelIsValid = modelStatus === "available";
   const composerModelValue = draftModelIsValid ? modelValue : emptyDraftModel;
-  const catalogLoading = modelValue.provider === antigravityProfileID ? providersQuery.localQuery.isFetching
-    : modelValue.provider === codexProfileID ? providersQuery.codex.account.isFetching || providersQuery.codex.models.isFetching
-    : providersQuery.isPending;
-  const showPresetSetup = capabilities.configuration && providersQuery.isSuccess && !hasConfiguredModel;
+  const catalogLoading = modelValue.provider === codexProfileID
+    ? providersQuery.codex.account.isFetching || providersQuery.codex.models.isFetching
+    : modelValue.provider?.startsWith("local_agent:")
+      ? providersQuery.agentProfiles.isLoading || (providersQuery.selectedACP ?? providersQuery.localQuery).isFetching
+      : providersQuery.isPending;
+  const showPresetSetup = capabilities.configuration && providersQuery.isSuccess && !hasConfiguredModel &&
+    !providersQuery.hasAgent && !providersQuery.agentProfiles.isLoading;
   const assistantAppearance = showPresetSetup ? assistantSetup?.appearance : undefined;
   const externalAgentAvailable = canCreateExternalAgentSession(capabilities, widgetDraft);
   const userMessagesPending = capabilities.configuration && userMessagesQuery.isPending;
@@ -324,6 +334,20 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
             ))}
           </div>
         ) : null}
+        {showPresetSetup && capabilities.nativeActions && !widgetDraft && (
+          <Button type="button" variant="outline" data-draft-action="add-local-agent" aria-haspopup="dialog"
+            className="mt-5 h-auto w-full justify-start gap-3 rounded-xl px-3 py-2.5 text-left whitespace-normal"
+            onClick={() => setAddingAgent(true)}>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"><Bot className="size-4.5" /></span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span>{t("agents.add")}</span>
+              <span className="text-xs font-normal text-muted-foreground">{t("agents.draftHint")}</span>
+            </span>
+            <ArrowRight className="text-muted-foreground" />
+          </Button>
+        )}
+        {addingAgent && <AgentDialog token={token} agents={providersQuery.agentProfiles.data?.agents ?? []} onClose={() => setAddingAgent(false)}
+          onCreated={(provider, model) => setModelValue({ provider, model })} />}
         {externalAgentAvailable && onAgentSessionCreated && (
           <NewAgentSessionButton
             token={token}
@@ -460,7 +484,7 @@ function NewAgentSessionButton({ token, projectID, approvalMode, approvalModel, 
   }
 
   return <>
-    <div className={showPresetSetup ? "mt-5" : "mt-8 flex flex-col items-center gap-2"}>
+    <div className={showPresetSetup ? "mt-2" : "mt-8 flex flex-col items-center gap-2"}>
       <Button
         type="button"
         data-draft-action="create-agent-session"

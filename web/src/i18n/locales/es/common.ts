@@ -15,6 +15,7 @@ export default {
   "picker.quotaInactive": "Este límite no se aplica en este momento.",
   "picker.quotaRemaining": "Queda {percent}",
   "picker.quotaResetsIn": "Se restablece en {time}",
+  "picker.quotaNoResetTime": "Sin hora de restablecimiento",
   "picker.quotaUnavailable": "No se pudo cargar la cuota. Comprueba que has iniciado sesión en agy y vuelve a actualizar.",
   "picker.quotaUpgrade": "Actualiza agy a la versión 1.1.11 o posterior y vuelve a cargar la cuota.",
 

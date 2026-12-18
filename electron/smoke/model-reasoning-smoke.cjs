@@ -626,6 +626,28 @@ async function run() {
       }
     }
   }
+  currentCheck = "Qoder sign-in, refresh and selection";
+  await loadFixture("local-agent");
+  await clickSelector(catalogTrigger);
+  await clickSelector('[data-model-source="local_agent:antigravity"]');
+  await waitFor('Boolean(document.querySelector(\'[data-model-option="local_agent:antigravity:flash"]\'))');
+  assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().qoderRequests"), []);
+  for (const [id, agent, command] of [["qoder", "Qoder", "qodercli login"], ["qoder-cn", "Qoder CN", "qoderclicn login"]]) {
+    if (id === "qoder-cn") await clickSelector(catalogTrigger);
+    await clickSelector(`[data-model-source="local_agent:${id}"]`);
+    const [login, refresh, capabilities] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
+      [translate("picker.acpLogin", ${JSON.stringify({ agent, command })}), translate("picker.syncModels"), translate("agents.capabilities")])`);
+    await waitFor(`Array.from(document.querySelectorAll('[role="status"]')).some(el => el.textContent.includes(${JSON.stringify(login)}))`);
+    await clickSelector(`[data-model-profile-header] button[aria-label="${refresh}"]`);
+    const info = JSON.stringify(`[data-model-profile-header] button[aria-label="${capabilities}"]`);
+    await waitFor(`Boolean(document.querySelector(${info}))`);
+    await evaluate(`document.querySelector(${info}).focus()`);
+    await waitFor(`Boolean(document.querySelector('[role="tooltip"] [data-agent-capability="resume"]'))`);
+    await clickSelector(`[data-model-option="local_agent:${id}:quick"]`);
+    await waitFor(`window.modelReasoningSmoke.snapshot().selection.provider === "local_agent:${id}"`);
+    assert.equal(await evaluate("window.modelReasoningSmoke.snapshot().selection.model"), "quick");
+  }
+  console.log("PASS Qoder and Qoder CN load on demand and keep separate login, refresh and model selections");
   currentCheck = "Codex account catalog";
   await loadFixture("local-agent-codex");
   await clickSelector(catalogTrigger);

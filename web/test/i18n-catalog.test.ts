@@ -33,8 +33,8 @@ test('auto-compaction settings identify each provider and keep the AGY examples'
   for (const locale of supportedLocales) {
     const messages = dictionaries[locale];
     assert.match(messages['settings.general.autoThreshold'], /API/, locale);
-    assert.match(messages['settings.general.agyAutoThreshold'], /Antigravity/, locale);
-    assert.match(messages['settings.general.agyAutoThresholdDesc'], /\{examples\}/, locale);
+    assert.match(messages['agents.agyAutoThreshold'], /Antigravity/, locale);
+    assert.match(messages['agents.agyAutoThresholdDesc'], /\{examples\}/, locale);
   }
 });
 

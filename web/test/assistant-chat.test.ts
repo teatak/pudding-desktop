@@ -50,6 +50,9 @@ async function setup({ withModels = true, unboundAssistant = false, antigravityM
 } = {}) {
   setLocale("zh-CN");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  client.setQueryData(queryKeys.agents(), { agents: antigravityModels.length ? [
+    { id: "local_agent:antigravity", displayName: "Antigravity", command: "agy", args: ["acp"], enabled: true },
+  ] : [] });
   client.setQueryData(queryKeys.providers(), { providers: withModels ? providers : [] });
   if (unboundAssistant) {
     const snapshot = assistantSnapshot();

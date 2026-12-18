@@ -15,6 +15,7 @@ export default {
   "picker.quotaInactive": "現在、この上限は適用されません。",
   "picker.quotaRemaining": "残り {percent}",
   "picker.quotaResetsIn": "あと {time} でリセット",
+  "picker.quotaNoResetTime": "リセット時刻は未定です",
   "picker.quotaUnavailable": "利用枠を取得できませんでした。agy にログインしていることを確認してから更新してください。",
   "picker.quotaUpgrade": "agy を 1.1.11 以降に更新してから、再読み込みしてください。",
 

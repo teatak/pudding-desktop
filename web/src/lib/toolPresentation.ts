@@ -1,5 +1,5 @@
 import { currentContentToolName } from "./contentToolCompat";
-import { acpToolDisplayMetadata } from "./acpToolPresentation";
+import { acpToolDisplayMetadata, isACPTool } from "./acpToolPresentation";
 import {
   Archive,
   RotateCcw,
@@ -336,8 +336,9 @@ export function toolDisplayName(name: string | undefined, fallback: string, t: T
   if (name.startsWith("plugin_mcp__") || name.startsWith("app_mcp__")) return t("transcript.toolPluginMCP");
   const metadata = metadataFor(name);
   if (metadata) return t(metadata.nameKey);
-  const readable = name.replace(/^antigravity\./, "").replace(/^builtin_/, "").replace(/^mcp_/, "");
-  return name.startsWith("antigravity.")
+  const acp = isACPTool(name);
+  const readable = (acp ? name.slice(name.indexOf(".") + 1) : name).replace(/^builtin_/, "").replace(/^mcp_/, "");
+  return acp
     ? readable.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim() || fallback
     : readable.split("_").filter(Boolean).join(" ");
 }

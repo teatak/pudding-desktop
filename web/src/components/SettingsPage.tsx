@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   AudioLines,
   BookOpen,
+  Bot,
   Globe,
   Info,
   MonitorSmartphone,
@@ -25,6 +26,7 @@ import {
 } from "@/components/AppDialog";
 import { ShellActionButton } from "@/components/ShellActionButton";
 import { AboutSettings } from "@/components/settings/AboutSettings";
+import { AgentSettings } from "@/components/settings/AgentSettings";
 import { ArchivesSettings } from "@/components/settings/ArchivesSettings";
 import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { GeneralSettings } from "@/components/settings/GeneralSettings";
@@ -67,6 +69,7 @@ const SETTINGS_GROUPS: Array<{ labelKey: string; sections: SettingsSection[] }> 
     sections: [
       { id: "dialogue", icon: SlidersHorizontal, labelKey: "settings.section.dialogue" },
       { id: "model", icon: Sparkles, labelKey: "settings.section.model" },
+      { id: "agents", icon: Bot, labelKey: "agents.title" },
       { id: "voice", icon: AudioLines, labelKey: "settings.section.voice" },
     ],
   },
@@ -102,7 +105,7 @@ const UsageSettings = lazy(() =>
   import("@/components/settings/UsageSettings").then((module) => ({ default: module.UsageSettings })),
 );
 
-// 大号居中设置弹窗：左侧保留 3 组 12 个分区导航，右侧滚动展示当前分区；
+// 大号居中设置弹窗：左侧分组导航，右侧滚动展示当前分区；
 // 有未保存修改时，切换分区或关闭弹窗都会先弹出确认。
 export function SettingsDialog({ token }: { token: string }) {
   const { t } = useI18n();
@@ -274,6 +277,7 @@ export function SettingsDialog({ token }: { token: string }) {
                 {current.id === "model" ? (
                   <ProviderSettings token={token} onDirtyChange={setDirty} onHeaderChange={setSubheader} />
                 ) : null}
+                {current.id === "agents" ? <AgentSettings token={token} /> : null}
                 {current.id === "voice" ? <VoiceSettings token={token} /> : null}
                 {current.id === "skills" ? <SkillsSettings token={token} /> : null}
                 {current.id === "tools" ? <ToolsSettings token={token} /> : null}

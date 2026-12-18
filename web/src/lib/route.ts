@@ -26,6 +26,7 @@ export type AppSearch = {
 export const settingsSectionIDs = [
   "dialogue",
   "model",
+  "agents",
   "voice",
   "skills",
   "tools",

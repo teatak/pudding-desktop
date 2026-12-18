@@ -49,50 +49,86 @@ async function mount(Component: typeof GeneralSettings, props: Record<string, un
   } };
 }
 
-test("Antigravity defaults to 80%, saves independently and allows an explicit empty override", async () => {
+test("Antigravity startup environment defaults to 80%, saves independently and allows explicit inheritance", async (t) => {
   setLocale("zh-CN");
-  const originalFetch = globalThis.fetch;
-  const writes: Record<string, string>[] = [];
+  const { AgentSettings } = await server.ssrLoadModule("/src/components/settings/AgentSettings.tsx");
   const settings = { compact_auto_threshold_percent: "65" };
-  const props = { view: "advanced", onDirtyChange() {} };
-  let ui = await mount(GeneralSettings, props, settings);
+  const general = await mount(GeneralSettings, { view: "advanced", onDirtyChange() {} }, settings);
   try {
-    globalThis.fetch = async (_input, init) => {
-      if (!init?.method || init.method === "GET") {
-        return Response.json({ settings: { ...settings, ...writes.at(-1) } });
-      }
-      assert.equal(init?.method, "PUT");
-      const patch = JSON.parse(String(init.body));
-      if (patch.agy_auto_compact_override === "101%") {
-        return Response.json({ error: "invalid setting" }, { status: 400 });
-      }
-      writes.push(patch);
-      return new Response(null, { status: 204 });
-    };
-    const field = () => ui.container.querySelector<HTMLInputElement>("#pudding-agy-auto-compact-override")!;
-    const edit = async (value: string) => {
-      const input = field();
-      await act(async () => {
-        input.focus();
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-        input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-      });
-      await act(async () => { input.blur(); await tick(); });
-    };
-    assert.equal(field().value, "80%");
-    assert.equal(ui.container.querySelector<HTMLInputElement>("#pudding-auto-compact-threshold")!.value, "65");
-    await edit(" 800k ");
-    assert.equal(field().value, "800K");
-    await edit("101%");
-    assert.equal(field().value, "800K", "a rejected change restores the saved threshold");
-    await edit("");
-    assert.deepEqual(writes, [{ agy_auto_compact_override: "800K" }, { agy_auto_compact_override: "" }]);
-    const saved = ui.client.getQueryData<any>(queryKeys.settings()).settings;
-    assert.deepEqual(saved, { ...settings, agy_auto_compact_override: "" });
-    await ui.cleanup();
-    ui = await mount(GeneralSettings, props, saved);
-    assert.equal(field().value, "");
-  } finally { await ui.cleanup(); globalThis.fetch = originalFetch; }
+    assert.equal(general.container.querySelector<HTMLInputElement>("#pudding-auto-compact-threshold")!.value, "65");
+    assert.equal(general.container.querySelector("#pudding-agy-auto-compact-override"), null);
+  } finally { await general.cleanup(); }
+  const key = "AGY_CLI_AUTO_COMPACT_OVERRIDE";
+  const writes: Record<string, string>[] = [];
+  let agents: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
+    const path = decodeURIComponent(new URL(url, "http://localhost").pathname);
+    if (path === "/desktop/codex/account") return Response.json({ installed: false, accounts: [], active: "", pending: false });
+    if (path === "/desktop/agents" && init.method !== "POST") return Response.json({ agents });
+    assert.equal(path, init.method === "POST" ? "/desktop/agents" : "/desktop/agents/local_agent:antigravity");
+    const input = JSON.parse(String(init.body));
+    const env = input.env ?? {};
+    if (env[key] === "101%") return Response.json({ error: "agent_invalid_threshold" }, { status: 400 });
+    if (env[key]) env[key] = env[key].trim().toUpperCase();
+    writes.push(env);
+    agents = [{ ...input, id: "local_agent:antigravity", env }];
+    return Response.json(agents[0]);
+  });
+  const ui = await mount(AgentSettings, {}, settings);
+  const click = async (selector: string) => {
+    const button = document.querySelector<HTMLButtonElement>(selector);
+    assert.ok(button, selector);
+    await act(async () => { button.click(); await tick(); });
+  };
+  const field = (name: string, index = 0) => document.querySelectorAll<HTMLInputElement>(`[data-agent-field="${name}"]`)[index];
+  const edit = async (name: string, text: string, index = 0) => {
+    const control = field(name, index);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(control, text);
+      control.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+  };
+  const save = () => click('[data-agent-action="save"]');
+  try {
+    await act(tick);
+    await click('[data-agent-preset="agy"]');
+    assert.equal(document.querySelector('[data-agent-threshold="80%"]')?.getAttribute("aria-pressed"), "true");
+    assert.equal(field("env-key"), undefined);
+    await click('[data-agent-threshold="90%"]');
+    assert.equal(document.querySelector('[data-agent-threshold="90%"]')?.getAttribute("aria-pressed"), "true");
+    await click('[data-agent-threshold="custom"]');
+    assert.equal(field("threshold").value, "90%");
+    await edit("threshold", " 800k ");
+    await click('[data-agent-action="add-env"]');
+    await edit("env-key", "LANG");
+    await edit("env-value", "en=x");
+    await save();
+    await click('[data-agent-action="edit"]');
+    assert.equal(field("threshold").value, "800K");
+    assert.equal(field("env-key").value, "LANG");
+    assert.equal(field("env-value").value, "en=x");
+    await edit("threshold", "101%");
+    await save();
+    assert.equal(document.querySelector('[data-agent-dialog] [role="alert"]')?.textContent, translate("agents.agyAutoThresholdInvalid"));
+    assert.deepEqual(agents[0].env, { [key]: "800K", LANG: "en=x" }, "a rejected override must not overwrite the last saved value");
+    await click('[data-agent-threshold="80%"]');
+    await click('[data-agent-action="add-env"]');
+    await edit("env-key", "LANG", 1);
+    await edit("env-value", "zh", 1);
+    await save();
+    assert.equal(document.querySelector('[data-agent-dialog] [role="alert"]')?.textContent, translate("agents.invalidEnv"));
+    await edit("env-key", key, 1);
+    await save();
+    assert.equal(document.querySelector('[data-agent-dialog] [role="alert"]')?.textContent, translate("agents.invalidEnv"));
+    await click('[data-agent-action="remove-env"]');
+    await click('[data-agent-action="remove-env"]');
+    await click('[data-agent-threshold=""]');
+    await save();
+    assert.deepEqual(writes, [{ [key]: "800K", LANG: "en=x" }, {}]);
+    assert.deepEqual(ui.client.getQueryData<any>(queryKeys.settings()).settings, settings);
+    await click('[data-agent-action="edit"]');
+    assert.equal(document.querySelector('[data-agent-threshold=""]')?.getAttribute("aria-pressed"), "true");
+  } finally { await ui.cleanup(); }
 });
 
 for (const locale of ["zh-CN", "zh-TW", "en"]) {

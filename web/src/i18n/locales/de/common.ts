@@ -15,6 +15,7 @@ export default {
   "picker.quotaInactive": "Dieses Limit gilt momentan nicht.",
   "picker.quotaRemaining": "{percent} übrig",
   "picker.quotaResetsIn": "Wird in {time} zurückgesetzt",
+  "picker.quotaNoResetTime": "Keine Rücksetzzeit verfügbar",
   "picker.quotaUnavailable": "Kontingent konnte nicht geladen werden. Prüfe die Anmeldung in agy und aktualisiere erneut.",
   "picker.quotaUpgrade": "Aktualisiere agy auf Version 1.1.11 oder neuer und lade das Kontingent erneut.",
 

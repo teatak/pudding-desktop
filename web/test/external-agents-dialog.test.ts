@@ -161,6 +161,9 @@ test("approval mode and background process controls stay active while idle-maske
       currentSession = { ...currentSession, ...body };
       return Response.json(currentSession);
     }
+    if (path === "/desktop/agents") return Response.json({ agents: [
+      { id: "local_agent:antigravity", command: "agy", args: ["acp"], enabled: true, displayName: "Antigravity" },
+    ] });
     if (path === "/desktop/local-agent-catalog") return Response.json({
       status: "ready", image: false, audio: false, embeddedContext: false,
       models: [{ id: "flash", displayName: "Flash", reasoningOptions: [], defaultReasoning: "" }],

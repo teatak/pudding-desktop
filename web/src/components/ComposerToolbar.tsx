@@ -37,6 +37,7 @@ type ComposerToolbarProps = {
   session: Session;
   showSendButton: boolean;
   showStopButton: boolean;
+  queueing: boolean;
   steering: boolean;
   stopEnabled: boolean;
   submitPending: boolean;
@@ -66,6 +67,7 @@ export function ComposerToolbar({
   session,
   showSendButton,
   showStopButton,
+  queueing,
   steering,
   stopEnabled,
   submitPending,
@@ -172,7 +174,7 @@ export function ComposerToolbar({
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              aria-label={t(steering ? "composer.queue" : "composer.send")}
+              aria-label={t(queueing ? "composer.queue" : "composer.send")}
               aria-keyshortcuts={steering ? `Enter ${primaryShortcut("Enter").aria}` : "Enter"}
               className={composerSendButtonClassName}
               disabled={!sendEnabled}
@@ -186,7 +188,7 @@ export function ComposerToolbar({
           <TooltipContent className="grid gap-1">
             <span className="flex items-center gap-2">
               <kbd>Enter</kbd>
-              <span>{t("composer.send")}</span>
+              <span>{t(queueing && !steering ? "composer.queue" : "composer.send")}</span>
             </span>
             {steering ? (
               <span className="flex items-center gap-2">

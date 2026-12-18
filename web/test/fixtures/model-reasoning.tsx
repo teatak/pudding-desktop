@@ -150,6 +150,7 @@ let activeCodexAccount = "fixture";
 
 // Intercept only the fixture API. The picker still uses the real API payload
 // schema, mutation, Query cache and preference store.
+const qoderRequests: string[] = [];
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
   if (url.pathname === "/desktop/codex/account") {
@@ -194,6 +195,19 @@ window.fetch = async (input, init) => {
         { window: "weekly", remainingFraction: 0, resetAt: "1970-01-01T00:00:00Z" },
       ] },
     ] });
+  }
+  if (url.pathname === "/desktop/agents") return Response.json({ agents: [
+    { id: "local_agent:antigravity", command: "agy", args: ["acp"], displayName: "Antigravity", enabled: true },
+    { id: "local_agent:qoder", command: "qodercli", args: ["--acp"], displayName: "Qoder", enabled: true },
+    { id: "local_agent:qoder-cn", command: "qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true },
+  ] });
+  const acpProvider = url.searchParams.get("provider");
+  if (url.pathname === "/desktop/acp-catalog" && (acpProvider === "local_agent:qoder" || acpProvider === "local_agent:qoder-cn")) {
+    const first = !qoderRequests.includes(acpProvider);
+    qoderRequests.push(acpProvider);
+    if (first) return Response.json({ error: "local_agent_auth_required" }, { status: 400 });
+    return Response.json({ status: "ready", image: true, audio: false, embeddedContext: true, sessionRestore: "resume", currentModelId: "quick",
+      models: [{ id: "quick", displayName: "Quick", reasoningOptions: [], defaultReasoning: "" }] });
   }
   if (url.pathname === "/desktop/local-agent-catalog") {
     if (mode === "local-agent-error") return Response.json({ error: "local_agent_unavailable", detail: "Authentication required: run agy to sign in" }, { status: 400 });
@@ -272,6 +286,7 @@ type Snapshot = {
   audioBindings: AudioBindings;
   syncRequests: number;
   quotaRequests: boolean[];
+  qoderRequests: string[];
   providers: ProviderProfile[];
 };
 declare global {
@@ -337,6 +352,7 @@ function Fixture() {
       audioBindings: queryClient.getQueryData<{ bindings: AudioBindings }>(queryKeys.audioBindings())!.bindings,
       syncRequests,
       quotaRequests: [...quotaRequests],
+      qoderRequests: [...qoderRequests],
       providers: queryClient.getQueryData<{ providers: ProviderProfile[] }>(queryKeys.providers())!.providers,
     }),
     respond: (options) => {

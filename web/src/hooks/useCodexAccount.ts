@@ -8,6 +8,16 @@ import { toast } from "@/lib/notifications";
 import { hasAPIAuthentication, usesCookieAuthentication } from "@/state/apiTransport";
 import { remoteMetadataURL } from "@/state/apiBase";
 
+export const codexUsageURL = "https://chatgpt.com/settings/usage";
+export const codexInstallURL = "https://developers.openai.com/codex/cli/";
+
+type AccountIdentity = { id: string; email?: string };
+
+export function codexAccountLabel({ id, email }: AccountIdentity, accounts: AccountIdentity[]) {
+  if (email && accounts.filter(other => other.email === email).length === 1) return email;
+  return [email, id.slice(-8)].filter(Boolean).join(" · ");
+}
+
 const errorKeys: Record<string, string> = {
   codex_signed_out: "codex.reconnect", codex_plan_disabled: "codex.planDisabled",
   codex_login_pending: "codex.waiting",

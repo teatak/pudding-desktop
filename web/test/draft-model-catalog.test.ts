@@ -7,7 +7,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
-const { providerModelCatalog, availableModelCatalog, localAgentModelCatalog, resolveCatalogModel } = await server.ssrLoadModule("/src/lib/modelCatalog.ts");
+const { providerModelCatalog, availableModelCatalog, localAgentModelCatalog, resolveCatalogModel, agentCatalogIdentity } = await server.ssrLoadModule("/src/lib/modelCatalog.ts");
 const { canUseModelRole } = await server.ssrLoadModule("/src/lib/modelSelection.ts");
 const { loadAvailableModels } = await server.ssrLoadModule("/src/hooks/useModelCatalog.ts");
 const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
@@ -35,7 +35,7 @@ const metadata = [{ provider: "mock", model: "mock", label: "Safe browser model"
 test("an Antigravity draft waits for its own catalog before clearing a remembered choice", () => {
   const selection = { provider: "local_agent:antigravity", model: "flash" };
   const configured = providerModelCatalog([profile]);
-  const loading = { isSuccess: true, profiles: configured, localQuery: { isSuccess: false } };
+  const loading = { isSuccess: true, agentProfiles: { data: { agents: [{ id: selection.provider, enabled: true }] } }, profiles: configured, localQuery: { isSuccess: false } };
   assert.equal(draftModelStatus(loading, selection), "pending");
   const ready = { ...loading, localQuery: { isSuccess: true }, profiles: [
     ...configured, localAgentModelCatalog({ status: "ready", models: [{ id: "flash" }] }),
@@ -44,6 +44,25 @@ test("an Antigravity draft waits for its own catalog before clearing a remembere
   assert.equal(draftModelStatus({ ...ready, isSuccess: false }, selection), "available");
   assert.equal(draftModelStatus({ ...ready, isSuccess: false }, { provider: "mock", model: "mock" }), "pending");
   assert.equal(draftModelStatus(ready, { ...selection, model: "removed" }), "unavailable");
+});
+
+test("Qoder waits for its own models and never inherits AGY capabilities or handoff roles", () => {
+  const selection = { provider: "local_agent:qoder", model: "default" };
+  const agy = localAgentModelCatalog({ status: "ready", audio: true, models: [{ id: selection.model, canPlan: true }] });
+  const catalog = { isSuccess: true, agentProfiles: { data: { agents: [{ id: selection.provider, enabled: true }] } }, profiles: [agy], localQuery: { isSuccess: true }, selectedACP: { isSuccess: false } };
+  assert.equal(draftModelStatus(catalog, selection), "pending");
+  assert.equal(draftModelStatus({ ...catalog, agentProfiles: { isPending: true } }, selection), "pending");
+  assert.equal(draftModelStatus({ ...catalog, agentProfiles: { data: { agents: [] } } }, selection), "unavailable");
+  const qoder = localAgentModelCatalog({ status: "ready", audio: false, image: true,
+    models: [{ id: selection.model, displayName: "", reasoningOptions: [], defaultReasoning: "" }] }, agentCatalogIdentity({ id: selection.provider, command: "qodercli", displayName: "Qoder" }));
+  const ready = { ...catalog, profiles: [agy, qoder], selectedACP: { isSuccess: true } };
+  assert.equal(draftModelStatus(ready, selection), "available");
+  assert.equal(draftModelStatus(ready, { ...selection, model: "removed" }), "unavailable");
+  const resolved = resolveCatalogModel(ready.profiles, selection);
+  assert.equal(qoder.models[0].displayName, "Qoder");
+  assert.equal(resolved.modelConfig.capabilities.audio, false);
+  assert.equal(resolved.modelConfig.capabilities.image, true);
+  for (const role of ["plan", "execute"]) assert.equal(canUseModelRole(resolved, role, true), false);
 });
 
 test("an active Codex account with an empty model list displays its empty state", () => {
@@ -139,6 +158,9 @@ async function draftHTML(remote: boolean, selectedModel = "mock", options: { pro
   // must resolve only approved metadata, never reuse a configuration cache.
   if (remote || !options.apiModelsPending) client.setQueryData(queryKeys.providers(), { providers: options.profiles ?? [profile] });
   const metadataURL = remoteMetadataURL("/models");
+  client.setQueryData(queryKeys.agents(), { agents: options.localAgent === "antigravity" ? [
+    { id: "local_agent:antigravity", command: "agy", args: ["acp"], enabled: true, displayName: "Antigravity" },
+  ] : [] });
   if (options.localAgent === "antigravity") client.setQueryData(remote ? ["remote-antigravity-models", metadataURL] : queryKeys.localAgentCatalog(), {
     status: "ready", image: true, audio: false, embeddedContext: true,
     models: [
@@ -199,6 +221,7 @@ test("only the current project's explicit draft selection enables orchestration"
 
 test("cookie-auth shared draft renders the safe model picker and enabled submit without native/configuration controls", async () => {
   const html = await draftHTML(true);
+  assert.doesNotMatch(html, /data-draft-action="add-local-agent"/);
   assert.match(html, /pudding-draft-stage/);
   assert.match(html, /Safe browser model/);
   assert.doesNotMatch(html, /Configured desktop model|pudding-composer-approval-control|voice-controls/);
@@ -259,6 +282,7 @@ test("desktop without configured models shows the presets and an editable draft 
   for (const profiles of [[], [{ ...profile, models: [] }]]) {
     const html = await draftHTML(false, "mock", { profiles });
     assert.ok(html.includes(translate("draft.setupTitle")));
+    assert.match(html, /data-draft-action="add-local-agent"/);
     assert.ok(html.includes(translate("draft.setupDescription")));
     assert.match(html, /pudding-draft-preset-grid/);
     const editor = html.match(/<textarea\b[^>]*>/)?.[0];
@@ -273,6 +297,7 @@ test("desktop without configured models shows the presets and an editable draft 
 test("a ready local Agent enables the first desktop draft without any API profiles", async () => {
   const html = await draftHTML(false, "flash", { profiles: [], localAgent: "antigravity" });
   assert.match(html, /ACP Flash/);
+  assert.doesNotMatch(html, /data-draft-action="add-local-agent"/);
   assert.doesNotMatch(html, /pudding-draft-preset-grid/);
   assert.doesNotMatch(html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] || "", /\sdisabled(?:=|\s|>)/);
   assert.match(html, /Antigravity/);

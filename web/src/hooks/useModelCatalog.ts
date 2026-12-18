@@ -1,11 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useCodexCatalog } from "@/hooks/useCodexAccount";
-import { useEffect, useMemo } from "react";
-import { APIError, fetchLocalAgentCatalog, listProviders, request } from "@/api/client";
+import { useAgentProfiles } from "@/hooks/useAgentProfiles";
+import { useEffect, useMemo, useCallback } from "react";
+import { APIError, type ACPCatalog, fetchACPCatalog, fetchLocalAgentCatalog, listProviders, request } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { localAgentCatalog, remoteModels } from "@/contracts/api";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
-import { availableModelCatalog, localAgentModelCatalog, providerModelCatalog, codexModelCatalog } from "@/lib/modelCatalog";
+import { availableModelCatalog, localAgentModelCatalog, providerModelCatalog, codexModelCatalog, agentCatalogIdentity, antigravityProfileID } from "@/lib/modelCatalog";
 import { remoteMetadataURL } from "@/state/apiBase";
 import { hasAPIAuthentication, usesCookieAuthentication } from "@/state/apiTransport";
 import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
@@ -20,7 +21,7 @@ export async function loadAvailableModels(url: string) {
 
 export type LocalAgentChoices = boolean | "antigravity";
 
-export function useModelCatalog(token: string, includeLocalAgents: LocalAgentChoices = false, pickerOpen = false) {
+export function useModelCatalog(token: string, includeLocalAgents: LocalAgentChoices = false, pickerOpen = false, conversation?: { provider?: string; viewedProvider?: string }) {
   const capabilities = useClientCapabilities();
   const cookieAuthentication = usesCookieAuthentication();
   const desktopAgents = includeLocalAgents && capabilities.nativeActions && !cookieAuthentication;
@@ -30,13 +31,31 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
     queryKey: ["remote-models", metadataURL], queryFn: () => loadAvailableModels(metadataURL),
     enabled: cookieAuthentication && hasAPIAuthentication(token),
   });
+  const agentProfiles = useAgentProfiles(token, Boolean(desktopAgents));
+  const agents = useMemo(() => desktopAgents
+    ? (agentProfiles.data?.agents ?? []).filter(p => p.enabled).map(agentCatalogIdentity)
+    : [], [desktopAgents, agentProfiles.data]);
+  const agy = agents.find(agent => agent.id === antigravityProfileID);
+  const chatAgents = useMemo(() => agents.filter(agent => agent.id !== antigravityProfileID), [agents]);
+  const combineACPQueries = useCallback((results: UseQueryResult<ACPCatalog>[]) =>
+    results.map((query, index) => ({ agent: chatAgents[index], query })), [chatAgents]);
   const localQuery = useQuery({
     queryKey: remoteAgents ? ["remote-antigravity-models", metadataURL] : queryKeys.localAgentCatalog(),
     queryFn: ({ signal }) => remoteAgents
       ? request(token, "/remote/models/antigravity", localAgentCatalog, { signal })
       : fetchLocalAgentCatalog(token, signal),
-    enabled: (desktopAgents || remoteAgents) && hasAPIAuthentication(token), retry: false,
+    enabled: (Boolean(agy) || remoteAgents) && hasAPIAuthentication(token), retry: false,
     staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
+  });
+  // Catalog discovery starts a CLI. Only probe it for a selected or viewed chat provider.
+  const acpQueries = useQueries({
+    queries: includeLocalAgents === true && desktopAgents && conversation ? chatAgents.map(({ id }) => ({
+      queryKey: queryKeys.acpCatalog(id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchACPCatalog(token, id, signal),
+      enabled: (conversation.provider === id || conversation.viewedProvider === id) && hasAPIAuthentication(token),
+      retry: false, staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
+    })) : [],
+    combine: combineACPQueries,
   });
   const includeCodex = includeLocalAgents === true && (desktopAgents || remoteAgents);
   const codex = useCodexCatalog(token, includeCodex, pickerOpen);
@@ -57,13 +76,15 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
       return available;
     }
     const configured = providerModelCatalog(providersQuery.data?.providers || []);
-    if (desktopAgents) configured.push(localAgentModelCatalog(localQuery.data));
+    if (agy) configured.push(localAgentModelCatalog(localQuery.data, agy));
     if (includeCodex) configured.push(codexModelCatalog(activeCodexModels));
+    for (const { agent, query } of acpQueries) configured.push(localAgentModelCatalog(query.data, agent));
     return configured;
-  }, [cookieAuthentication, metadataQuery.data, providersQuery.data, remoteAgents, desktopAgents, includeCodex, localQuery.data, codex.account.data, codexModels, activeCodexModels]);
+  }, [cookieAuthentication, metadataQuery.data, providersQuery.data, remoteAgents, agy, includeCodex, localQuery.data, codex.account.data, codexModels, activeCodexModels, acpQueries]);
   useEffect(() => {
     useModelDisplayNameStore.getState().rememberProfiles(profiles);
   }, [profiles]);
   const query = cookieAuthentication ? metadataQuery : providersQuery;
-  return { profiles, localQuery, codex, remoteAgents, isPending: query.isPending, isFetching: query.isFetching, isLoading: query.isLoading, isSuccess: query.isSuccess, error: query.error, refetch: query.refetch };
+  const selectedACP = acpQueries.find(entry => entry.agent.id === conversation?.provider)?.query;
+  return { profiles, agentProfiles, hasAgent: agents.length > 0, localQuery, acpQueries, selectedACP, codex, remoteAgents, isPending: query.isPending, isFetching: query.isFetching, isLoading: query.isLoading, isSuccess: query.isSuccess, error: query.error, refetch: query.refetch };
 }

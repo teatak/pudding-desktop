@@ -15,6 +15,7 @@ export default {
   "picker.quotaInactive": "此时段限额暂不生效",
   "picker.quotaRemaining": "剩余 {percent}",
   "picker.quotaResetsIn": "{time} 后重置",
+  "picker.quotaNoResetTime": "暂无重置时间",
   "picker.quotaUnavailable": "暂时无法读取额度。请确认 agy 已登录后刷新。",
   "picker.quotaUpgrade": "请将 agy 升级到 1.1.11 或更新版本后刷新。",
 

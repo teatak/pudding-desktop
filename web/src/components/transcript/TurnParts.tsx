@@ -72,7 +72,7 @@ import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
 import { currentDisplayToolName, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolIcon } from "@/lib/toolPresentation";
-import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, markdownToolSummary } from "@/lib/acpToolPresentation";
+import { acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPTool, markdownToolSummary } from "@/lib/acpToolPresentation";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
 
@@ -2314,7 +2314,7 @@ function toolTitle(
   if (name.startsWith("codex.")) {
     return { label: baseTitle, summary: acpToolSummary(name, normalizeRawToolValue(part.argsText || part.args), result?.value, t) };
   }
-  if (name.startsWith("antigravity.")) {
+  if (isACPTool(name)) {
     const args = markdown ? { plan: markdown } : normalizeRawToolValue(part.argsText || part.args);
     const value = result?.value as { rawOutput?: unknown } | null;
     return { label: baseTitle, summary: acpToolSummary(name, args, normalizeRawToolValue(value?.rawOutput), t) };

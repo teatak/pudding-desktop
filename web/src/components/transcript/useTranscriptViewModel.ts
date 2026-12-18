@@ -2,7 +2,7 @@ import { useMemo, useRef } from "react";
 
 import type { ConversationTurn, Message } from "@/api/client";
 import { formatModelLabel } from "@/lib/model";
-import { codexProfileID } from "@/lib/modelCatalog";
+import { historicalAgentName } from "@/lib/modelCatalog";
 import { isExternalAgentTurn } from "@/mcp/externalAgent";
 import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 import {
@@ -133,7 +133,7 @@ export function useTranscriptViewModel({
       }
       const localAgentContext = turn.localAgentContext && {
         ...turn.localAgentContext,
-        agent: turn.provider === codexProfileID ? "Codex" : "Antigravity",
+        agent: historicalAgentName(turn.provider),
       };
       const model = modelFromTurn(turn, modelDisplayNames);
       const previousModel = lastModel;

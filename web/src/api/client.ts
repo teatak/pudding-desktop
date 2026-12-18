@@ -1582,8 +1582,48 @@ export function listProviders(token: string) {
   return request(token, "/providers", listProvidersResponse);
 }
 
+const agentProfile = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  command: z.string(),
+  args: z.array(z.string()),
+  env: z.record(z.string(), z.string()).optional(),
+  enabled: z.boolean(),
+});
+export type AgentProfile = z.infer<typeof agentProfile>;
+export type AgentInput = Omit<AgentProfile, "id">;
+
+export function listAgents(token: string) {
+  return request(token, "/desktop/agents", z.object({ agents: z.array(agentProfile) }));
+}
+
+export function saveAgent(token: string, input: AgentInput, id?: string) {
+  const path = id ? `/desktop/agents/${encodeURIComponent(id)}` : "/desktop/agents";
+  return request(token, path, agentProfile, { method: id ? "PATCH" : "POST", body: JSON.stringify(input) });
+}
+
+export async function deleteAgent(token: string, id: string) {
+  await request(token, `/desktop/agents/${encodeURIComponent(id)}`, z.null(), { method: "DELETE" });
+}
+
+// Discovery metadata belongs to the local ACP endpoints. AGY uses its
+// dedicated catalog, including when testing an unsaved profile.
+const acpCatalog = localAgentCatalog.extend({
+  currentModelId: z.string().optional(),
+  sessionRestore: z.enum(["resume", "load", "history"]).optional(),
+});
+export type ACPCatalog = z.infer<typeof acpCatalog>;
+
+export function testAgent(token: string, input: AgentInput, signal?: AbortSignal) {
+  return request(token, "/desktop/agent-test", acpCatalog, { method: "POST", body: JSON.stringify(input), signal });
+}
+
 export function fetchLocalAgentCatalog(token: string, signal?: AbortSignal) {
   return request(token, "/desktop/local-agent-catalog", localAgentCatalog, { signal });
+}
+
+export function fetchACPCatalog(token: string, provider: string, signal?: AbortSignal) {
+  return request(token, `/desktop/acp-catalog?provider=${encodeURIComponent(provider)}`, acpCatalog, { signal });
 }
 
 export function fetchLocalAgentQuota(token: string, { refresh = false, remote = false, signal }: { refresh?: boolean; remote?: boolean; signal?: AbortSignal } = {}) {

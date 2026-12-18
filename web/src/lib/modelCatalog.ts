@@ -1,4 +1,5 @@
-import type { ProviderModel, ProviderProfile } from "@/api/client";
+import type { AgentProfile, ProviderModel, ProviderProfile } from "@/api/client";
+import { agentPreset } from "@/lib/agentPresets";
 import type { LocalAgentCatalog, LocalAgentModel, RemoteModel } from "@/contracts/api";
 import type { ResolvedModelSelection } from "@/lib/modelSelection";
 
@@ -16,6 +17,28 @@ export type ModelCatalogProfile = {
 export type AvailableModel = RemoteModel;
 export const codexProfileID = "local_agent:codex";
 export const antigravityProfileID = "local_agent:antigravity";
+export function agentCatalogIdentity(profile: AgentProfile) {
+  const preset = agentPreset(profile.command);
+  return {
+    id: profile.id, displayName: profile.displayName, brand: preset?.brand ?? profile.displayName,
+    login: preset?.login, installURL: preset?.installURL,
+  };
+}
+
+export function isStandardACP(provider?: string) {
+  return provider?.startsWith("local_agent:") && provider !== antigravityProfileID && provider !== codexProfileID;
+}
+
+// Names retained for historical turns even if the corresponding entry was removed.
+export function historicalAgentName(provider?: string) {
+  switch (provider) {
+    case codexProfileID: return "Codex";
+    case antigravityProfileID: return "Antigravity";
+    case "local_agent:qoder": return "Qoder";
+    case "local_agent:qoder-cn": return "Qoder CN";
+    default: return "ACP";
+  }
+}
 
 export function codexModelCatalog(models: LocalAgentModel[] = []): ModelCatalogProfile {
   return {
@@ -24,11 +47,14 @@ export function codexModelCatalog(models: LocalAgentModel[] = []): ModelCatalogP
   };
 }
 
-export function localAgentModelCatalog(catalog?: LocalAgentCatalog): ModelCatalogProfile {
+export function localAgentModelCatalog(catalog?: LocalAgentCatalog, agent?: ReturnType<typeof agentCatalogIdentity>): ModelCatalogProfile {
+  const identity = agent
+    ? { id: agent.id, displayName: agent.displayName, brand: agent.brand }
+    : { id: antigravityProfileID, displayName: "Antigravity" };
   return {
-    id: antigravityProfileID, displayName: "Antigravity", localAgent: true,
+    ...identity, localAgent: true,
     models: catalog?.status === "ready" ? catalog.models.map(model => ({
-      id: model.id, displayName: model.displayName, localAgent: model,
+      id: model.id, displayName: agent && model.id === "default" && !model.displayName ? agent.displayName : model.displayName, localAgent: model,
       configuration: { id: model.id, capabilities: { image: catalog.image, audio: catalog.audio, tools: true } },
     })) : [],
   };

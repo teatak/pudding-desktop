@@ -15,6 +15,7 @@ export default {
   "picker.quotaInactive": "This limit is currently inactive.",
   "picker.quotaRemaining": "{percent} left",
   "picker.quotaResetsIn": "Resets in {time}",
+  "picker.quotaNoResetTime": "No reset time available",
   "picker.quotaUnavailable": "Could not load quota. Check that agy is signed in and refresh.",
   "picker.quotaUpgrade": "Update agy to 1.1.11 or later, then refresh.",
 

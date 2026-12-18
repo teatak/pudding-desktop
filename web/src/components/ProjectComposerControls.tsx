@@ -20,7 +20,8 @@ import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/i18n";
 import { pathBasename } from "@/lib/displayPath";
 import { formatModelLabel } from "@/lib/model";
-import { antigravityProfileID, codexProfileID } from "@/lib/modelCatalog";
+import { useAgentProfiles } from "@/hooks/useAgentProfiles";
+import { antigravityProfileID, codexProfileID, isStandardACP } from "@/lib/modelCatalog";
 import { cn } from "@/lib/utils";
 
 const approvalModes: ApprovalMode[] = ["ask", "auto", "full"];
@@ -159,6 +160,12 @@ function AutoApprovalSettings({ token, value, conversationModel, onChange, busy,
   );
 }
 
+function ACPApprovalScope({ provider, token }: { provider: string; token: string }) {
+  const { t } = useI18n();
+  const profile = useAgentProfiles(token).data?.agents.find(item => item.id === provider);
+  return <p className="px-2 py-1.5 text-xs text-muted-foreground">{t("composer.acpApproval.scope", { agent: profile?.displayName ?? "ACP" })}</p>;
+}
+
 export function ApprovalModePicker({
   token,
   value,
@@ -216,6 +223,7 @@ export function ApprovalModePicker({
         side="top"
         sideOffset={8}
       >
+        {provider && isStandardACP(provider) && <ACPApprovalScope token={token} provider={provider} />}
         <div role="radiogroup" aria-label={t("composer.projectApproval")} className="grid gap-0.5"
           aria-description={agent ? t("composer.localAgentApproval.scope", { agent }) : t("composer.projectApproval.scope")}>
           {approvalModes.map((mode) => {

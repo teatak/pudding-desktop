@@ -61,6 +61,7 @@ Core 需要桌面端提供的私有加密桥接，系统凭据库不可用时不
 | --- | --- |
 | [会话互通与 @ 会话引用](session-interoperability.md) | 普通主会话定向协作、按任务选择回报，以及 @ 会话二级菜单 |
 | [让外部 Agent 使用指定会话的工具](external-agent-mcp-design.md) | 会话邀请、工具与权限继承、MCP 工具实测、Skill 热加载及首版验收 |
+| [添加本地 Agent](acp-agents.md) | ACP 预设与自定义命令、AGY 历史会话、登录和权限 |
 | [在 Pudding 对话里使用 Antigravity](antigravity-acp-plan.md) | 五步实施计划，前四步核心链路已验证；包含 ACP 对话、MCP 工具、双栏选择器、实际限制与待做的真实修 bug 验收 |
 | [在 Pudding 对话里使用 Codex](codex-app-server-plan.md) | 开源本地版的 ChatGPT 授权、与 agy ACP 共用的能力、App Server 适配及五步验收计划 |
 | [接力模式设计与实施计划](execution-delegation-design.md) | API、AGY 和 Codex 可分别担任规划和执行角色，涵盖计划交接、会话隔离、验收和用量对照 |

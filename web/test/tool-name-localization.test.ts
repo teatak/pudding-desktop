@@ -42,6 +42,8 @@ test("native ACP tools use localized actions without inheriting built-in descrip
     assert.equal(toolIcon("antigravity.read_file"), toolIcon("builtin_file_read"));
     assert.equal(toolDisplayName("antigravity.custom_action", "missing", t), "custom action");
     assert.equal(toolDisplayName("antigravity.customAction-v2", "missing", t), "custom Action v2");
+    assert.equal(toolDisplayName("qoder.ReadFile", "missing", t), "Read File");
+    assert.equal(toolDisplayName("qoder-cn.custom_action", "missing", t), "custom action");
   }
 });
 

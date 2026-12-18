@@ -248,6 +248,7 @@ test('first-use selection generates once and follows the project across sessions
     }
     if (String(url).includes('/project/git/log?')) return Response.json({ rootID: 'root', commits: [] });
     if (String(url).endsWith('/codex/account')) return Response.json({ installed: false, accounts: [] });
+    if (String(url).endsWith('/desktop/agents')) return Response.json({ agents: [] });
     if (String(url).endsWith('/local-agent-catalog')) return Response.json({ status: 'not_installed', models: [], image: false, audio: false, embeddedContext: false });
     throw new Error('unexpected request ' + url);
   };
@@ -336,6 +337,7 @@ test('a removed commit model opens the picker and waits for an explicit replacem
   const attempts: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (String(url).endsWith('/codex/account')) return Response.json({ installed: false, accounts: [] });
+    if (String(url).endsWith('/desktop/agents')) return Response.json({ agents: [] });
     if (String(url).endsWith('/local-agent-catalog')) return Response.json({ status: 'not_installed', models: [], image: false, audio: false, embeddedContext: false });
     if (String(url).endsWith('/providers')) return Response.json({ providers: [{ id: 'p', displayName: 'P', protocol: 'openai-compatible', baseURL: '', apiKeySet: true, models: [{ id: 'replacement' }] }] });
     assert.ok(String(url).endsWith('/commit/draft'));
@@ -364,6 +366,7 @@ test('commit model picker shows loading only while empty and searches available 
   const requests: Record<string, string>[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (String(url).endsWith('/codex/account')) return accountRefresh.promise;
+    if (String(url).endsWith('/desktop/agents')) return Response.json({ agents: [] });
     if (String(url).endsWith('/local-agent-catalog')) return Response.json({ status: 'not_installed', models: [], image: false, audio: false, embeddedContext: false });
     assert.ok(String(url).endsWith('/commit/draft'));
     requests.push(JSON.parse(String(init.body)));

@@ -5,27 +5,17 @@ import { AppDropdownMenuContent, AppDropdownMenuItem, AppDropdownMenuRadioItem, 
 import { ChevronDown, ExternalLink, LogOut, Plus, Users } from "@/components/icons";
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { APIError } from "@/api/client";
-import { codexErrorKey, codexNoticeKeys, type useCodexAction, type useCodexCatalog } from "@/hooks/useCodexAccount";
+import { codexAccountLabel, codexErrorKey, codexInstallURL, codexNoticeKeys, codexUsageURL, type useCodexAction, type useCodexCatalog } from "@/hooks/useCodexAccount";
 import { useI18n } from "@/i18n";
 import { openExternalURL } from "@/lib/desktopBridge";
 
-const usageURL = "https://chatgpt.com/settings/usage";
-const installURL = "https://developers.openai.com/codex/cli/";
-
 type AccountControls = { catalog: ReturnType<typeof useCodexCatalog>; action: ReturnType<typeof useCodexAction>; manageAccounts: boolean };
-type AccountIdentity = { id: string; email?: string };
-
-function accountLabel({ id, email }: AccountIdentity, accounts: AccountIdentity[]) {
-  if (email && accounts.filter(other => other.email === email).length === 1) return email;
-  return [email, id.slice(-8)].filter(Boolean).join(" · ");
-}
-
 export function CodexAccountMenu({ catalog: { account, active }, action, manageAccounts }: AccountControls) {
   const { t } = useI18n();
   const state = account.data;
   if (!state?.accounts.length || account.isError) return <span className="truncate px-1.5">{t("codex.account")}</span>;
   const signedIn = active?.signedIn ? active : undefined;
-  const activeLabel = signedIn && accountLabel(signedIn, state.accounts);
+  const activeLabel = signedIn && codexAccountLabel(signedIn, state.accounts);
   const login = (id?: string) => action.mutate({ name: "login", id });
   if (!manageAccounts && state.accounts.length === 1 && activeLabel) {
     return <span data-codex-account-label title={activeLabel} className="flex min-w-0 items-center gap-1.5 px-1.5">
@@ -52,7 +42,7 @@ export function CodexAccountMenu({ catalog: { account, active }, action, manageA
         }}>
           {state.accounts.map(item => (
             <AppDropdownMenuRadioItem key={item.id} value={item.id} disabled={!state.installed}>
-              <span className="min-w-0 break-all whitespace-normal">{accountLabel(item, state.accounts)}</span>
+              <span className="min-w-0 break-all whitespace-normal">{codexAccountLabel(item, state.accounts)}</span>
             </AppDropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -60,7 +50,7 @@ export function CodexAccountMenu({ catalog: { account, active }, action, manageA
           {(state.installed || signedIn) && <AppDropdownMenuSeparator />}
           {state.installed && <AppDropdownMenuItem onSelect={() => login()}><Plus />{t("codex.addAccount")}</AppDropdownMenuItem>}
           {signedIn && <>
-            <AppDropdownMenuItem onSelect={() => void openExternalURL(usageURL)}><ExternalLink />{t("codex.manageUsage")}</AppDropdownMenuItem>
+            <AppDropdownMenuItem onSelect={() => void openExternalURL(codexUsageURL)}><ExternalLink />{t("codex.manageUsage")}</AppDropdownMenuItem>
             <AppDropdownMenuSeparator />
             <AppDropdownMenuItem onSelect={() => action.mutate({ name: "logout", id: signedIn.id })}><LogOut />{t("remote.signOut")}</AppDropdownMenuItem>
           </>}
@@ -82,7 +72,7 @@ export function CodexAccountStatus({ catalog: { account, active, models }, actio
     <button
       type="button"
       className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      onClick={() => void openExternalURL(installURL)}
+      onClick={() => void openExternalURL(codexInstallURL)}
     >
       <span>{t("codex.install")}</span>
       <ExternalLink className="size-3 shrink-0 opacity-75" aria-hidden="true" />

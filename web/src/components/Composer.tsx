@@ -79,6 +79,7 @@ import { ImageLightbox, type ImageLightboxItem } from "@/components/ImageLightbo
 import { InputFlowPanel, type InputFlowSubmission } from "@/components/transcript/InputFlowToolPart";
 import { AssistantComposerAvatar } from "@/components/assistant/AssistantAvatar";
 import type { AssistantAppearance } from "@/api/assistant";
+import { isStandardACP } from "@/lib/modelCatalog";
 import { modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
 import { resolveReasoningEffortForSelection } from "@/lib/reasoningEffort";
 import { useComposerSelectionGuard } from "@/hooks/useComposerSelectionGuard";
@@ -198,6 +199,8 @@ export function Composer({
   // provider 暂无 delta,overlay 不知道有 turn 在跑——session.running 兜底,
   // 保证停止按钮不丢(cancel 按 sessionID 取消,无需 turnID)。
   const runningTurnID = useOverlayStore((state) => state.runningTurns[sessionID]);
+  // Standard ACP prompts are serialized. A second message can still be queued.
+  const steerableTurnID = isStandardACP(session.provider) ? undefined : runningTurnID;
   const externalAgent = useRunningExternalAgent(token, sessionID, runningTurnID);
   const overlayRunning = Boolean(runningTurnID);
   const overlayPhaseActive = useOverlayStore((state) => isTurnPhaseActive(state.turnPhases[sessionID]));
@@ -867,7 +870,7 @@ export function Composer({
       // settings; a tab/focus change must not retarget this submission.
       const currentUIContext = uiContextEnabled ? getVisibleUIContext(sessionID) : undefined;
       const submittedText = await prepareDraftText(submission, prepareSubmission);
-      const steerTurnID = deliveryMode === "steer" ? runningTurnID : undefined;
+      const steerTurnID = deliveryMode === "steer" ? steerableTurnID : undefined;
       if (!steerTurnID) await ensureSessionReasoning();
       const capturedUIContext = await prepareDraftUIContext(submission, currentUIContext, async context => {
         await prepareStudioUIContext(context, token, queryClient, t("studio.ai.saveFirst"));
@@ -988,12 +991,12 @@ export function Composer({
       onEnter={(info) => {
         // Departure can race a save keystroke. Resending a retained edit as a
         // new message requires the explicit recovery button, never plain Enter.
-        if (queueEditMissing) return;
+        if (queueEditMissing || (info.guideNow && runningTurnID && !steerableTurnID)) return;
         const hasModel = Boolean(editingID) || Boolean(selectedModel) || Boolean(info.draftSlashCommand && info.draftSlashCommand.id !== "summary");
         const pending = submitMutation.isPending || compactPending || systemSubmitMutation.isPending || renameMutation.isPending;
         if (info.canSend && !info.mentionMenuOpen && !info.slashMenuOpen && !pending && hasModel) {
           void form.handleSubmit((value) =>
-            submitDraftWithMode(value, info.guideNow && runningTurnID ? "steer" : undefined),
+            submitDraftWithMode(value, info.guideNow && steerableTurnID ? "steer" : undefined),
           )();
         }
       }}
@@ -1029,7 +1032,7 @@ export function Composer({
             reordering={queue.mutation.isPending && queue.mutation.variables?.type === "reorder"}
             editingID={editingID}
             token={token}
-            turnID={runningTurnID}
+            turnID={steerableTurnID}
             onEdit={(id) => {
               if (queue.mutation.isPending || editingID || hasPendingAttachments || submitMutation.isPending) return;
               void queue.mutation.mutateAsync({ type: "update", id, status: "editing" }).then((result) => {
@@ -1171,7 +1174,8 @@ export function Composer({
               session={session}
               showSendButton={showSendButton}
               showStopButton={showStopButton}
-              steering={Boolean(runningTurnID)}
+              queueing={overlayRunning}
+              steering={Boolean(steerableTurnID)}
               stopEnabled={stopEnabled}
               submitPending={
                 submitMutation.isPending ||

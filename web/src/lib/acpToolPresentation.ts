@@ -6,6 +6,12 @@ import {
   type LucideIcon,
 } from "@/components/icons";
 
+const acpPrefix = /^(?:antigravity|qoder|qoder-cn|acp|acp_[a-z0-9]+)\./;
+
+export function isACPTool(name: string) {
+  return acpPrefix.test(name);
+}
+
 type ACPToolDisplay = {
   icon: LucideIcon;
   nameKey: string;
@@ -107,7 +113,7 @@ export function markdownToolSummary(markdown: string) {
 }
 
 export function acpToolSummary(name: string, args: unknown, output: unknown, t: (key: string) => string): string | undefined {
-  if (!name.startsWith("antigravity.") && !name.startsWith("codex.")) return undefined;
+  if (!isACPTool(name) && !name.startsWith("codex.")) return undefined;
   const display = acpToolDisplayMetadata[name];
   const exitCode = name === "codex.commandExecution" ? record(output)?.exitCode : record(output)?.exit_code;
   if (name === "codex.fileChange") {

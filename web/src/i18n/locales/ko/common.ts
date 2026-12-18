@@ -15,6 +15,7 @@ export default {
   "picker.quotaInactive": "현재 이 한도는 적용되지 않습니다.",
   "picker.quotaRemaining": "{percent} 남음",
   "picker.quotaResetsIn": "{time} 후 초기화",
+  "picker.quotaNoResetTime": "초기화 시간 정보 없음",
   "picker.quotaUnavailable": "한도를 불러올 수 없습니다. agy에 로그인했는지 확인하고 새로 고침하세요.",
   "picker.quotaUpgrade": "agy를 1.1.11 이상으로 업데이트한 후 새로 고침하세요.",
 

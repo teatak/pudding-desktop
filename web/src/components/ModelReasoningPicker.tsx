@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Broom, ChevronDown, ChevronRight, ExternalLink, RefreshCw, RotateCcw } from "@/components/icons";
+import { Broom, ChevronDown, ChevronRight, ExternalLink, Info, RefreshCw, RotateCcw } from "@/components/icons";
 import { AppTooltip, AppTooltipProvider } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -8,12 +8,14 @@ import { createPortal } from "react-dom";
 import { toast } from "@/lib/notifications";
 
 import {
+  APIError,
   patchProvider,
   type ProviderProfile,
   type Session,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import type { ExecutionModel } from "@/contracts/api";
+import { AgentCapabilities } from "@/components/AgentCapabilities";
 import { AntigravityQuota } from "@/components/AntigravityQuota";
 import { CodexAccountMenu, CodexAccountStatus } from "@/components/CodexAccountMenu";
 import { BrandIcon } from "@/components/BrandIcons";
@@ -166,7 +168,11 @@ export function ModelReasoningPicker({
     }
   }, [closeFlyoutNow, open, pickerDisabled]);
 
-  const providersQuery = useModelCatalog(token, allowLocalAgents, open);
+  const selectedProvider = session?.provider || value?.provider || "";
+  const [viewedProfileID, setViewedProfileID] = useState(selectedProvider);
+  const providersQuery = useModelCatalog(token, allowLocalAgents, open, {
+    provider: selectedProvider, viewedProvider: open ? viewedProfileID : undefined,
+  });
   const codexAction = useCodexAction(token);
   const profiles = providersQuery.profiles;
   const resolveSelection = useCallback(
@@ -178,7 +184,6 @@ export function ModelReasoningPicker({
     () => profiles.filter((profile) => profile.localAgent || profile.models.some((model) => model.id)),
     [profiles],
   );
-  const selectedProvider = session?.provider || value?.provider || "";
   const selectedModel = session?.model || value?.model || "";
   const activeProfile = profiles.find((p) => p.id === selectedProvider);
   const currentModelAvailable = Boolean(
@@ -215,7 +220,6 @@ export function ModelReasoningPicker({
   const effectiveReasoning = resolveReasoningEffortForSelection(resolvedSelection, reasoningValue);
   const [selectedReasoning, setSelectedReasoning] = useState<string | null>(null);
 
-  const [viewedProfileID, setViewedProfileID] = useState(selectedProvider);
   const pendingProfileIDRef = useRef<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const previousHeightRef = useRef<{ height: number; duration: number } | null>(null);
@@ -262,15 +266,19 @@ export function ModelReasoningPicker({
 
   const viewedProfile = selectableProfiles.find((profile) => profile.id === viewedProfileID) || selectableProfiles[0];
   const viewingCodex = viewedProfile?.id === codexProfileID;
-  const { localQuery: agentStatus, remoteAgents, codex } = providersQuery;
+  const { remoteAgents, codex } = providersQuery;
   const viewingAntigravity = viewedProfile?.id === antigravityProfileID;
+  const viewedACP = providersQuery.acpQueries.find(entry => entry.agent.id === viewedProfile?.id);
+  const agentStatus = viewedACP?.query ?? providersQuery.localQuery;
+  const needsLogin = !!viewedACP && agentStatus.error instanceof APIError && agentStatus.error.code === "local_agent_auth_required";
+  const installURL = viewedACP ? viewedACP.agent.installURL : agyInstallURL;
   const codexModels = codex.models;
   const showCodexAccount = viewingCodex && (capabilities.configuration || Boolean(remoteAgents && codex.account.data?.accounts.length));
   const waitingForRemoteModels = remoteAgents && selectableProfiles.length === 0 &&
     (providersQuery.isFetching || agentStatus.isFetching || codex.account.isFetching || codexModels.isFetching);
   const waitingForModels = waitingForRemoteModels ||
     (providersQuery.isLoading && !selectableProfiles.some(profile => profile.models.length > 0));
-  const showAgentPlaceholder = !remoteAgents && viewingAntigravity && agentStatus.data?.status !== "ready";
+  const showAgentPlaceholder = !remoteAgents && (viewingAntigravity || viewedACP) && (needsLogin || agentStatus.data?.status !== "ready");
 
   const activeReasoning = executionSlider ? effectiveReasoning : selectedReasoning ?? effectiveReasoning;
   const sliderSelection = executionSlider ? executionSelection : resolvedSelection;
@@ -501,6 +509,14 @@ export function ModelReasoningPicker({
           <div className="flex shrink-0 items-center gap-1">
             {catalogProfile.id === antigravityProfileID && (
               <AntigravityQuota token={token} remote={providersQuery.remoteAgents} />
+            )}
+            {viewedACP?.agent.id === catalogProfile.id && viewedACP.query.data?.status === "ready" && (
+              <AppTooltip side="top" content={<AgentCapabilities catalog={viewedACP.query.data} />}>
+                <button type="button" aria-label={t("agents.capabilities")}
+                  className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-interactive-hover hover:text-foreground">
+                  <Info className="size-3.5" />
+                </button>
+              </AppTooltip>
             )}
             {catalogProfile.localAgent ? (
               <Tooltip>
@@ -861,21 +877,29 @@ export function ModelReasoningPicker({
                   {showCodexAccount && <CodexAccountStatus catalog={codex} action={codexAction} manageAccounts={capabilities.configuration} />}
                   {showAgentPlaceholder ? (
                     <div role="status" className="space-y-2 p-2.5 text-xs text-muted-foreground">
-                      <p>{t(agentStatus.isFetching ? "picker.agentLoading" : agentStatus.error ? "picker.agentUnavailable" : "picker.agentNotInstalled")}</p>
-                      {!agentStatus.isFetching && (
+                      {viewedACP ? (
+                        <p>{agentStatus.isFetching ? t("picker.acpLoading", { agent: viewedACP.agent.displayName })
+                          : needsLogin ? viewedACP.agent.login
+                            ? t("picker.acpLogin", { agent: viewedACP.agent.displayName, command: viewedACP.agent.login })
+                            : t("agents.login")
+                          : agentStatus.error ? t("picker.modelsRefreshFailed") : t("picker.acpNotInstalled", { agent: viewedACP.agent.displayName })}</p>
+                      ) : (
+                        <p>{t(agentStatus.isFetching ? "picker.agentLoading" : agentStatus.error ? "picker.agentUnavailable" : "picker.agentNotInstalled")}</p>
+                      )}
+                      {installURL && !agentStatus.isFetching && (!viewedACP || !agentStatus.error) && (
                         <>
-                          <p>{t("picker.agentSetup")}</p>
+                          {!viewedACP && <p>{t("picker.agentSetup")}</p>}
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                            onClick={() => void openExternalURL(agyInstallURL)}
+                            onClick={() => void openExternalURL(installURL)}
                           >
-                            <span>{t("picker.agentInstall")}</span>
+                            <span>{viewedACP ? t("picker.acpInstall", { agent: viewedACP.agent.displayName }) : t("picker.agentInstall")}</span>
                             <ExternalLink className="size-3 shrink-0 opacity-75" aria-hidden="true" />
                           </button>
                         </>
                       )}
-                      {!agentStatus.isFetching && agentStatus.error && <p className="break-words text-destructive">{agentStatus.error.message}</p>}
+                      {!agentStatus.isFetching && agentStatus.error && !needsLogin && <p className="break-words text-destructive">{agentStatus.error.message}</p>}
                     </div>
                   ) : (!viewingCodex || viewedProfile.models.length > 0) && (
                     <>
@@ -894,7 +918,7 @@ export function ModelReasoningPicker({
                         onHoverModel={openFlyoutForModel}
                         onPick={(model) => void handleModelPick(viewedProfile, model)}
                       />
-                      {viewingAntigravity && agentStatus.isRefetchError && !agentStatus.isFetching && (
+                      {(viewingAntigravity || viewedACP) && agentStatus.isRefetchError && !agentStatus.isFetching && (
                         <p role="status" className="break-words px-2.5 py-1.5 text-xs text-destructive">
                           {remoteAgents ? t("picker.modelsRefreshFailed") : agentStatus.error.message}
                         </p>

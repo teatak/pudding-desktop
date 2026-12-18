@@ -32,7 +32,7 @@ export function AntigravityQuota({ token, remote }: { token: string; remote: boo
       <AppPopoverContent
         align="end"
         aria-label={t("picker.quotaAccount")}
-        className="max-h-[min(21rem,var(--radix-popover-content-available-height))] w-64 max-w-[var(--radix-popover-content-available-width)] gap-0 overflow-y-auto overscroll-contain p-0"
+        className="max-h-[min(21rem,var(--radix-popover-content-available-height))] w-72 max-w-[var(--radix-popover-content-available-width)] gap-0 overflow-y-auto overscroll-contain p-0"
         collisionPadding={8}
         side="bottom"
         sideOffset={6}
@@ -72,10 +72,10 @@ function QuotaPanel({ token, remote }: { token: string; remote: boolean }) {
   const resetTime = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
 
   return (
-    <div className="px-2.5 py-1.5 text-xs">
-      <div className="mb-1 flex min-h-7 items-center justify-between gap-2">
+    <div className="px-3 py-1.5 text-xs leading-4.5">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
         <h3 className="font-medium text-muted-foreground">{t("picker.quotaAccount")}</h3>
-        <Button type="button" size="icon-xs" variant="ghost" aria-label={t("picker.quotaRefresh")}
+        <Button type="button" size="icon-sm" variant="ghost" aria-label={t("picker.quotaRefresh")}
           title={t("picker.quotaRefresh")} disabled={loading} onClick={() => refresh.mutate()}>
           {loading ? <Spinner /> : <RefreshCw />}
         </Button>
@@ -87,7 +87,7 @@ function QuotaPanel({ token, remote }: { token: string; remote: boolean }) {
       ) : null}
       {quota.data?.groups.map((group) => (
         <section key={group.name} className="border-t border-border/50 py-2">
-          <h4 className="mb-1.5 font-medium text-foreground">{group.name}</h4>
+          <h4 className="mb-1.5 font-semibold text-foreground">{group.name}</h4>
           <dl className="space-y-2">
             {(["weekly", "5h"] as const).map((window) => {
               const bucket = group.windows.find((entry) => entry.window === window);
@@ -98,17 +98,19 @@ function QuotaPanel({ token, remote }: { token: string; remote: boolean }) {
               const countdown = resetAt > now ? formatQuotaCountdown(resetAt - now, locale) : undefined;
               return (
                 <div key={window} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="flex items-center gap-1.5 font-medium tabular-nums text-foreground/85">
+                  <dt className="truncate text-foreground/85">{label}</dt>
+                  <dd className="flex items-center gap-1.5 font-medium whitespace-nowrap text-foreground tabular-nums">
                     <span aria-hidden="true">{remaining}</span>
                     <QuotaRing label={label} remaining={remaining} fraction={bucket.remainingFraction} inactive={bucket.disabled} />
                   </dd>
-                  {countdown || bucket.disabled ? (
-                    <dd className="col-span-full flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
-                      {countdown && <time dateTime={bucket.resetAt} title={resetTime.format(resetAt)}>{t("picker.quotaResetsIn", { time: countdown })}</time>}
-                      {bucket.disabled && <span>{t("picker.quotaInactive")}</span>}
-                    </dd>
-                  ) : null}
+                  <dd
+                    className="col-span-full space-x-2 truncate text-[11px] leading-4 text-muted-foreground"
+                    title={countdown ? resetTime.format(resetAt) : undefined}
+                  >
+                    {bucket.disabled && <span>{t("picker.quotaInactive")}</span>}
+                    {countdown && <time dateTime={bucket.resetAt}>{t("picker.quotaResetsIn", { time: countdown })}</time>}
+                    {!bucket.disabled && !countdown && t("picker.quotaNoResetTime")}
+                  </dd>
                 </div>
               );
             })}
@@ -123,7 +125,7 @@ function QuotaRing({ label, remaining, fraction, inactive }: { label: string; re
   return (
     <span
       role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={1} aria-valuenow={fraction} aria-valuetext={remaining}
-      className={cn("size-3.5 shrink-0 rounded-full", inactive ? "text-muted-foreground" : fraction <= 0.1 ? "text-destructive" : fraction <= 0.25 ? "text-warning" : "text-success")}
+      className={cn("size-4 shrink-0 rounded-full", inactive ? "text-muted-foreground" : fraction <= 0.1 ? "text-destructive" : fraction <= 0.25 ? "text-warning" : "text-success")}
       style={{
         background: `conic-gradient(currentColor ${fraction * 100}%, color-mix(in oklab, var(--muted-foreground) 30%, transparent) 0)`,
         maskImage: "radial-gradient(farthest-side, transparent calc(100% - 2px), black calc(100% - 1.5px))",

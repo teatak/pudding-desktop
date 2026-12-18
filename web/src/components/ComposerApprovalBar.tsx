@@ -89,9 +89,11 @@ export function ComposerApprovalBar({
   const rawAgentReason = agentPermission
     ? agentPermission.summary || current.reason || agentPermission.title
     : "";
-  const agentPrefix = agentPermission?.source === "Codex" ? "codex" : "antigravity";
+  const agentPrefix = agentPermission?.source === "Codex" ? "codex"
+    : agentPermission?.source === "Antigravity" ? "antigravity" : "acp";
+  const nativeTool = agentPermission?.toolName;
   const approvalReason = agentPermission
-    ? toolDisplayName(agentPermission.toolName ? `${agentPrefix}.${agentPermission.toolName.replace(/^(antigravity|codex)\./, "")}` : undefined, rawAgentReason, t)
+    ? toolDisplayName(nativeTool && !nativeTool.startsWith(agentPrefix + ".") ? `${agentPrefix}.${nativeTool}` : nativeTool, rawAgentReason, t)
     : fileCopyApproval?.externalAccess
     ? t("transcript.copyApprovalExternal")
     : isToolCallApproval

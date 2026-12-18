@@ -17,14 +17,16 @@ export function useAssistantChat(token: string, enabled: boolean) {
   const cachedProfile = useAssistant(token, false);
   const readySnapshot = cachedProfile.data?.assistant?.sessionID ? cachedProfile.data : undefined;
   const { nativeActions } = useClientCapabilities();
-  const catalog = useModelCatalog(token, enabled && !readySnapshot && nativeActions);
   const lastModel = useDraftStore(state => state.model);
+  const catalog = useModelCatalog(token, enabled && !readySnapshot && nativeActions, false, lastModel);
   const remembered = resolveCatalogModel(catalog.profiles, lastModel);
   const first = catalog.profiles.find(profile => profile.models.length > 0);
   const provider = remembered?.provider ?? first?.id;
   const model = remembered?.model ?? first?.models[0]?.id;
   const loadingRememberedModel =
+    (lastModel.provider?.startsWith("local_agent:") && lastModel.provider !== codexProfileID && catalog.agentProfiles.isLoading) ||
     (lastModel.provider === antigravityProfileID && catalog.localQuery.isLoading) ||
+    catalog.selectedACP?.isLoading ||
     (lastModel.provider === codexProfileID && (catalog.codex.account.isLoading || catalog.codex.models.isLoading));
   const canOpen = enabled && !deleting && !readySnapshot && hasAPIAuthentication(token) && catalog.isSuccess && !loadingRememberedModel;
   const query = useQuery({

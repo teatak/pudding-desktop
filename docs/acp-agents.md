@@ -1,0 +1,70 @@
+# 添加本地 Agent
+
+打开 **设置 → Agent**，按接入方式管理本机的编程助手。
+
+- **ACP** 选择预设，或通过「自定义」添加支持 ACP 标准输入输出的程序。
+- **Codex** 添加、切换或重新登录 ChatGPT 账号。切换时进行中的任务继续使用原账号，退出时该账号的任务会停止。对话里的快速切换入口仍可使用。
+
+## 添加 ACP Agent
+
+还没配置模型和 Agent 时，新对话页也有「添加本地 Agent」入口。
+
+1. 按预设中的说明在终端安装 CLI 并完成登录。
+2. 核对启动命令和参数。命令可以填写程序名或可执行文件的绝对路径，参数每行一个。只使用信任的程序，别把密钥写进启动参数。
+3. 点击「验证连接」查看可用模型和支持的功能，再保存。从新对话页添加通用 ACP 时，会优先选中 CLI 返回的当前模型。如果列表中没有该模型，则选第一项。也可以直接保存，安装或登录后再到模型选择器刷新。
+
+已添加的预设会标为「已添加」，停用后仍保留。可直接编辑或重新启用，删除配置后才能再次选择该预设。
+
+浏览预设不会安装程序，也不会启动 CLI。测试连接会在临时目录启动所选程序，不发送聊天消息，也不挂载项目工具。
+
+## 预设
+
+| Agent | 命令 | 参数（每项一行） |
+| --- | --- | --- |
+| [Antigravity](https://antigravity.google/download/) | `agy` | `acp` |
+| [Claude Code 适配器](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | 无 |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) | `copilot` | `--acp`、`--stdio` |
+| [Cursor CLI](https://github.com/agentclientprotocol/registry/blob/main/cursor/agent.json) | `cursor-agent` | `acp` |
+| [Kimi Code](https://moonshotai.github.io/kimi-code/en/reference/kimi-acp.html) | `kimi` | `acp` |
+| [OpenCode](https://opencode.ai/docs/cli/acp/) | `opencode` | `acp` |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/integration-zed/) | `qwen` | `--acp` |
+| [Qoder](https://docs.qoder.com/cli/acp) | `qodercli` | `--acp` |
+| [Qoder CN](https://docs.qoder.cn/cli/installation) | `qoderclicn` | `--acp` |
+
+Qoder 国际版也识别 `qoder`。两版分别使用 `qodercli login` 和 `qoderclicn login` 登录，模型列表和原生会话各自独立。
+
+## 启动环境变量
+
+编辑 ACP Agent 时，Pudding 会根据启动命令显示对应的配置卡片。设置只传给这个 Agent，下一轮启动时生效。选「跟随默认」或关闭开关会移除 Pudding 设置的变量，沿用 CLI 原有配置。
+
+| Agent | 卡片设置 | 对应的环境变量 |
+| --- | --- | --- |
+| Antigravity | 自动压缩阈值，预设为 80%，可直接选 70%、80%、90% 或自定义为 `800K` 等 | `AGY_CLI_AUTO_COMPACT_OVERRIDE` |
+| [Qoder](https://docs.qoder.com/cli/settings-reference) 和 [Qoder CN](https://docs.qoder.cn/cli/settings-reference) | 按需加载 MCP 工具 | `QODER_MCP_LAZY=1` |
+| [Claude Code](https://code.claude.com/docs/en/env-vars) | 停用 CLI 自动更新 | `DISABLE_AUTOUPDATER=1` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) | 停用 CLI 自动更新 | `COPILOT_AUTO_UPDATE=false` |
+| [Kimi Code](https://moonshotai.github.io/kimi-cli/en/configuration/env-vars.html) | 停用 CLI 自动更新 | `KIMI_CLI_NO_AUTO_UPDATE=1` |
+| [OpenCode](https://opencode.ai/changelog) | 停用 CLI 自动更新 | `OPENCODE_DISABLE_AUTOUPDATE=true` |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/settings/) | 停用使用统计 | `QWEN_USAGE_STATISTICS_ENABLED=false` |
+
+在底部「自定义环境变量」中点击「添加变量」，分别填写变量名和值。已有的其他变量会保留。变量名不能重复。环境变量在本机明文保存，请勿填写密钥。
+
+部分 AGY 版本可能忽略自动压缩阈值。审批和 Git 提交信息也会使用该 Agent 的启动环境。
+
+## 升级和历史会话
+
+首次升级时，Pudding 会为用过的 Antigravity、Qoder 和 Qoder CN 建立配置。已归档会话、执行或审批模型、原生会话记录和显式设置过的 AGY 压缩阈值也会纳入判断。原有标识、历史消息和原生会话关联保留。原 AGY 压缩阈值移入启动环境变量，曾主动清空时继续沿用外部环境。Codex 账号和授权记录仍单独保存。
+
+设置保存在 Pudding 数据目录的 `config/agents.yaml`。停用后可重新启用。删除只移除配置，重启不会自动加回。自定义 Agent 重新添加时会获得新标识，想稍后沿用原配置时建议先停用。
+
+## 支持范围
+
+- 通用 ACP 读取 CLI 提供的模型、推理强度和输入能力。没有模型列表时使用 CLI 默认模型。验证连接后和模型选择器的信息图标中可查看支持的输入类型、推理强度调节和会话恢复方式。
+- 优先通过 `session/resume` 恢复原生会话，其次使用 `session/load`。两者都不支持时，Pudding 会带上近期对话片段继续。
+- 通用 ACP 执行期间可以用 Enter 排队发送，暂不提供中途插话。
+- 支持本机桌面对话、流式回复和停止。Pudding 工具沿用会话审批设置。CLI 发来的原生授权请求由用户确认，CLI 自身的工具权限由它管理。
+- 通用 ACP 暂不提供远程对话、双模型接力、定时任务、审批模型和 Git 提交信息生成。Antigravity 保留已有的专用能力。
+
+## 开发联调
+
+使用同级 `pudding-core` 工作区时运行 `make desktop-dev-local`。Core 的 `internal/acp`、`internal/engine` 和 `internal/api` 测试使用模拟 CLI。桌面端在 `web` 目录运行 `npm run smoke:reasoning` 验证登录提示、刷新、选模和接力。

@@ -21,12 +21,199 @@ const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTo
 const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 after(() => dom.window.close());
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
+const configuredAgents = { agents: [{ id: "local_agent:antigravity", displayName: "Antigravity", command: "agy", args: ["acp"], enabled: true }] };
 const profile = { id: "fixture", displayName: "Fixture provider", brand: "openrouter", protocol: "openai-compatible", baseURL: "http://localhost/v1", apiKeySet: true, models: [{ id: "fixture-model" }] };
+
+test("Agent presets probe without saving, then allow disabling and deleting the exact configured CLI", async (t) => {
+  const { AgentSettings } = await server.ssrLoadModule("/src/components/settings/AgentSettings.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const id = "local_agent:qoder-cn";
+  const input = { command: "qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true, env: { QODER_MCP_LAZY: "1" } };
+  const catalog = { status: "ready", models: [{ id: "auto", displayName: "Auto", reasoningOptions: [], defaultReasoning: "" }],
+    image: true, audio: false, embeddedContext: true, currentModelId: "auto", sessionRestore: "resume" };
+  const operations: string[] = [];
+  let agents: (typeof input & { id: string })[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
+    const path = decodeURIComponent(new URL(url, "http://localhost").pathname);
+    const op = (init.method ?? "GET") + " " + path;
+    if (op === "GET /desktop/codex/account") return Response.json({ installed: false, active: "", accounts: [], pending: false });
+    if (op === "GET /desktop/agents") return Response.json({ agents });
+    operations.push(op);
+    const body = init.body && JSON.parse(String(init.body));
+    if (op === "POST /desktop/agent-test") {
+      assert.deepEqual(body, input);
+      return Response.json(catalog);
+    }
+    if (op === "DELETE /desktop/agents/" + id) {
+      agents = [];
+      return new Response(null, { status: 204 });
+    }
+    assert.ok(op === "POST /desktop/agents" || op === "PATCH /desktop/agents/" + id, op);
+    agents = [{ ...body, id }];
+    return Response.json(agents[0]);
+  });
+  const click = async (selector: string) => {
+    const button = document.querySelector<HTMLButtonElement>(selector);
+    assert.ok(button, selector);
+    await act(async () => { button.click(); await tick(); });
+  };
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+    createElement(AgentSettings, { token: "token" })))));
+  await act(tick);
+  for (const [command, brand] of Object.entries({
+    agy: "antigravity", "claude-agent-acp": "claude", copilot: "copilot", "cursor-agent": "cursor",
+    kimi: "moonshot", opencode: "opencode", qwen: "qwen", qodercli: "qoder", qoderclicn: "qoder-cn",
+  })) {
+    assert.ok(container.querySelector(`[data-agent-preset="${command}"] [data-brand-icon="${brand}"]`), command);
+  }
+  await click('[data-agent-preset="qoderclicn"]');
+  assert.equal(document.querySelector<HTMLInputElement>('[data-agent-field="command"]')?.value, input.command);
+  assert.equal(document.querySelector<HTMLTextAreaElement>('[data-agent-field="args"]')?.value, "--acp");
+  assert.deepEqual(operations, []);
+  assert.equal(document.getElementById("QODER_MCP_LAZY")?.getAttribute("aria-checked"), "false");
+  assert.equal(document.querySelector('[data-agent-field="threshold"]'), null);
+  await click("#QODER_MCP_LAZY");
+  await click('[data-agent-action="test"]');
+  assert.deepEqual(operations, ["POST /desktop/agent-test"]);
+  assert.deepEqual(Array.from(document.querySelectorAll("[data-agent-capability]"), node => node.getAttribute("data-agent-capability")),
+    ["text", "image", "embeddedContext", "resume"]);
+  assert.deepEqual(agents, []);
+  await click('[data-agent-action="save"]');
+  assert.deepEqual(agents, [{ ...input, id }]);
+  assert.deepEqual(client.getQueryData(queryKeys.acpCatalog(id)), catalog);
+  const preset = (command: string) => document.querySelector<HTMLButtonElement>(`[data-agent-preset="${command}"]`)!;
+  const checkPresets = async () => {
+    await click('[data-agent-action="add"]');
+    assert.equal(preset("qoderclicn").disabled, true);
+    assert.ok(preset("qoderclicn").textContent?.includes(translate("agents.added")));
+    assert.equal(preset("qodercli").disabled, false);
+    await act(async () => {
+      document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await tick();
+    });
+  };
+  await checkPresets();
+  await click(`[data-agent-id="${id}"] [role="switch"]`);
+  assert.deepEqual(agents, [{ ...input, id, enabled: false }]);
+  assert.equal(client.getQueryData(queryKeys.acpCatalog(id)), undefined);
+  await checkPresets();
+  await click('[data-agent-action="delete"]');
+  assert.equal(agents.length, 1);
+  await click('[data-agent-action="confirm-delete"]');
+  assert.deepEqual(agents, []);
+  assert.deepEqual(operations, ["POST /desktop/agent-test", "POST /desktop/agents",
+    "PATCH /desktop/agents/" + id, "DELETE /desktop/agents/" + id]);
+  assert.equal(preset("qoderclicn").disabled, false);
+});
+
+test("adding an Agent preserves custom variables and selects the CLI current model even when listed second", async (t) => {
+  const { AgentDialog } = await server.ssrLoadModule("/src/components/settings/AgentSettings.tsx");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const id = "local_agent:qoder-cn";
+  const initial = { command: "/opt/bin/qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true,
+    env: { QODER_MCP_LAZY: "1", LANG: "en=x" } };
+  const selected: string[][] = [];
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url, "http://localhost").pathname;
+    calls.push(path);
+    const body = JSON.parse(String(init.body));
+    assert.deepEqual(body.env, { LANG: "en=x" });
+    if (path === "/desktop/agents") return Response.json({ ...body, id });
+    assert.equal(path, "/desktop/agent-test");
+    return Response.json({ status: "ready", currentModelId: "second", sessionRestore: "history",
+      models: ["first", "second"].map(id => ({ id, displayName: id, reasoningOptions: [], defaultReasoning: "" })),
+      image: false, audio: false, embeddedContext: false });
+  });
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AgentDialog, {
+    initial, agents: [], token: "token", onCreated: (...values: string[]) => selected.push(values), onClose() {},
+  }))));
+  assert.equal(document.getElementById("QODER_MCP_LAZY")?.getAttribute("aria-checked"), "true");
+  assert.equal(document.querySelectorAll('[data-agent-field="env-key"]').length, 1);
+  await act(() => document.getElementById("QODER_MCP_LAZY")!.click());
+  for (const action of ["test", "save"]) {
+    await act(async () => { document.querySelector<HTMLButtonElement>(`[data-agent-action="${action}"]`)!.click(); await tick(); });
+    if (action === "test") assert.ok(document.querySelector('[data-agent-capability="history"]'));
+  }
+  assert.deepEqual(selected, [[id, "second"]]);
+  assert.deepEqual(calls, ["/desktop/agent-test", "/desktop/agents"]);
+});
+
+test("Agent settings keep ACP separate and target the selected Codex registration even for matching emails", async (t) => {
+  const { AgentSettings } = await server.ssrLoadModule("/src/components/settings/AgentSettings.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  client.setQueryData(queryKeys.agents(), configuredAgents);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const state = { installed: true, active: "personal", pending: false,
+    accounts: ["personal", "work"].map(id => ({ id, email: "same@example.test", signedIn: true, planEnabled: true })) };
+  const actions: [string, string | undefined][] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
+    const path = new URL(url, "http://localhost").pathname;
+    if (path === "/desktop/codex/account") return Response.json(state);
+    assert.equal(init.method, "POST");
+    assert.ok(path.startsWith("/desktop/codex/account/"), path);
+    const name = path.split("/").at(-1)!;
+    const { id } = JSON.parse(String(init.body));
+    actions.push([name, id]);
+    if (name === "select") state.active = id;
+    if (name === "login") state.pending = true;
+    if (name === "cancel") state.pending = false;
+    if (name === "logout") state.accounts.find(row => row.id === id)!.signedIn = false;
+    return Response.json({});
+  });
+  const click = async (action: string, id?: string) => {
+    const selector = (id ? '[data-codex-id="' + id + '"] ' : "") + '[data-codex-action="' + action + '"]';
+    const button = document.querySelector<HTMLButtonElement>(selector);
+    assert.ok(button && !button.disabled, selector);
+    await act(async () => { button.click(); await tick(); });
+  };
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+    createElement(AgentSettings, { token: "token" })))));
+  await act(tick);
+  assert.ok(container.querySelector('[data-agent-id="local_agent:antigravity"]'));
+  const current = () => container.querySelector('[aria-current="true"]')?.closest("[data-codex-id]")?.getAttribute("data-codex-id");
+  assert.equal(current(), "personal");
+  assert.equal(container.querySelectorAll("[data-codex-id]").length, 2);
+  await click("select", "work");
+  assert.equal(current(), "work");
+  await click("logout", "personal");
+  assert.deepEqual(actions, [["select", "work"]]);
+  await click("confirm-logout");
+  assert.equal(current(), "work");
+  await click("login", "personal");
+  await click("cancel");
+  const add = container.querySelector<HTMLButtonElement>('[data-codex-action="add"]')!;
+  assert.equal(add.disabled, false);
+  assert.equal(container.querySelector('[data-codex-action="cancel"]'), null);
+  await click("add");
+  assert.equal(add.getAttribute("aria-busy"), "true");
+  assert.equal(add.disabled, true);
+  assert.equal(container.querySelector('[role="status"]')?.textContent, translate("codex.waiting"));
+  await click("cancel");
+  assert.equal(add.getAttribute("aria-busy"), "false");
+  assert.equal(add.disabled, false);
+  assert.equal(container.querySelector('[data-codex-action="cancel"]'), null);
+  assert.equal(current(), "work");
+  assert.deepEqual(actions, [["select", "work"], ["logout", "personal"], ["login", "personal"],
+    ["cancel", undefined], ["login", undefined], ["cancel", undefined]]);
+  assert.deepEqual(client.getQueryData(queryKeys.agents()), configuredAgents);
+});
 
 test("a desktop picker restricted to Antigravity lets the user select its model alongside API profiles", async () => {
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
   const client = new QueryClient();
   client.setQueryData(queryKeys.providers(), { providers: [profile] });
+  client.setQueryData(queryKeys.agents(), configuredAgents);
   client.setQueryData(queryKeys.localAgentCatalog(), {
     status: "ready", image: true, audio: false, embeddedContext: false,
     models: [{ id: "flash", displayName: "Flash", reasoningOptions: [], defaultReasoning: "" }],
@@ -64,6 +251,7 @@ test("unsupported planning models let users pause an active handoff and preserve
   client.setQueryData(queryKeys.providers(), { providers: [{ ...profile, models: [
     ...profile.models, { id: "text-only", capabilities: { tools: false } }, { id: "retired", unavailable: true },
   ] }] });
+  client.setQueryData(queryKeys.agents(), configuredAgents);
   client.setQueryData(queryKeys.localAgentCatalog(), {
     status: "ready", image: true, audio: false, embeddedContext: false, models: [flash, orchestrator],
   });
@@ -223,6 +411,7 @@ for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antig
     configureRemoteAPIBase("fixture");
     configureCookieAuthentication(true);
   } else {
+    client.setQueryData(queryKeys.agents(), configuredAgents);
     client.setQueryData(queryKeys.providers(), { providers: [] });
   }
   const container = document.body.appendChild(document.createElement("div"));
@@ -345,6 +534,7 @@ async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation,
     client.setQueryData(queryKeys.codexAccount(), { installed: true, active: account.id, accounts: [account] });
     client.setQueryData(queryKeys.codexModels(account.id), { models: [{ id: model.model, displayName: "Fixture", reasoningOptions: [], defaultReasoning: "", canPlan: true }] });
   }
+  client.setQueryData(queryKeys.agents(), { agents: [] });
   client.setQueryData(queryKeys.providers(), { providers: [profile] });
   client.setQueryData(queryKeys.starterPrompts(), { items: [] });
   client.setQueryData(queryKeys.userMessages(), { items: [] });
@@ -643,6 +833,7 @@ test("connecting an Agent waits for the remembered model and creates a session o
   const { studioKeys } = await server.ssrLoadModule("/src/studio/client.ts");
   const { useDraftStore } = await server.ssrLoadModule("/src/state/draftStore.ts");
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  client.setQueryData(queryKeys.agents(), configuredAgents);
   client.setQueryData(queryKeys.starterPrompts(), { items: [] });
   client.setQueryData(queryKeys.userMessages(), { items: [] });
   client.setQueryData(queryKeys.plugins(), { plugins: [] });
@@ -965,6 +1156,7 @@ test("returning to a closed Codex picker reports the latest login result and ref
   const account = { id: "work", email: "work@example.test", signedIn: true, planEnabled: true };
   const state = { installed: true, active: account.id, accounts: [account], pending: false, notice: "connected" };
   const modelsKey = queryKeys.codexModels(account.id);
+  client.setQueryData(queryKeys.agents(), { agents: [] });
   client.setQueryData(queryKeys.codexAccount(), { ...state, active: "", accounts: [], pending: true });
   client.setQueryData(modelsKey, { models: [] });
   let accountStatus = 200;
