@@ -643,6 +643,7 @@ async function run() {
     await waitFor(`Boolean(document.querySelector(${info}))`);
     await evaluate(`document.querySelector(${info}).focus()`);
     await waitFor(`Boolean(document.querySelector('[role="tooltip"] [data-agent-capability="resume"]'))`);
+    assert.equal(await evaluate(`Boolean(document.querySelector('[role="tooltip"] [data-agent-capability="execute"]'))`), id === "qoder-cn");
     await clickSelector(`[data-model-option="local_agent:${id}:quick"]`);
     await waitFor(`window.modelReasoningSmoke.snapshot().selection.provider === "local_agent:${id}"`);
     assert.equal(await evaluate("window.modelReasoningSmoke.snapshot().selection.model"), "quick");
@@ -1037,6 +1038,29 @@ async function run() {
   await waitFor('window.modelReasoningSmoke.snapshot().session.provider === "anthropic-smoke" && !window.modelReasoningSmoke.snapshot().pending');
   assert.equal((await evaluate("window.modelReasoningSmoke.snapshot()")).session.executionModel.provider, "local_agent:antigravity");
   console.log("PASS Codex → Codex, Codex → AGY and API → AGY with independent role capabilities");
+
+  currentCheck = "Qoder CN execution only";
+  await loadFixture("local-agent-qoder-executor");
+  const cn = "local_agent:qoder-cn";
+  await waitFor(`${pairTrigger}?.getAttribute("aria-label").endsWith("Qoder CN · Quick")`);
+  assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().qoderRequests"), [cn]);
+  await clickSelector(catalogTrigger);
+  await clickSelector(`[data-model-source="${cn}"]`);
+  const hint = await evaluate('import("/src/i18n/index.ts").then(({ translate }) => translate("picker.orchestrationPairs"))');
+  await waitFor(`Array.from(document.querySelectorAll('[role="status"]')).some(el => el.textContent === ${JSON.stringify(hint)})`);
+  assert.equal(await evaluate(`Boolean(document.querySelector('[data-model-option="${cn}:quick"]'))`), false);
+  await clickSelector("[data-execution-picker]");
+  await clickSelector('[data-model-source="local_agent:antigravity"]');
+  await clickSelector('[data-model-option="local_agent:antigravity:pro"]');
+  await reopenAfterExecutorPick();
+  await clickSelector("[data-execution-picker]");
+  await clickSelector(`[data-model-source="${cn}"]`);
+  await clickSelector(`[data-model-option="${cn}:quick"]`);
+  await reopenAfterExecutorPick();
+  const saved = await evaluate("window.modelReasoningSmoke.snapshot().session");
+  assert.equal(saved.provider, "anthropic-smoke");
+  assert.deepEqual(saved.executionModel, { provider: cn, model: "quick" });
+  console.log("PASS saved Qoder CN executor restores on demand, can be reselected and cannot plan");
 }
 
 async function openProfileMenu() {

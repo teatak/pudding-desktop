@@ -19,7 +19,8 @@ const mode = new URLSearchParams(window.location.search).get("mode") || "draft";
 const localAgentMode = mode.startsWith("local-agent");
 const offlineBuzzHive = mode.startsWith("deepseek-offline-");
 const deepSeekPair = mode === "deepseek-pair";
-const orchestration = mode === "orchestration" || mode === "local-agent-pair" || deepSeekPair;
+const qoderExecutor = mode === "local-agent-qoder-executor";
+const orchestration = mode === "orchestration" || mode === "local-agent-pair" || qoderExecutor || deepSeekPair;
 const sessionMode = mode === "session" || mode === "session-slow-usage" || mode === "deepseek-offline-session" || mode === "local-agent-session" || orchestration;
 const effortTestModel: Record<string, string> = {
   mimo: "mimo-v2.6-pro",
@@ -94,6 +95,7 @@ const initialSession: Session = {
   activeMode: orchestration ? "code" : "chat",
   modeLease: orchestration ? "session" : "none",
   projectID: orchestration ? "smoke-project" : undefined,
+  executionModel: qoderExecutor ? { provider: "local_agent:qoder-cn", model: "quick" } : undefined,
   pinned: false,
   pinnedOrder: 0,
   createdAt: "2026-01-01T00:00:00Z",
@@ -205,9 +207,9 @@ window.fetch = async (input, init) => {
   if (url.pathname === "/desktop/acp-catalog" && (acpProvider === "local_agent:qoder" || acpProvider === "local_agent:qoder-cn")) {
     const first = !qoderRequests.includes(acpProvider);
     qoderRequests.push(acpProvider);
-    if (first) return Response.json({ error: "local_agent_auth_required" }, { status: 400 });
+    if (first && !qoderExecutor) return Response.json({ error: "local_agent_auth_required" }, { status: 400 });
     return Response.json({ status: "ready", image: true, audio: false, embeddedContext: true, sessionRestore: "resume", currentModelId: "quick",
-      models: [{ id: "quick", displayName: "Quick", reasoningOptions: [], defaultReasoning: "" }] });
+      models: [{ id: "quick", displayName: "Quick", canExecute: acpProvider === "local_agent:qoder-cn", reasoningOptions: [], defaultReasoning: "" }] });
   }
   if (url.pathname === "/desktop/local-agent-catalog") {
     if (mode === "local-agent-error") return Response.json({ error: "local_agent_unavailable", detail: "Authentication required: run agy to sign in" }, { status: 400 });

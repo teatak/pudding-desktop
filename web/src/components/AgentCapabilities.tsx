@@ -9,6 +9,8 @@ export function AgentCapabilities({ catalog }: { catalog: ACPCatalog }) {
     ...(catalog.audio ? [["audio", t("provider.capability.audio")]] : []),
     ...(catalog.embeddedContext ? [["embeddedContext", t("agents.textFiles")]] : []),
     ...(catalog.models.some(model => model.reasoningOptions.length) ? [["reasoning", t("provider.reasoningEffort")]] : []),
+    ...(catalog.models.some(model => model.canPlan) ? [["plan", t("picker.planner")]] : []),
+    ...(catalog.models.some(model => model.canExecute) ? [["execute", t("picker.executor")]] : []),
   ];
   if (catalog.sessionRestore) {
     features.push([catalog.sessionRestore, t(catalog.sessionRestore === "history" ? "agents.historyRestore" : "agents.nativeRestore")]);

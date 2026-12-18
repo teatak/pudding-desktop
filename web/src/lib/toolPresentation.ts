@@ -303,6 +303,12 @@ function hostToolKindForToolName(tool: unknown): "tools" | "call" | undefined {
 export function puddingHostToolKind(name: string | undefined, args?: unknown): "tools" | "call" | undefined {
   const direct = hostToolKindForToolName(name?.match(puddingHostToolNamePattern)?.[1]);
   if (direct) return direct;
+  if (name === "qoder-cn.mcp_call") {
+    const tool = recordArg(args)?.toolName;
+    if (tool === "mcp__pudding_host__discover_tools") return "tools";
+    if (tool === "mcp__pudding_host__run_tool") return "call";
+    return undefined;
+  }
   if (name !== "antigravity.call_mcp_tool") return undefined;
   const input = recordArg(args);
   if (typeof input?.ServerName !== "string" || !puddingHostServerPattern.test(input.ServerName)) return undefined;
@@ -312,6 +318,7 @@ export function puddingHostToolKind(name: string | undefined, args?: unknown): "
 export function puddingHostToolArgs(name: string | undefined, args: unknown): Record<string, unknown> | undefined {
   const input = recordArg(args);
   if (!input) return undefined;
+  if (name === "qoder-cn.mcp_call") return recordArg(input.arguments);
   return name === "antigravity.call_mcp_tool" ? recordArg(input.Arguments) : input;
 }
 

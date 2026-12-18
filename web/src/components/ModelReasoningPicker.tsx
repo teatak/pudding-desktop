@@ -169,9 +169,14 @@ export function ModelReasoningPicker({
   }, [closeFlyoutNow, open, pickerDisabled]);
 
   const selectedProvider = session?.provider || value?.provider || "";
+  const configured = session ? session.executionModel : executionValue;
+  const savedExecutor = allowExecution && configured && "provider" in configured ? configured : undefined;
+  const executor = savedExecutor?.disabled ? undefined : savedExecutor;
   const [viewedProfileID, setViewedProfileID] = useState(selectedProvider);
   const providersQuery = useModelCatalog(token, allowLocalAgents, open, {
-    provider: selectedProvider, viewedProvider: open ? viewedProfileID : undefined,
+    provider: selectedProvider,
+    executorProvider: open ? savedExecutor?.provider : executor?.provider,
+    viewedProvider: open ? viewedProfileID : undefined,
   });
   const codexAction = useCodexAction(token);
   const profiles = providersQuery.profiles;
@@ -197,9 +202,6 @@ export function ModelReasoningPicker({
     [currentModelAvailable, resolveSelection, selectedModel, selectedProvider],
   );
   const reasoningOptions = useMemo(() => reasoningEffortOptionsForSelection(resolvedSelection), [resolvedSelection]);
-  const configured = session ? session.executionModel : executionValue;
-  const savedExecutor = allowExecution && configured && "provider" in configured ? configured : undefined;
-  const executor = savedExecutor?.disabled ? undefined : savedExecutor;
   const executionSelection = savedExecutor ? resolveSelection(savedExecutor.provider, savedExecutor.model) : null;
   const executionProfile = profiles.find(p => p.id === savedExecutor?.provider);
   const executionDisplayName = executionProfile?.models.find(model => model.id === savedExecutor?.model)?.displayName;

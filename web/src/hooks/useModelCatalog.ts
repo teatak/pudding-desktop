@@ -21,7 +21,7 @@ export async function loadAvailableModels(url: string) {
 
 export type LocalAgentChoices = boolean | "antigravity";
 
-export function useModelCatalog(token: string, includeLocalAgents: LocalAgentChoices = false, pickerOpen = false, conversation?: { provider?: string; viewedProvider?: string }) {
+export function useModelCatalog(token: string, includeLocalAgents: LocalAgentChoices = false, pickerOpen = false, conversation?: { provider?: string; executorProvider?: string; viewedProvider?: string }) {
   const capabilities = useClientCapabilities();
   const cookieAuthentication = usesCookieAuthentication();
   const desktopAgents = includeLocalAgents && capabilities.nativeActions && !cookieAuthentication;
@@ -47,12 +47,12 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
     enabled: (Boolean(agy) || remoteAgents) && hasAPIAuthentication(token), retry: false,
     staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
   });
-  // Catalog discovery starts a CLI. Only probe it for a selected or viewed chat provider.
+  // Discovery starts a CLI. Probe only the conversation, executor and visible catalog.
   const acpQueries = useQueries({
     queries: includeLocalAgents === true && desktopAgents && conversation ? chatAgents.map(({ id }) => ({
       queryKey: queryKeys.acpCatalog(id),
       queryFn: ({ signal }: { signal: AbortSignal }) => fetchACPCatalog(token, id, signal),
-      enabled: (conversation.provider === id || conversation.viewedProvider === id) && hasAPIAuthentication(token),
+      enabled: (conversation.provider === id || conversation.executorProvider === id || conversation.viewedProvider === id) && hasAPIAuthentication(token),
       retry: false, staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false,
     })) : [],
     combine: combineACPQueries,

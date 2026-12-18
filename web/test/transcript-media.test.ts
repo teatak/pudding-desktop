@@ -753,14 +753,21 @@ test("puddingHostToolKind recognizes the shared host and both historical ID form
   assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: "other" }), undefined);
   assert.equal(puddingHostToolKind("antigravity.run_command", { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: "run_tool" }), undefined);
   assert.equal(puddingHostToolKind("antigravity.call_mcp_tool", "{bad"), undefined);
+  assert.equal(puddingHostToolKind("qoder-cn.mcp_call", { toolName: "mcp__pudding__run_tool" }), undefined);
+  assert.equal(puddingHostToolKind("qoder-cn.mcp_call", { toolName: "mcp__pudding_host__shell" }), undefined);
 });
 
-for (const live of [false, true]) {
-  test(`${live ? "live" : "canonical"} lazy call_mcp_tool host gateways merge and format like direct host tools while keeping third-party MCP calls`, () => {
-    const serverName = "pudding_host_7k3m9p2q4r8x";
+for (const live of [false, true]) for (const name of ["antigravity.call_mcp_tool", "qoder-cn.mcp_call"]) {
+  test(`${live ? "live" : "canonical"} ${name} host gateways merge and format like direct host tools while keeping third-party MCP calls`, () => {
+    const gateway = (id: string, tool: string, args: object) => ({
+      id, name, ok: true,
+      args: name === "qoder-cn.mcp_call"
+        ? { toolName: "mcp__pudding_host__" + tool, arguments: args }
+        : { ServerName: "pudding_host_7k3m9p2q4r8x", ToolName: tool, Arguments: args },
+    });
     const calls = [
-      { id: "acp:catalog", name: "antigravity.call_mcp_tool", ok: true, args: { ServerName: serverName, ToolName: "discover_tools", Arguments: { query: "builtin_file_read" } } },
-      { id: "acp:wrapper", name: "antigravity.call_mcp_tool", ok: true, args: { ServerName: serverName, ToolName: "run_tool", Arguments: { tool: "builtin_file_read", arguments: { path: "a.ts" } } } },
+      gateway("acp:catalog", "discover_tools", { query: "builtin_file_read" }),
+      gateway("acp:wrapper", "run_tool", { tool: "builtin_file_read", arguments: { path: "a.ts" } }),
       { id: "file-read", name: "builtin_file_read", ok: true, args: { path: "a.ts" } },
       { id: "acp:third-party", name: "antigravity.call_mcp_tool", ok: true, args: { ServerName: "github", ToolName: "get_issue", Arguments: { issue: 42 } } },
     ];
