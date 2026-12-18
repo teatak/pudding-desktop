@@ -1638,7 +1638,8 @@ export function fetchRemoteAntigravityCatalog(token: string, signal?: AbortSigna
 export function fetchACPCatalog(token: string, provider: string, signal?: AbortSignal, model?: string) {
   const query = new URLSearchParams({ provider });
   if (model) query.set("model", model);
-  return request(token, `/desktop/acp-catalog?${query}`, acpCatalog, { signal });
+  const path = usesCookieAuthentication() ? "/remote/models/acp" : "/desktop/acp-catalog";
+  return request(token, `${path}?${query}`, acpCatalog, { signal });
 }
 
 const acpQuota = z.object({
@@ -1652,8 +1653,9 @@ const acpQuota = z.object({
 export type ACPCreditQuota = z.infer<typeof acpQuota>;
 
 export async function fetchLocalAgentQuota(token: string, provider: string, { refresh = false, remote = false, signal }: { refresh?: boolean; remote?: boolean; signal?: AbortSignal } = {}) {
-  if (!remote && provider !== "local_agent:antigravity") {
-    return request(token, `/desktop/acp-quota?provider=${encodeURIComponent(provider)}`, acpQuota, { signal });
+  if (provider !== "local_agent:antigravity") {
+    const path = remote ? "/remote/quota/acp" : "/desktop/acp-quota";
+    return request(token, `${path}?provider=${encodeURIComponent(provider)}`, acpQuota, { signal });
   }
   const base = remote ? "/remote/quota/antigravity" : "/desktop/local-agent-quota";
   const path = refresh ? `${base}?refresh=1` : base;

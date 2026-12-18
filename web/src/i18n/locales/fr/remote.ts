@@ -36,7 +36,7 @@ export default {
   "remote.filePathUnavailable": "Les chemins de fichiers locaux ne peuvent pas s'ouvrir dans ce navigateur. Demandez à l'IA de fournir le résultat en tant qu'annexe de conversation.",
   "remote.lan": "Connexion LAN directe",
   "remote.relay": "Le relais",
-  "remote.scope": "La génération d’un code QR autorise un navigateur à accéder à vos conversations, fichiers de projet autorisés, éléments de Studio et tâches planifiées, à envoyer des tâches et à gérer les autorisations en votre nom. Les navigateurs associés peuvent aussi envoyer des tâches à Antigravity et à Codex et basculer entre les comptes Codex autorisés sur cet ordinateur. Associez uniquement vos propres appareils.",
+  "remote.scope": "La génération d’un code QR autorise un navigateur à accéder à vos conversations, fichiers de projet autorisés, éléments de Studio et tâches planifiées, à envoyer des tâches et à gérer les autorisations en votre nom. Les navigateurs associés peuvent utiliser Codex et tous les agents ACP activés sur cet ordinateur, y compris Antigravity et ceux que vous activerez plus tard. Ils peuvent aussi basculer entre les comptes Codex autorisés. Associez uniquement vos propres appareils.",
   "remote.settingsHint": "Utilisez Pudding depuis le navigateur d’un autre ordinateur ou téléphone. Gardez cet ordinateur allumé.",
   "remote.enable": "Activer l' accès à distance",
   "remote.waitingForNetwork": "En attente du réseau local. L’accès reprendra automatiquement.",

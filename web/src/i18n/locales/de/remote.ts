@@ -36,7 +36,7 @@ export default {
   "remote.filePathUnavailable": "In diesem Browser können sich lokale Dateiwege nicht öffnen. Bitten Sie die KI, das Ergebnis als Gesprächsanhang zu liefern.",
   "remote.lan": "Direkte LAN-Verbindung",
   "remote.relay": "Relais",
-  "remote.scope": "Das Erstellen eines QR-Codes berechtigt einen Browser, auf deine Unterhaltungen, freigegebenen Projektdateien, Studio-Elemente und geplanten Aufgaben zuzugreifen, Aufgaben zu senden und Freigaben in deinem Namen zu erteilen. Gekoppelte Browser können auch Aufgaben an Antigravity und Codex senden und zwischen den auf diesem Computer autorisierten Codex-Konten wechseln. Kopple nur deine eigenen Geräte.",
+  "remote.scope": "Das Erstellen eines QR-Codes berechtigt einen Browser, auf deine Unterhaltungen, freigegebenen Projektdateien, Studio-Elemente und geplanten Aufgaben zuzugreifen, Aufgaben zu senden und Freigaben in deinem Namen zu erteilen. Gekoppelte Browser können Codex und alle auf diesem Computer aktivierten ACP-Agenten nutzen, einschließlich Antigravity und später aktivierter Agenten. Sie können auch zwischen autorisierten Codex-Konten wechseln. Kopple nur deine eigenen Geräte.",
   "remote.settingsHint": "Nutze Pudding im Browser eines anderen Computers oder Telefons. Lass diesen Computer eingeschaltet.",
   "remote.enable": "Fernzugriff aktivieren",
   "remote.waitingForNetwork": "Warten auf das lokale Netzwerk. Der LAN-Zugriff wird automatisch fortgesetzt.",

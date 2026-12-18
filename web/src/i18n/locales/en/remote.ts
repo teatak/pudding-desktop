@@ -36,7 +36,7 @@ export default {
   "remote.filePathUnavailable": "Local file paths cannot open in this browser. Ask the AI to provide the result as a conversation attachment.",
   "remote.lan": "LAN Direct",
   "remote.relay": "Relay",
-  "remote.scope": "The QR code grants a browser access to your conversations, authorized project files, Studio items and scheduled tasks, including sending tasks and handling approvals as you. Paired browsers can also send tasks to Antigravity and Codex and switch between Codex accounts authorized on this computer. Pair only your own devices.",
+  "remote.scope": "The QR code grants a browser access to your conversations, authorized project files, Studio items and scheduled tasks, including sending tasks and handling approvals as you. Paired browsers can use Codex and all ACP agents enabled on this computer, including Antigravity and agents you enable later. They can also switch between authorized Codex accounts. Pair only your own devices.",
   "remote.settingsHint": "Use Pudding from a browser on another computer or phone. Keep this computer running.",
   "remote.enable": "Enable Remote Access",
   "remote.waitingForNetwork": "Waiting for a local network. LAN access will resume automatically.",

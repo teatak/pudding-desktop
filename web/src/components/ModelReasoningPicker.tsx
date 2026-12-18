@@ -271,6 +271,12 @@ export function ModelReasoningPicker({
   const { remoteAgents, codex } = providersQuery;
   const viewingAntigravity = viewedProfile?.id === antigravityProfileID;
   const viewedACP = providersQuery.acpQueries.find(entry => entry.agent.id === viewedProfile?.id);
+  // A newly paired browser may have no selection and only an ACP profile.
+  // Activate the visible fallback once metadata arrives so it can load on demand.
+  const fallbackACP = viewedACP?.agent.id;
+  useEffect(() => {
+    if (open && fallbackACP && !viewedProfileID) setViewedProfileID(fallbackACP);
+  }, [open, fallbackACP, viewedProfileID]);
   const effortProbe = providersQuery.modelProbes.find(entry => entry.provider === viewedProfile?.id
     && entry.provider === catalogSelection?.provider && entry.model === catalogSelection.model)?.query;
   const agentStatus = viewedACP?.query ?? providersQuery.remoteQuery;
@@ -287,7 +293,7 @@ export function ModelReasoningPicker({
     (providersQuery.isFetching || agentStatus.isFetching || codex.account.isFetching || codexModels.isFetching);
   const waitingForModels = waitingForRemoteModels ||
     (providersQuery.isLoading && !selectableProfiles.some(profile => profile.models.length > 0));
-  const showAgentPlaceholder = !remoteAgents && (viewingAntigravity || viewedACP) && (needsLogin || agentStatus.data?.status !== "ready");
+  const showAgentPlaceholder = (viewedACP || (!remoteAgents && viewingAntigravity)) && (needsLogin || agentStatus.data?.status !== "ready");
 
   const activeReasoning = executionSlider ? effectiveReasoning : selectedReasoning ?? effectiveReasoning;
   const sliderSelection = executionSlider ? executionSelection : resolvedSelection;
@@ -612,7 +618,8 @@ export function ModelReasoningPicker({
         if (next) {
           if (codex.account.isEnabled) void codex.account.refetch({ cancelRefetch: false });
           if (remoteAgents) {
-            if (!agentStatus.isFetching && !agentStatus.data?.models.length) void agentStatus.refetch({ cancelRefetch: false });
+            if (allowLocalAgents !== "antigravity" && !providersQuery.isFetching) void providersQuery.refetch({ cancelRefetch: false });
+            if (agentStatus.isEnabled && !agentStatus.isFetching && !agentStatus.data?.models.length) void agentStatus.refetch({ cancelRefetch: false });
             if (codexModels.isEnabled && !codexModels.isFetching && codexModels.isStale) void codexModels.refetch({ cancelRefetch: false });
           }
           interactedOutsideRef.current = false;
@@ -889,7 +896,7 @@ export function ModelReasoningPicker({
                           </button>
                         </>
                       )}
-                      {!agentStatus.isFetching && agentStatus.error && !needsLogin && <p className="break-words text-destructive">{agentStatus.error.message}</p>}
+                      {!remoteAgents && !agentStatus.isFetching && agentStatus.error && !needsLogin && <p className="break-words text-destructive">{agentStatus.error.message}</p>}
                     </div>
                   ) : (!viewingCodex || viewedProfile.models.length > 0) && (
                     <>

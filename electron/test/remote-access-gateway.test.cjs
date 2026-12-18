@@ -97,10 +97,16 @@ async function fixture(t, { watching = true, lineEnding = "\n", mode = "lan" } =
           return json(res, 200, f.pageEdit);
         }
       }
-      if (req.url === "/remote/models") return json(res, 200, { models: [{ provider: "configured", model: "model-a" }] });
+      if (req.url === "/remote/models") return json(res, 200, {
+        models: [{ provider: "configured", model: "model-a" }],
+        agents: [{ id: "local_agent:acp_fixture", displayName: "Custom ACP" }],
+      });
       if (req.url === "/remote/codex/account") return json(res, 200, { active: "saved", accounts: [{ id: "saved" }] });
       if (req.url === "/remote/codex/account/select" && req.method === "POST") return json(res, 200, {});
-      if (["/remote/models/antigravity", "/remote/models/codex"].includes(req.url)) {
+      if (req.url === "/remote/quota/acp?provider=local_agent%3Aqoder-cn") {
+        return json(res, 200, { credits: [{ kind: "plan", remaining: 12 }] });
+      }
+      if (["/remote/models/antigravity", "/remote/models/codex", "/remote/models/acp?provider=local_agent%3Aacp_fixture&model=fixture"].includes(req.url)) {
         return json(res, 200, { models: [{ id: "fixture", displayName: "Fixture", reasoningOptions: [], defaultReasoning: "" }] });
       }
       if (req.url === "/remote/quota/antigravity" || req.url === "/remote/quota/antigravity?refresh=1") {
@@ -495,21 +501,30 @@ for (const mode of ["lan", "relay"]) {
     const signedIn = { cookie: f.cookie, origin };
     const modelIndex = f.remotePath("/remote/models");
     const sessions = f.remotePath("/api/sessions");
-    assert.deepEqual((await request(f.base, modelIndex, signedIn)).json().models, [{ provider: "configured", model: "model-a" }]);
+    assert.equal((await request(f.base, modelIndex)).status, 401);
+    const index = (await request(f.base, modelIndex, signedIn)).json();
+    assert.deepEqual(index.models, [{ provider: "configured", model: "model-a" }]);
+    assert.deepEqual(index.agents, [{ id: "local_agent:acp_fixture", displayName: "Custom ACP" }]);
     assert.equal((await request(f.base, sessions, signedIn)).status, 200);
     assert.equal(f.calls.at(-1).headers["x-pudding-request-source"], "remote");
-    for (const agent of ["antigravity", "codex"]) {
-      const catalog = f.remotePath(`/api/remote/models/${agent}`);
+    for (const agent of ["antigravity", "codex", "acp_fixture"]) {
+      const endpoint = agent === "acp_fixture" ? "acp?provider=local_agent%3Aacp_fixture&model=fixture" : agent;
+      const catalog = f.remotePath(`/api/remote/models/${endpoint}`);
       assert.equal((await request(f.base, catalog)).status, 401);
       const models = await request(f.base, catalog, signedIn);
       assert.equal(models.status, 200);
       assert.equal(models.json().models[0].id, "fixture");
+      assert.equal(f.calls.at(-1).headers["x-pudding-request-source"], "remote");
       const body = { provider: `local_agent:${agent}`, model: "fixture" };
       const selected = await request(f.base, f.remotePath("/api/sessions/s1"), { ...signedIn, method: "PATCH", body });
       assert.equal(selected.status, 200);
       assert.deepEqual(f.calls.at(-1).body, body);
       assert.equal(f.calls.at(-1).headers["x-pudding-request-source"], "remote");
     }
+    const credits = f.remotePath("/api/remote/quota/acp?provider=local_agent%3Aqoder-cn");
+    assert.equal((await request(f.base, credits)).status, 401);
+    assert.deepEqual((await request(f.base, credits, signedIn)).json().credits, [{ kind: "plan", remaining: 12 }]);
+    assert.equal(f.calls.at(-1).headers["x-pudding-request-source"], "remote");
     const quota = f.remotePath("/api/remote/quota/antigravity");
     assert.equal((await request(f.base, quota)).status, 401);
     const quotaRes = await request(f.base, quota + "?refresh=1", signedIn);
@@ -526,6 +541,8 @@ for (const mode of ["lan", "relay"]) {
     assert.deepEqual(f.calls.at(-1).body, select.body);
     for (const [method, path] of [
       ["GET", "/desktop/local-agent-catalog"], ["GET", "/desktop/local-agent-quota"], ["GET", "/desktop/codex/account"], ["GET", "/desktop/codex/models"],
+      ["PUT", "/settings"], ["GET", "/desktop/agents"], ["POST", "/desktop/agent-test"], ["POST", "/remote/models/acp"],
+      ["GET", "/desktop/acp-quota?provider=local_agent%3Aqoder-cn"],
       ["GET", "/desktop/acp-catalog?provider=local_agent%3Aantigravity"], ["GET", "/desktop/acp-catalog?provider=local_agent%3Aqoder-cn"],
       ["POST", "/desktop/codex/account/login"], ["POST", "/desktop/codex/account/logout"],
       ["POST", "/remote/codex/account/login"], ["POST", "/remote/codex/account/logout"],
@@ -533,6 +550,10 @@ for (const mode of ["lan", "relay"]) {
       const result = await request(f.base, f.remotePath("/api" + path), { ...signedIn, method });
       assert.equal(result.status, 403, path);
       assert.equal(f.calls.some(call => call.path === path), false, path);
+    }
+    f.revoke();
+    for (const path of [modelIndex, f.remotePath("/api/remote/models/acp?provider=local_agent%3Aacp_fixture&model=fixture"), credits]) {
+      assert.equal((await request(f.base, path, signedIn)).status, 401, path);
     }
   });
 }

@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n";
 import { openExternalURL } from "@/lib/desktopBridge";
 import { antigravityProfileID } from "@/lib/modelCatalog";
 import { cn } from "@/lib/utils";
+import { remoteMetadataURL } from "@/state/apiBase";
 
 const actionClass = cn(
   "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:text-foreground",
@@ -33,7 +34,7 @@ export function AgentQuota({ token, provider, remote, usageURL }: AgentQuotaProp
       </AppTooltip>
     );
   }
-  if (provider !== antigravityProfileID && (remote || !["local_agent:qoder", "local_agent:qoder-cn"].includes(provider))) return null;
+  if (provider !== antigravityProfileID && !["local_agent:qoder", "local_agent:qoder-cn"].includes(provider)) return null;
   const label = t("picker.viewQuota");
   return (
     <Popover>
@@ -66,7 +67,7 @@ function QuotaPanel({ token, provider, remote }: AgentQuotaProps) {
     return () => window.clearInterval(timer);
   }, []);
   const queryClient = useQueryClient();
-  const key = queryKeys.localAgentQuota(provider, remote);
+  const key = queryKeys.localAgentQuota(provider, remote ? remoteMetadataURL("/quota") : "");
   const quota = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => fetchLocalAgentQuota(token, provider, { remote, signal }),

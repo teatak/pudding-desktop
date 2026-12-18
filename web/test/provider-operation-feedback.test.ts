@@ -536,6 +536,76 @@ test("ACP model changes save immediately and discover effort options independent
   assert.equal(executionChanges.length, 1);
 });
 
+test("a paired browser with only ACP loads the visible agent, its selected effort and quota without using desktop configuration", async t => {
+  const { ClientCapabilitiesContext, remoteCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
+  const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
+  const { configureRemoteAPIBase, initAPIBase } = await server.ssrLoadModule("/src/state/apiBase.ts");
+  const provider = "local_agent:qoder-cn";
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  configureRemoteAPIBase("fixture");
+  configureCookieAuthentication(true);
+  const empty = { status: "ready", image: true, audio: false, embeddedContext: false };
+  const model = { id: "auto", displayName: "Private desktop model", reasoningOptions: [], defaultReasoning: "" };
+  writeACPCatalogCache(provider, { ...empty, models: [model] });
+  t.after(async () => {
+    await act(() => root.unmount());
+    client.clear(); container.remove(); writeACPCatalogCache(provider);
+    configureCookieAuthentication(false); initAPIBase();
+  });
+  const lookups: string[] = [];
+  const unexpected: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const { pathname, searchParams } = new URL(url, "http://localhost");
+    assert.equal(init.credentials, "same-origin");
+    if (pathname === "/d/fixture/remote/models") return Response.json({ models: [], agents: [{ id: provider, displayName: "Qoder CN" }] });
+    if (pathname === "/d/fixture/api/remote/models/antigravity") return Response.json({ ...empty, status: "not_installed", models: [] });
+    if (pathname === "/d/fixture/api/remote/models/acp" && searchParams.get("provider") === provider) {
+      const currentModelId = searchParams.get("model") || "auto";
+      lookups.push(currentModelId);
+      return Response.json({ ...empty, currentModelId, models: [
+        { ...model, displayName: "Auto" },
+        { ...model, id: "flash", displayName: "Flash", defaultReasoning: currentModelId === "flash" ? "high" : "",
+          reasoningOptions: currentModelId === "flash" ? ["low", "high"].map(value => ({ value, name: value })) : [] },
+      ] });
+    }
+    if (pathname === "/d/fixture/api/remote/quota/acp" && searchParams.get("provider") === provider) {
+      return Response.json({ credits: [{ kind: "plan", remaining: 5, total: 10 }] });
+    }
+    unexpected.push(url);
+    return Response.json({}, { status: 403 });
+  });
+  function Picker() {
+    const [value, setValue] = useState({});
+    return createElement(ModelReasoningPicker, { token: "", allowLocalAgents: "acp", value, onChange: setValue, onReasoningChange() {} });
+  }
+  const waitFor = async (selector: string) => {
+    const end = Date.now() + 3000;
+    while (!document.querySelector(selector) && Date.now() < end) await act(tick);
+    const item = document.querySelector<HTMLElement>(selector);
+    assert.ok(item, selector);
+    return item;
+  };
+  await act(() => root.render(createElement(QueryClientProvider, { client },
+    createElement(ClientCapabilitiesContext.Provider, { value: remoteCapabilities }, createElement(AppTooltipProvider, null, createElement(Picker))))));
+  await act(tick);
+  assert.deepEqual(lookups, []);
+  const open = () => act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+  await open();
+  const option = await waitFor(`[data-model-option="${provider}:flash"]`);
+  await act(() => option.click());
+  await waitFor("[data-effort-trigger]");
+  assert.deepEqual(lookups, ["auto", "flash"]);
+  assert.equal(readACPCatalogCache(provider).catalog.models[0].displayName, "Private desktop model");
+  await open();
+  const quota = await waitFor(`button[aria-label="${translate("picker.viewQuota")}"]`);
+  await act(() => quota.click());
+  const meter = await waitFor('[role="meter"]');
+  assert.equal(meter.getAttribute("aria-valuenow"), "0.5");
+  assert.deepEqual(unexpected, []);
+});
+
 test("ACP catalog shows stale levels immediately and refreshes only the reported model's levels", async t => {
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
   const provider = "local_agent:fixture";

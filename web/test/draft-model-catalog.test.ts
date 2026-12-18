@@ -53,6 +53,10 @@ test("Qoder waits for its own models and never inherits AGY capabilities or hand
   assert.equal(draftModelStatus(catalog, selection), "pending");
   assert.equal(draftModelStatus({ ...catalog, agentProfiles: { isPending: true } }, selection), "pending");
   assert.equal(draftModelStatus({ ...catalog, agentProfiles: { data: { agents: [] } } }, selection), "unavailable");
+  const paired = { ...catalog, remoteAgents: true, agentProfiles: undefined, selectedACP: undefined };
+  assert.equal(draftModelStatus({ ...paired, isSuccess: false }, selection), "pending");
+  assert.equal(draftModelStatus(paired, selection), "unavailable");
+  assert.equal(draftModelStatus({ ...paired, selectedACP: { isSuccess: false } }, selection), "pending");
   const qoder = localAgentModelCatalog({ status: "ready", audio: false, image: true,
     models: [{ id: selection.model, displayName: "", reasoningOptions: [], defaultReasoning: "" }] }, agentCatalogIdentity({ id: selection.provider, command: "qodercli", displayName: "Qoder" }));
   const ready = { ...catalog, profiles: [agy, qoder], selectedACP: { isSuccess: true } };
@@ -129,10 +133,13 @@ test("available-model request uses only the configured metadata endpoint and coo
   const calls: unknown[] = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
-    return new Response(JSON.stringify({ models: [{ ...metadata[0], apiKey: "must not reach display", protocol: "anthropic" }] }));
+    return new Response(JSON.stringify({ models: [{ ...metadata[0], apiKey: "must not reach display", protocol: "anthropic" }],
+      agents: [{ id: "local_agent:acp_test", displayName: "Sample", command: "/private/agent", env: { SECRET: "private" } }] }));
   };
   try {
-    assert.deepEqual(await loadAvailableModels(remoteMetadataURL("/models")), { models: metadata });
+    assert.deepEqual(await loadAvailableModels(remoteMetadataURL("/models")), {
+      models: metadata, agents: [{ id: "local_agent:acp_test", displayName: "Sample" }],
+    });
     assert.deepEqual(calls, [{ url: "/d/desktop%201/remote/models", init: { credentials: "same-origin" } }]);
   } finally { globalThis.fetch = original; }
 });
@@ -153,7 +160,7 @@ test("expired metadata authentication dispatches the shared expiry event and nev
   }
 });
 
-async function draftHTML(remote: boolean, selectedModel = "mock", options: { profiles?: typeof profile[]; executionModel?: { provider: string; model: string; disabled?: true }; apiModelsPending?: boolean; widgetDraft?: string; userMessagesPending?: boolean; localAgent?: "antigravity" | "codex"; codexCatalogError?: boolean; antigravityIconURL?: string } = {}) {
+async function draftHTML(remote: boolean, selectedModel = "mock", options: { profiles?: typeof profile[]; executionModel?: { provider: string; model: string; disabled?: true }; apiModelsPending?: boolean; widgetDraft?: string; userMessagesPending?: boolean; localAgent?: "antigravity" | "codex" | "acp_test"; codexCatalogError?: boolean; antigravityIconURL?: string } = {}) {
   configureRemoteAPIBase("desktop-test");
   configureCookieAuthentication(remote);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
@@ -189,7 +196,13 @@ async function draftHTML(remote: boolean, selectedModel = "mock", options: { pro
   if (options.antigravityIconURL) client.setQueryData(queryKeys.desktopApplicationIdentity("com.google.antigravity", "en"), {
     appID: "com.google.antigravity", name: "Antigravity", iconURL: options.antigravityIconURL,
   });
-  if (!options.apiModelsPending) client.setQueryData(["remote-models", metadataURL], { models: metadata });
+  const agents = options.localAgent === "acp_test" ? [{ id: "local_agent:acp_test", displayName: "Sample" }] : [];
+  if (agents.length) {
+    const model = { id: "remote", displayName: "Paired agent model", reasoningOptions: [], defaultReasoning: "" };
+    client.setQueryData(queryKeys.acpCatalog(agents[0].id, metadataURL), { status: "ready", models: [model] });
+    client.setQueryData(queryKeys.acpCatalog(agents[0].id), { status: "ready", models: [{ ...model, displayName: "Desktop only model" }] });
+  }
+  if (!options.apiModelsPending) client.setQueryData(["remote-models", metadataURL], { models: metadata, agents });
   if (!options.userMessagesPending) client.setQueryData(queryKeys.userMessages(), bundledCatalog);
   client.setQueryData(queryKeys.starterPrompts(), { version: 1, items: [] });
   useDraftStore.setState({ model: { provider: options.localAgent ? `local_agent:${options.localAgent}` : "mock", model: selectedModel }, drafts: { [defaultDraftKey]: { executionModel: options.executionModel, text: "Shared new conversation", attachments: [], localFolders: [], partOrder: [] } } });
@@ -239,8 +252,8 @@ test("a draft's previously selected model cannot enable submit when absent from 
   assert.match(html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] || "", /\sdisabled(?:=|\s|>)/);
 });
 
-test("paired browsers can use either desktop Agent alongside ordinary model metadata", async () => {
-  for (const [localAgent, model, label] of [["antigravity", "flash", "ACP Flash"], ["codex", "fixture-codex", "Fixture Codex"]] as const) {
+test("paired browsers can use authorized desktop Agents alongside ordinary model metadata", async () => {
+  for (const [localAgent, model, label] of [["antigravity", "flash", "ACP Flash"], ["codex", "fixture-codex", "Fixture Codex"], ["acp_test", "remote", "Paired agent model"]] as const) {
     const html = await draftHTML(true, model, { localAgent });
     const send = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
     assert.ok(send);

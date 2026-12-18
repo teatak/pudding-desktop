@@ -1,5 +1,5 @@
 import type { ACPCatalog, AgentProfile, ProviderModel, ProviderProfile } from "@/api/client";
-import { agentPreset } from "@/lib/agentPresets";
+import { agentPreset, agentPresets } from "@/lib/agentPresets";
 import type { LocalAgentModel, RemoteModel } from "@/contracts/api";
 import type { ResolvedModelSelection } from "@/lib/modelSelection";
 
@@ -17,10 +17,13 @@ export type ModelCatalogProfile = {
 export type AvailableModel = RemoteModel;
 export const codexProfileID = "local_agent:codex";
 export const antigravityProfileID = "local_agent:antigravity";
-export function agentCatalogIdentity(profile: AgentProfile) {
-  const preset = agentPreset(profile.command);
+export function agentCatalogIdentity(profile: Pick<AgentProfile, "id" | "displayName"> & { command?: string }) {
+  // Remote identities contain only the public ID and label.
+  const preset = profile.command ? agentPreset(profile.command) : undefined;
+  const brand = profile.command ? preset?.brand : agentPresets.find(p =>
+    `local_agent:${p.brand}` === profile.id || p.displayName === profile.displayName)?.brand;
   return {
-    id: profile.id, displayName: profile.displayName, brand: preset?.brand ?? profile.displayName,
+    id: profile.id, displayName: profile.displayName, brand: brand ?? profile.displayName,
     login: preset?.login, installURL: preset?.installURL, usageURL: preset?.usageURL,
   };
 }

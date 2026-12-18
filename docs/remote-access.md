@@ -62,6 +62,8 @@ The desktop owner authorizes access by selecting **Generate authorization QR** a
 
 Desktop updates preserve paired browsers and the original expiry of their grants. The desktop supplies its compatible browser build through both LAN and relay. The gateway checks browser API compatibility separately from pairing.
 
+Paired browsers can use all preset and custom ACP agents enabled on the computer. Agents enabled later also appear in the model picker without pairing again. Installation, sign-in, launch commands and environment variables stay on the computer.
+
 The browser receives an HttpOnly, SameSite cookie, not the daemon startup token. Relay cookies also use Secure; LAN HTTP cookies cannot use Secure. The device list shows each browser’s entry and pairing time to distinguish generic names. A grant expires after 30 days. Closing the tab does not revoke it. Use **Sign out** in the browser's top-right menu or **Cancel pairing** next to the device in desktop settings; revocation also closes its active streams and rejects new requests. To use the other entry, pair it separately.
 
 Browser capabilities are scoped by operation:

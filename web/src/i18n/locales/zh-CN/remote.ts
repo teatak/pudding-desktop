@@ -36,7 +36,7 @@ export default {
   "remote.filePathUnavailable": "本地文件路径无法在远程浏览器打开；请让 AI 将结果作为对话附件提供。",
   "remote.lan": "局域网直连",
   "remote.relay": "中继连接",
-  "remote.scope": "生成的二维码可授权浏览器以你的身份访问对话、已授权项目文件、Studio 内容和定时任务，发送任务并处理审批。已配对的浏览器也可以向 Antigravity 和 Codex 发送任务，并切换这台电脑上已授权的 Codex 账号。请仅与自己的设备配对。",
+  "remote.scope": "生成的二维码可授权浏览器以你的身份访问对话、已授权项目文件、Studio 内容和定时任务，发送任务并处理审批。已配对的浏览器可使用 Codex 和本机启用的所有 ACP Agent（含 Antigravity），也能切换已授权的 Codex 账号。以后启用的 Agent 也在授权范围内。请仅与自己的设备配对。",
   "remote.settingsHint": "在其他电脑或手机的浏览器中使用 Pudding。使用时请保持这台电脑运行。",
   "remote.enable": "启用远程访问",
   "remote.waitingForNetwork": "正在等待局域网连接，联网后会自动恢复直连。",

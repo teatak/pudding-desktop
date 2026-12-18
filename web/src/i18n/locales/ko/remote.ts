@@ -36,7 +36,7 @@ export default {
   "remote.filePathUnavailable": "로컬 파일 경로는 이 브라우저에서 열 수 없습니다. AI가 결과를 대화 첨부판으로 제공하도록 요청하십시오.",
   "remote.lan": "LAN 직접 연결",
   "remote.relay": "릴레이",
-  "remote.scope": "QR 코드를 생성하면 브라우저가 대화, 승인된 프로젝트 파일, Studio 항목 및 예약 작업에 접근하고, 사용자를 대신해 작업을 보내거나 승인 요청을 처리할 수 있게 됩니다. 페어링된 브라우저는 Antigravity와 Codex에 작업을 보내고 이 컴퓨터에서 승인된 Codex 계정 간에 전환할 수 있습니다. 본인 기기만 연결하세요.",
+  "remote.scope": "QR 코드를 생성하면 브라우저가 대화, 승인된 프로젝트 파일, Studio 항목 및 예약 작업에 접근하고, 사용자를 대신해 작업을 보내거나 승인 요청을 처리할 수 있게 됩니다. 페어링된 브라우저는 Codex와 이 컴퓨터에서 활성화한 모든 ACP 에이전트를 사용할 수 있습니다. Antigravity와 앞으로 활성화할 에이전트도 포함됩니다. 승인된 Codex 계정 간에 전환할 수도 있습니다. 본인 기기만 연결하세요.",
   "remote.settingsHint": "다른 컴퓨터나 휴대폰의 브라우저에서 Pudding을 사용합니다. 이 컴퓨터는 켜 두세요.",
   "remote.enable": "원격 접근을 가능하게 합니다",
   "remote.waitingForNetwork": "로컬 네트워크 연결을 기다리는 중입니다. 연결되면 자동으로 재개됩니다.",

@@ -111,9 +111,13 @@ Separate navigation visibility, business operations and native capabilities inst
 
 Grants apply to devices. New operations allowed by the gateway are also available to paired devices. Update the pairing instructions when adding an operation. This upgrade preserves valid device pairings and unexpired pairing codes.
 
-在普通会话的模型选择器中，已配对的浏览器可以使用这台电脑上的 Antigravity 和 Codex。手机和桌面都可以在 Codex 列表顶部查看或切换当前账号，选择对这台电脑和所有配对设备生效。新增登录和解除授权在桌面端完成。
+在普通会话的模型选择器中，已配对的浏览器可以使用这台电脑上的 Codex 和所有已启用的 ACP Agent（含 Antigravity）。手机和桌面都可以在 Codex 列表顶部查看或切换当前账号，选择对这台电脑和所有配对设备生效。新增登录和解除授权在桌面端完成。
 
-Paired browsers can select Antigravity and Codex in regular conversations when available on the host computer. The Codex model list shows the current account and lets either client select an existing authorized account for this computer and all paired devices. Adding or signing out of accounts takes place on the desktop.
+Paired browsers can select Codex and all enabled ACP agents, including Antigravity, in regular conversations. The Codex model list shows the current account and lets either client select an existing authorized account for this computer and all paired devices. Adding or signing out of accounts takes place on the desktop.
+
+通用 ACP 沿用设备配对授权和原到期时间。`GET /remote/models` 返回已启用的通用 ACP Agent 的标识和显示名。浏览器按需通过 `GET /api/remote/models/acp` 和 `GET /api/remote/quota/acp` 查询模型和可用额度。电脑端根据已启用的本地配置启动 Agent。
+
+ACP uses the existing device pairing and expiry date. `GET /remote/models` lists only the IDs and display names of enabled generic ACP agents. Paired browsers request models and available quotas on demand through `GET /api/remote/models/acp` and `GET /api/remote/quota/acp`. The desktop launches agents using enabled local profiles.
 
 接口落点（均为 daemon 路径；浏览器经 `/d/{desktopID}/api` 转发）如下。这里只记录评估结果，没有修改网关白名单。
 

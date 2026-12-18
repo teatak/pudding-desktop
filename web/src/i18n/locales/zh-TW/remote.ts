@@ -36,7 +36,7 @@ export default {
   "remote.filePathUnavailable": "本機檔案路徑無法在遠端瀏覽器開啟；請讓 AI 將結果作為對話附件提供。",
   "remote.lan": "區域網路直連",
   "remote.relay": "中繼連線",
-  "remote.scope": "產生的 QR 碼可授權瀏覽器以你的身分存取對話、已授權專案檔案、Studio 內容與定時任務，傳送任務並處理核准。已配對的瀏覽器也可以將任務傳送給 Antigravity 和 Codex，並切換這台電腦上已授權的 Codex 帳號。請僅與自己的裝置配對。",
+  "remote.scope": "產生的 QR 碼可授權瀏覽器以你的身分存取對話、已授權專案檔案、Studio 內容與定時任務，傳送任務並處理核准。已配對的瀏覽器可使用 Codex 和這台電腦上啟用的所有 ACP Agent（含 Antigravity），也能切換已授權的 Codex 帳號。日後啟用的 Agent 也在授權範圍內。請僅與自己的裝置配對。",
   "remote.settingsHint": "在其他電腦或手機的瀏覽器中使用 Pudding。使用時請保持這台電腦執行。",
   "remote.enable": "啟用遠端存取",
   "remote.waitingForNetwork": "正在等候區域網路連線，連線後將自動恢復直連。",

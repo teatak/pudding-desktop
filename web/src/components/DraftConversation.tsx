@@ -76,7 +76,7 @@ import { useImeCompositionGuard } from "@/hooks/useImeCompositionGuard";
 import { useSessionEvents } from "@/hooks/useSessionEvents";
 import { useResolvedModelSelection } from "@/hooks/useResolvedModelSelection";
 import { useModelCatalog } from "@/hooks/useModelCatalog";
-import { codexProfileID, isACPAgent, resolveCatalogModel } from "@/lib/modelCatalog";
+import { codexProfileID, isACPAgent, isStandardACP, resolveCatalogModel } from "@/lib/modelCatalog";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { hasAPIAuthentication } from "@/state/apiTransport";
 import { useI18n } from "@/i18n";
@@ -119,6 +119,7 @@ const emptyDraftModel: DraftModelValue = {};
 
 export function draftModelStatus(catalog: ReturnType<typeof useModelCatalog>, value: DraftModelValue) {
   const acpAgent = isACPAgent(value.provider);
+  if (catalog.remoteAgents && isStandardACP(value.provider) && !catalog.isSuccess) return "pending";
   if (acpAgent && !catalog.remoteAgents) {
     if (catalog.agentProfiles.isPending || catalog.agentProfiles.isError) return "pending";
     if (!catalog.agentProfiles.data.agents.some(profile => profile.id === value.provider && profile.enabled)) return "unavailable";
@@ -183,7 +184,7 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
   const catalogLoading = modelValue.provider === codexProfileID
     ? providersQuery.codex.account.isFetching || providersQuery.codex.models.isFetching
     : modelValue.provider?.startsWith("local_agent:")
-      ? providersQuery.agentProfiles.isLoading || !!providersQuery.selectedACP?.isFetching
+      ? providersQuery.agentProfiles.isLoading || !!providersQuery.selectedACP?.isFetching || (isStandardACP(modelValue.provider) && providersQuery.isLoading)
       : providersQuery.isPending;
   const showPresetSetup = capabilities.configuration && providersQuery.isSuccess && !hasConfiguredModel &&
     !providersQuery.hasAgent && !providersQuery.agentProfiles.isLoading;
