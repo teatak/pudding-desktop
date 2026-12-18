@@ -5,7 +5,7 @@ export default {
   "picker.modelsRefreshFailed": "モデル一覧を更新できませんでした。前回取得した一覧を表示しています。",
   "picker.agentUnavailable": "Antigravity を起動できませんでした。",
   "picker.agentNotInstalled": "Antigravity CLI が見つかりません。",
-  "picker.agentSetup": "公式の agy CLI をインストールし、ターミナルで agy を実行してログインした後、ここで更新してください。",
+  "picker.agentSetup": "Antigravity CLI をインストールし、ターミナルで {command} を実行してログインした後、ここで更新してください。",
   "picker.agentInstall": "Antigravity CLI をインストール",
   "picker.viewQuota": "利用枠を確認",
   "picker.quotaAccount": "アカウントの利用枠",

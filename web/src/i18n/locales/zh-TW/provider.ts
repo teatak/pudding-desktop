@@ -30,6 +30,7 @@ export default {
   "agents.agyAutoThresholdInvalid": "請輸入 1% 到 100% 或 1 到 1048576 個 token，也可以留空。",
   "agents.presets": "預設",
   "agents.guide": "安裝與登入說明",
+  "agents.interactiveLogin": "先在終端機執行 {command}，再於對話中輸入 {prompt} 登入。",
   "agents.login": "請在終端機登入此 Agent 後再試一次。",
   "agents.savedOffline": "已儲存。暫時無法讀取模型，請確認安裝及登入狀態後重新整理。",
   "agents.conflict": "名稱或啟動指令已存在。",

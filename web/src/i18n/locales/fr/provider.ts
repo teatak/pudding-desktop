@@ -30,6 +30,7 @@ export default {
   "agents.agyAutoThresholdInvalid": "Saisissez de 1 % à 100 % ou de 1 à 1 048 576 tokens, ou laissez le champ vide.",
   "agents.presets": "Préréglages",
   "agents.guide": "Guide de configuration",
+  "agents.interactiveLogin": "Exécutez {command} dans un terminal, puis saisissez {prompt} dans la session qui s’ouvre pour vous connecter.",
   "agents.login": "Connectez-vous à cet agent dans le terminal, puis réessayez.",
   "agents.savedOffline": "Enregistré. Vérifiez l’installation et la connexion, puis actualisez les modèles.",
   "agents.conflict": "Nom ou commande de lancement déjà utilisé.",

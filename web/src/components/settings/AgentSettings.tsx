@@ -213,7 +213,8 @@ function AgentHelp({ preset }: { preset: AgentPreset }) {
         onClick={() => void openExternalURL(preset.installURL)}>
         {t("agents.guide")} <ExternalLink className="size-3" />
       </button>
-      {preset.login && <code>{preset.login}</code>}
+      {typeof preset.login === "string" ? <code>{preset.login}</code>
+        : preset.login && <span>{t("agents.interactiveLogin", preset.login)}</span>}
     </div>
   );
 }

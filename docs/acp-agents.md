@@ -35,21 +35,25 @@
 
 ## 预设
 
-| Agent | 命令 | 参数（每项一行） |
-| --- | --- | --- |
-| [Antigravity](https://antigravity.google/download/) | `agy` | `acp` |
-| [Claude Code 适配器](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | 无 |
-| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) | `copilot` | `--acp`、`--stdio` |
-| [Grok Build](https://docs.grok.com/build/overview) | `grok` | `agent`、`stdio` |
-| [Kimi Code](https://moonshotai.github.io/kimi-code/en/reference/kimi-acp.html) | `kimi` | `acp` |
-| [OpenCode](https://opencode.ai/docs/cli/acp/) | `opencode` | `acp` |
-| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/integration-zed/) | `qwen` | `--acp` |
-| [Qoder](https://docs.qoder.com/cli/acp) | `qodercli` | `--acp` |
-| [Qoder CN](https://docs.qoder.cn/cli/installation) | `qoderclicn` | `--acp` |
+点击 Agent 名称查看安装说明。在终端完成登录后，选择预设即可自动填入 ACP 启动命令和参数。
 
-按[官方指引](https://docs.grok.com/build/overview)安装 Grok Build，在终端运行 `grok login` 登录。选择预设后，Pudding 会用 [`grok agent stdio`](https://docs.grok.com/build/cli/headless-scripting) 启动 ACP。已有的 Cursor CLI 配置继续使用原命令，可与 Grok Build 并存。
+| Agent | 终端登录 | ACP 启动命令 | 参数（每项一行） |
+| --- | --- | --- | --- |
+| [Antigravity](https://antigravity.google/docs/getting-started/?tab=cli) | `agy login` | `agy` | `acp` |
+| [Claude Code 适配器](https://github.com/agentclientprotocol/claude-agent-acp#standalone-executables) | `claude-agent-acp --cli auth login` | `claude-agent-acp` | 无 |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli) | `copilot login` | `copilot` | `--acp`、`--stdio` |
+| [Grok Build](https://docs.grok.com/build/overview) | `grok login` | `grok` | `agent`、`stdio` |
+| [Kimi Code](https://moonshotai.github.io/kimi-code/en/guides/getting-started.html) | `kimi login` | `kimi` | `acp` |
+| [OpenCode](https://opencode.ai/docs/) | `opencode auth login` | `opencode` | `acp` |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/) | 运行 `qwen`，再在会话中输入 `/auth` | `qwen` | `--acp` |
+| [Qoder](https://docs.qoder.com/cli/acp) | `qodercli login` | `qodercli` | `--acp` |
+| [Qoder CN](https://docs.qoder.cn/cli/installation) | `qoderclicn login` | `qoderclicn` | `--acp` |
 
-Qoder 国际版也识别 `qoder`。两版分别使用 `qodercli login` 和 `qoderclicn login` 登录，模型列表和原生会话各自独立。
+Claude Code 需要单独安装 ACP 适配器。使用独立安装包时，请把 `claude-agent-acp` 和随附的 `claude` 放在同一目录。
+
+已有的 Cursor CLI 配置继续使用原命令，可与 [Grok Build ACP](https://docs.grok.com/build/cli/headless-scripting) 并存。
+
+Qoder 国际版也识别 `qoder`。两版的模型列表和原生会话各自独立。
 
 ## 启动环境变量
 

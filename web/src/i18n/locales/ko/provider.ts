@@ -30,6 +30,7 @@ export default {
   "agents.agyAutoThresholdInvalid": "1%~100% 또는 1~1,048,576 토큰을 입력하거나 비워 두세요.",
   "agents.presets": "프리셋",
   "agents.guide": "설정 안내",
+  "agents.interactiveLogin": "터미널에서 {command} 명령을 실행한 후 열린 세션에서 {prompt} 명령을 입력하여 로그인하세요.",
   "agents.login": "터미널에서 이 에이전트에 로그인한 후 다시 시도하세요.",
   "agents.savedOffline": "저장했습니다. 설치 및 로그인 상태를 확인하고 모델 목록을 새로 고치세요.",
   "agents.conflict": "이미 사용 중인 이름 또는 실행 명령입니다.",

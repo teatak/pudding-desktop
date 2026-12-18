@@ -27,6 +27,7 @@ import {
   appPopoverSelectedItemStateClassName,
 } from "@/components/AppPopover";
 import { canUseModelRole, modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
+import { agyPreset } from "@/lib/agentPresets";
 import { antigravityProfileID, codexProfileID, resolveCatalogModel, type ModelCatalogProfile } from "@/lib/modelCatalog";
 import { useModelCatalog, type LocalAgentChoices } from "@/hooks/useModelCatalog";
 import { codexUsageURL, useCodexAction } from "@/hooks/useCodexAccount";
@@ -49,8 +50,6 @@ import { openExternalURL } from "@/lib/desktopBridge";
 import { cn } from "@/lib/utils";
 import { providerBrandForModel } from "@/provider/presets";
 import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
-
-const agyInstallURL = "https://antigravity.google/download/";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
 
 type ModelReasoningPickerProps = {
@@ -273,7 +272,11 @@ export function ModelReasoningPicker({
   const viewedACP = providersQuery.acpQueries.find(entry => entry.agent.id === viewedProfile?.id);
   const agentStatus = viewedACP?.query ?? providersQuery.localQuery;
   const needsLogin = !!viewedACP && agentStatus.error instanceof APIError && agentStatus.error.code === "local_agent_auth_required";
-  const installURL = viewedACP ? viewedACP.agent.installURL : agyInstallURL;
+  const installURL = viewedACP ? viewedACP.agent.installURL : agyPreset.installURL;
+  const login = viewedACP?.agent.login;
+  const loginHint = typeof login === "object" ? t("agents.interactiveLogin", login)
+    : viewedACP && login ? t("picker.acpLogin", { agent: viewedACP.agent.displayName, command: login })
+    : t("agents.login");
   const codexModels = codex.models;
   const showCodexAccount = viewingCodex && (capabilities.configuration || Boolean(remoteAgents && codex.account.data?.accounts.length));
   const waitingForRemoteModels = remoteAgents && selectableProfiles.length === 0 &&
@@ -886,16 +889,14 @@ export function ModelReasoningPicker({
                     <div role="status" className="space-y-2 p-2.5 text-xs text-muted-foreground">
                       {viewedACP ? (
                         <p>{agentStatus.isFetching ? t("picker.acpLoading", { agent: viewedACP.agent.displayName })
-                          : needsLogin ? viewedACP.agent.login
-                            ? t("picker.acpLogin", { agent: viewedACP.agent.displayName, command: viewedACP.agent.login })
-                            : t("agents.login")
+                          : needsLogin ? loginHint
                           : agentStatus.error ? t("picker.modelsRefreshFailed") : t("picker.acpNotInstalled", { agent: viewedACP.agent.displayName })}</p>
                       ) : (
                         <p>{t(agentStatus.isFetching ? "picker.agentLoading" : agentStatus.error ? "picker.agentUnavailable" : "picker.agentNotInstalled")}</p>
                       )}
                       {installURL && !agentStatus.isFetching && (!viewedACP || !agentStatus.error) && (
                         <>
-                          {!viewedACP && <p>{t("picker.agentSetup")}</p>}
+                          {!viewedACP && <p>{t("picker.agentSetup", { command: agyPreset.login })}</p>}
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

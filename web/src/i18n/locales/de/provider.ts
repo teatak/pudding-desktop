@@ -30,6 +30,7 @@ export default {
   "agents.agyAutoThresholdInvalid": "Gib 1 % bis 100 % oder 1 bis 1.048.576 Tokens ein oder lass das Feld leer.",
   "agents.presets": "Vorlagen",
   "agents.guide": "Einrichtung",
+  "agents.interactiveLogin": "Führe {command} im Terminal aus und gib dann in der geöffneten Sitzung {prompt} ein, um dich anzumelden.",
   "agents.login": "Im Terminal beim Agenten anmelden und erneut versuchen.",
   "agents.savedOffline": "Gespeichert. Installation und Anmeldung prüfen und die Modellliste aktualisieren.",
   "agents.conflict": "Name oder Startbefehl bereits vergeben.",

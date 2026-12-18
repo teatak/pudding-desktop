@@ -30,6 +30,7 @@ export default {
   "agents.agyAutoThresholdInvalid": "请输入 1% 到 100% 或 1 到 1048576 个 token，也可以留空。",
   "agents.presets": "预设",
   "agents.guide": "安装与登录说明",
+  "agents.interactiveLogin": "先在终端运行 {command}，再在会话中输入 {prompt} 登录。",
   "agents.login": "请在终端登录此 Agent 后重试。",
   "agents.savedOffline": "已保存。暂时无法读取模型，请检查安装和登录状态后刷新。",
   "agents.conflict": "名称或启动命令已存在。",

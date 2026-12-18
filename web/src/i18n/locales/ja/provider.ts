@@ -30,6 +30,7 @@ export default {
   "agents.agyAutoThresholdInvalid": "1%～100% または 1～1,048,576 トークンを入力するか、空欄にしてください。",
   "agents.presets": "プリセット",
   "agents.guide": "セットアップ手順",
+  "agents.interactiveLogin": "ターミナルで {command} を実行し、開いたセッションで {prompt} を入力してログインしてください。",
   "agents.login": "ターミナルでこのエージェントにログインして再試行してください。",
   "agents.savedOffline": "保存しました。インストールとログインを確認し、モデル一覧を更新してください。",
   "agents.conflict": "この名前またはコマンドは既に使われています。",

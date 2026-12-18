@@ -5,7 +5,7 @@ export default {
   "picker.modelsRefreshFailed": "模型清單重新整理失敗，仍顯示上次的結果。",
   "picker.agentUnavailable": "無法啟動 Antigravity。",
   "picker.agentNotInstalled": "未找到 Antigravity CLI。",
-  "picker.agentSetup": "安裝官方 agy CLI，並在終端執行 agy 完成登入，然後點擊重新整理。",
+  "picker.agentSetup": "安裝 Antigravity CLI 後，在終端機執行 {command} 登入，然後點選重新整理。",
   "picker.agentInstall": "安裝 Antigravity CLI",
   "picker.viewQuota": "查看額度",
   "picker.quotaAccount": "帳號額度",

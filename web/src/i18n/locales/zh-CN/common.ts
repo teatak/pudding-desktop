@@ -5,7 +5,7 @@ export default {
   "picker.modelsRefreshFailed": "模型列表刷新失败，仍显示上次的结果。",
   "picker.agentUnavailable": "无法启动 Antigravity。",
   "picker.agentNotInstalled": "未找到 Antigravity CLI。",
-  "picker.agentSetup": "安装官方 agy CLI，并在终端运行 agy 完成登录，然后点击刷新。",
+  "picker.agentSetup": "安装 Antigravity CLI 后，在终端运行 {command} 登录，然后点击刷新。",
   "picker.agentInstall": "安装 Antigravity CLI",
   "picker.viewQuota": "查看额度",
   "picker.quotaAccount": "账号额度",

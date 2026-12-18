@@ -61,6 +61,10 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
     assert.ok(button, selector);
     await act(async () => { button.click(); await tick(); });
   };
+  const closeDialog = () => act(async () => {
+    document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await tick();
+  });
   await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
     createElement(AgentSettings, { token: "token" })))));
   await act(tick);
@@ -70,6 +74,12 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   })) {
     assert.ok(container.querySelector(`[data-agent-preset="${command}"] [data-brand-icon="${brand}"]`), command);
   }
+  await click('[data-agent-preset="qwen"]');
+  assert.equal(document.querySelector<HTMLInputElement>('[data-agent-field="command"]')?.value, "qwen");
+  assert.equal(document.querySelector<HTMLTextAreaElement>('[data-agent-field="args"]')?.value, "--acp");
+  assert.ok(document.querySelector("[data-agent-dialog]")?.textContent?.includes(
+    translate("agents.interactiveLogin", { command: "qwen", prompt: "/auth" })));
+  await closeDialog();
   await click('[data-agent-preset="qoderclicn"]');
   assert.equal(document.querySelector<HTMLInputElement>('[data-agent-field="command"]')?.value, input.command);
   assert.equal(document.querySelector<HTMLTextAreaElement>('[data-agent-field="args"]')?.value, "--acp");
@@ -91,10 +101,7 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
     assert.equal(preset("qoderclicn").disabled, true);
     assert.ok(preset("qoderclicn").textContent?.includes(translate("agents.added")));
     assert.equal(preset("qodercli").disabled, false);
-    await act(async () => {
-      document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      await tick();
-    });
+    await closeDialog();
   };
   await checkPresets();
   await click(`[data-agent-id="${id}"] [role="switch"]`);
@@ -238,6 +245,36 @@ test("Agent settings keep ACP separate and target the selected Codex registratio
   assert.deepEqual(actions, [["select", "work"], ["logout", "personal"], ["login", "personal"],
     ["cancel", undefined], ["login", undefined], ["cancel", undefined]]);
   assert.deepEqual(client.getQueryData(queryKeys.agents()), configuredAgents);
+});
+
+test("the picker shows the right terminal or in-session login steps for each Agent", async (t) => {
+  const { APIError } = await server.ssrLoadModule("/src/api/client.ts");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const client = new QueryClient();
+  const qwen = { id: "local_agent:acp_qwen", displayName: "My Qwen", command: "/opt/bin/qwen", args: ["--acp"], enabled: true };
+  const qoder = { ...qwen, id: "local_agent:qoder-cn", displayName: "Qoder CN", command: "qoderclicn" };
+  client.setQueryData(queryKeys.agents(), { agents: [...configuredAgents.agents, qwen, qoder] });
+  client.setQueryData(queryKeys.localAgentCatalog(), { status: "not_installed", models: [] });
+  for (const agent of [qwen, qoder]) {
+    await client.prefetchQuery({ queryKey: queryKeys.acpCatalog(agent.id), retry: false,
+      queryFn: () => { throw new APIError(400, "local_agent_auth_required"); } });
+  }
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const open = t.mock.method(window, "open", () => null);
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+    createElement(ModelReasoningPicker, { token: "", value: { provider: qwen.id }, reasoningValue: "", onReasoningChange() {} })))));
+  await act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
+  const status = () => document.querySelector<HTMLElement>('[role="dialog"] [role="status"]')!;
+  const select = (id: string) => act(() => document.querySelector<HTMLButtonElement>(`[data-model-source="${id}"]`)!.click());
+  assert.ok(status().textContent?.includes(translate("agents.interactiveLogin", { command: "qwen", prompt: "/auth" })));
+  await select(qoder.id);
+  assert.ok(status().textContent?.includes(translate("picker.acpLogin", { agent: qoder.displayName, command: "qoderclicn login" })));
+  await select(configuredAgents.agents[0].id);
+  assert.ok(status().textContent?.includes("agy login"));
+  status().querySelector("button")!.click();
+  assert.equal(open.mock.calls[0].arguments[0], "https://antigravity.google/docs/getting-started/?tab=cli");
 });
 
 test("a desktop picker restricted to Antigravity lets the user select its model alongside API profiles", async () => {
