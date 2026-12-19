@@ -3,14 +3,15 @@ import { APIError } from "@/api/client";
 import { callOptions, controlLive, streamLive, type CallAction, type CallOptions, type LiveState } from "@/api/assistantLive";
 import { requestDesktopPermission } from "@/lib/desktopBridge";
 
-type Call = {
+export type AssistantCall = {
   sessionID: string;
   options: CallOptions;
+  voice: string;
   controller: AbortController;
   state: LiveState;
 };
 type Store = {
-  call?: Call;
+  call?: AssistantCall;
   compact: boolean;
   captions: boolean;
   setup: { mode: "dial" | "settings"; options?: CallOptions } | null;
@@ -65,17 +66,19 @@ export async function sendCallAction(token: string, action: CallAction) {
   }
 }
 
-export async function startAssistantCall(token: string, sessionID: string, options: CallOptions, replaceOwner?: string) {
+export async function startAssistantCall(token: string, sessionID: string, options: CallOptions, voice: string, replaceOwner?: string) {
   if (getState().call && getState().call?.state.phase !== "failed") return;
   const controller = new AbortController();
+  // Keep the empty follow-appearance preference on disk and use the resolved voice for this call only.
+  const call = { sessionID, options, voice, controller };
   const initial: LiveState = {
     id: "", phase: "connecting", seconds: 0, muted: false, speaking: false, level: 0, user: "", answer: "", receipt: "",
   };
   const update = (state: LiveState) => {
     if (getState().call?.controller !== controller) return;
-    setState({ call: { sessionID, options, controller, state }, ...(state.phase === "summarizing" && { compact: true }) });
+    setState({ call: { ...call, state }, ...(state.phase === "summarizing" && { compact: true }) });
   };
-  setState({ call: { sessionID, options, controller, state: initial }, compact: false, captions: true, setup: null });
+  setState({ call: { ...call, state: initial }, compact: false, captions: true, setup: null });
   try {
     const permission = await requestDesktopPermission("microphone");
     if (controller.signal.aborted) return;
@@ -84,7 +87,7 @@ export async function startAssistantCall(token: string, sessionID: string, optio
       return;
     }
     let remembered = false;
-    await streamLive(token, { sessionID, ...options, replaceOwner }, controller.signal, state => {
+    await streamLive(token, { sessionID, ...options, voice, replaceOwner }, controller.signal, state => {
       if (state.phase === "connected" && !remembered) {
         remembered = true;
         try { saveCallOptions(sessionID, options); } catch { /* Session-only when storage is unavailable. */ }

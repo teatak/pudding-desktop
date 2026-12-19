@@ -15,6 +15,8 @@ import { UnsavedChangesAlert } from "@/components/UnsavedChangesAlert";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { useI18n } from "@/i18n";
 import { DEFAULT_ASSISTANT_APPEARANCE, sameAssistantAppearance } from "@/lib/assistantAppearance";
+import { appearanceVoice } from "@/lib/assistantLooks";
+import { AssistantAppearanceVoice, useCanCall } from "./AssistantLiveSetup";
 import { AssistantAppearanceEditor } from "./AssistantAppearanceEditor";
 import { AssistantAppearanceLibrary } from "./AssistantAppearanceLibrary";
 import { AssistantAvatar } from "./AssistantAvatar";
@@ -61,6 +63,7 @@ export function AssistantSettingsForm({ ref, token, snapshot, onSaved, onSaveCom
   const { t } = useI18n();
   const id = useId();
   const client = useQueryClient();
+  const canCall = useCanCall();
   // A refetch must not replace the draft or let it overwrite a concurrent profile edit.
   const [input, setInput] = useState<AppearanceDraft>(() => ({
     name: snapshot.assistant?.name ?? "",
@@ -144,10 +147,12 @@ export function AssistantSettingsForm({ ref, token, snapshot, onSaved, onSaveCom
           <div className="grid w-full gap-2"><Label htmlFor={`${id}-name`} className="text-xs text-muted-foreground">{t("assistant.name")}</Label>
             <Input id={`${id}-name`} name="assistantName" maxLength={80} placeholder={t("assistant.defaultName")} value={input.name} onChange={event => setInput(previous => ({ ...previous, name: event.target.value }))} />
           </div>
-          <div data-assistant-preview className="relative -mx-5 my-5 flex h-42 shrink-0 items-center justify-center self-stretch overflow-x-clip">
+          <div data-assistant-preview className={`relative -mx-5 flex h-42 shrink-0 items-center justify-center self-stretch overflow-x-clip ${canCall ? "my-2" : "my-5"}`}>
             <span aria-hidden="true" className="absolute bottom-5 h-2 w-24 rounded-[50%] bg-black/8 blur-[3px] dark:bg-black/30" />
             <AssistantAvatar appearance={input.appearance} className="size-36" animated />
           </div>
+          {canCall && <AssistantAppearanceVoice token={token} sessionID={snapshot.assistant?.sessionID} voice={appearanceVoice(input.appearance)}
+            onChange={voice => changeAppearance({ ...input.appearance, voice })} />}
           <div className="flex w-full items-center gap-2">
             <Button type="submit" data-assistant-save data-assistant-retry={mutation.isError && !conflict ? "" : undefined} disabled={!canSave} className="min-w-0 flex-1">
               {t(mutation.isPending ? "assistant.saving" : saved ? "assistant.saved" : mutation.isError ? "common.retry" : "common.save")}
@@ -168,7 +173,10 @@ export function AssistantSettingsForm({ ref, token, snapshot, onSaved, onSaveCom
               onUnfavorite={favoriteID => favoriteMutation.mutate({ appearance: input.appearance, favoriteID })} />
           </TabsContent>
           <TabsContent value="outfit" forceMount className="m-0 data-[state=inactive]:hidden">
-            <AssistantAppearanceEditor value={input.appearance} disabled={false} onChange={changeAppearance} />
+            <AssistantAppearanceEditor value={input.appearance} disabled={false} onChange={appearance => {
+              const voice = appearanceVoice(input.appearance);
+              changeAppearance(voice === appearanceVoice(appearance) ? appearance : { ...appearance, voice });
+            }} />
           </TabsContent>
         </div>
       </div>

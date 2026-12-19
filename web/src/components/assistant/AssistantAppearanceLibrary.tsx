@@ -5,20 +5,10 @@ import { AppTooltip } from "@/components/AppTooltip";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { useHorizontalScrollMask } from "@/hooks/useHorizontalScrollMask";
-import { DEFAULT_ASSISTANT_APPEARANCE, sameAssistantAppearance, type AssistantAppearance } from "@/lib/assistantAppearance";
-import { CHRISTMAS_APPEARANCE, HALLOWEEN_APPEARANCE, SPRING_FESTIVAL_APPEARANCE } from "@/lib/assistantSeasonal";
+import { sameAssistantAppearance, type AssistantAppearance } from "@/lib/assistantAppearance";
+import { assistantLooks } from "@/lib/assistantLooks";
 import { AssistantAvatar } from "./AssistantAvatar";
 import { appearanceCardClassName } from "./appearanceCardStyles";
-
-const recommendations = [
-  { id: "default", appearance: DEFAULT_ASSISTANT_APPEARANCE },
-  { id: "kitten", appearance: { version: 1, palette: "apricot", body: "cat", eyes: "curved", mouth: "mew", headwear: "bow", arms: "short", backwear: "none", eyewear: "none", faceSticker: "blush" } },
-  { id: "bookworm", appearance: { version: 1, palette: "mint", body: "round", eyes: "classic", mouth: "smile", headwear: "none", arms: "short", backwear: "none", eyewear: "glasses", faceSticker: "freckles" } },
-  { id: "explorer", appearance: { version: 1, palette: "blue", body: "hexagon", eyes: "classic", mouth: "grin", headwear: "beacon", arms: "orb", backwear: "none", eyewear: "goggles", faceSticker: "stars" } },
-  { id: "springFestival", appearance: SPRING_FESTIVAL_APPEARANCE },
-  { id: "christmas", appearance: CHRISTMAS_APPEARANCE },
-  { id: "halloween", appearance: HALLOWEEN_APPEARANCE },
-] as const satisfies readonly { id: string; appearance: AssistantAppearance }[];
 
 function AppearanceStrip({ id, contentKey, children }: { id: string; contentKey: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -36,7 +26,7 @@ export function AssistantAppearanceLibrary({ value, history, favorites, favorite
 }) {
   const { t } = useI18n();
   const collections = [
-    { id: "recommended", label: t("assistant.recommendedLooks"), empty: "", looks: recommendations.map(item => ({ ...item, label: t(`assistant.outfit.${item.id}`), favoriteID: undefined as string | undefined })) },
+    { id: "recommended", label: t("assistant.recommendedLooks"), empty: "", looks: assistantLooks.map(item => ({ ...item, label: t(`assistant.outfit.${item.id}`), favoriteID: undefined as string | undefined })) },
     { id: "favorites", label: t("assistant.favoriteLooksTab"), empty: t("assistant.favoriteAppearanceHint"), looks: favorites.map((item, index) => ({ ...item, label: t("assistant.favoriteLookNumber", { number: index + 1 }), favoriteID: item.id })) },
     { id: "history", label: t("assistant.historyLooks"), empty: t("assistant.noRecentLooks"), looks: history.map((appearance, index) => ({ id: JSON.stringify(appearance), appearance, label: t(index === 0 ? "assistant.previousLook" : "assistant.historyLookNumber", { number: index + 1 }), favoriteID: undefined as string | undefined })) },
   ];

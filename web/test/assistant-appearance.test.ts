@@ -44,6 +44,22 @@ test("version 1 preserves every selection and opaque client extension", () => {
   assert.deepEqual(assistantAppearance.parse(wireAppearance.parse(current)), current);
 });
 
+test("existing looks have a recommended voice and custom voice bindings round-trip with the look", async () => {
+  const { assistantLooks, appearanceVoice } = await server.ssrLoadModule("/src/lib/assistantLooks.ts");
+  const { voiceGender } = await server.ssrLoadModule("/src/lib/liveVoices.ts");
+  for (const { id, appearance, voice } of assistantLooks) {
+    assert.equal(appearanceVoice(assistantAppearance.parse(appearance)), voice, id);
+    assert.ok(voiceGender[voice], id);
+    if (id === "christmas" || id === "springFestival") assert.equal(voiceGender[voice], "male", id);
+  }
+  const custom = { ...DEFAULT_ASSISTANT_APPEARANCE, palette: "teal", body: "square" };
+  assert.equal(appearanceVoice(custom), appearanceVoice(DEFAULT_ASSISTANT_APPEARANCE));
+  const bound = { ...custom, voice: "Lumi" };
+  assert.deepEqual(assistantAppearance.parse(wireAppearance.parse(bound)), bound);
+  assert.equal(appearanceVoice(bound), "Lumi");
+  assert.equal(sameAssistantAppearance(bound, { ...custom, voice: "Bodi" }), false);
+});
+
 test("backwear defaults to none for existing appearances and survives profile validation", () => {
   const { backwear: _, ...existing } = DEFAULT_ASSISTANT_APPEARANCE;
   assert.equal(assistantAppearance.parse(existing).backwear, "none");

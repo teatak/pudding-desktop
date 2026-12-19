@@ -225,6 +225,34 @@ test("refetch and concurrent tool changes cannot overwrite the draft or bypass i
   } finally { notifyManager.setScheduler(defaultScheduler); await ui.cleanup(); }
 });
 
+test("voice bindings follow favorites and history, including when editing a preset's colors", async () => {
+  const look = { ...DEFAULT_ASSISTANT_APPEARANCE, voice: "Lumi" };
+  const other = { ...look, voice: "Bodi" };
+  const profile = { ...persisted, assistant: { ...persisted.assistant,
+    appearanceHistory: [other], appearanceFavorites: [{ id: "bound", appearance: look }] } };
+  const ui = await setup("zh-CN", profile as any);
+  const click = async (selector: string) => act(async () => {
+    document.querySelector<HTMLButtonElement>(selector)!.click();
+    await tick();
+  });
+  try {
+    await click('[data-assistant-use-favorite="bound"]');
+    await ui.select("palette:violet");
+    await click("[data-assistant-favorite]");
+    assert.deepEqual(ui.requests[0].body.appearance, { ...look, palette: "violet" });
+    await ui.resolve(0, profile);
+    await click('[data-assistant-restore="0"]');
+    await ui.submit();
+    assert.deepEqual(ui.requests[1].body.appearance, other);
+    await ui.acknowledge(1, 2);
+    await click('[data-assistant-recommendation="christmas"]');
+    await ui.select("palette:blue");
+    await ui.submit();
+    assert.equal(ui.requests[2].body.appearance.voice, "Sadaltager");
+    await ui.acknowledge(2, 3);
+  } finally { await ui.cleanup(); }
+});
+
 test("recommended, favorite and history thumbnails share one page and remain stable while editing", async () => {
   const blue = { ...DEFAULT_ASSISTANT_APPEARANCE, palette: "blue" };
   const violet = { ...DEFAULT_ASSISTANT_APPEARANCE, palette: "violet" };

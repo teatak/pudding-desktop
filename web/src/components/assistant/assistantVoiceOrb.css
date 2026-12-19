@@ -1,0 +1,54 @@
+.assistant-voice-orb {
+  background:
+    radial-gradient(ellipse 55% 35% at 34% 8%, #86fffc94, transparent 85%),
+    radial-gradient(ellipse 50% 54% at 81% 87%, #9465ffe0, transparent),
+    radial-gradient(ellipse at 0% 55%, #00aadd, transparent 58%),
+    linear-gradient(145deg, #084563, #0a204d 55%, #383cb6);
+  box-shadow: 0 0 1.25em #218afa38;
+}
+
+.assistant-voice-orb::before,
+.assistant-voice-orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.assistant-voice-orb::before {
+  background:
+    radial-gradient(ellipse 44% 26% at 31% 43%, #29ffec, transparent),
+    radial-gradient(ellipse 44% 24% at 70% 58%, #c789ff, transparent);
+  opacity: 0.6;
+}
+
+.assistant-voice-orb::after {
+  background:
+    radial-gradient(circle, transparent 51%, #6ecbff27 65%, #adfaff99 69%, #e1fffc 71%),
+    radial-gradient(ellipse 26% 7% at 46% 3%, #e0ffffa8, transparent);
+}
+
+.assistant-voice-orb svg {
+  mix-blend-mode: screen;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .assistant-voice-orb {
+    box-shadow: 0 0 1.2em #218afa38, 0 0 2em rgb(55 200 255 / calc(var(--voice-level) * 0.4));
+    transition: box-shadow 220ms ease-out;
+  }
+
+  .assistant-voice-orb::before {
+    opacity: calc(0.45 + var(--voice-level) * 0.55);
+    transition: opacity 150ms ease-out;
+  }
+
+  .assistant-voice-orb g {
+    transform-origin: center;
+    transform: scaleY(calc(0.72 + var(--voice-level) * 0.78));
+    transition: transform 180ms ease-out;
+  }
+
+  .assistant-voice-orb g + g {
+    transition-duration: 260ms;
+  }
+}

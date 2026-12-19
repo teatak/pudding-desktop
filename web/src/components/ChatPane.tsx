@@ -228,7 +228,7 @@ export function ChatPane({
           )}
         </>}
         actions={<>
-          {assistantMode && assistant && !loadPending && <AssistantLiveEntry sessionID={effectiveSessionID ?? ""} token={token} />}
+          {assistantMode && assistant && !loadPending && <AssistantLiveEntry sessionID={effectiveSessionID ?? ""} token={token} appearance={assistant.appearance} />}
           {isPrimary && !liveOpen && <CompactCall token={token} appearance={assistant?.appearance} />}
           {toolbarActions}
           {selectedSession && capabilities.configuration ? <SessionPluginsControl key={selectedSession.id} session={selectedSession} token={token} /> : null}
