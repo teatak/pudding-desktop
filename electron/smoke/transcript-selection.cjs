@@ -68,7 +68,14 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
     await dragText(reply,phrase);
     await waitFor(()=>js(`!!document.querySelector('${action}')`),'selection action in split');
   };
-  await dragText(split+' [data-transcript-message-role=user]',phrase);
+  const userMessage = split+' [data-transcript-message-role=user]';
+  await dragText(userMessage,'独立');
+  await waitFor(()=>js(`!!document.querySelector('${action}')`),'quote action at the right edge');
+  const label = await js(`import('/src/i18n/index.ts').then(m=>m.translate('project.browserReferenceSelectionShort'))`);
+  const [start, end] = await textRects(action,label);
+  assert.equal(start.top,end.top,'quote action label stays on one line at the right edge');
+  await screenshot('transcript-selection-right-edge');
+  await dragText(userMessage,phrase);
   await waitFor(()=>js(`!!document.querySelector('${action}')`),'user message is quotable');
   await select();
   await screenshot('transcript-selection');
@@ -136,8 +143,14 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
     for (const type of ['mouseDown','mouseUp']) window.webContents.sendInputEvent({type,button:'left',clickCount,...position});
     await paint();
   };
+  await js(`(()=>{
+    window.probes=[];
+    const probe=(e)=>window.probes.push([Math.round(performance.now()),e.type,e.target?.tagName,e.target?.closest?.('[data-chat-pane-role]')?.dataset.chatPaneRole,e.target?.hasAttribute?.('data-transcript-viewport'),document.activeElement?.tagName,getSelection().toString().slice(0,6),!!getSelection().anchorNode?.parentElement?.closest('[data-transcript-message-text]'),!!document.querySelector('${main} [data-composer-text-input]:enabled'),!!document.querySelector('${mainAction}')]);
+    for (const name of ['scroll','selectionchange','focus','blur','pointerdown','pointerup','dblclick','resize']) window.addEventListener(name,probe,true);
+  })()`);
   await clickText(1);
   await clickText(2);
+  console.log("probe",target,await js('new Promise(resolve=>setTimeout(()=>resolve(JSON.stringify(window.probes)),450))'));
   await waitFor(()=>js(`!!document.querySelector('${mainAction}')`),'quote action after double-click');
   // A final DOM check misses a button that reappears for a single frame.
   await js(`(() => {

@@ -132,14 +132,15 @@ export function TranscriptSelectionAction({ conversationRef, composerRef, onQuot
     if (!action || waitingForThirdClick) return;
     const column = columnRef.current!.getBoundingClientRect();
     const surface = actionRef.current!;
+    const { width, height } = surface.getBoundingClientRect();
     const gap = 6;
-    const above = action.first.top - column.top - surface.offsetHeight - gap;
+    const above = action.first.top - column.top - height - gap;
     const below = action.last.bottom - column.top + gap;
     // Anchor to the highlighted line even when a short quote wraps at the edge.
     const line = above >= gap ? action.first : action.last;
-    const left = line.left + (line.width - surface.offsetWidth) / 2 - column.left;
-    const maxTop = column.height - surface.offsetHeight - gap;
-    surface.style.left = Math.max(0, Math.min(left, column.width - surface.offsetWidth)) + "px";
+    const left = line.left + (line.width - width) / 2 - column.left;
+    const maxTop = column.height - height - gap;
+    surface.style.left = Math.max(0, Math.min(left, column.width - width)) + "px";
     surface.style.top = Math.max(gap, Math.min(above >= gap ? above : below, maxTop)) + "px";
   }, [action, waitingForThirdClick]);
 
@@ -150,7 +151,7 @@ export function TranscriptSelectionAction({ conversationRef, composerRef, onQuot
       <ChatColumn innerRef={columnRef} className="relative h-full">
         <div
           ref={actionRef}
-          className="pointer-events-auto absolute inline-flex max-w-full rounded-md border border-border bg-popover text-xs font-medium text-popover-foreground shadow-lg"
+          className="pointer-events-auto absolute inline-flex w-max max-w-full rounded-md border border-border bg-popover text-xs font-medium text-popover-foreground shadow-lg"
           onPointerDown={(event) => event.preventDefault()}
         >
           <button
@@ -161,7 +162,7 @@ export function TranscriptSelectionAction({ conversationRef, composerRef, onQuot
             className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-md px-3 hover:bg-interactive-hover"
             onClick={add}
           >
-            <span>{t("project.browserReferenceSelectionShort")}</span>
+            <span className="truncate">{t("project.browserReferenceSelectionShort")}</span>
             <kbd className={shortcutKeycapClassName}>{shortcut.label}</kbd>
           </button>
         </div>
