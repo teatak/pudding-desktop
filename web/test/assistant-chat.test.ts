@@ -516,7 +516,10 @@ async function macCallFixture(t: import("node:test").TestContext) {
   const { useAssistantLive, closeAssistantCall, saveCallOptions } = await server.ssrLoadModule("/src/state/assistantLiveStore.ts");
   const { AssistantLivePanel } = await server.ssrLoadModule("/src/components/assistant/AssistantLive.tsx");
   const { closeSettings, useSettingsDialogStore } = await server.ssrLoadModule("/src/state/settingsDialogStore.ts");
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 5000, retry: false, gcTime: Infinity } } });
+  const client = new QueryClient({ defaultOptions: {
+    queries: { staleTime: 5000, retry: false, gcTime: Infinity },
+    mutations: { retry: false, gcTime: Infinity },
+  } });
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const oldPlatform = Object.getOwnPropertyDescriptor(navigator, "platform");
@@ -530,13 +533,29 @@ async function macCallFixture(t: import("node:test").TestContext) {
     permissions++;
     return { supported: true, microphone: true };
   } };
-  const api = { inputOwner: "", configured: true, failConnect: false, locked: false, bindingReads: 0 };
+  const api = { inputOwner: "", configured: true, failConnect: false, locked: false, bindingReads: 0,
+    vadInstalled: true, vadRunning: false, installs: 0, cancels: 0 };
   const starts: any[] = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     if (String(url).endsWith("/audio/bindings")) {
       api.bindingReads++;
       assert.equal(String(url), `/sessions/${sessionID}/audio/bindings`);
       return Response.json({ bindings: { inputOwner: api.inputOwner } });
+    }
+    if (String(url).startsWith("/settings/audio/runtime")) {
+      const path = String(url);
+      if (path === "/settings/audio/runtime/install?profile=live") {
+        assert.equal(init.method, "POST");
+        api.installs++;
+        api.vadRunning = true;
+      } else if (path === "/settings/audio/runtime/cancel?profile=live") {
+        assert.equal(init.method, "POST");
+        api.cancels++;
+        api.vadRunning = false;
+      } else assert.equal(path, "/settings/audio/runtime?profile=live");
+      return Response.json({ ok: true, profile: "live", installed: api.vadInstalled, running: api.vadRunning,
+        state: api.vadRunning ? "downloading" : api.vadInstalled ? "installed" : "idle",
+        platformKey: "darwin_arm64", release: "runtime-v1", required: [], missing: [] });
     }
     if (String(url) === "/assistant/live/preview") return Response.json({ error: "live_credentials" }, { status: 400 });
     assert.equal(String(url), "/assistant/live");
@@ -578,6 +597,36 @@ async function macCallFixture(t: import("node:test").TestContext) {
   return { api, render, button, click, permissions: () => permissions, sessionID, starts, useAssistantLive, closeAssistantCall,
     saveCallOptions, closeSettings, useSettingsDialogStore };
 }
+
+test("Mac calls wait for the Live detector download before asking for the mic, including one-click redial", async t => {
+  const { api, render, button, click, permissions, sessionID, starts, saveCallOptions } = await macCallFixture(t);
+  api.vadInstalled = false;
+  await render(desktopCapabilities);
+  await click("live.call");
+  await waitFor(() => !!button("live.start") && !button("live.start")!.disabled, "ready to dial");
+  await click("live.start");
+  await waitFor(() => !!button("voice.runtimeDownload"), "offer VAD download");
+  assert.equal(api.installs, 0);
+  await click("voice.runtimeDownload");
+  await waitFor(() => !!button("voice.runtimeCancel"), "downloading VAD");
+  await click("voice.runtimeCancel");
+  await waitFor(() => api.cancels === 1 && !button("voice.runtimeCancel"), "download canceled");
+  assert.equal(permissions(), 0);
+  assert.equal(starts.length, 0);
+
+  saveCallOptions(sessionID, { profileID: "official", history: false, model: "gemini-4-live", voice: "Bodi", keepNotes: true });
+  await click("live.call");
+  await waitFor(() => !!button("voice.runtimeDownload"), "one-click call also requires VAD");
+  await click("voice.runtimeDownload");
+  await waitFor(() => api.installs === 2 && !!button("voice.runtimeCancel"), "download restarted");
+  assert.equal(permissions(), 0);
+  api.vadInstalled = true;
+  api.vadRunning = false;
+  await waitFor(() => starts.length === 1, "resume call after installation");
+  assert.equal(permissions(), 1);
+  assert.equal(starts[0].model, "gemini-4-live");
+  assert.equal(starts[0].voice, "Bodi");
+});
 
 test("Mac call waits for consent, remembers a separate voice model and never replaces an active recording silently", async t => {
   const { api, render, button, click, permissions, sessionID, starts, useAssistantLive, closeAssistantCall, saveCallOptions } = await macCallFixture(t);

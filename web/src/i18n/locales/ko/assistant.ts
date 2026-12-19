@@ -57,6 +57,8 @@ export default {
   "live.live_connection": "연결이 끊겼습니다. 네트워크를 확인하고 다시 시도하세요.",
   "live.live_permission": "시스템 설정에서 마이크 접근을 허용하세요.",
   "live.live_device": "오디오 기기가 변경되었거나 사용할 수 없습니다. 확인하고 다시 시도하세요.",
+  "live.vadMissing": "실시간 통화에서는 기기에서 Silero VAD로 배경 소음을 걸러냅니다. 이 모델만 다운로드하며 음성 받아쓰기 모델은 필요하지 않습니다.",
+  "live.live_vad": "기기에서 음성 감지 모델을 불러올 수 없습니다. 모델 파일을 확인한 후 다시 시도하세요.",
   "live.live_credentials": "Google 프로필과 API 키를 확인하세요.",
   "live.live_protocol": "이 프로필은 이 음성 모델을 지원하지 않습니다. 다른 모델을 선택하세요.",
   "live.live_quota": "Google 한도를 초과했습니다. 나중에 시도하거나 프로필을 변경하세요.",

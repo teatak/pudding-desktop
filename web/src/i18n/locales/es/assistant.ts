@@ -57,6 +57,8 @@ export default {
   "live.live_connection": "Conexión interrumpida. Comprueba la red y vuelve a intentarlo.",
   "live.live_permission": "Permite el acceso al micrófono en Ajustes del Sistema.",
   "live.live_device": "El dispositivo de audio ha cambiado o no está disponible. Revísalo e inténtalo de nuevo.",
+  "live.vadMissing": "Las llamadas en vivo usan Silero VAD en este dispositivo para filtrar el ruido de fondo. Solo se descargará este modelo. No hace falta un modelo de transcripción.",
+  "live.live_vad": "No se pudo cargar el modelo local de detección de voz. Revisa el archivo del modelo y vuelve a intentarlo.",
   "live.live_credentials": "Comprueba el perfil de Google y la clave de API.",
   "live.live_protocol": "Este perfil no admite el modelo de voz seleccionado. Elige otro.",
   "live.live_quota": "Cuota de Google agotada. Inténtalo luego o cambia de perfil.",

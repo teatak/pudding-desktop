@@ -1,3 +1,5 @@
+import type { AudioRuntimeProfile } from "./client";
+
 export const queryKeys = {
   codexAccount: () => ["desktop", "codex-account"] as const,
   codexModels: (id: string) => ["desktop", "codex-models", id] as const,
@@ -51,7 +53,7 @@ export const queryKeys = {
   turnFileChange: (sessionID: string, turnID: string, changeID: string) => ["session", sessionID, "turn", turnID, "file-change", changeID] as const,
   queuedInputs: (sessionID: string) => ["session", sessionID, "queued-inputs"] as const,
   audioBindings: () => ["audio", "bindings"] as const,
-  audioRuntime: () => ["settings", "audio", "runtime"] as const,
+  audioRuntime: (profile: AudioRuntimeProfile = "voice") => ["settings", "audio", "runtime", profile] as const,
   browserTabs: (sessionID: string) => ["session", sessionID, "browser", "tabs"] as const,
   browserHistory: (query?: string) => (query === undefined ? (["browser", "history"] as const) : (["browser", "history", query] as const)),
   browserHistoryRecent: (limit: number) => ["browser", "history", "recent", limit] as const,

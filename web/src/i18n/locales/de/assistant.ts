@@ -57,6 +57,8 @@ export default {
   "live.live_connection": "Verbindung unterbrochen. Prüfe das Netzwerk und versuche es erneut.",
   "live.live_permission": "Erlaube den Mikrofonzugriff in den Systemeinstellungen.",
   "live.live_device": "Audiogerät geändert oder nicht verfügbar. Prüfe es und versuche es erneut.",
+  "live.vadMissing": "Live-Anrufe filtern Hintergrundgeräusche lokal mit Silero VAD. Nur dieses Modell wird heruntergeladen. Ein Transkriptionsmodell ist nicht erforderlich.",
+  "live.live_vad": "Das lokale Modell zur Erkennung von Sprachaktivität konnte nicht geladen werden. Prüfe die Modelldatei und versuche es erneut.",
   "live.live_credentials": "Prüfe Google-Profil und API-Schlüssel.",
   "live.live_protocol": "Dieses Sprachmodell ist für das Profil nicht verfügbar. Wähle ein anderes.",
   "live.live_quota": "Google-Kontingent erschöpft. Versuche es später oder wechsle das Profil.",

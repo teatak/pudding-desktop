@@ -10,6 +10,7 @@ import {
   APIError,
   type AudioBindings,
   type AudioInputMode,
+  type AudioRuntimeProfile,
   type AudioRuntimeStatus,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
@@ -155,30 +156,34 @@ export function SessionAudioControls({
 export function AudioRuntimeInstallDialog({
   open,
   token,
+  profile = "voice",
   onOpenChange,
   onInstalled,
 }: {
   open: boolean;
   token: string;
+  profile?: AudioRuntimeProfile;
   onOpenChange: (open: boolean) => void;
   onInstalled: () => void;
 }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [installRequested, setInstallRequested] = useState(false);
+  const queryKey = queryKeys.audioRuntime(profile);
   const runtimeQuery = useQuery({
-    queryKey: queryKeys.audioRuntime(),
-    queryFn: () => getAudioRuntime(token),
+    queryKey,
+    queryFn: () => getAudioRuntime(token, profile),
     enabled: open,
     refetchInterval: open ? 750 : false,
   });
   const runtimeStatus = runtimeQuery.data;
   const runtimeRunning = runtimeStatus?.running ?? false;
+  const otherDownload = runtimeRunning && runtimeStatus?.profile !== profile;
   const startRuntimeMutation = useMutation({
-    mutationFn: () => startAudioRuntimeInstall(token),
+    mutationFn: () => startAudioRuntimeInstall(token, profile),
     onMutate: () => setInstallRequested(true),
     onSuccess: (status) => {
-      queryClient.setQueryData(queryKeys.audioRuntime(), status);
+      queryClient.setQueryData(queryKey, status);
       if (status.disabled || (!status.running && !status.installed)) {
         setInstallRequested(false);
       }
@@ -189,10 +194,10 @@ export function AudioRuntimeInstallDialog({
     },
   });
   const cancelRuntimeMutation = useMutation({
-    mutationFn: () => cancelAudioRuntimeInstall(token),
-    onSuccess: (status) => queryClient.setQueryData(queryKeys.audioRuntime(), status),
+    mutationFn: () => cancelAudioRuntimeInstall(token, profile),
+    onSuccess: (status) => queryClient.setQueryData(queryKey, status),
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audioRuntime() });
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
   const runtimeStarting = startRuntimeMutation.isPending;
@@ -206,16 +211,15 @@ export function AudioRuntimeInstallDialog({
   }, [installRequested, onInstalled, runtimeRunning, runtimeStatus?.installed]);
 
   const closeDialog = () => {
-    if (runtimeRunning) {
+    setInstallRequested(false);
+    if (runtimeRunning && !otherDownload) {
       cancelRuntimeMutation.mutate(undefined, {
         onSettled: () => {
-          setInstallRequested(false);
           onOpenChange(false);
         },
       });
       return;
     }
-    setInstallRequested(false);
     onOpenChange(false);
   };
 
@@ -246,11 +250,13 @@ export function AudioRuntimeInstallDialog({
       >
         <DialogHeader>
           <DialogTitle>{runtimeRunning ? t("voice.runtimeDownloading") : t("voice.runtimeTitle")}</DialogTitle>
-          <DialogDescription>{runtimeDialogDescription(runtimeStatus, t)}</DialogDescription>
+          <DialogDescription>{runtimeDialogDescription(runtimeStatus, t, profile)}</DialogDescription>
         </DialogHeader>
         <RuntimeDownloadBody status={runtimeStatus} t={t} loading={runtimeQuery.isFetching && !runtimeStatus} />
         <DialogFooter>
-          {runtimeRunning ? (
+          {otherDownload ? (
+            <Button type="button" onClick={closeDialog}>{t("voice.runtimeClose")}</Button>
+          ) : runtimeRunning ? (
             <Button type="button" variant="destructive" onClick={closeDialog} disabled={cancelRuntimeMutation.isPending}>
               {cancelRuntimeMutation.isPending ? <Spinner className="size-4" /> : null}
               {t("voice.runtimeCancel")}
@@ -301,7 +307,7 @@ export function audioAPIErrorMessage(error: unknown, fallback: string, t: (key: 
   return fallback;
 }
 
-function runtimeDialogDescription(status: AudioRuntimeStatus | undefined, t: (key: string) => string) {
+function runtimeDialogDescription(status: AudioRuntimeStatus | undefined, t: (key: string) => string, profile: AudioRuntimeProfile) {
   const blockMessage = voiceRuntimeBlockMessageKey(status);
   if (blockMessage) return t(blockMessage);
   if (status?.error) {
@@ -310,7 +316,7 @@ function runtimeDialogDescription(status: AudioRuntimeStatus | undefined, t: (ke
   if (status?.installed) {
     return t("voice.runtimeReady");
   }
-  return t("voice.runtimeMissing");
+  return t(profile === "live" ? "live.vadMissing" : "voice.runtimeMissing");
 }
 
 function RuntimeDownloadBody({ status, t, loading }: { status?: AudioRuntimeStatus; t: (key: string) => string; loading: boolean }) {

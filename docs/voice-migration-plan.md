@@ -15,6 +15,7 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
 - WebRTC AEC/NS capture processing。
 - session-scoped input binding。
 - ASR 音频保存与原音消息模式。
+- 普通输入的播放仍限于路由提示音。
 
 不包含:
 
@@ -28,7 +29,9 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
 在「设置 → 模型」添加 Gemini 的 Google API 配置。首次点击小布右上角的「语音通话」即可选择配置、模型和声音。以后从小布名称旁的「… → 通话设置」修改。
 
 - 支持 `gemini-live-1` 和 `gemini-4-live`。声音可跟随模型，也可从 [AI Studio 常用分类](https://aistudio.google.com/live?model=gemini-4-live) 的 10 组 70 个预设里搜索、试听和选择。通话和试听都可能产生 Google API 费用。
-- 通话独占麦克风，复用 PortAudio 和 WebRTC AEC/NS。麦克风音频发给 Google，播放 Live 返回的语音。Pudding 不保存通话录音。普通输入的播放仍限于路由提示音。
+- 通话独占麦克风，复用 PortAudio 和 WebRTC 回声消除、降噪。设备上缺少 Silero VAD 时，拨号会提示下载该模型，无需安装语音转写模型。试听声音不使用麦克风。
+- 本地检测到说话时连同开头一小段音频一起发送给 Google。没检测到人声时持续发送静音帧，让 Live 正常判断一句话是否结束。手动静音仍会暂停上传。Pudding 不保存通话录音。
+- 可以说「小布，挂了吧」或明确道别。小布请求挂断后会停止收音，播完告别语再结束通话。安静一段时间不会触发挂断。也可以随时点击挂断按钮。
 - 切换音频设备时尝试重开音频流，保留通话。检测到麦克风名称变化时先静音，用户取消静音后继续。
 - 「保留通话摘要和字幕」默认开启。挂断后把摘要和双方字幕留在小布聊天里，摘要生成失败时展示字幕摘录。关闭后仅保留时长和交办事项。通话字幕来自 Live，独立于普通转写。
 - 「接着上次聊」默认开启，接通时把近期对话、通话小结、偏好和任务概况发给 Google。关闭后按需查询。交办事项通过小布原有的文字流程处理。
@@ -48,6 +51,9 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
 | --- | --- | --- |
 | `GET` | `/sessions/{id}/audio/bindings` | 查看输入 owner 快照 |
 | `POST` | `/sessions/{id}/audio/input` | 绑定或释放语音输入 |
+| `GET` | `/settings/audio/runtime?profile=live` | 检查通话所需的 Silero VAD |
+| `POST` | `/settings/audio/runtime/install?profile=live` | 只下载通话所需的 VAD |
+| `POST` | `/settings/audio/runtime/cancel?profile=live` | 取消通话模型下载，不取消普通语音输入的下载 |
 | `GET` | `/assistant/live` | 查询可用的 Google 配置和声音分组 |
 | `POST` | `/assistant/live` | 发起通话并接收通话状态 |
 | `POST` | `/assistant/live/control` | 静音、取消静音、打断或挂断 |
@@ -81,7 +87,7 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
 - `asr/tokens.txt`
 - `vad/silero_vad.onnx`
 
-找不到模型时不会启用 fake ASR;前端会先进入 runtime 下载流程。
+缺少模型时，前端会提示用户确认下载。普通听写和原音输入继续使用默认下载流程，检查全部三个文件。小布通话只检查 `vad/silero_vad.onnx`，关闭本地转写也能使用。
 
 ## 验证
 

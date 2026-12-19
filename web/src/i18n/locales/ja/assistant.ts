@@ -57,6 +57,8 @@ export default {
   "live.live_connection": "通信が切れました。ネットワークを確認して再試行してください。",
   "live.live_permission": "システム設定でマイクの使用を許可してください。",
   "live.live_device": "音声デバイスが変わったか使用できません。確認して再試行してください。",
+  "live.vadMissing": "リアルタイム通話では、端末上の Silero VAD で周囲の雑音を抑えます。ダウンロードするのはこのモデルだけです。文字起こしモデルは必要ありません。",
+  "live.live_vad": "端末上の音声検出モデルを読み込めませんでした。モデルファイルを確認してもう一度お試しください。",
   "live.live_credentials": "Google 設定と API キーを確認してください。",
   "live.live_protocol": "この設定では使用できません。別の音声モデルを選んでください。",
   "live.live_quota": "Google の上限に達しました。後で試すか設定を変更してください。",

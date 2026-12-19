@@ -57,6 +57,8 @@ export default {
   "live.live_connection": "Connexion interrompue. Vérifiez le réseau et réessayez.",
   "live.live_permission": "Autorisez le micro dans les réglages système.",
   "live.live_device": "Périphérique audio indisponible ou modifié. Vérifiez-le et réessayez.",
+  "live.vadMissing": "Les appels en direct utilisent Silero VAD sur cet appareil pour filtrer les bruits de fond. Seul ce modèle sera téléchargé. Aucun modèle de transcription n’est nécessaire.",
+  "live.live_vad": "Impossible de charger le modèle local de détection de la voix. Vérifiez le fichier du modèle et réessayez.",
   "live.live_credentials": "Vérifiez le profil Google et la clé API.",
   "live.live_protocol": "Ce modèle vocal est indisponible pour ce profil. Choisissez-en un autre.",
   "live.live_quota": "Quota Google atteint. Réessayez plus tard ou changez de profil.",

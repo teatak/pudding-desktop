@@ -57,6 +57,8 @@ export default {
   "live.live_connection": "Connection interrupted. Check your network and retry.",
   "live.live_permission": "Allow microphone access in System Settings.",
   "live.live_device": "Audio device changed or unavailable. Check it and retry.",
+  "live.vadMissing": "Live calls use Silero VAD on this device to filter background noise. Only this model will be downloaded. No transcription model is needed.",
+  "live.live_vad": "Couldn’t load the local voice activity model. Check the model file and try again.",
   "live.live_credentials": "Check your Google profile and API key.",
   "live.live_protocol": "This voice model is unavailable for the selected profile. Try another model.",
   "live.live_quota": "Google quota exceeded. Retry later or change profiles.",

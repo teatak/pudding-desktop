@@ -57,6 +57,8 @@ export default {
   "live.live_connection": "连接中断，请检查网络后重试。",
   "live.live_permission": "请在系统设置中允许麦克风访问。",
   "live.live_device": "音频设备不可用或已切换，请检查设备后重试。",
+  "live.vadMissing": "实时通话需要本地人声检测模型（Silero VAD）来过滤背景杂音。只下载这个模型，无需安装语音转写模型。",
+  "live.live_vad": "无法加载本地人声检测模型，请检查模型文件后重试。",
   "live.live_credentials": "请检查 Google 配置和 API 密钥。",
   "live.live_protocol": "当前配置不支持此语音模型，请更换模型。",
   "live.live_quota": "Google 额度不足，请稍后重试或更换配置。",

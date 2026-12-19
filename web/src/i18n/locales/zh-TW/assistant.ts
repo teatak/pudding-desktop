@@ -57,6 +57,8 @@ export default {
   "live.live_connection": "連線中斷，請檢查網路後重試。",
   "live.live_permission": "請在系統設定中允許麥克風存取。",
   "live.live_device": "音訊裝置無法使用或已切換，請檢查後重試。",
+  "live.vadMissing": "即時通話需要本機人聲偵測模型（Silero VAD）來過濾背景雜音。只會下載這個模型，無須安裝語音轉文字模型。",
+  "live.live_vad": "無法載入本機人聲偵測模型，請檢查模型檔案後再試一次。",
   "live.live_credentials": "請檢查 Google 設定和 API 金鑰。",
   "live.live_protocol": "目前設定不支援此語音模型，請更換模型。",
   "live.live_quota": "Google 額度不足，請稍後重試或更換設定。",

@@ -1093,18 +1093,24 @@ export function bindAudioInput(
   });
 }
 
-export function getAudioRuntime(token: string): Promise<AudioRuntimeStatus> {
-  return request(token, "/settings/audio/runtime", audioRuntimeStatus);
+export type AudioRuntimeProfile = "voice" | "live";
+
+function audioRuntimePath(profile: AudioRuntimeProfile, action = "") {
+  return `/settings/audio/runtime${action}${profile === "live" ? "?profile=live" : ""}`;
 }
 
-export function startAudioRuntimeInstall(token: string): Promise<AudioRuntimeStatus> {
-  return request(token, "/settings/audio/runtime/install", audioRuntimeStatus, {
+export function getAudioRuntime(token: string, profile: AudioRuntimeProfile = "voice"): Promise<AudioRuntimeStatus> {
+  return request(token, audioRuntimePath(profile), audioRuntimeStatus);
+}
+
+export function startAudioRuntimeInstall(token: string, profile: AudioRuntimeProfile = "voice"): Promise<AudioRuntimeStatus> {
+  return request(token, audioRuntimePath(profile, "/install"), audioRuntimeStatus, {
     method: "POST",
   });
 }
 
-export function cancelAudioRuntimeInstall(token: string): Promise<AudioRuntimeStatus> {
-  return request(token, "/settings/audio/runtime/cancel", audioRuntimeStatus, {
+export function cancelAudioRuntimeInstall(token: string, profile: AudioRuntimeProfile = "voice"): Promise<AudioRuntimeStatus> {
+  return request(token, audioRuntimePath(profile, "/cancel"), audioRuntimeStatus, {
     method: "POST",
   });
 }

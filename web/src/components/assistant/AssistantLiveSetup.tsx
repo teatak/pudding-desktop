@@ -3,10 +3,11 @@ import { AssistantLiveVoice } from "./AssistantLiveVoice";
 import { Phone } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { liveModels, liveProfiles, type CallOptions } from "@/api/assistantLive";
-import { APIError, getAudioBindings } from "@/api/client";
+import { APIError, getAudioBindings, getAudioRuntime } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { Dialog, DialogCancelButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/AppDialog";
 import { AppSelectContent, AppSelectItem } from "@/components/AppSelectContent";
+import { AudioRuntimeInstallDialog } from "@/components/SessionAudioControls";
 import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -51,6 +52,7 @@ function CallSetup({ token, sessionID, direct, options }: {
   const settings = useSettingsDialogStore(s => s.open);
   const [saveError, setSaveError] = useState(false);
   const [auto, setAuto] = useState(direct && !!saved);
+  const [install, setInstall] = useState<{ options: CallOptions; replaceOwner?: string }>();
   const profilesQuery = useQuery({
     queryKey: queryKeys.liveProfiles(), queryFn: () => liveProfiles(token), enabled: !settings,
     staleTime: 0, refetchOnWindowFocus: false, retry: false,
@@ -62,16 +64,30 @@ function CallSetup({ token, sessionID, direct, options }: {
   const profiles = profilesQuery.data?.profiles ?? [];
   const selected = profiles.find(profile => profile.id === choice);
   const profileID = selected?.id ?? (!choice ? profiles[0]?.id : undefined);
+  const checkVAD = direct && !!profileID && !!sessionID && !settings;
+  const vad = useQuery({
+    queryKey: queryKeys.audioRuntime("live"), queryFn: () => getAudioRuntime(token, "live"),
+    enabled: checkVAD, staleTime: 0, refetchOnWindowFocus: false, retry: false,
+  });
   const replaceOwner = audio.data?.bindings.inputOwner;
   const needsSetup = !profiles.length || !sessionID;
-  const pending = profilesQuery.isFetching || (!!sessionID && audio.isFetching);
-  const error = profilesQuery.error ?? (sessionID ? audio.error : null);
+  const pending = profilesQuery.isFetching || (!!sessionID && audio.isFetching) || (checkVAD && vad.isFetching);
+  const error = profilesQuery.error ?? (sessionID ? audio.error : null) ?? (checkVAD ? vad.error : null);
   const close = () => useAssistantLive.setState({ setup: null });
   useEffect(() => {
     if (!auto || settings || pending) return;
     setAuto(false);
-    if (sessionID && saved && selected && !error && !replaceOwner) void startAssistantCall(token, sessionID, saved);
-  }, [auto, settings, pending, error, saved, selected, replaceOwner, sessionID, token]);
+    if (sessionID && saved && selected && !error && !replaceOwner) {
+      if (vad.data?.installed) void startAssistantCall(token, sessionID, saved);
+      else setInstall({ options: saved });
+    }
+  }, [auto, settings, pending, error, saved, selected, replaceOwner, sessionID, token, vad.data?.installed]);
+
+  if (install) return <AudioRuntimeInstallDialog
+    open={!settings} token={token} profile="live"
+    onOpenChange={open => { if (!open) close(); }}
+    onInstalled={() => void startAssistantCall(token, sessionID, install.options, install.replaceOwner)}
+  />;
 
   return <Dialog open={!settings} onOpenChange={open => { if (!open) close(); }}>
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
@@ -119,13 +135,15 @@ function CallSetup({ token, sessionID, direct, options }: {
         </>}
       <DialogFooter>
         <DialogCancelButton onClick={close}>{t("common.cancel")}</DialogCancelButton>
-        {error ? <Button onClick={() => { if (sessionID) void audio.refetch(); void profilesQuery.refetch(); }}>{t("common.retry")}</Button> :
+        {error ? <Button onClick={() => { if (sessionID) void audio.refetch(); if (checkVAD) void vad.refetch(); void profilesQuery.refetch(); }}>{t("common.retry")}</Button> :
           !pending && needsSetup ? <Button onClick={() => { setAuto(false); openSettings("model"); }}>{t("live.configure")}</Button> :
           <Button disabled={pending || needsSetup || !profileID || auto} onClick={() => {
             if (!profileID || !sessionID) return;
-            if (direct) void startAssistantCall(token, sessionID, { profileID, history, model, voice, keepNotes }, replaceOwner);
+            const options = { profileID, history, model, voice, keepNotes };
+            if (direct && !vad.data?.installed) setInstall({ options, replaceOwner });
+            else if (direct) void startAssistantCall(token, sessionID, options, replaceOwner);
             else {
-              try { saveCallOptions(sessionID, { profileID, history, model, voice, keepNotes }); close(); }
+              try { saveCallOptions(sessionID, options); close(); }
               catch { setSaveError(true); }
             }
           }}>{t(!direct ? "common.save" : replaceOwner ? "live.replace" : "live.start")}</Button>}
