@@ -691,6 +691,7 @@ function createMainWindow() {
   window.on("close", (event) => {
     saveWindowState(window);
     if (hidesMainWindowOnClose(process.platform) && !quitting) {
+      window.webContents.send("pudding:desktop:window-closing");
       event.preventDefault();
       if (window.isFullScreen()) {
         window.once("leave-full-screen", () => {

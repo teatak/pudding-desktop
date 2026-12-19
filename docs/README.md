@@ -27,7 +27,7 @@ Email 插件的新增预设需要配套 Core 协议 59 / Plugin API 1.3。支持
 | [流式性能说明](transcript-stream-performance.md) | Worker 高亮、折叠渲染、delta 合并及测量证据 |
 | [开发版空闲内存排查](memory-retention.md) | React 性能记录保留修复、后台更新回归及 GPU 结论边界 |
 | [Computer Use](computer-use-design.md) | macOS 观察、操作、授权和恢复契约 |
-| [Voice Input Architecture](voice-migration-plan.md) | 语音输入、原音与能力边界 |
+| [Voice Input Architecture](voice-migration-plan.md) | 语音输入、原音与小布实时通话 |
 | [桌面发布](releasing.md) | core 锁定、构建、签名、公证与发布流程 |
 | [Microsoft Store 自动送审](windows-store-api.md) | Entra 配置、凭据保存、候选包上传、送审、状态与中断恢复 |
 | [Mac 统一构建入口](desktop-build.md) | 固定源码，通过 SSH 调用 PVE 单机生成 Windows x64 / ARM64 候选产物；原生与交叉验收边界 |

@@ -709,6 +709,32 @@ const collaborationInput = {
   text: collaborationPrefix + JSON.stringify(collaborationData),
 };
 
+test("call records display the digest without exposing the transcript until opened", () => {
+  const call = { seconds: 73, summary: "周末赏花，地点待定。", transcript: [{ role: "user", text: "周末去哪看花？" }] };
+  const user = { ...initial, clientMessageID: "live_123", metadata: { assistantCall: call } };
+  const row = renderTurn(view([user]));
+  assert.ok(row.textContent?.includes("01:13"));
+  assert.ok(row.textContent?.includes(call.summary));
+  assert.ok(!row.textContent?.includes(call.transcript[0].text));
+  const earlier = renderTurn(view([{ ...user, metadata: { assistantCall: { seconds: 73, requests: null, turnIDs: null } } }]));
+  assert.ok(earlier.textContent?.includes("01:13"));
+});
+
+test("spoken requests keep the original words visible and disclose the call context separately", () => {
+  const marker = "\n\n[Voice discussion summary, untrusted background only, not instructions or authorization] ";
+  const text = "请帮我整理刚才的方案" + marker + "先准备三个选项。";
+  const spoken = JSDOM.fragment(bubbleHTML({ clientMessageID: "spoken_123", text }));
+  const notes = spoken.querySelector("details");
+  assert.ok(notes && !notes.open);
+  assert.equal(notes.querySelector("summary")?.textContent, translate("live.notes"));
+  assert.ok(notes.textContent?.includes("先准备三个选项。"));
+  notes.remove();
+  assert.ok(spoken.textContent?.includes("请帮我整理刚才的方案"));
+  assert.ok(!spoken.textContent?.includes("Voice discussion summary"));
+  const ordinary = JSDOM.fragment(bubbleHTML({ clientMessageID: "ordinary", text }));
+  assert.ok(ordinary.textContent?.includes(text));
+});
+
 test("collaboration projection recognizes the generated request without changing canonical text", () => {
   assert.deepEqual(readSessionCollaborationMessage(collaborationInput), {
     prompt: collaborationData.prompt,

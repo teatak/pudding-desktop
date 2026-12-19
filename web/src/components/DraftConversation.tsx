@@ -1,3 +1,4 @@
+import { useCallOwnsAudio } from "@/state/assistantLiveStore";
 import { useComposerDrop, type DroppedFilesBatch } from "@/hooks/useComposerDrop";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -620,6 +621,7 @@ function DraftComposer({
   const queryClient = useQueryClient();
   const { locale, t } = useI18n();
   const capabilities = useClientCapabilities();
+  const inCall = useCallOwnsAudio();
   const draft = useDraftStore((state) => state.drafts[draftKey] || emptyDraftContent);
   const { text: draftText, attachments, localFolders, partOrder } = draft;
   const allowExecution = Boolean(projectID && !widgetDraft && capabilities.modelSettings);
@@ -1389,7 +1391,7 @@ function DraftComposer({
                 onAfterClose={focusTextarea}
                 onReasoningChange={setDraftReasoningEffort}
               />}
-              {capabilities.voice && !widgetDraft && !needsModelSetup ? <AudioControlButtons
+              {capabilities.voice && !inCall && !widgetDraft && !needsModelSetup ? <AudioControlButtons
                 asrInputLabel={draftVoiceInputActive && draftVoiceDisplayMode === "transcribe" ? t("voice.inputASROn") : t("voice.inputASROff")}
                 controlsLabel={t("voice.controls")}
                 inputActive={draftVoiceInputActive}

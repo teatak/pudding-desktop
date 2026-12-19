@@ -209,6 +209,11 @@ contextBridge.exposeInMainWorld("puddingElectronDesktop", {
   getComputerUsePermissionGuide: () => ipcRenderer.invoke("pudding:desktop:computer-use-permission-guide:get"),
   denyComputerUsePermissionGuide: (requestID) => ipcRenderer.invoke("pudding:desktop:computer-use-permission-guide:deny", requestID),
   restartDesktopApp: () => ipcRenderer.invoke("pudding:desktop:restart"),
+  onMainWindowClosing: (listener) => {
+    const wrapped = () => listener();
+    ipcRenderer.on("pudding:desktop:window-closing", wrapped);
+    return () => ipcRenderer.off("pudding:desktop:window-closing", wrapped);
+  },
   onDesktopPermissionsUpdated: (listener) => {
     const wrapped = (_event, state) => listener(state);
     ipcRenderer.on("pudding:desktop:permissions-updated", wrapped);

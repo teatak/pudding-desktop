@@ -280,7 +280,7 @@ async function readJSON(response: Response) {
   return response.json();
 }
 
-async function fetchAPI(token: string, path: string, init?: RequestInit): Promise<Response> {
+export async function fetchAPI(token: string, path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(apiURL(path), {
     ...init,
     credentials: usesCookieAuthentication() ? "same-origin" : init?.credentials,

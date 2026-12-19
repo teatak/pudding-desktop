@@ -33,6 +33,7 @@ import { WorkspaceActivityPreviewProvider } from "@/components/WorkspaceActivity
 import { PluginsPane } from "@/components/PluginsPane";
 import { AppToaster } from "@/components/AppToaster";
 import { SessionAttentionProvider } from "@/components/SessionAttentionProvider";
+import { AssistantLiveLifecycle, CompactCall } from "@/components/assistant/AssistantLive";
 import { ChatPane } from "@/components/ChatPane";
 import { ConversationLoadState } from "@/components/ConversationLoadState";
 import { EditorTypographyProvider } from "@/components/EditorTypographyProvider";
@@ -1001,6 +1002,8 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
             <WorkspaceActivityPreviewProvider sessionID={workspaceSessionID}>
             <div data-app-shell className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
               {capabilities.nativeActions ? <WindowsTitleBar /> : null}
+              {capabilities.nativeActions && <AssistantLiveLifecycle />}
+              {(standaloneViewActive || focused) && <CompactCall standalone token={token} appearance={assistantProfile.data?.assistant?.appearance} />}
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
               <div
                 ref={setLayoutNode}

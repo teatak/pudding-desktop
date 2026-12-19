@@ -211,6 +211,7 @@ type ElectronDesktopBridge = {
   getComputerUsePermissionGuide?: () => Promise<ComputerUsePermissionGuide | null>;
   denyComputerUsePermissionGuide?: (requestID: string) => Promise<boolean>;
   restartDesktopApp?: () => Promise<boolean>;
+  onMainWindowClosing?: (listener: () => void) => () => void;
   onDesktopPermissionsUpdated?: (listener: (state: DesktopPermissionState) => void) => () => void;
   onComputerUsePermissionGuide?: (listener: (guide: ComputerUsePermissionGuide | null) => void) => () => void;
   getUpdateState?: () => Promise<DesktopUpdateState>;

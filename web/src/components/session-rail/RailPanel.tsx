@@ -11,6 +11,8 @@ import {
 
 import type { Project, ScheduledTaskView, Session } from "@/api/client";
 import type { Assistant } from "@/api/assistant";
+import { CallBadge } from "@/components/assistant/AssistantLive";
+import { useAssistantLive } from "@/state/assistantLiveStore";
 import { AssistantIcon } from "@/components/assistant/AssistantAvatar";
 import { AssistantActionsMenu } from "@/components/assistant/AssistantActionsMenu";
 import { Spinner } from "@/components/Spinner";
@@ -671,12 +673,12 @@ export function RailPanel({
               isActive={assistantActive}
               label={assistant?.name || t("assistant.defaultName")}
               action={capabilities.sessionManagement && <AssistantActionsMenu key={assistant?.sessionID} token={token} session={assistantSession} assistantSessionID={assistant?.sessionID} canDelete={Boolean(assistant)} surface="sidebar" />}
-              badge={assistantActivity && <span data-session-attention={assistantActivity}
+              badge={assistantActivity ? <span data-session-attention={assistantActivity}
                 aria-label={assistantActivity === "waiting" ? t("notification.attentionRequired") : assistantActivity === "running" ? t("session.processing") : t("session.completed")}
                 className="flex items-center justify-center">
                 {assistantActivity === "running" ? <Spinner className="size-3" /> : <span className={cn("size-2 rounded-full", assistantActivity === "waiting" ? "bg-warning" : "bg-success")} />}
-              </span>}
-              onClick={onOpenAssistant}
+              </span> : <CallBadge />}
+              onClick={() => { useAssistantLive.setState({ compact: false }); onOpenAssistant(); }}
             />
           </RailPanelHeader>
           <RailPanelContent

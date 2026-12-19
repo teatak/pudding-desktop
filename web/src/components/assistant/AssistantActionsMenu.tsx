@@ -2,7 +2,10 @@ import { BoundAgentIcons } from "@/components/session-rail/BoundAgentIcons";
 import { ExternalAgentsDialog } from "@/components/session-rail/ExternalAgentsDialog";
 import { useRef, useState } from "react";
 import { type Session } from "@/api/client";
-import { AppDropdownMenuContent } from "@/components/AppMenu";
+import { Phone } from "lucide-react";
+import { useAssistantLive } from "@/state/assistantLiveStore";
+import { useCanCall } from "./AssistantLiveSetup";
+import { AppDropdownMenuContent, AppDropdownMenuItem } from "@/components/AppMenu";
 import { Ellipsis } from "@/components/icons";
 import { SessionMenuActions, useAssistantMenuGroups, type SessionMenuActionID } from "@/components/SessionMenuActions";
 import { SessionDirectoriesDialog } from "@/components/session-rail/SessionDirectoriesDialog";
@@ -23,9 +26,11 @@ export function AssistantActionsMenu({ token, session, assistantSessionID, canDe
   onSearch?: () => void;
 }) {
   const { t } = useI18n();
+  const canCall = useCanCall();
+  const calling = useAssistantLive(s => !!s.call);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<"directories" | "command-approvals" | "app-grants" | "external-agents" | "delete-assistant" | null>(null);
-  const actionRef = useRef<SessionMenuActionID | null>(null);
+  const actionRef = useRef<SessionMenuActionID | "live" | null>(null);
   const groups = useAssistantMenuGroups({
     hasSession: Boolean(session),
     canSearch: surface === "toolbar" && Boolean(onSearch),
@@ -46,9 +51,12 @@ export function AssistantActionsMenu({ token, session, assistantSessionID, canDe
         actionRef.current = null;
         if (!id) return;
         event.preventDefault();
-        if (id === "search") onSearch?.();
+        if (id === "live") useAssistantLive.setState({ setup: { mode: "settings" } });
+        else if (id === "search") onSearch?.();
         else if (id === "directories" || id === "command-approvals" || id === "external-agents" || id === "app-grants" || id === "delete-assistant") setDialog(id);
       }}>
+        {surface === "toolbar" && canCall && assistantSessionID && !calling &&
+          <AppDropdownMenuItem onSelect={() => { actionRef.current = "live"; }}><Phone />{t("live.settings")}</AppDropdownMenuItem>}
         <SessionMenuActions sessionID={session?.id} groups={groups} onSelect={id => { actionRef.current = id; }} />
       </AppDropdownMenuContent>
     </DropdownMenu>

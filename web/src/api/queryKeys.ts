@@ -58,6 +58,7 @@ export const queryKeys = {
   studioMounts: (sessionID: string) => ["session", sessionID, "studio", "mounts"] as const,
   library: (sessionID: string) => ["library", sessionID] as const,
   assistantTasks: (sessionID: string) => ["session", sessionID, "assistant-tasks"] as const,
+  liveProfiles: () => ["desktop", "assistant-live-profiles"] as const,
   assistant: () => ["assistant"] as const,
   settings: () => ["settings"] as const,
   audioConfig: () => ["settings", "audio"] as const,

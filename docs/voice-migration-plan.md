@@ -1,9 +1,8 @@
 # Voice Input Architecture
 
-> 状态:当前只保留语音输入能力。TTS / speaker output 已移除,后续如需重新引入必须重新设计并评估服务条款与发布方案。
-> 更新:2026-10-13。
+> 普通会话支持语音转写和原音消息。macOS 桌面端的小布另外支持 Gemini Live 实时通话。
 
-## 当前范围
+## 普通语音输入
 
 ```text
 mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
@@ -22,9 +21,17 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
 - TTS、speaker output owner、assistant delta 朗读。
 - playback queue、sentence splitter、barge-in。
 - Edge TTS、macOS `say` 或其他语音合成 provider。
-- 声纹识别、Gemini Live、meeting、diarization、KWS。
+- 声纹识别、meeting、diarization、KWS。
 
-PortAudio 的 playback 接口仍仅用于打开麦克风前的输入路由提示音,不是助手语音输出能力。
+## 小布实时通话（macOS）
+
+在「设置 → 模型」添加 Gemini 的 Google API 配置。首次点击小布右上角的「语音通话」即可选择配置、模型和声音。以后从小布名称旁的「… → 通话设置」修改。
+
+- 支持 `gemini-live-1` 和 `gemini-4-live`。声音可跟随模型，也可从 [AI Studio 常用分类](https://aistudio.google.com/live?model=gemini-4-live) 的 10 组 70 个预设里搜索、试听和选择。通话和试听都可能产生 Google API 费用。
+- 通话独占麦克风，复用 PortAudio 和 WebRTC AEC/NS。麦克风音频发给 Google，播放 Live 返回的语音。Pudding 不保存通话录音。普通输入的播放仍限于路由提示音。
+- 切换音频设备时尝试重开音频流，保留通话。检测到麦克风名称变化时先静音，用户取消静音后继续。
+- 「保留通话摘要和字幕」默认开启。挂断后把摘要和双方字幕留在小布聊天里，摘要生成失败时展示字幕摘录。关闭后仅保留时长和交办事项。通话字幕来自 Live，独立于普通转写。
+- 「接着上次聊」默认开启，接通时把近期对话、通话小结、偏好和任务概况发给 Google。关闭后按需查询。交办事项通过小布原有的文字流程处理。
 
 ## 架构原则
 
@@ -41,6 +48,10 @@ PortAudio 的 playback 接口仍仅用于打开麦克风前的输入路由提示
 | --- | --- | --- |
 | `GET` | `/sessions/{id}/audio/bindings` | 查看输入 owner 快照 |
 | `POST` | `/sessions/{id}/audio/input` | 绑定或释放语音输入 |
+| `GET` | `/assistant/live` | 查询可用的 Google 配置和声音分组 |
+| `POST` | `/assistant/live` | 发起通话并接收通话状态 |
+| `POST` | `/assistant/live/control` | 静音、取消静音、打断或挂断 |
+| `POST` | `/assistant/live/preview` | 试听指定模型和声音 |
 
 绑定请求:
 

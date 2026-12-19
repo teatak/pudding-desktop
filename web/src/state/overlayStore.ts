@@ -522,7 +522,7 @@ export const useOverlayStore = create<OverlayState>((set) => ({
           },
         };
       }
-      if (event.kind === "widget.notice" || event.kind === "turn.local_agent_context" || event.kind === "collaboration.changed") {
+      if (event.kind === "widget.notice" || event.kind === "assistant.call" || event.kind === "turn.local_agent_context" || event.kind === "collaboration.changed") {
         return { lastEventSeqs: recordEventSeq(state.lastEventSeqs, event) };
       }
       if (event.kind === "ping" || event.kind === "session.titled" || event.kind === "session.directories.changed") {

@@ -5,10 +5,14 @@ import { act, createElement } from "react";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
-for (const name of ["window", "document", "sessionStorage", "navigator", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "Event", "Element", "Node", "NodeFilter", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+for (const name of ["window", "document", "sessionStorage", "navigator", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "HTMLFormElement", "HTMLSelectElement", "HTMLOptionElement", "Event", "Element", "Node", "NodeFilter", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+  ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+  IntersectionObserver: class { observe() {} disconnect() {} },
+});
 Object.defineProperty(globalThis, "self", { configurable: true, value: dom.window });
 dom.window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
 const { createRoot } = await import("react-dom/client");
@@ -505,4 +509,174 @@ test("seasonal dress-up notice offsets the jump-latest dock and clears it when d
     if (originalCSS) Object.defineProperty(globalThis, "CSS", originalCSS);
     else Reflect.deleteProperty(globalThis, "CSS");
   }
+});
+
+async function macCallFixture(t: import("node:test").TestContext) {
+  const { AssistantLiveEntry } = await server.ssrLoadModule("/src/components/assistant/AssistantLiveSetup.tsx");
+  const { useAssistantLive, closeAssistantCall, saveCallOptions } = await server.ssrLoadModule("/src/state/assistantLiveStore.ts");
+  const { AssistantLivePanel } = await server.ssrLoadModule("/src/components/assistant/AssistantLive.tsx");
+  const { closeSettings, useSettingsDialogStore } = await server.ssrLoadModule("/src/state/settingsDialogStore.ts");
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 5000, retry: false, gcTime: Infinity } } });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const oldPlatform = Object.getOwnPropertyDescriptor(navigator, "platform");
+  const oldBridge = (window as any).puddingElectronDesktop;
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const sessionID = "assistant-live-test";
+  Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+  Object.defineProperty(globalThis, "localStorage", { value: window.localStorage, configurable: true });
+  let permissions = 0;
+  (window as any).puddingElectronDesktop = { requestDesktopPermission: async () => {
+    permissions++;
+    return { supported: true, microphone: true };
+  } };
+  const api = { inputOwner: "", configured: true, failConnect: false, locked: false, bindingReads: 0 };
+  const starts: any[] = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).endsWith("/audio/bindings")) {
+      api.bindingReads++;
+      assert.equal(String(url), `/sessions/${sessionID}/audio/bindings`);
+      return Response.json({ bindings: { inputOwner: api.inputOwner } });
+    }
+    if (String(url) === "/assistant/live/preview") return Response.json({ error: "live_credentials" }, { status: 400 });
+    assert.equal(String(url), "/assistant/live");
+    if (api.locked) return Response.json({ error: "credential_storage_unavailable" }, { status: 503 });
+    if (init?.method !== "POST") return Response.json({ voices: [{ id: "tutor", names: ["Bodi"] }], profiles: api.configured ? [{ id: "official", name: "Google" }] : [] });
+    starts.push(JSON.parse(init.body));
+    if (api.failConnect) return Response.json({ error: "live_credentials" }, { status: 400 });
+    return new Response(new ReadableStream({
+      start(stream) {
+        const data = new TextEncoder().encode(JSON.stringify({ id: "call", phase: "connected", muted: false, speaking: false,
+          level: 0, user: "你好", answer: "", receipt: "", seconds: 0 }) + "\n");
+        stream.enqueue(data.slice(0, data.indexOf(228) + 1));
+        stream.enqueue(data.slice(data.indexOf(228) + 1));
+        init.signal.addEventListener("abort", () => stream.close());
+      },
+    }));
+  });
+  function FailurePanel() {
+    const failed = useAssistantLive((s: any) => s.call?.state.phase === "failed");
+    return failed ? createElement(AssistantLivePanel, { token: "test" }) : null;
+  }
+  const render = async (capabilities: typeof desktopCapabilities, id = sessionID) => act(async () => {
+    root.render(createElement(QueryClientProvider, { client }, createElement(ClientCapabilitiesContext.Provider, { value: capabilities },
+      createElement(AppTooltipProvider, null, createElement(AssistantLiveEntry, { token: "test", sessionID: id }), createElement(FailurePanel)))));
+    await tick();
+  });
+  const button = (key: string) => [...document.querySelectorAll<HTMLButtonElement>("button")]
+    .find(el => el.getAttribute("aria-label") === translate(key) || el.textContent?.trim() === translate(key));
+  const click = async (key: string) => act(async () => { assert.ok(button(key), key); button(key)!.click(); await tick(); });
+  t.after(async () => {
+    await act(async () => { closeAssistantCall(); closeSettings(); root.unmount(); });
+    client.clear(); host.remove(); window.localStorage.removeItem("pudding.live." + sessionID);
+    if (oldPlatform) Object.defineProperty(navigator, "platform", oldPlatform);
+    else Reflect.deleteProperty(navigator, "platform");
+    if (oldStorage) Object.defineProperty(globalThis, "localStorage", oldStorage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+    (window as any).puddingElectronDesktop = oldBridge;
+  });
+  return { api, render, button, click, permissions: () => permissions, sessionID, starts, useAssistantLive, closeAssistantCall,
+    saveCallOptions, closeSettings, useSettingsDialogStore };
+}
+
+test("Mac call waits for consent, remembers a separate voice model and never replaces an active recording silently", async t => {
+  const { api, render, button, click, permissions, sessionID, starts, useAssistantLive, closeAssistantCall, saveCallOptions } = await macCallFixture(t);
+  await render(remoteCapabilities);
+  assert.equal(button("live.call"), undefined);
+  await render(desktopCapabilities);
+  await click("live.call");
+  await waitFor(() => !!button("live.history") && !!button("live.keepNotes"), "initial consent ready");
+  assert.equal(permissions(), 0);
+  assert.equal(starts.length, 0);
+  await click("live.history");
+  await click("live.start");
+  await waitFor(() => useAssistantLive.getState().call?.state.user === "你好", "streamed UTF-8 captions");
+  assert.equal(starts[0].model, "gemini-live-1");
+  assert.equal(starts[0].keepNotes, true);
+  assert.equal(starts[0].voice, "");
+  assert.equal(starts[0].history, false);
+  assert.equal(starts[0].sessionID, sessionID);
+  await act(async () => { closeAssistantCall(); await tick(); });
+  saveCallOptions(sessionID, { profileID: "official", history: false, model: "gemini-4-live", voice: "Bodi", keepNotes: false });
+  api.inputOwner = "ordinary";
+  await click("live.call");
+  await waitFor(() => !!button("live.replace"), "recording takeover requires confirmation");
+  assert.equal(permissions(), 1);
+  assert.equal(starts.length, 1);
+  await click("live.replace");
+  await waitFor(() => starts.length === 2, "second call connected");
+  assert.deepEqual(starts[1], { profileID: "official", model: "gemini-4-live", history: false, voice: "Bodi", keepNotes: false, sessionID, replaceOwner: "ordinary" });
+  await act(async () => { closeAssistantCall(); await tick(); });
+  api.inputOwner = "";
+  await click("live.call");
+  await waitFor(() => starts.length === 3, "remembered settings allow one-click calling");
+  assert.equal(starts[2].model, "gemini-4-live");
+  assert.equal(starts[2].voice, "Bodi");
+  assert.equal(starts[2].keepNotes, false);
+});
+
+test("Mac call explains the missing Google profile before a first session exists and reloads it after settings", async t => {
+  const { api, render, button, click, permissions, starts, closeSettings, useSettingsDialogStore } = await macCallFixture(t);
+  api.configured = false;
+  await render(desktopCapabilities, "");
+  await click("live.call");
+  await waitFor(() => !!button("live.configure"), "show the Google requirement");
+  assert.equal(api.bindingReads, 0);
+  await click("live.configure");
+  assert.equal(useSettingsDialogStore.getState().section, "model");
+  assert.equal(useSettingsDialogStore.getState().open, true);
+  api.configured = true;
+  await render(desktopCapabilities);
+  await act(async () => { closeSettings(); await tick(); });
+  await waitFor(() => !!button("live.start") && !button("live.start")!.disabled, "new Google profile ready");
+  assert.equal(permissions(), 0);
+  assert.equal(starts.length, 0);
+});
+
+test("Mac call distinguishes a locked credential store from a rejected Google key during preview", async t => {
+  const { api, render, button, click, permissions, starts } = await macCallFixture(t);
+  const original = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
+  Object.defineProperty(globalThis, "AudioContext", { configurable: true, value: class { async resume() {} async close() {} } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "AudioContext", original);
+    else Reflect.deleteProperty(globalThis, "AudioContext");
+  });
+  api.locked = true;
+  await render(desktopCapabilities);
+  await click("live.call");
+  await waitFor(() => !!button("common.retry"), "locked credentials");
+  assert.equal(document.querySelector('[role="alert"]')?.textContent, translate("plugins.credentialStorageUnavailable"));
+  api.locked = false;
+  await click("common.retry");
+  await waitFor(() => !!button("live.preview"), "voices available");
+  await click("live.preview");
+  await waitFor(() => !!button("live.configure"), "key settings offered");
+  assert.ok(document.querySelector('[role="alert"]')?.textContent?.includes(translate("live.live_credentials")));
+  assert.equal(permissions(), 0);
+  assert.equal(starts.length, 0);
+});
+
+test("Mac call retries the attempted settings, even when an older saved profile allowed history and notes", async t => {
+  const { api, render, button, click, sessionID, starts, saveCallOptions } = await macCallFixture(t);
+  const previous = { profileID: "official", history: true, model: "gemini-4-live", voice: "Bodi", keepNotes: true };
+  saveCallOptions(sessionID, previous);
+  api.inputOwner = "ordinary";
+  api.failConnect = true;
+  await render(desktopCapabilities);
+  await click("live.call");
+  await waitFor(() => !!button("live.replace"), "review settings before replacing a recording");
+  await click("live.history");
+  await click("live.keepNotes");
+  await click("live.replace");
+  await waitFor(() => !!button("common.retry"), "failed to connect");
+  assert.ok(button("live.configure"));
+  assert.deepEqual(JSON.parse(window.localStorage.getItem("pudding.live." + sessionID)!), previous);
+  api.failConnect = false;
+  api.inputOwner = "other";
+  await click("common.retry");
+  await waitFor(() => !!button("live.replace"), "new recording requires confirmation");
+  assert.equal(starts.length, 1);
+  await click("live.replace");
+  await waitFor(() => starts.length === 2, "retried");
+  assert.deepEqual(starts[1], { ...previous, sessionID, history: false, keepNotes: false, replaceOwner: "other" });
 });

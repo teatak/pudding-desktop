@@ -320,7 +320,7 @@ export function openSessionEventSource({
     if (data.kind === "turn.started" || isTurnTerminalEvent(data)) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.studioRequests(sessionID) });
     }
-    if (data.kind === "turn.started" || data.kind === "widget.notice" || data.kind === "input.steered" || isTurnTerminalEvent(data)) {
+    if (data.kind === "turn.started" || data.kind === "widget.notice" || data.kind === "assistant.call" || data.kind === "input.steered" || isTurnTerminalEvent(data)) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.turnOutline(sessionID) });
     }
     if (isTurnTerminalEvent(data)) {
@@ -336,7 +336,7 @@ export function openSessionEventSource({
         }
       });
     }
-    if ((data.kind === "input.steered" || data.kind === "widget.notice") && syncMessages) {
+    if ((data.kind === "input.steered" || data.kind === "widget.notice" || data.kind === "assistant.call") && syncMessages) {
       syncedTurnIDs.add(data.turnID);
       void fetchCanonicalTurn(data.turnID);
     }
@@ -369,6 +369,7 @@ export function openSessionEventSource({
   source.addEventListener("turn.compacted", handleMessage);
   source.addEventListener("turn.local_agent_context", handleMessage);
   source.addEventListener("widget.notice", handleMessage);
+  source.addEventListener("assistant.call", handleMessage);
   source.addEventListener("turn.failed", handleMessage);
   source.addEventListener("turn.cancelled", handleMessage);
   source.addEventListener("input.queued", handleMessage);
@@ -723,7 +724,7 @@ function syncSessionListFromEvent(queryClient: QueryClient, event: SessionEvent)
     patchSessionInList(queryClient, event.sessionID, { running: false });
     return;
   }
-  if (event.kind === "widget.notice" || event.kind === "input.queued" || event.kind === "input.steered" || event.kind === "turn.compacted") {
+  if (event.kind === "widget.notice" || event.kind === "assistant.call" || event.kind === "input.queued" || event.kind === "input.steered" || event.kind === "turn.compacted") {
     patchSessionInList(queryClient, event.sessionID, { lastActivityAt: new Date().toISOString() });
     void queryClient.invalidateQueries({ queryKey: queryKeys.projects() });
     return;

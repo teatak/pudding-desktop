@@ -1,4 +1,7 @@
 import type { ApprovalMode, ApprovalModel } from "@/contracts/api";
+import { AssistantLiveEntry } from "./assistant/AssistantLiveSetup";
+import { AssistantLivePanel, CompactCall } from "./assistant/AssistantLive";
+import { useAssistantLive } from "@/state/assistantLiveStore";
 import { ChatPaneHeader } from "./ChatPaneHeader";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -76,6 +79,7 @@ export function ChatPane({
   const { t } = useI18n();
   const isPrimary = role === "primary";
   const assistantMode = isPrimary && Boolean(assistantInitialization);
+  const liveOpen = useAssistantLive(s => assistantMode && !!s.call && !s.compact);
   const assistantProfile = useAssistant(token);
   const assistantSnapshot = assistantProfile.data ?? assistantInitialization?.data;
   const assistant = assistantSnapshot?.assistant;
@@ -224,6 +228,8 @@ export function ChatPane({
           )}
         </>}
         actions={<>
+          {assistantMode && assistant && !loadPending && <AssistantLiveEntry sessionID={effectiveSessionID ?? ""} token={token} />}
+          {isPrimary && !liveOpen && <CompactCall token={token} appearance={assistant?.appearance} />}
           {toolbarActions}
           {selectedSession && capabilities.configuration ? <SessionPluginsControl key={selectedSession.id} session={selectedSession} token={token} /> : null}
           {reserveWorkspaceControl && capabilities.configuration && Boolean(selectedSession?.loadedPluginIDs?.length) ? (
@@ -257,7 +263,8 @@ export function ChatPane({
             </Tooltip>
           ) : null}
         </>} />
-      <div className="flex min-h-0 flex-1 flex-col">
+      {liveOpen && <AssistantLivePanel token={token} appearance={assistant?.appearance} />}
+      <div inert={liveOpen} className="flex min-h-0 flex-1 flex-col" style={liveOpen ? { opacity: 0 } : undefined}>
         {showDraft ? (
           <DraftConversation
             {...draftApproval}

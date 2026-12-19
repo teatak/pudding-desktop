@@ -1,3 +1,4 @@
+import { useCallOwnsAudio } from "@/state/assistantLiveStore";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { ArrowUp } from "@/components/icons";
 
@@ -80,6 +81,7 @@ export function ComposerToolbar({
   onUIContextEnabledChange,
 }: ComposerToolbarProps) {
   const capabilities = useClientCapabilities();
+  const inCall = useCallOwnsAudio();
   const { t } = useI18n();
   const inactiveToolbarClassName = inputDisabled ? "pointer-events-none select-none opacity-40" : undefined;
 
@@ -140,7 +142,7 @@ export function ComposerToolbar({
           onAfterClose={onModelPickerClose}
           onReasoningChange={onReasoningChange}
         /> : <span className="max-w-28 truncate text-xs text-muted-foreground">{session.model}</span>}
-        {capabilities.voice ? <SessionAudioControls
+        {capabilities.voice && !inCall ? <SessionAudioControls
           inputDisabled={audioInputDisabled}
           audioInputSupported={audioInputSupported}
           bindings={audioBindings}
