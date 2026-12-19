@@ -7,9 +7,9 @@ import {
   createProvider,
   createProviderRequest,
   probeProviderModels,
+  type ProviderModel,
   type ProviderProfile,
 } from "@/api/client";
-import type { ProviderModelCandidate } from "@/contracts/api";
 import { queryKeys } from "@/api/queryKeys";
 import { BrandIcon } from "@/components/BrandIcons";
 import { Spinner } from "@/components/Spinner";
@@ -33,13 +33,13 @@ import { NeutralRadioCard, NeutralRadioGroup } from "@/components/NeutralRadioGr
 import { useI18n } from "@/i18n";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { openExternalURL } from "@/lib/desktopBridge";
+import { filterModelCandidates, formatModelLabel } from "@/lib/model";
 import { cn } from "@/lib/utils";
 import {
   defaultProviderPresetVariant,
   generateProviderProfileID,
   mergeProviderModelCandidate,
   normalizeProviderModelCandidates,
-  providerModelDisplayName,
   providerModelDiscoveryForVariant,
   providerPresetProfileName,
   providerSupportsModelDiscovery,
@@ -132,7 +132,7 @@ export function ProviderPresetCreateDialog({
   const [profileID, setProfileID] = useState("");
   const [localError, setLocalError] = useState("");
   const [modelsLoading, setModelsLoading] = useState(false);
-  const [candidates, setCandidates] = useState<ProviderModelCandidate[]>([]);
+  const [candidates, setCandidates] = useState<ProviderModel[]>([]);
   const [selectedCandidateIDs, setSelectedCandidateIDs] = useState<string[]>([]);
   const [candidateFilter, setCandidateFilter] = useState("");
   const [verifiedModelCount, setVerifiedModelCount] = useState<number | null>(null);
@@ -173,7 +173,7 @@ export function ProviderPresetCreateDialog({
   const apiKeyRequired = variant ? !variant.apiKeyOptional : true;
   const activeBaseURL = variant?.baseURLEditable ? baseURL.trim() : variant?.baseURL || "";
   const activeModels = variant?.dynamicModels
-    ? candidates.filter(({ id }) => selectedCandidateIDs.includes(id)).map((candidate) => mergeProviderModelCandidate(candidate, variant, variant.protocol))
+    ? candidates.filter(({ id }) => selectedCandidateIDs.includes(id))
     : variant?.models || [];
   const baseURLReady = !variant?.baseURLEditable || Boolean(activeBaseURL);
   const modelsReady = !variant?.dynamicModels || activeModels.length > 0;
@@ -181,14 +181,7 @@ export function ProviderPresetCreateDialog({
     ? providerSupportsModelDiscovery(variant)
     : false;
   const canCreate = Boolean(preset && variant && profileID && baseURLReady && modelsReady && (!apiKeyRequired || apiKey.trim()));
-  const filteredCandidates = useMemo(() => {
-    const query = candidateFilter.trim().toLowerCase();
-    return query
-      ? candidates.filter(({ id, displayName }) =>
-          id.toLowerCase().includes(query) || (displayName || providerModelDisplayName(id)).toLowerCase().includes(query),
-        )
-      : candidates;
-  }, [candidateFilter, candidates]);
+  const filteredCandidates = useMemo(() => filterModelCandidates(candidates, candidateFilter), [candidateFilter, candidates]);
   const initialVariant = preset ? defaultProviderPresetVariant(preset) : null;
   const dirty = Boolean(
     open &&
@@ -243,7 +236,7 @@ export function ProviderPresetCreateDialog({
       const models = normalizeProviderModelCandidates(response.models);
       setVerifiedModelCount(models.length);
       if (variant.dynamicModels) {
-        setCandidates(models);
+        setCandidates(models.map(candidate => mergeProviderModelCandidate(candidate, variant, variant.protocol)));
         setSelectedCandidateIDs(models.map(({ id }) => id));
         setCandidateFilter("");
       }
@@ -459,7 +452,7 @@ export function ProviderPresetCreateDialog({
                         onCheckedChange={(checked) => toggleCandidate(id, checked)}
                       />
                       <span className="grid min-w-0 gap-0.5">
-                        <span className="truncate">{displayName || providerModelDisplayName(id)}</span>
+                        <span className="truncate">{formatModelLabel(id, displayName)}</span>
                         <span className="truncate font-mono text-xs text-muted-foreground">{id}</span>
                       </span>
                     </label>

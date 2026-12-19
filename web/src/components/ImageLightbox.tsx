@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Download, X } from "@/components/icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   Dialog,
@@ -83,7 +83,7 @@ export function ImageLightbox({
       }
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open && !wasOpenRef.current) {
       scrollToIndex(currentIndex, "auto");
     }
@@ -96,6 +96,8 @@ export function ImageLightbox({
     }
     scrollFrameRef.current = window.requestAnimationFrame(() => {
       scrollFrameRef.current = null;
+      // Smooth scrolling can outlive the dialog during its exit animation.
+      if (!wasOpenRef.current) return;
       const next = nearestLightboxIndex(mainRef.current, itemRefs.current, currentIndex);
       if (next !== currentIndex) {
         onOpenIndexChange(next);

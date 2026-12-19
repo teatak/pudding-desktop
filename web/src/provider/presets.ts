@@ -100,7 +100,7 @@ const OPENAI_MODELS = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-lun
 );
 // Astra's tool use requires Responses; Chat Completions only supports text.
 const OPENAI_RESPONSES_MODELS = [
-  model("gpt-6.3-astra", { contextWindow: 1_050_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
+  model("gpt-6.3-astra", { contextWindow: 1_050_000, capabilities: { image: true, audio: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
   model("gpt-6.2-astra", { contextWindow: 1_050_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
   model("gpt-6-astra", { contextWindow: 1_050_000, capabilities: { image: true, tools: true }, limits: { maxOutputTokens: 128_000 } }),
   ...OPENAI_MODELS,
@@ -541,6 +541,7 @@ const MODEL_BRAND_KEYWORDS: ReadonlyArray<readonly [string, readonly string[]]> 
   ["openai", ["gpt", "chatgpt", "o1", "o3", "o4", "o5"]],
   ["gemini", ["gemini", "gemma"]],
   ["qwen", ["qwen"]],
+  ["minimax", ["minimax"]],
   ["mimo", ["mimo"]],
   ["moonshot", ["moonshot", "kimi"]],
   ["zhipu", ["zhipu", "glm", "zai"]],
@@ -677,6 +678,10 @@ export function mergeProviderModelCandidate(
   if ((id === "gpt-6-astra" || id === "gpt-6.2-astra" || id === "gpt-6.3-astra") && protocol === "openai-compatible") {
     merged.capabilities!.tools = false;
   }
+  // Another endpoint may expose the same model ID without supporting OpenAI's audio format.
+  if (id === "gpt-6.3-astra" && !localPreset && candidate.capabilities?.audio === undefined) {
+    delete merged.capabilities!.audio;
+  }
   return merged;
 }
 
@@ -696,6 +701,7 @@ export function providerModelDisplayName(id: string) {
     kimi: "Kimi",
     max: "Max",
     mimo: "MiMo",
+    minimax: "MiniMax",
     mini: "Mini",
     nano: "Nano",
     openai: "OpenAI",
@@ -707,6 +713,8 @@ export function providerModelDisplayName(id: string) {
   const target = value.includes("/") ? value.split("/").pop() || value : value;
   return target
     .replaceAll("_", "-")
+    // Claude uses both claude-opus-5-5 and claude-3-5-sonnet. Leave snapshot dates intact.
+    .replace(/^(claude(?:-[a-z]+)?)-(\d{1,2})-(\d{1,2})(?=-|:|$)/i, "$1-$2.$3")
     .split("-")
     .map((word) => {
       const [base, suffix] = word.split(":", 2);

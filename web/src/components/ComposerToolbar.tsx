@@ -16,9 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
 import { primaryShortcut } from "@/lib/keyboardShortcuts";
+import { formatModelLabel } from "@/lib/model";
 import { cn } from "@/lib/utils";
 import type { ResolvedModelSelection } from "@/lib/modelSelection";
 import type { LocalAgentChoices } from "@/hooks/useModelCatalog";
+import { useModelDisplayName } from "@/state/modelDisplayNameStore";
 import type { UIContextPart } from "@/state/uiContextStore";
 
 type ComposerToolbarProps = {
@@ -82,6 +84,7 @@ export function ComposerToolbar({
 }: ComposerToolbarProps) {
   const capabilities = useClientCapabilities();
   const inCall = useCallOwnsAudio();
+  const displayName = useModelDisplayName(session.provider, session.model);
   const { t } = useI18n();
   const inactiveToolbarClassName = inputDisabled ? "pointer-events-none select-none opacity-40" : undefined;
 
@@ -141,7 +144,7 @@ export function ComposerToolbar({
           reasoningValue={reasoningEffort}
           onAfterClose={onModelPickerClose}
           onReasoningChange={onReasoningChange}
-        /> : <span className="max-w-28 truncate text-xs text-muted-foreground">{session.model}</span>}
+        /> : <span className="max-w-28 truncate text-xs text-muted-foreground">{formatModelLabel(session.model, displayName)}</span>}
         {capabilities.voice && !inCall ? <SessionAudioControls
           inputDisabled={audioInputDisabled}
           audioInputSupported={audioInputSupported}

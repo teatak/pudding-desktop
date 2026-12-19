@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { AppPopoverContent } from "@/components/AppPopover";
-import { ModelCatalogMenu, type CatalogModelChoice } from "@/components/ModelCatalogMenu";
+import { ModelCatalogMenu, useCatalogChoiceLabels, type CatalogModelChoice } from "@/components/ModelCatalogMenu";
 import { AppTooltip } from "@/components/AppTooltip";
 import { ChevronDown, Sparkles } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
@@ -50,6 +50,7 @@ export function CommitMessageGenerator({ token, scope, disabled, generating, onG
 }) {
   const { t } = useI18n();
   const choice = useCommitModels(state => state.selections[scope]);
+  const choiceLabel = useCatalogChoiceLabels(choice)?.full;
   const select = useCommitModels(state => state.select);
   const [menu, setMenu] = useState<"choose" | "generate" | null>(null);
   const pencilOpensPicker = !choice || menu === "generate";
@@ -81,7 +82,7 @@ export function CommitMessageGenerator({ token, scope, disabled, generating, onG
         }
       }}>
         <AppTooltip
-          content={[t("project.gitGenerateCommitMessage"), choice?.label || t("picker.selectModel")].join(" · ")}
+          content={[t("project.gitGenerateCommitMessage"), choiceLabel || t("picker.selectModel")].join(" · ")}
           open={menu ? false : undefined}
           side="top"
         >

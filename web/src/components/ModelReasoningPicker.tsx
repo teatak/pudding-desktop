@@ -48,7 +48,7 @@ import { formatModelLabel } from "@/lib/model";
 import { openExternalURL } from "@/lib/desktopBridge";
 import { cn } from "@/lib/utils";
 import { providerBrandForModel } from "@/provider/presets";
-import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
+import { useModelDisplayName } from "@/state/modelDisplayNameStore";
 import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPreferenceStore";
 
 type ModelReasoningPickerProps = {
@@ -204,7 +204,8 @@ export function ModelReasoningPicker({
   const reasoningOptions = useMemo(() => reasoningEffortOptionsForSelection(resolvedSelection), [resolvedSelection]);
   const executionSelection = savedExecutor ? resolveSelection(savedExecutor.provider, savedExecutor.model) : null;
   const executionProfile = profiles.find(p => p.id === savedExecutor?.provider);
-  const executionDisplayName = executionProfile?.models.find(model => model.id === savedExecutor?.model)?.displayName;
+  const executionEntry = executionProfile?.models.find(model => model.id === savedExecutor?.model);
+  const executionDisplayName = useModelDisplayName(savedExecutor?.provider, savedExecutor?.model, executionEntry);
   const executionName = savedExecutor ? formatModelLabel(savedExecutor.model, executionDisplayName) : "";
   const executionBrand = savedExecutor ? modelBrandKey(savedExecutor.model, executionDisplayName, executionProfile) : "";
   const executionReasoning = resolveReasoningEffortForSelection(executionSelection, savedExecutor?.reasoningEffort);
@@ -303,10 +304,7 @@ export function ModelReasoningPicker({
   const activeModelEntry = visibleModel
     ? activeProfile?.models.find((model) => model.id === visibleModel)
     : undefined;
-  const rememberedDisplayName = useModelDisplayNameStore((state) =>
-    visibleModel ? resolveModelDisplayName(state.byKey, selectedProvider, visibleModel) : undefined,
-  );
-  const activeDisplayName = activeModelEntry ? activeModelEntry.displayName : rememberedDisplayName;
+  const activeDisplayName = useModelDisplayName(selectedProvider, visibleModel, activeModelEntry);
   const activeBrand = visibleModel
     ? modelBrandKey(visibleModel, activeDisplayName, activeProfile)
     : "";

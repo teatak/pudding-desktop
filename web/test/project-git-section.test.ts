@@ -285,6 +285,14 @@ test('first-use selection generates once and follows the project across sessions
   const publish = [...ui.container.querySelectorAll('button')].find(el => el.textContent === translate('project.gitCommitAndPublish'));
   assert.equal(publish?.disabled, false);
   await checkGenerateTooltip(ui.container, 'Test profile · Draft Model');
+  const { useModelDisplayNameStore } = await server.ssrLoadModule('/src/state/modelDisplayNameStore.ts');
+  const { byKey } = useModelDisplayNameStore.getState();
+  try {
+    await act(() => useModelDisplayNameStore.setState({ byKey: { ...byKey, [provider + ':' + model]: 'Renamed model' } }));
+    await checkGenerateTooltip(ui.container, 'Test profile · Renamed model');
+  } finally {
+    await act(() => useModelDisplayNameStore.setState({ byKey }));
+  }
   assert.equal(writes.length, 0, 'generating a message never commits or publishes on its own');
   await click(publish!);
   assert.deepEqual(writes.map(request => request.operation), ['commit', 'publish']);
@@ -307,7 +315,7 @@ test('first-use selection generates once and follows the project across sessions
   await checkGenerateTooltip(another.container, 'Test profile · Other Model');
 
   const unbound = await setup(t, 0, 1, undefined, 'third');
-  unbound.client.setQueryData(['providers'], catalog);
+  unbound.client.setQueryData(['providers'], { providers: [{ ...catalog.providers[0], displayName: 'Test profile · Team' }] });
   t.mock.method(globalThis, 'fetch', serve);
   await click(pencil(unbound.container));
   assert.equal(drafts.length, 3);
@@ -324,7 +332,7 @@ test('first-use selection generates once and follows the project across sessions
   // JSDOM does not synthesize the button click for an uncancelled Enter.
   await click(clear);
   await checkGenerateTooltip(another.container, translate('picker.selectModel'));
-  await checkGenerateTooltip(unbound.container, 'Test profile · Draft Model');
+  await checkGenerateTooltip(unbound.container, 'Test profile · Team · Draft Model');
   assert.equal(JSON.parse(localStorage.getItem('pudding.gitCommitModels')!).state.selections['project:project-model'], undefined);
   await click(pencil(another.container));
   assert.equal(drafts.length, 4, 'the first click after clearing opens the picker without generating');

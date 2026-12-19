@@ -106,6 +106,8 @@ test("touch can open and use AI approval settings without switching approval mod
 
 test("standard ACP uses the existing approval modes and can follow the conversation model", async () => {
   const { ApprovalModePicker } = await server.ssrLoadModule("/src/components/ProjectComposerControls.tsx");
+  const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
+  const { byKey } = useModelDisplayNameStore.getState();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   const provider = "local_agent:qoder-cn";
   client.setQueryData(queryKeys.agents(), { agents: [{ id: provider, displayName: "Qoder CN", command: "qoderclicn", args: ["--acp"], enabled: true }] });
@@ -125,10 +127,16 @@ test("standard ACP uses the existing approval modes and can follow the conversat
     assert.ok(document.body.textContent?.includes(t("composer.followConversationModel")));
     const { formatModelLabel } = await server.ssrLoadModule("/src/lib/model.ts");
     assert.ok(document.body.textContent?.includes(formatModelLabel("auto")));
+    await act(() => useModelDisplayNameStore.setState({ byKey: {
+      [provider + ":auto"]: "Qoder Smart Choice", "local_agent:custom:auto": "Other Agent",
+    } }));
+    assert.ok(document.body.textContent?.includes("Qoder Smart Choice"));
+    assert.ok(!document.body.textContent?.includes("Other Agent"));
     await act(() => radios[2].click());
     assert.deepEqual(modes, ["full"]);
   } finally {
     await act(() => root.unmount());
+    useModelDisplayNameStore.setState({ byKey });
     host.remove();
     client.clear();
   }

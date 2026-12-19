@@ -5,7 +5,7 @@
 ## 普通语音输入
 
 ```text
-mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
+mic capture -> WebRTC AEC/NS -> VAD -> ASR -> engine.Submit
 ```
 
 保留:
@@ -26,13 +26,15 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
 
 ## 小布实时通话（macOS）
 
-在「设置 → 模型」添加 Gemini 的 Google API 配置。首次点击小布右上角的「语音通话」即可选择配置、模型和声音。以后从小布名称旁的「… → 通话设置」修改。
+在「设置 → 模型」添加 Gemini 的 Google API 配置。首次点击小布右上角的「语音通话」即可选择配置、模型、思考强度和声音。以后从小布名称旁的「… → 通话设置」修改。
 
 - 支持 `gemini-live-1` 和 `gemini-4-live`。在形象编辑器里可从 [AI Studio 常用分类](https://aistudio.google.com/live?model=gemini-4-live) 的 10 组 70 个声音中按性别和使用场景筛选、搜索和试听。收藏、恢复形象时一并保留所选声音。
 - 通话默认跟随形象。旧形象没有绑定声音时，按推荐形象匹配，无法匹配则用默认小布的声音。通话设置里手动指定的音色优先，通话时显示随音量变化的声球。改回「跟随形象」即可恢复小布形象和配音。
-- 试听音频按 Google 配置、模型、声音和语言缓存在本机。通话和生成试听音频可能产生 Google API 费用。
+- 两款模型的思考强度都可选「快速、低、中、高」。新用户和未设置过强度的老用户默认用「中」。设置在下次接通时生效。小布可能先简短回应，再给出完整答案，期间仍可以插话。
+- 试听始终用快速模式，音频按 Google 配置、模型、声音和语言缓存在本机。通话和生成试听音频可能产生 Google API 费用。
 - 通话独占麦克风，复用 PortAudio 和 WebRTC 回声消除、降噪。设备上缺少 Silero VAD 时，拨号会提示下载该模型，无需安装语音转写模型。试听声音不使用麦克风。
 - 本地检测到说话时连同开头一小段音频一起发送给 Google。没检测到人声时持续发送静音帧，让 Live 正常判断一句话是否结束。手动静音仍会暂停上传。Pudding 不保存通话录音。
+- 每通电话里，小布首次开口后的半秒只上传静音，防止扬声器回声打断回答。随后最多 1.5 秒内，如果小布还在播放，会要求插话的起始音量稍高些。识别到插话后立即恢复正常灵敏度。接通提示音不触发这项保护。
 - 可以说「小布，挂了吧」或明确道别。小布请求挂断后会停止收音，播完告别语再结束通话。安静一段时间不会触发挂断。也可以随时点击挂断按钮。
 - 切换音频设备时尝试重开音频流，保留通话。检测到麦克风名称变化时先静音，用户取消静音后继续。
 - 接通时把称呼、交流偏好、近期对话、上次通话小结和任务概况发给 Google，方便小布接着聊。
@@ -70,6 +72,11 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR text -> engine.Submit
 ```
 
 `mode` 可选 `transcribe` 或 `raw`。删除 session 时自动释放其 input owner。
+
+原音模式复用现有录音和断句。转写文字用于会话回显，支持原音时模型只收到录音。转写模式下，即使开启保存录音，也只发送文字。
+
+- OpenAI 直连的 GPT-6.3 Astra 使用 [Responses 音频输入](https://developers.openai.com/api/docs/guides/audio-understanding)。新预设已启用，已保存的模型可在设置中勾选「音频」。
+- Codex 当前使用 [ChatGPT 套餐授权](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)。这条通道只支持文字、图片和文件，所以录音继续使用转写。
 
 ## 模式切换与失败恢复
 

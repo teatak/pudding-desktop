@@ -82,6 +82,24 @@ test("editor can close a pending probe and immediately probe another endpoint", 
 });
 
 for (const editor of [false, true]) {
+  test(`${editor ? "editor" : "preset"}: discovery shows the same labels as chat and retains the source IDs`, async () => {
+    const ui = await setup(editor);
+    try {
+      await ui.probe();
+      const models = [
+        { id: "qwen/qwen3.8-27b:free", displayName: "Qwen: Qwen3.8 27B (free)" },
+        { id: "claude-opus-5-5", displayName: "  " },
+        { id: "gemini-4-neon", displayName: "Gemini Neon" },
+      ];
+      await act(async () => { ui.requests[0].resolve(Response.json({ models })); await tick(); });
+      const text = document.body.textContent!;
+      for (const model of models) assert.ok(text.includes(model.id));
+      assert.ok(text.includes("Qwen3.8 27B") && !text.includes(models[0].displayName));
+      assert.ok(text.includes("Claude Opus 5.5"));
+      assert.ok(text.includes("Gemini Neon"));
+    } finally { await ui.cleanup(); }
+  });
+
   for (const outcome of ["success", "api", "network"]) {
     for (const oldFirst of [false, true]) {
       test(`${editor ? "editor" : "preset"}: old ${outcome} ${oldFirst ? "before" : "after"} the new result cannot change its candidates, error or loading state`, async () => {

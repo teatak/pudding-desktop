@@ -71,7 +71,7 @@ import { widgetExportPayload } from "@/lib/widgetExportPayload";
 import { LibraryFavoriteButton } from "@/components/workspace/LibraryFavoriteButton";
 import { useLibrary } from "@/components/workspace/useLibrary";
 import { StudioItemIcon } from "@/components/studio/StudioItemIcon";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { type QueryClient, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useAppSearch } from "@/hooks/useAppSearch";
@@ -544,10 +544,12 @@ export function StudioSidebar({ token }: { token: string }) {
 }
 
 // active 为 false 时整页隐藏但不卸载：已打开的小组件转入后台待命（暂停读取），切回时不重新加载。
-export function StudioPane(props: { active: boolean; token: string }) {
+type StudioPaneProps = { active: boolean; token: string; toolbarActions?: ReactNode };
+
+export function StudioPane(props: StudioPaneProps) {
   return <StudioConversationProvider><StudioWorkspace {...props} /></StudioConversationProvider>;
 }
-function StudioWorkspace({ active, token }: { active: boolean; token: string }) {
+function StudioWorkspace({ active, token, toolbarActions }: StudioPaneProps) {
   const railCollapsed = useRailCollapsed();
   const [chatToolbarTarget, setChatToolbarTarget] = useState<HTMLDivElement | null>(null);
   const [chatBodyTarget, setChatBodyTarget] = useState<HTMLDivElement | null>(null);
@@ -654,9 +656,9 @@ function StudioWorkspace({ active, token }: { active: boolean; token: string }) 
                 </AppDropdownMenuContent>
               </DropdownMenu>}
               <div ref={setToolbarTarget} data-studio-toolbar className={cn(isWindowsShell() ? "no-drag-region" : "drag-region", "pointer-events-auto min-w-0 flex-1")} />
-            </>} actions={hasContent ? <FocusModeButton focused={!inline} disabled={!canFitInline}
+            </>} actions={hasContent ? <>{toolbarActions}<FocusModeButton focused={!inline} disabled={!canFitInline}
               hint={!canFitInline ? t("studio.conversation.widenForInline") : undefined}
-              onClick={() => useStudioConversationStore.getState().update({ presentation: inline ? "floating" : "inline" })} /> : null} /> : null}
+              onClick={() => useStudioConversationStore.getState().update({ presentation: inline ? "floating" : "inline" })} /></> : toolbarActions} /> : null}
             <div data-studio-content className="flex min-h-0 min-w-0 flex-1 flex-col">
               {mountedTabs.map((id) => (
                 <div key={id} data-studio-detail-tab={id} aria-hidden={id !== selected}

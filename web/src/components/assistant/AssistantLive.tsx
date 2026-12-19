@@ -12,9 +12,10 @@ import { useI18n } from "@/i18n";
 import { desktopBridge, openDesktopPermissionSettings } from "@/lib/desktopBridge";
 import { toast } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
-import { callDuration, closeAssistantCall, liveErrorKey, sendCallAction, useAssistantLive, type AssistantCall } from "@/state/assistantLiveStore";
+import { callDuration, closeAssistantCall, liveErrorKey, liveThinkingKey, sendCallAction, useAssistantLive, type AssistantCall } from "@/state/assistantLiveStore";
 import { openSettings } from "@/state/settingsDialogStore";
 import { AssistantAvatar } from "./AssistantAvatar";
+import { AssistantLiveActivity } from "./AssistantLiveActivity";
 import { AssistantTaskList } from "./AssistantTaskCard";
 import "./assistantVoiceOrb.css";
 
@@ -63,42 +64,57 @@ export function CallBadge() {
 
 const statusKey = (state: LiveState) => {
   if (state.phase !== "connected") return `live.${state.phase}`;
-  return state.deviceChanged ? "live.micSwitched" : state.muted ? "live.muted" : state.speaking ? "live.speaking" : "live.listening";
+  if (state.deviceChanged) return "live.micSwitched";
+  if (state.muted) return "live.muted";
+  if (state.speaking) return "live.speaking";
+  return state.thinking ? "transcript.thinking" : "live.listening";
 };
 
 const callLevel = (state: LiveState) => state.phase === "connected" ? Math.min(1, state.level * 6) : 0;
 
-// The two ribbons share a horizon. Only their amplitude and glow respond to audio.
-const voiceRibbons = (
-  <svg className="size-full" viewBox="0 0 100 100" fill="none" strokeWidth=".6">
-    <g stroke="#70fff3">
-      {Array.from({ length: 10 }, (_, i) => <path key={i} opacity={0.9 - i * 0.075}
-        d={`M-4 51 C16 51 21 ${7 + i * 4} 46 ${45 + i * 1.7} S77 ${46 + i * 1.5} 104 49`} />)}
-    </g>
-    <g stroke="#d3b8ff">
-      {Array.from({ length: 10 }, (_, i) => <path key={i} opacity={0.9 - i * 0.075}
-        d={`M-4 49 C16 ${50 + i} 25 ${96 - i * 4} 51 ${50 - i * 1.5} S76 ${46 - i} 104 51`} />)}
-    </g>
-  </svg>
-);
+function ribbon(color: string, curve: (offset: number) => string) {
+  return <g stroke={color}>
+    <path d={curve(5)} strokeWidth={11} opacity={0.7} style={{ filter: "blur(5px)" }} />
+    <path d={curve(3)} strokeWidth={3.5} opacity={0.6} style={{ filter: "blur(2px)" }} />
+    {Array.from({ length: 10 }, (_, i) => (
+      <path key={i} d={curve(i)} strokeWidth={1.2 - i * 0.07} opacity={0.78 - i * 0.072} />
+    ))}
+  </g>;
+}
+
+// The ribbons drift independently. Only the glass sphere responds to audio levels.
+const voiceAurora = <svg viewBox="0 0 100 100" className="size-full" fill="none">
+  {ribbon("#38ffe0", i => `M -16 ${88 + i} C ${10 + i} ${56 + i} ${23 - i} ${10 + i} ${60 - i} ${35 + i} S ${91 - i} ${54 - i * 2} 117 ${-16 + i}`)}
+  {ribbon("#c35af9", i => `M ${36 + i} -19 C ${-27 + i * 3} ${65 - i * 3} ${112 - i * 2} ${24 + i} ${80 - i * 2} ${65 + i} S ${22 + i * 2} ${54 + i * 3} 12 124`)}
+  {ribbon("#7badff", i => `M -16 ${25 + i} C ${51 - i} ${8 + i} ${i} ${106 - i * 3} ${45 + i} ${72 - i} S ${82 - i} ${26 + i * 2} 119 ${76 - i * 2}`)}
+  <g fill="white" opacity={0.65}>
+    {Array.from({ length: 33 }, (_, i) => (
+      <circle key={i} cx={i * 29 % 101} cy={(11 + 7 * i * i) % 97} opacity={0.24 + i % 3 * 0.32} r={0.26 + i % 4 * 0.09} />
+    ))}
+  </g>
+</svg>;
 
 function CallAvatar({ call, appearance, compact = false }: {
   call: AssistantCall; appearance?: AssistantAppearance; compact?: boolean;
 }) {
   if (call.options.voice) {
+    const live = !compact && call.state.phase === "connected" && (!call.state.muted || call.state.speaking);
     return <span aria-hidden="true" data-call-avatar="abstract"
+      data-live={live || undefined}
       className={cn("assistant-voice-orb relative shrink-0 overflow-hidden rounded-full", compact ? "size-5" : "size-[clamp(76px,14vh,104px)]")}
-      style={{ "--voice-level": callLevel(call.state) } as CSSProperties}>
-      {voiceRibbons}
+      style={{ "--voice-level": Math.sqrt(callLevel(call.state)) } as CSSProperties}>
+      {voiceAurora}
+      <span className="assistant-voice-glass" />
     </span>;
   }
   if (compact) return <AssistantAvatar appearance={appearance} className="size-5" />;
   const failed = call.state.phase === "failed";
-  return <AssistantAvatar animated={!failed} appearance={appearance} className="size-[clamp(96px,21vh,156px)]"
-    mood={failed ? "error" : call.state.phase === "connected" ? "idle" : "thinking"} />;
+  const thinking = call.state.phase !== "connected" || (call.state.thinking && !call.state.speaking && !call.state.muted);
+  return <AssistantAvatar animated={!failed} appearance={appearance} className="size-full"
+    mood={failed ? "error" : thinking ? "thinking" : "idle"} />;
 }
 
-export function CompactCall({ token, appearance, standalone = false }: CallProps & { standalone?: boolean }) {
+export function CompactCall({ token, appearance }: CallProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const call = useAssistantLive(s => s.call);
@@ -110,7 +126,7 @@ export function CompactCall({ token, appearance, standalone = false }: CallProps
     useAssistantLive.setState({ compact: false });
     void navigate({ to: "/", search: { view: "assistant" } });
   };
-  const bar = <div data-compact-call className="no-drag-region flex h-8 items-center gap-0.5 rounded-full border bg-muted/60 px-1">
+  return <div data-compact-call className="no-drag-region flex h-8 shrink-0 items-center gap-0.5 rounded-full border bg-muted/60 px-1">
     <Button variant="ghost" size="sm" onClick={expand} aria-label={t("live.expand")} title={t(statusKey(state))}
       className="gap-1.5 rounded-full px-1.5 text-xs font-medium tabular-nums">
       <CallAvatar call={call} appearance={appearance} compact />
@@ -123,7 +139,6 @@ export function CompactCall({ token, appearance, standalone = false }: CallProps
     <Button variant="ghost" size="icon-sm" aria-label={t("live.end")} className="rounded-full text-destructive hover:text-destructive"
       onClick={() => void sendCallAction(token, "end")}><PhoneOff /></Button>
   </div>;
-  return standalone ? <div className="flex shrink-0 justify-end border-b py-1 pr-3">{bar}</div> : bar;
 }
 
 function Wave({ level }: { level: number }) {
@@ -145,9 +160,9 @@ function CallButton({ children, label, active, end, onClick }: {
   </button>;
 }
 
-export function LiveTasks({ token, sessionID, turnIDs }: { token: string; sessionID: string; turnIDs?: string[] }) {
+export function LiveTasks({ token, sessionID, turnIDs }: { token: string; sessionID: string; turnIDs: string[] }) {
   const tasks = useAssistantTasks(token, sessionID);
-  const relevant = tasks.data?.tasks.filter(task => !turnIDs || turnIDs.includes(task.sourceTurnID)) ?? [];
+  const relevant = tasks.data?.tasks.filter(task => turnIDs.includes(task.sourceTurnID)) ?? [];
   if (!relevant.length && !tasks.isError) return null;
   return <div className="mx-auto w-full max-w-md text-left">
     <AssistantTaskList token={token} tasks={relevant} error={tasks.isError} onRetry={() => void tasks.refetch()} />
@@ -179,15 +194,17 @@ export function AssistantLivePanel({ token, appearance }: CallProps) {
   return <section aria-label={t("live.call")} className="absolute inset-x-0 top-(--toolbar-h) bottom-0 z-10 flex min-h-0 flex-col items-center bg-background px-4">
     <div className="flex h-10 shrink-0 items-center gap-2 text-xs text-muted-foreground tabular-nums">
       <Phone className="size-3.5"/>{callDuration(state.seconds)}
-      <AppTooltip content={`${liveModels[options.model]} · ${call.voice} · ${options.profileID} · ${t("live.privacy")}`}>
+      <AppTooltip content={`${liveModels[options.model]} · ${t("live.thinkingLevel")} ${t(liveThinkingKey(options.thinkingLevel))} · ${call.voice} · ${options.profileID} · ${t("live.privacy")}`}>
         <button aria-label={t("live.settings")}><Info className="size-3.5" /></button>
       </AppTooltip>
     </div>
     <div className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto text-center">
-      <div className="my-auto grid w-full max-w-lg shrink-0 place-items-center gap-4 py-5">
+      <div className="my-auto grid w-full max-w-lg shrink-0 grid-cols-1 place-items-center gap-4 py-5 [@media(max-height:640px)]:gap-1 [@media(max-height:640px)]:py-0">
         <div className="flex items-center gap-4">
           <Wave level={level} />
-          <CallAvatar call={call} appearance={appearance} />
+          <div className="flex size-[clamp(96px,21vh,156px)] shrink-0 items-center justify-center">
+            <CallAvatar call={call} appearance={appearance} />
+          </div>
           <div className="-scale-x-100"><Wave level={level} /></div>
         </div>
         <div className="flex min-h-7 items-center justify-center gap-2">
@@ -202,14 +219,13 @@ export function AssistantLivePanel({ token, appearance }: CallProps) {
           <Button variant="outline" onClick={() => retry(true)}>{t("live.settings")}</Button>
           <Button variant="ghost" onClick={closeAssistantCall}>{t("live.back")}</Button>
         </div> : <>
-          <div className="grid h-28 w-full content-start gap-2 wrap-anywhere">
+          <div className="grid h-28 w-full content-start gap-2 wrap-anywhere [@media(max-height:580px)]:h-14">
             {captions && <>
-              <p className="flex h-10 flex-col justify-end overflow-hidden text-sm leading-5 text-muted-foreground"><span className="shrink-0">{state.user}</span></p>
-              <p className="flex h-14 flex-col justify-end overflow-hidden text-lg leading-7"><span className="shrink-0">{state.answer}</span></p>
+              <p className="flex h-10 flex-col justify-end overflow-hidden text-sm leading-5 text-muted-foreground [@media(max-height:580px)]:h-5"><span className="shrink-0">{state.user}</span></p>
+              <p className="flex h-14 flex-col justify-end overflow-hidden text-lg leading-7 [@media(max-height:580px)]:h-7"><span className="shrink-0">{state.answer}</span></p>
             </>}
           </div>
-          {state.receipt && <p className="text-xs text-muted-foreground">{t(`live.receipt.${state.receipt}`)}</p>}
-          <LiveTasks token={token} sessionID={sessionID} />
+          <AssistantLiveActivity key={state.id} token={token} sessionID={sessionID} state={state} />
         </>}
       </div>
     </div>

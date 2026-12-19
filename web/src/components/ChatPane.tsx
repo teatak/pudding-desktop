@@ -1,6 +1,6 @@
 import type { ApprovalMode, ApprovalModel } from "@/contracts/api";
 import { AssistantLiveEntry } from "./assistant/AssistantLiveSetup";
-import { AssistantLivePanel, CompactCall } from "./assistant/AssistantLive";
+import { AssistantLivePanel } from "./assistant/AssistantLive";
 import { useAssistantLive } from "@/state/assistantLiveStore";
 import { ChatPaneHeader } from "./ChatPaneHeader";
 import { useQuery } from "@tanstack/react-query";
@@ -229,7 +229,6 @@ export function ChatPane({
         </>}
         actions={<>
           {assistantMode && assistant && !loadPending && <AssistantLiveEntry sessionID={effectiveSessionID ?? ""} token={token} appearance={assistant.appearance} />}
-          {isPrimary && !liveOpen && <CompactCall token={token} appearance={assistant?.appearance} />}
           {toolbarActions}
           {selectedSession && capabilities.configuration ? <SessionPluginsControl key={selectedSession.id} session={selectedSession} token={token} /> : null}
           {reserveWorkspaceControl && capabilities.configuration && Boolean(selectedSession?.loadedPluginIDs?.length) ? (

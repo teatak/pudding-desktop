@@ -4,6 +4,8 @@ export default {
   "live.settings": "Anrufeinstellungen",
   "live.profile": "Google-Profil",
   "live.model": "Sprachmodell",
+  "live.thinkingLevel": "Denkintensität",
+  "live.fast": "Schnell",
   "live.start": "Anrufen",
   "live.privacy": "Google erhält das Gesprächsaudio, aktuelle Chats, Vorlieben, Aufgaben, Suchergebnisse und Bilder, die Puddy auf Wunsch prüft. Puddy speichert Transkript und Zusammenfassung im Chat. Tonaufnahmen werden nicht gespeichert. Für Anrufe und Hörproben können API-Gebühren anfallen.",
   "live.voice": "Stimme",

@@ -36,6 +36,7 @@ import { useI18n } from "@/i18n";
 import { buildSessionSearchResults, sessionSearchExcerpt, sessionSearchTerms } from "@/lib/sessionSearch";
 import { cn } from "@/lib/utils";
 import { deleteSessionAndDrafts } from "@/lib/deleteSessionAndDrafts";
+import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 
 import { SETTINGS_CARD_CLASS, SETTINGS_CONTENT_CLASS } from "./shared";
 
@@ -72,6 +73,7 @@ export function ArchivedSessionsSettings({ token }: { token: string }) {
   const projects = projectsQuery.data?.projects || [];
   const sessions = sessionsQuery.data?.sessions || [];
   const messageSearch = useSessionMessageSearch({ active: true, query, sessions, token });
+  const modelDisplayNames = useModelDisplayNameStore(state => state.byKey);
   const searchNotice = messageSearch.isError
     ? "rail.searchFailed"
     : messageSearch.isPartial ? "rail.searchPartial" : null;
@@ -80,10 +82,10 @@ export function ArchivedSessionsSettings({ token }: { token: string }) {
       return null;
     }
     return new Set(
-      buildSessionSearchResults(sessions, projects, messageSearch.messages, messageSearch.normalizedQuery)
+      buildSessionSearchResults(sessions, projects, messageSearch.messages, messageSearch.normalizedQuery, modelDisplayNames)
         .map((result) => result.session.id),
     );
-  }, [messageSearch.messages, messageSearch.normalizedQuery, projects, sessions]);
+  }, [messageSearch.messages, messageSearch.normalizedQuery, modelDisplayNames, projects, sessions]);
   const messagesBySessionID = useMemo(
     () => new Map(messageSearch.messages.map((message) => [message.sessionID, message])),
     [messageSearch.messages],

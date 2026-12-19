@@ -35,7 +35,6 @@ import {
   OTHER_MODEL_COLOR,
   TOP_MODEL_SERIES_LIMIT,
   aggregateUsageByModel,
-  buildDisplayNameByModel,
   buildModelChartData,
   filterDaysByModel,
   hasAnyModelBreakdown,
@@ -49,7 +48,7 @@ import {
 } from "@/lib/usageStats";
 import { cn } from "@/lib/utils";
 import { providerBrandForModel } from "@/provider/presets";
-import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
+import { buildDisplayNameByModel, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 
 import { SETTINGS_CONTENT_CLASS, SettingsSection } from "./shared";
 
@@ -65,9 +64,8 @@ export function UsageSettings({ token }: { token: string }) {
   const [chartGroup, setChartGroup] = useState<ChartGroupMode>("type");
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
 
-  const byKey = useModelDisplayNameStore((state) => state.byKey);
-  const { profiles } = useModelCatalog(token, true);
-  const displayNameByModel = useMemo(() => buildDisplayNameByModel(byKey, profiles), [byKey, profiles]);
+  useModelCatalog(token, true);
+  const displayNameByModel = useModelDisplayNameStore(state => buildDisplayNameByModel(state.byKey));
 
   const usageQuery = useQuery({
     queryKey: queryKeys.usageDaily(USAGE_QUERY_DAYS),

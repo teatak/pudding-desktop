@@ -23,10 +23,12 @@ import { agentCatalogQuery } from "@/hooks/useModelCatalog";
 import { useI18n } from "@/i18n";
 import { writeACPCatalogCache } from "@/lib/acpCatalogCache";
 import { agentPreset, agentPresets, type AgentPreset } from "@/lib/agentPresets";
+import { agentCatalogIdentity, localAgentModelCatalog } from "@/lib/modelCatalog";
 import { openExternalURL } from "@/lib/desktopBridge";
 import { toast } from "@/lib/notifications";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { usesCookieAuthentication } from "@/state/apiTransport";
+import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 import { AgentEnvironment, type EnvRow } from "./AgentEnvironment";
 import { CodexAccountSettings } from "./CodexAccountSettings";
 import { SETTINGS_CARD_CLASS, SETTINGS_CONTENT_CLASS, SettingsSection } from "./shared";
@@ -78,13 +80,17 @@ function AgentPresets({ agents, onSelect }: { agents: AgentProfile[]; onSelect: 
   );
 }
 
-async function refreshAgents(client: QueryClient, id: string, verified?: ACPCatalog) {
+async function refreshAgents(client: QueryClient, profile: AgentProfile, verified?: ACPCatalog) {
+  const { id } = profile;
   const queryKey = queryKeys.acpCatalog(id);
   // A reset could restore the previous configuration's initialData from disk.
   client.removeQueries({ queryKey, exact: true });
   writeACPCatalogCache(id, verified);
   // Reuse an unchanged draft's probe so saving it doesn't launch the CLI again.
-  if (verified?.status === "ready") client.setQueryData(queryKey, verified);
+  if (verified?.status === "ready") {
+    client.setQueryData(queryKey, verified);
+    useModelDisplayNameStore.getState().rememberProfiles([localAgentModelCatalog(verified, agentCatalogIdentity(profile))]);
+  }
   await client.invalidateQueries({ queryKey: queryKeys.agents(), exact: true });
   await client.resetQueries({ queryKey: queryKeys.localAgentQuota(id), exact: true });
 }
@@ -124,7 +130,7 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
     mutationFn: (draft: AgentDraft) => saveAgent(token, agentInput(draft, t("agents.invalidEnv")), existing?.id),
     onSuccess: async (saved) => {
       const verified = saved.enabled ? check.data : undefined;
-      await refreshAgents(client, saved.id, verified);
+      await refreshAgents(client, saved, verified);
       if (onCreated && saved.enabled) {
         try {
           const catalog = await client.fetchQuery(agentCatalogQuery(client, token, saved.id));
@@ -271,7 +277,7 @@ function ACPSettings({ token }: { token: string }) {
     mutationFn: async ({ profile, remove }: { profile: AgentProfile; remove?: boolean }) => {
       if (remove) await deleteAgent(token, profile.id);
       else await saveAgent(token, { ...profile, enabled: !profile.enabled }, profile.id);
-      await refreshAgents(client, profile.id);
+      await refreshAgents(client, profile);
     },
     onSuccess: () => setDeleting(undefined),
     onError: error => toast.error(error.message),

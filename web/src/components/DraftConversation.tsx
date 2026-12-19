@@ -1376,7 +1376,7 @@ function DraftComposer({
                     onApprovalModeChange(updated.approvalMode);
                     onApprovalModelChange(updated.approvalModel);
                   }} />
-                : <ApprovalModePicker token={token} value={approvalMode} provider={modelValue.provider} onChange={onApprovalModeChange}
+                : <ApprovalModePicker token={token} value={approvalMode} provider={modelValue.provider} model={modelValue.model} onChange={onApprovalModeChange}
                     approvalModel={approvalModel} onApprovalModelChange={onApprovalModelChange} busy={submitPending || draftVoiceBusy} />)}
               {needsModelSetup && !capabilities.nativeActions ? <span className="ml-auto text-xs text-muted-foreground">{t("draft.configureToSend")}</span> : <ModelReasoningPicker
                 className="ml-auto min-w-0"

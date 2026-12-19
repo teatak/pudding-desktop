@@ -34,6 +34,7 @@ import { PluginsPane } from "@/components/PluginsPane";
 import { AppToaster } from "@/components/AppToaster";
 import { SessionAttentionProvider } from "@/components/SessionAttentionProvider";
 import { AssistantLiveLifecycle, CompactCall } from "@/components/assistant/AssistantLive";
+import { useAssistantLive } from "@/state/assistantLiveStore";
 import { ChatPane } from "@/components/ChatPane";
 import { ConversationLoadState } from "@/components/ConversationLoadState";
 import { EditorTypographyProvider } from "@/components/EditorTypographyProvider";
@@ -252,6 +253,9 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
   const workspacePresentation = useWorkspacePresentation(workspaceSessionID);
   const workspaceOpen = workspacePresentation !== "hidden";
   const focused = capabilities.workspace && workspacePresentation === "focused" && !standaloneViewActive;
+  // The active toolbar owns the call controls. A separate row would displace the Mac title bar.
+  const showCompactCall = useAssistantLive(s => !!s.call && (!assistantActive || s.compact || focused));
+  const compactCall = showCompactCall ? <CompactCall token={token} appearance={assistantProfile.data?.assistant?.appearance} /> : null;
   const railCollapsed = useRailCollapsed();
   const railAnimating = useRailAnimating();
   const railWidth = useRailWidth();
@@ -813,7 +817,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
             assistantInitialization={assistantActive ? assistantChat : undefined}
             draftActive={assistantActive ? false : draftActive}
             draftWidgetID={!assistantActive && capabilities.widgetRuntime && draftActive ? widgetDraft : undefined}
-            toolbarActions={toolbarActions}
+            toolbarActions={<>{!focused && compactCall}{toolbarActions}</>}
             connectionLabel={connectionLabel}
             draftProjectID={!assistantActive && draftActive ? draftProjectID : undefined}
             reserveTopLeftInset
@@ -855,12 +859,13 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
     </div>
   ) : null;
 
-  const standalonePane = tasksActive ? <ScheduledTasksPane token={token} /> : pluginsActive
-    ? <PluginsPane token={token} />
+  const standalonePane = tasksActive ? <ScheduledTasksPane token={token} toolbarActions={compactCall} /> : pluginsActive
+    ? <PluginsPane token={token} toolbarActions={compactCall} />
     : projectsActive
       ? (
           <ProjectsPane
             token={token}
+            toolbarActions={compactCall}
             onCreateProject={openProjectCreate}
             onOpenProjectDraft={openProjectDraft}
           />
@@ -991,7 +996,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
   // Keep Studio's shared conversation after first use, even with no open content
   // tabs. Route changes only hide it; closing a content tab still releases that item.
   const studioPane = capabilities.studio && (studioActive || studioTabsOpen || studioInitialized)
-    ? <StudioPane active={studioActive} token={token} />
+    ? <StudioPane active={studioActive} token={token} toolbarActions={studioActive ? compactCall : null} />
     : null;
 
   return (
@@ -1003,7 +1008,6 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
             <div data-app-shell className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
               {capabilities.nativeActions ? <WindowsTitleBar /> : null}
               {capabilities.nativeActions && <AssistantLiveLifecycle />}
-              {(standaloneViewActive || focused) && <CompactCall standalone token={token} appearance={assistantProfile.data?.assistant?.appearance} />}
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
               <div
                 ref={setLayoutNode}
@@ -1057,6 +1061,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
                     <WorkspaceLayer target={workspaceTarget}>
                       <FloatingLayerScope active={workspaceRequestedOpen}>
                       <WorkspacePane token={token}
+                        toolbarActions={focused ? compactCall : null}
                         activeSessionID={workspaceSessionID}
                         sessionID={selectedSessionID}
                         secondarySessionID={!studioActive && showSplit ? splitSessionID : undefined}

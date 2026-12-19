@@ -7,7 +7,8 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
-const { providerModelCatalog, availableModelCatalog, localAgentModelCatalog, resolveCatalogModel, agentCatalogIdentity } = await server.ssrLoadModule("/src/lib/modelCatalog.ts");
+const { providerModelCatalog, availableModelCatalog, localAgentModelCatalog, codexModelCatalog, resolveCatalogModel, agentCatalogIdentity } = await server.ssrLoadModule("/src/lib/modelCatalog.ts");
+const { PROVIDER_PRESETS } = await server.ssrLoadModule("/src/provider/presets.ts");
 const { canUseModelRole } = await server.ssrLoadModule("/src/lib/modelSelection.ts");
 const { loadAvailableModels } = await server.ssrLoadModule("/src/hooks/useModelCatalog.ts");
 const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
@@ -31,6 +32,15 @@ const profile = {
   models: [{ id: "mock", displayName: "Configured desktop model", capabilities: { tools: true, image: true, audio: true }, costMultiplier: 1, providerOptions: { openai: { reasoning_effort: "high" } } }],
 };
 const metadata = [{ provider: "mock", model: "mock", label: "Safe browser model", providerLabel: "Desktop model", providerBrand: "mock", providerProtocol: "openai-compatible", configuration: { id: "mock", contextWindow: 120000, providerOptions: { openai: { reasoning_effort: "high" } } } }];
+
+test("a configured model alias takes precedence over the remote catalog label", () => {
+  const [model] = metadata;
+  const entry = (displayName: string) => availableModelCatalog([{
+    ...model, configuration: { ...model.configuration, displayName },
+  }])[0].models[0];
+  assert.equal(entry("Custom").displayName, "Custom");
+  assert.equal(entry(" ").displayName, model.label);
+});
 
 test("an Antigravity draft waits for its own catalog before clearing a remembered choice", () => {
   const selection = { provider: "local_agent:antigravity", model: "flash" };
@@ -70,6 +80,21 @@ test("Qoder waits for its own models and never inherits AGY capabilities or hand
   assert.equal(resolved.modelConfig.capabilities.audio, false);
   assert.equal(resolved.modelConfig.capabilities.image, true);
   for (const role of ["plan", "execute"]) assert.equal(canUseModelRole(resolved, role, true), false);
+});
+
+test("GPT-6.3 Astra keeps direct OpenAI voice capabilities separate from Codex", () => {
+  const model = "gpt-6.3-astra";
+  const openai = PROVIDER_PRESETS.find((preset) => preset.id === "openai");
+  const responses = openai.variants.find((variant) => variant.protocol === "openai-responses");
+  const codex = codexModelCatalog([{ id: model, displayName: "GPT-6.3 Astra", reasoningOptions: [], defaultReasoning: "" }]);
+  const profiles = [...providerModelCatalog([{ ...responses, id: "direct", displayName: "OpenAI" }]), codex];
+  const audio = (provider: string) => {
+    const selected = resolveCatalogModel(profiles, { provider, model });
+    assert.equal(selected?.model, model);
+    return selected.modelConfig?.capabilities?.audio === true;
+  };
+  assert.equal(audio("direct"), true);
+  assert.equal(audio(codex.id), false);
 });
 
 test("an active Codex account with an empty model list displays its empty state", () => {

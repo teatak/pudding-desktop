@@ -54,7 +54,7 @@ export function useAIRequestSession({ token, authorSessionID, resourceKey, resou
   const modelLabel = ({ provider, model }: { provider: string; model: string }) => {
     const profile = profiles.find((profile) => profile.id === provider);
     const entry = profile?.models.find((item) => item.id === model);
-    return formatModelLabel(model, entry ? entry.displayName : resolveModelDisplayName(modelDisplayNames, provider, model));
+    return formatModelLabel(model, resolveModelDisplayName(modelDisplayNames, provider, model, entry));
   };
   const modelDescription = (selection: { provider: string; model: string }) => [
     profiles.find((profile) => profile.id === selection.provider)?.displayName,

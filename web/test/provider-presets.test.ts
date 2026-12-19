@@ -43,13 +43,22 @@ test("DeepSeek Responses selection and model import retain vision and normalized
   assert.equal(variant.models.find((item: { id: string }) => item.id === "deepseek-v4-pro")?.capabilities?.image, undefined);
 });
 
-test("Astra's tool-capable preset is restricted to Responses", () => {
+test("Astra tools and GPT-6.3 Astra audio require Responses", () => {
   const preset = presets.find((item) => item.id === "openai")!;
+  const responses = preset.variants.find((item) => item.protocol === "openai-responses")!;
   for (const id of ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra"]) {
-    assert.equal(preset.variants.find((item) => item.protocol === "openai-responses")?.models.find((item) => item.id === id)?.capabilities?.tools, true);
+    const model = responses.models.find((item) => item.id === id)!;
+    assert.equal(model.capabilities?.tools, true);
+    assert.equal(model.capabilities?.audio === true, id === "gpt-6.3-astra");
+    assert.equal(mergeProviderModelCandidate({ id }, responses, responses.protocol).capabilities?.audio === true, id === "gpt-6.3-astra");
+    assert.notEqual(mergeProviderModelCandidate({ id }, undefined, "openai-compatible").capabilities?.audio, true);
     assert.equal(preset.variants.find((item) => item.protocol === "openai-compatible")?.models.some((item) => item.id === id), false);
     assert.equal(mergeProviderModelCandidate({ id }, undefined, "openai-compatible").capabilities.tools, false, "discovery must also respect Astra's protocol restriction");
   }
+  const id = "gpt-6.3-astra";
+  assert.notEqual(mergeProviderModelCandidate({ id }, undefined, responses.protocol).capabilities?.audio, true);
+  assert.equal(mergeProviderModelCandidate({ id, capabilities: { audio: false } }, responses, responses.protocol).capabilities?.audio, false);
+  assert.equal(mergeProviderModelCandidate({ id, capabilities: { audio: true } }, undefined, responses.protocol).capabilities?.audio, true);
 });
 
 test("presets and discovered candidates leave temperature to the provider", () => {
@@ -150,6 +159,7 @@ test("中转预设中的模型优先显示模型厂商图标", () => {
   assert.equal(providerBrandForModel("anthropic/claude-sonnet-5"), "anthropic");
   assert.equal(providerBrandForModel("google/gemini-3.8-flash"), "gemini");
   assert.equal(providerBrandForModel("qwen/qwen3.8-flash"), "qwen");
+  assert.equal(providerBrandForModel("minimax/minimax-m4"), "minimax");
   assert.equal(providerBrandForModel("moonshotai/kimi-k3"), "moonshot");
   assert.equal(providerBrandForModel(" OpenRouter/DeepSeek/DeepSeek-V4.1-Flash:free "), "deepseek");
 });

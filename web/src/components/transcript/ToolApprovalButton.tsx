@@ -3,7 +3,13 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
 import { formatModelLabel } from "@/lib/model";
+import { useModelDisplayName } from "@/state/modelDisplayNameStore";
 import type { ToolApprovalVM } from "./types";
+
+function ReviewModel({ model }: { model: string }) {
+  const displayName = useModelDisplayName(undefined, model);
+  return <dd className="break-words" title={model}>{formatModelLabel(model, displayName)}</dd>;
+}
 
 export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
   const { t, locale } = useI18n();
@@ -44,7 +50,7 @@ export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
         {review ? (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 border-t border-border pt-2 text-muted-foreground [&_dd]:text-right [&_dd]:tabular-nums [&_dd]:text-foreground">
             <dt>{t("transcript.audit.model")}</dt>
-            <dd className="break-words" title={review.model}>{formatModelLabel(review.model)}</dd>
+            <ReviewModel model={review.model} />
             <dt>{t("transcript.audit.verdict")}</dt>
             <dd>{t(`transcript.audit.${review.decision}`)}</dd>
             <dt>{t("transcript.audit.duration")}</dt>

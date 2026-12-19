@@ -1,54 +1,62 @@
 .assistant-voice-orb {
+  isolation: isolate;
   background:
-    radial-gradient(ellipse 55% 35% at 34% 8%, #86fffc94, transparent 85%),
-    radial-gradient(ellipse 50% 54% at 81% 87%, #9465ffe0, transparent),
-    radial-gradient(ellipse at 0% 55%, #00aadd, transparent 58%),
-    linear-gradient(145deg, #084563, #0a204d 55%, #383cb6);
-  box-shadow: 0 0 1.25em #218afa38;
-}
-
-.assistant-voice-orb::before,
-.assistant-voice-orb::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.assistant-voice-orb::before {
-  background:
-    radial-gradient(ellipse 44% 26% at 31% 43%, #29ffec, transparent),
-    radial-gradient(ellipse 44% 24% at 70% 58%, #c789ff, transparent);
-  opacity: 0.6;
-}
-
-.assistant-voice-orb::after {
-  background:
-    radial-gradient(circle, transparent 51%, #6ecbff27 65%, #adfaff99 69%, #e1fffc 71%),
-    radial-gradient(ellipse 26% 7% at 46% 3%, #e0ffffa8, transparent);
+    radial-gradient(ellipse 25% 30% at 49% 51%, #15339a, transparent),
+    radial-gradient(ellipse at 23% -8%, #19f8cc, #0275c6 22%, transparent 58%),
+    radial-gradient(ellipse at 90% 86%, #cc56ff, #332bbb 30%, transparent 65%),
+    linear-gradient(120deg, #0056ab, #010428 36%, #000521 68%, #532cff);
+  box-shadow: 0 0 1em #347fff42;
 }
 
 .assistant-voice-orb svg {
+  overflow: visible;
   mix-blend-mode: screen;
+}
+
+.assistant-voice-orb g[stroke] {
+  transform-origin: center;
+  mix-blend-mode: screen;
+}
+
+.assistant-voice-glass {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 25% 9% at 38% 5%, #d5ffffaa, transparent),
+    radial-gradient(ellipse 35% 12% at 66% 99%, #ffc6ffb5, transparent),
+    radial-gradient(circle, transparent 43%, #327ae43a 61%, #73baff88 68%, #d8fbff 71%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .assistant-voice-orb {
-    box-shadow: 0 0 1.2em #218afa38, 0 0 2em rgb(55 200 255 / calc(var(--voice-level) * 0.4));
-    transition: box-shadow 220ms ease-out;
+    transition: scale 320ms ease-out, box-shadow 360ms ease-out;
   }
 
-  .assistant-voice-orb::before {
-    opacity: calc(0.45 + var(--voice-level) * 0.55);
-    transition: opacity 150ms ease-out;
+  .assistant-voice-orb[data-live] {
+    --flow: running;
+    scale: calc(0.98 + var(--voice-level) * 0.1);
+    box-shadow: 0 0 1.2em #3275ff4a, 0 0 2.4em rgb(81 180 255 / calc(var(--voice-level) * 0.46));
   }
 
-  .assistant-voice-orb g {
-    transform-origin: center;
-    transform: scaleY(calc(0.72 + var(--voice-level) * 0.78));
-    transition: transform 180ms ease-out;
+  .assistant-voice-orb g[stroke] {
+    animation: voice-tide 6s ease-in-out infinite alternate;
+    animation-play-state: var(--flow, paused);
   }
 
-  .assistant-voice-orb g + g {
-    transition-duration: 260ms;
+  .assistant-voice-orb g:nth-of-type(2) {
+    animation-direction: alternate-reverse;
+    animation-delay: -3.2s;
+    animation-duration: 7.7s;
   }
+
+  .assistant-voice-orb g:nth-of-type(3) {
+    animation-delay: -2s;
+    animation-duration: 5s;
+  }
+}
+
+@keyframes voice-tide {
+  0% { transform: translate(-5%, 6%) scale(1.1, 0.84); }
+  50% { transform: translate(4%, -3%) scale(0.92, 1.15); }
+  100% { transform: translate(-2%, -6%) scale(1.15, 0.96); }
 }

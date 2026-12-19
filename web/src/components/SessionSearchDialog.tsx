@@ -18,6 +18,7 @@ import {
   sessionSearchTerms,
   type SessionSearchResult,
 } from "@/lib/sessionSearch";
+import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 
 const maxVisibleResults = 50;
 const maxRecentResults = 8;
@@ -52,6 +53,7 @@ export function SessionSearchDialog({
   const resultListRef = useRef<HTMLDivElement | null>(null);
   const messageSearch = useSessionMessageSearch({ active: open, query, sessions, token });
   const normalizedQuery = messageSearch.normalizedQuery;
+  const modelDisplayNames = useModelDisplayNameStore(state => state.byKey);
 
   useEffect(() => {
     if (open) {
@@ -65,9 +67,9 @@ export function SessionSearchDialog({
     [messageSearch.matchTerms, normalizedQuery],
   );
   const results = useMemo(
-    () => buildSessionSearchResults(sessions, projects, messageSearch.messages, normalizedQuery)
+    () => buildSessionSearchResults(sessions, projects, messageSearch.messages, normalizedQuery, modelDisplayNames)
       .slice(0, normalizedQuery ? maxVisibleResults : maxRecentResults),
-    [messageSearch.messages, normalizedQuery, projects, sessions],
+    [messageSearch.messages, normalizedQuery, modelDisplayNames, projects, sessions],
   );
 
   useEffect(() => {

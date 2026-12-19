@@ -4,6 +4,8 @@ export default {
   "live.settings": "Réglages des appels",
   "live.profile": "Profil Google",
   "live.model": "Modèle vocal",
+  "live.thinkingLevel": "Niveau de réflexion",
+  "live.fast": "Rapide",
   "live.start": "Appeler",
   "live.privacy": "Google reçoit l’audio de l’appel, les échanges récents, les préférences, les tâches, les résultats des recherches et les images à analyser à votre demande. Puddy conserve la transcription et le résumé dans le chat sans enregistrer l’audio. Les appels et les essais peuvent entraîner des frais d’API.",
   "live.voice": "Voix",

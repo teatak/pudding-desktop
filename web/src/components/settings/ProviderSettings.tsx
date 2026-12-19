@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Plus, Trash } from "@/components/icons";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/lib/notifications";
 
 import { APIError, deleteProvider, listProviders, type ProviderProfile } from "@/api/client";
@@ -42,6 +42,7 @@ import {
   providerProtocolDisplayName,
   type ProviderPreset,
 } from "@/provider/presets";
+import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 
 import { SETTINGS_CONTENT_CLASS, SettingsSection } from "./shared";
 
@@ -68,6 +69,9 @@ export function ProviderSettings({
     queryFn: () => listProviders(token),
     enabled: Boolean(token),
   });
+  useEffect(() => {
+    if (providersQuery.data) useModelDisplayNameStore.getState().rememberProfiles(providersQuery.data.providers);
+  }, [providersQuery.data]);
   const deleteMutation = useMutation({
     retry: false,
     mutationFn: (id: string) => deleteProvider(token, id),

@@ -538,6 +538,7 @@ async function macCallFixture(t: import("node:test").TestContext) {
     vadInstalled: true, vadRunning: false, installs: 0, cancels: 0 };
   const starts: any[] = [];
   const previews: any[] = [];
+  let emitState: (patch: Record<string, unknown>) => void;
   t.mock.method(globalThis, "fetch", async (url, init) => {
     if (String(url) === `/sessions/${sessionID}/assistant-tasks`) return Response.json({ tasks: [] });
     if (String(url).endsWith("/audio/bindings")) {
@@ -574,8 +575,11 @@ async function macCallFixture(t: import("node:test").TestContext) {
     if (api.failConnect) return Response.json({ error: "live_credentials" }, { status: 400 });
     return new Response(new ReadableStream({
       start(stream) {
-        const data = new TextEncoder().encode(JSON.stringify({ id: "call", phase: "connected", muted: false, speaking: false,
-          level: 0, user: "你好", answer: "", receipt: "", seconds: 0 }) + "\n");
+        const initial = { id: "call-" + starts.length, phase: "connected", muted: false, speaking: false,
+          level: 0, user: "你好", answer: "", receipt: "", seconds: 0 };
+        const encode = (patch: Record<string, unknown>) => new TextEncoder().encode(JSON.stringify({ ...initial, ...patch }) + "\n");
+        emitState = patch => stream.enqueue(encode(patch));
+        const data = encode({});
         stream.enqueue(data.slice(0, data.indexOf(228) + 1));
         stream.enqueue(data.slice(data.indexOf(228) + 1));
         init.signal.addEventListener("abort", () => stream.close());
@@ -601,8 +605,62 @@ async function macCallFixture(t: import("node:test").TestContext) {
     (window as any).puddingElectronDesktop = oldBridge;
   });
   return { api, render, button, click, permissions: () => permissions, sessionID, starts, previews, useAssistantLive, closeAssistantCall,
-    saveCallOptions, closeSettings, useSettingsDialogStore };
+    saveCallOptions, closeSettings, useSettingsDialogStore,
+    update: (patch: Record<string, unknown>) => act(async () => { emitState(patch); await tick(); }) };
 }
+
+test("Live keeps captures for just this call and prioritizes only outstanding work", async t => {
+  const { render, button, click, sessionID, saveCallOptions, useAssistantLive, update, closeAssistantCall } = await macCallFixture(t);
+  saveCallOptions(sessionID, { profileID: "official", model: "gemini-4-live", voice: "Bodi" });
+  await render(desktopCapabilities);
+  await click("live.call");
+  await waitFor(() => useAssistantLive.getState().call?.state.id === "call-1", "first call");
+  const status = () => document.querySelector('[role="status"]')?.textContent;
+  await update({ thinking: true });
+  assert.equal(status(), translate("transcript.thinking"));
+  await update({ thinking: true, speaking: true });
+  assert.equal(status(), translate("live.speaking"));
+  assert.ok(button("live.stop"));
+  await update({});
+  assert.equal(status(), translate("live.listening"));
+  const photo = { id: "photo", name: "photo.jpg", mime: "image/jpeg", url: "/photo.jpg", size: 100, attachmentKey: "photo" };
+  const screen = { id: "screen", name: "screen.png", mime: "image/png", url: "/screen.png", size: 120, attachmentKey: "screen" };
+  const preview = () => button("imageLightbox.title")?.querySelector("img");
+  assert.equal(preview(), undefined);
+  await update({ newCaptures: [photo] });
+  assert.equal(preview()?.alt, photo.name);
+  await update({ newCaptures: [screen] });
+  await update({ level: 0.2, turnIDs: ["earlier"] });
+  assert.equal(preview()?.alt, screen.name);
+  await click("imageLightbox.title");
+  await waitFor(() => !!button("imageLightbox.previous"), "open capture gallery");
+  await click("imageLightbox.previous");
+  assert.ok(document.querySelector('[role="dialog"]')?.textContent?.includes(photo.name));
+  await click("imageLightbox.close");
+  await waitFor(() => !button("imageLightbox.close"), "return to call after switching images");
+  const task = (id: string, status: string) => ({ id, sessionID, title: id, status });
+  const visible = () => Array.from(document.querySelectorAll("[data-assistant-task]"), el => el.getAttribute("data-assistant-task"));
+  await update({ activities: [task("draft", "running"), task("check", "approval_required"), task("next", "queued")] });
+  assert.deepEqual(visible(), ["check"]);
+  assert.equal(preview()?.alt, screen.name);
+  const more = [...document.querySelectorAll("button")].find(el =>
+    el.getAttribute("aria-label") === translate("session.showMore").replace("{count}", "2"));
+  assert.ok(more);
+  await act(async () => { more.click(); await tick(); });
+  assert.deepEqual(visible(), ["check", "draft", "next"]);
+  await update({ activities: [task("reply", "input_required")] });
+  assert.deepEqual(visible(), ["reply"]);
+  await act(async () => { document.querySelector<HTMLButtonElement>('[data-assistant-task="reply"] button')!.click(); await tick(); });
+  assert.equal(useAssistantLive.getState().compact, true);
+  await update({ turnIDs: ["earlier", "done"] });
+  assert.deepEqual(visible(), []);
+  assert.equal(preview()?.alt, screen.name);
+  await act(async () => { closeAssistantCall(); await tick(); });
+  await click("live.call");
+  await waitFor(() => useAssistantLive.getState().call?.state.id === "call-2", "second call");
+  assert.equal(preview(), undefined);
+  assert.deepEqual(visible(), []);
+});
 
 test("Mac calls wait for the Live detector download before asking for the mic, including one-click redial", async t => {
   const { api, render, button, click, permissions, sessionID, starts } = await macCallFixture(t);
@@ -631,8 +689,8 @@ test("Mac calls wait for the Live detector download before asking for the mic, i
   api.vadRunning = false;
   await waitFor(() => starts.length === 1, "resume call after installation");
   assert.equal(permissions(), 1);
-  assert.deepEqual(starts[0], { ...saved, sessionID, history: true, keepNotes: true });
-  assert.deepEqual(JSON.parse(window.localStorage.getItem("pudding.live." + sessionID)!), saved);
+  assert.deepEqual(starts[0], { ...saved, thinkingLevel: "medium", sessionID, history: true, keepNotes: true });
+  assert.deepEqual(JSON.parse(window.localStorage.getItem("pudding.live." + sessionID)!), { ...saved, thinkingLevel: "medium" });
 });
 
 test("Mac call waits for consent, remembers a separate voice model and never replaces an active recording silently", async t => {
@@ -642,12 +700,14 @@ test("Mac call waits for consent, remembers a separate voice model and never rep
   await render(desktopCapabilities);
   await click("live.call");
   await waitFor(() => !!button("live.start") && !button("live.start")!.disabled, "initial consent ready");
+  assert.equal(button("live.thinkingLevel")?.textContent, translate("provider.reasoningEffort.medium"));
   assert.equal(document.querySelector('[role="dialog"] [role="switch"]'), null);
   assert.equal(permissions(), 0);
   assert.equal(starts.length, 0);
   await click("live.start");
   await waitFor(() => useAssistantLive.getState().call?.state.user === "你好", "streamed UTF-8 captions");
   assert.equal(starts[0].model, "gemini-live-1");
+  assert.equal(starts[0].thinkingLevel, "medium");
   assert.equal(starts[0].keepNotes, true);
   assert.equal(starts[0].voice, "Achird");
   assert.equal(JSON.parse(window.localStorage.getItem("pudding.live." + sessionID)!).voice, "");
@@ -659,16 +719,22 @@ test("Mac call waits for consent, remembers a separate voice model and never rep
   api.inputOwner = "ordinary";
   await click("live.call");
   await waitFor(() => !!button("live.replace"), "recording takeover requires confirmation");
+  await click("live.thinkingLevel");
+  const levels = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  assert.deepEqual(levels.map(el => el.textContent), ["live.fast", "provider.reasoningEffort.low",
+    "provider.reasoningEffort.medium", "provider.reasoningEffort.high"].map(key => translate(key)));
+  await act(async () => { levels[3].click(); await tick(); });
   assert.equal(permissions(), 1);
   assert.equal(starts.length, 1);
   await click("live.replace");
   await waitFor(() => starts.length === 2, "second call connected");
-  assert.deepEqual(starts[1], { profileID: "official", model: "gemini-4-live", history: true, voice: "Bodi", keepNotes: true, sessionID, replaceOwner: "ordinary" });
+  assert.deepEqual(starts[1], { profileID: "official", model: "gemini-4-live", thinkingLevel: "high", history: true, voice: "Bodi", keepNotes: true, sessionID, replaceOwner: "ordinary" });
   await act(async () => { closeAssistantCall(); await tick(); });
   api.inputOwner = "";
   await click("live.call");
   await waitFor(() => starts.length === 3, "remembered settings allow one-click calling");
   assert.equal(starts[2].model, "gemini-4-live");
+  assert.equal(starts[2].thinkingLevel, "high");
   assert.equal(starts[2].voice, "Bodi");
   assert.equal(starts[2].history, true);
   assert.equal(starts[2].keepNotes, true);
@@ -690,6 +756,23 @@ test("Mac call explains the missing Google profile before a first session exists
   await waitFor(() => !!button("live.start") && !button("live.start")!.disabled, "new Google profile ready");
   assert.equal(permissions(), 0);
   assert.equal(starts.length, 0);
+});
+
+test("Mac call settings save fast thinking for the next call without starting the microphone", async t => {
+  const { render, click, button, permissions, starts, useAssistantLive } = await macCallFixture(t);
+  await render(desktopCapabilities);
+  await act(async () => { useAssistantLive.setState({ setup: { mode: "settings" } }); await tick(); });
+  await waitFor(() => !!button("live.thinkingLevel"), "call settings ready");
+  await click("live.thinkingLevel");
+  const fast = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === translate("live.fast"));
+  assert.ok(fast);
+  await act(async () => { fast.click(); await tick(); });
+  await click("common.save");
+  assert.equal(permissions(), 0);
+  assert.equal(starts.length, 0);
+  await click("live.call");
+  await waitFor(() => starts.length === 1, "dial saved preferences");
+  assert.equal(starts[0].thinkingLevel, "minimal");
 });
 
 test("Mac voice picker combines gender, use case and text search before dialing", async t => {
@@ -798,6 +881,7 @@ test("Mac call distinguishes a locked credential store from a rejected Google ke
   await waitFor(() => !!button("live.preview"), "voices available");
   await click("live.preview");
   assert.equal(previews[0].voice, "Bodi");
+  assert.equal("thinkingLevel" in previews[0], false);
   await waitFor(() => !!button("live.configure"), "key settings offered");
   assert.ok(document.querySelector('[role="alert"]')?.textContent?.includes(translate("live.live_credentials")));
   assert.equal(permissions(), 0);
@@ -807,7 +891,7 @@ test("Mac call distinguishes a locked credential store from a rejected Google ke
 test("Mac call retries the attempted model without replacing saved preferences on failure", async t => {
   const { api, render, button, click, sessionID, starts, saveCallOptions } = await macCallFixture(t);
   const { liveModels } = await server.ssrLoadModule("/src/api/assistantLive.ts");
-  const previous = { profileID: "official", model: "gemini-4-live", voice: "Bodi" };
+  const previous = { profileID: "official", model: "gemini-4-live", voice: "Bodi", thinkingLevel: "low" };
   saveCallOptions(sessionID, previous);
   api.inputOwner = "ordinary";
   api.failConnect = true;

@@ -20,6 +20,7 @@ import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/i18n";
 import { pathBasename } from "@/lib/displayPath";
 import { formatModelLabel } from "@/lib/model";
+import { useModelDisplayName } from "@/state/modelDisplayNameStore";
 import { useAgentProfiles } from "@/hooks/useAgentProfiles";
 import { antigravityProfileID, codexProfileID, isStandardACP } from "@/lib/modelCatalog";
 import { cn } from "@/lib/utils";
@@ -76,9 +77,10 @@ export function SessionApprovalPicker({ session, token, onSaved }: { session: Se
     onApprovalModelChange={approvalModel => save.mutate({ approvalModel })} />;
 }
 
-function AutoApprovalSettings({ token, value, conversationModel, onChange, busy, children }: {
+function AutoApprovalSettings({ token, value, provider, conversationModel, onChange, busy, children }: {
   token: string;
   value?: ApprovalModel;
+  provider?: string;
   conversationModel?: string;
   onChange: (model: ApprovalModel) => void;
   busy: boolean;
@@ -98,6 +100,7 @@ function AutoApprovalSettings({ token, value, conversationModel, onChange, busy,
     timer.current = window.setTimeout(() => setOpenedBy(null), 220);
   };
   const follow = t("composer.followConversationModel");
+  const displayName = useModelDisplayName(provider, conversationModel);
   return (
     <Popover open={openedBy !== null} onOpenChange={open => setOpenedBy(open ? "action" : null)}>
       <div className="group/auto relative" data-open={openedBy ? "" : undefined}
@@ -151,7 +154,7 @@ function AutoApprovalSettings({ token, value, conversationModel, onChange, busy,
         {value?.enabled && <ModelCatalogMenu token={token} disabled={busy}
           selected={value.provider && value.model ? { provider: value.provider, model: value.model } : undefined}
           defaultLabel={follow}
-          defaultDetail={conversationModel ? formatModelLabel(conversationModel) : undefined}
+          defaultDetail={conversationModel ? formatModelLabel(conversationModel, displayName) : undefined}
           clearLabel={follow}
           onClear={() => onChange({ enabled: true })}
           onSelect={({ provider, model }) => {
@@ -270,7 +273,7 @@ export function ApprovalModePicker({
               </button>
             );
             return mode === "auto" ? (
-              <AutoApprovalSettings key={mode} token={token} value={approvalModel} conversationModel={model} busy={busy} onChange={onApprovalModelChange}>
+              <AutoApprovalSettings key={mode} token={token} value={approvalModel} provider={provider} conversationModel={model} busy={busy} onChange={onApprovalModelChange}>
                 {button}
               </AutoApprovalSettings>
             ) : button;

@@ -10,8 +10,23 @@ import { useI18n } from "@/i18n";
 import { formatModelLabel } from "@/lib/model";
 import { antigravityProfileID, codexProfileID, type ModelCatalogProfile } from "@/lib/modelCatalog";
 import { providerBrandForModel } from "@/provider/presets";
+import { useModelDisplayName } from "@/state/modelDisplayNameStore";
 
-export type CatalogModelChoice = { provider: string; model: string; label: string };
+export type CatalogModelChoice = {
+  provider: string;
+  model: string;
+  providerLabel?: string;
+  label?: string; // Older Git preferences stored "provider · model" together.
+};
+
+export function useCatalogChoiceLabels(choice?: CatalogModelChoice, profile?: ModelCatalogProfile) {
+  const entry = profile?.models.find(model => model.id === choice?.model);
+  const displayName = useModelDisplayName(choice?.provider, choice?.model, entry);
+  if (!choice) return undefined;
+  const provider = profile?.displayName || choice.providerLabel || choice.label?.split(" · ")[0] || choice.provider;
+  const model = formatModelLabel(choice.model, displayName);
+  return { provider, model, full: [provider, model].join(" · ") };
+}
 
 function profileBrandKey(profile?: ModelCatalogProfile) {
   if (profile?.id === codexProfileID) return "codex";
@@ -25,7 +40,7 @@ function modelBrandKey(id: string, displayName: string | undefined, profile?: Mo
 
 export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabel, defaultLabel, defaultDetail, disabled, autoFocusSearch }: {
   token: string;
-  selected?: { provider: string; model: string; label?: string };
+  selected?: CatalogModelChoice;
   onSelect: (choice: CatalogModelChoice) => void;
   onClear: () => void;
   clearLabel: string;
@@ -38,12 +53,8 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
   const catalog = useModelCatalog(token, true, true);
   const selectedProfile = catalog.profiles.find(profile => profile.id === selected?.provider);
   const selectedModel = selectedProfile?.models.find(model => model.id === selected?.model);
-  const selectedModelLabel = selected
-    ? formatModelLabel(selectedModel?.id || selected.model, selectedModel?.displayName)
-    : "";
-  const label = selected ? selected.label || [selectedProfile?.displayName || selected.provider,
-    selectedModelLabel].join(" · ") : defaultLabel;
-  const [providerLabel, ...modelParts] = label?.split(" · ") ?? [];
+  const labels = useCatalogChoiceLabels(selected, selectedProfile);
+  const label = labels?.full ?? defaultLabel;
   const profiles = catalog.profiles
     .map(profile => ({ ...profile, models: profile.models.filter(model => !model.configuration?.unavailable) }))
     .filter(profile => profile.models.length > 0);
@@ -76,10 +87,10 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
               <Check className="size-3.5 shrink-0 text-foreground" />
             )}
             <span className="min-w-0 flex-1 truncate leading-5 font-medium text-foreground" title={label}>
-              {modelParts.length ? modelParts.join(" · ") : label}
+              {labels?.model ?? label}
             </span>
-            {modelParts.length > 0 ? (
-              <span className="max-w-[6rem] shrink-0 truncate text-[11px] text-muted-foreground">{providerLabel}</span>
+            {labels ? (
+              <span className="max-w-[6rem] shrink-0 truncate text-[11px] text-muted-foreground">{labels.provider}</span>
             ) : defaultDetail ? (
               <span className="max-w-[8rem] shrink-0 truncate text-[11px] text-muted-foreground" title={defaultDetail}>
                 {defaultDetail}
@@ -123,7 +134,7 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
                   <CommandItem key={model.id} aria-label={formatted} disabled={disabled} className="h-8 gap-2 rounded-md px-2 py-1 text-xs" value={JSON.stringify([profile.id, model.id])}
                     data-checked={selected?.provider === profile.id && selected.model === model.id}
                     onSelect={() => onSelect({
-                      provider: profile.id, model: model.id, label: [profile.displayName, formatted].join(" · "),
+                      provider: profile.id, model: model.id, providerLabel: profile.displayName,
                     })}>
                     <BrandIcon className="size-3.5 shrink-0" name={modelBrandKey(model.id, model.displayName, profile)} variant="mark" />
                     <span className="min-w-0 flex-1 truncate">{formatted}</span>

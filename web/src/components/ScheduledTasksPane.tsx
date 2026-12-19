@@ -2,6 +2,7 @@ import { SectionDialogContent as DialogContent } from "@/components/SectionDialo
 import { SectionEmptyState, SectionLoadingState } from "@/components/SectionState";
 import { StatusBadge } from "@/components/StatusBadge";
 import { newClientID } from "@/lib/id";
+import { formatModelLabel } from "@/lib/model";
 import { useModelCatalog } from "@/hooks/useModelCatalog";
 import { useQueuedInputRevealStore } from "@/state/queuedInputRevealStore";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +11,7 @@ import { AppPopoverContent } from "@/components/AppPopover";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useNavigate } from "@tanstack/react-router";
 import { useAppSearch } from "@/hooks/useAppSearch";
-import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -508,7 +509,7 @@ function ScheduledTaskToday({ token, tasks, onOpenTask }: { token: string; tasks
 }
 
 // 主区：选中任务显示详情；未选中时是首页：展示今日时间轴、全部任务（含搜索与状态切换）、最近动态和新建模板。
-export function ScheduledTasksPane({ token }: { token: string }) {
+export function ScheduledTasksPane({ token, toolbarActions }: { token: string; toolbarActions?: ReactNode }) {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const routeSearch = useAppSearch();
@@ -560,7 +561,7 @@ export function ScheduledTasksPane({ token }: { token: string }) {
   const openTask = (id: string) => void navigate({ to: "/", search: { view: "tasks", task: id } });
   return (
     <section className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col bg-background">
-      <PageHeader />
+      <PageHeader actions={toolbarActions} />
       {query.isLoading ? (
         <SectionPage><SectionLoadingState /></SectionPage>
       ) : query.isError ? (
@@ -1330,7 +1331,7 @@ function TaskForm({
                         value={JSON.stringify([profile.id, model.id])}
                       >
                         {profile.displayName || profile.id} ·{" "}
-                        {model.displayName || model.id}
+                        {formatModelLabel(model.id, model.displayName)}
                       </SelectItem>
                     )),
                   )}

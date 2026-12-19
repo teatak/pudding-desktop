@@ -11,6 +11,7 @@ for (const name of ["window", "self", "document", "navigator", "localStorage", "
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
 const { createRoot } = await import("react-dom/client");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const server = await createTestViteServer();
@@ -27,12 +28,19 @@ const profile = { id: "fixture", displayName: "Fixture provider", brand: "openro
 
 test("Agent presets probe without saving, then allow disabling and deleting the exact configured CLI", async (t) => {
   const { AgentSettings } = await server.ssrLoadModule("/src/components/settings/AgentSettings.tsx");
+  const { useModelDisplayNameStore, resolveModelDisplayName } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
+  const { byKey } = useModelDisplayNameStore.getState();
+  t.after(() => {
+    useModelDisplayNameStore.setState({ byKey });
+    localStorage.removeItem("pudding.modelDisplayNames");
+  });
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
   const id = "local_agent:qoder-cn";
+  const modelName = () => resolveModelDisplayName(useModelDisplayNameStore.getState().byKey, id, "auto");
   t.after(() => writeACPCatalogCache(id));
   const input = { command: "qoderclicn", args: ["--acp"], displayName: "Qoder CN", enabled: true, env: { QODER_MCP_LAZY: "1" } };
   const catalog = { status: "ready", models: [{ id: "auto", displayName: "Auto", reasoningOptions: [], defaultReasoning: "", canPlan: true, canExecute: true }],
@@ -107,8 +115,10 @@ test("Agent presets probe without saving, then allow disabling and deleting the 
   assert.deepEqual(Array.from(document.querySelectorAll("[data-agent-capability]"), node => node.getAttribute("data-agent-capability")),
     ["text", "image", "embeddedContext", "plan", "execute", "resume"]);
   assert.deepEqual(agents, []);
+  assert.equal(modelName(), undefined, "probing an unsaved agent does not publish names");
   await click('[data-agent-action="save"]');
   assert.deepEqual(agents, [{ ...input, id }]);
+  assert.equal(modelName(), catalog.models[0].displayName);
   assert.deepEqual(client.getQueryData(queryKeys.acpCatalog(id)), catalog);
   assert.deepEqual(readACPCatalogCache(id).catalog, catalog);
   const preset = (command: string) => document.querySelector<HTMLButtonElement>(`[data-agent-preset="${command}"]`)!;
@@ -378,7 +388,7 @@ test("ACP model changes save immediately and discover effort options independent
   const catalog = (currentModelId: string) => ({
     status: "ready", currentModelId, image: true, audio: false, embeddedContext: true,
     models: ["auto", "dfmodel", "fast", "offline"].map(id => ({
-      id, displayName: id, canPlan: true, canExecute: true, canSteer: true,
+      id, displayName: id === "fast" ? "MiniMax-M4" : id, canPlan: true, canExecute: true, canSteer: true,
       defaultReasoning: ["dfmodel", "offline"].includes(id) && currentModelId === id ? "high" : "",
       reasoningOptions: ["dfmodel", "offline"].includes(id) && currentModelId === id ? levels.map(value => ({ value, name: value.toUpperCase() })) : [],
     })),
@@ -440,6 +450,8 @@ test("ACP model changes save immediately and discover effort options independent
   };
   await open();
   assert.deepEqual(requests, []);
+  assert.ok(option("fast").querySelector('[data-brand-icon="minimax"] svg'));
+  assert.ok(option("auto").querySelector('[data-brand-icon="qoder-cn"] svg'));
   await pick("dfmodel");
   assert.deepEqual(changes, ["dfmodel:"]);
   assert.deepEqual(requests, ["dfmodel"]);
@@ -1240,6 +1252,22 @@ test("Codex handles text-only rename and clear locally through Enter and the sen
   assert.deepEqual(patches, ["Keyboard review", "Button review"].map(title => ({ path: `/sessions/${session.id}`, body: { title } })));
 });
 
+test("following the conversation in a new draft shows the selected model before a session exists", async t => {
+  const { client, container, projects } = await setupVoiceDraft(t);
+  const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
+  t.after(() => useModelDisplayNameStore.getState().rememberProfiles([profile]));
+  await act(async () => {
+    client.setQueryData(["providers"], { providers: [{ ...profile, models: [{ id: "fixture-model", displayName: "Draft reviewer" }] }] });
+    await tick();
+  });
+  await act(() => container.querySelector<HTMLButtonElement>(`button[aria-label^="${translate("composer.projectApproval")}:"]`)!.click());
+  const approval = translate("composer.aiApproval");
+  await act(() => document.querySelector<HTMLButtonElement>(`button[aria-haspopup="dialog"][aria-label="${approval}"]`)!.click());
+  await act(() => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${approval}"]`)!.click());
+  assert.ok(document.body.textContent?.includes(translate("composer.followConversationModel") + "Draft reviewer"));
+  assert.deepEqual(projects, []);
+});
+
 test("a voice draft locks approvals during setup and model choices until its microphone session stops", async (t) => {
   const creation = Promise.withResolvers<void>();
   const { container, picker, microphone, runtime, audio, changes, deleted, projects, patches, approvalModes } = await setupVoiceDraft(t, { waitForCreation: creation.promise });
@@ -1510,6 +1538,23 @@ async function setup(picker = false, locale = "en", onHeaderChange?: (header: Ed
     cleanup: async () => { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = originalFetch; toast.dismiss(); },
   };
 }
+
+test("provider settings publish renames and cleared aliases even when no picker is open", async () => {
+  const { useModelDisplayNameStore, resolveModelDisplayName } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
+  const ui = await setup();
+  const model = profile.models[0].id;
+  const name = () => resolveModelDisplayName(useModelDisplayNameStore.getState().byKey, profile.id, model);
+  const refresh = (displayName?: string) => act(async () => {
+    ui.client.setQueryData(["providers"], { providers: [{ ...profile, models: [{ id: model, displayName }] }] });
+    await tick();
+  });
+  try {
+    await refresh("Work: Gemini Neon");
+    assert.equal(name(), "Work: Gemini Neon");
+    await refresh();
+    assert.equal(name(), undefined);
+  } finally { await ui.cleanup(); }
+});
 
 test("the settings header settles after opening a provider and keeps the current unsaved-back action", async () => {
   const headers: (EditorHeader | null)[] = [];

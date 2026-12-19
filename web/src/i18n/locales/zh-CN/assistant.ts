@@ -4,6 +4,8 @@ export default {
   "live.settings": "通话设置",
   "live.profile": "Google 配置",
   "live.model": "语音模型",
+  "live.thinkingLevel": "思考强度",
+  "live.fast": "快速",
   "live.start": "开始通话",
   "live.privacy": "Google 会收到通话音频、近期对话、偏好、任务和查询结果，以及你请小布查看的图片。聊天里会保留字幕和摘要，不保存通话录音。通话和试听可能产生 API 费用。",
   "live.voice": "声音",

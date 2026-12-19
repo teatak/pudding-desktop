@@ -12,7 +12,7 @@ import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
 import { formatModelLabel } from "@/lib/model";
 import { cn } from "@/lib/utils";
-import { resolveModelDisplayName, useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
+import { useModelDisplayName } from "@/state/modelDisplayNameStore";
 
 type ContextUsageRingProps = {
   token: string;
@@ -245,7 +245,7 @@ function UsageSection({ label, modelName, notReportedLabel, tokens, turnTotal }:
 function RoleUsageSection({ turnTotal, usage }: { turnTotal: number | null; usage: RoleUsage }) {
   const { locale, t } = useI18n();
   const { role, model, tokens } = usage;
-  const displayName = useModelDisplayNameStore(state => resolveModelDisplayName(state.byKey, usage.provider, model));
+  const displayName = useModelDisplayName(usage.provider, model);
   if (role === "other") {
     if (!tokens) return null;
     const input = inputTokens(tokens);

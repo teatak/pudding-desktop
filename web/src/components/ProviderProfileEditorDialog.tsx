@@ -33,7 +33,6 @@ import {
   type ProviderModel,
   type ProviderProfile,
 } from "@/api/client";
-import type { ProviderModelCandidate } from "@/contracts/api";
 import { queryKeys } from "@/api/queryKeys";
 import { DialogSelectContent } from "@/components/DialogSelectContent";
 import { Spinner } from "@/components/Spinner";
@@ -82,13 +81,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useI18n } from "@/i18n";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { shouldKeepDialogOpenForSelectDismiss } from "@/lib/layerGuards";
+import { filterModelCandidates, formatModelLabel } from "@/lib/model";
 import { STANDARD_REASONING_EFFORT_OPTIONS } from "@/lib/reasoningEffort";
 import { cn } from "@/lib/utils";
 import {
   generateProviderProfileID,
   mergeProviderModelCandidate,
   normalizeProviderModelCandidates,
-  providerModelDisplayName,
   providerModelDiscoveryForVariant,
   providerProtocolDisplayName,
   providerPresetForBrand,
@@ -201,7 +200,7 @@ function ProviderProfileEditor({
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const [candidatesFailed, setCandidatesFailed] = useState(false);
   const [candidatePopoverOpen, setCandidatePopoverOpen] = useState(false);
-  const [candidates, setCandidates] = useState<ProviderModelCandidate[]>([]);
+  const [candidates, setCandidates] = useState<ProviderModel[]>([]);
   const [selectedCandidateIDs, setSelectedCandidateIDs] = useState<string[]>([]);
   const [candidateFilter, setCandidateFilter] = useState("");
   const modelProbeRequest = useRef(0);
@@ -252,15 +251,7 @@ function ProviderProfileEditor({
   );
   const supportsModelDiscovery = providerSupportsModelDiscovery(activeVariant);
   const presetGroups = useMemo(() => (preset ? providerPresetGroups(preset) : []), [preset]);
-  const filteredCandidates = useMemo(() => {
-    const query = candidateFilter.trim().toLowerCase();
-    if (!query) {
-      return candidates;
-    }
-    return candidates.filter(({ id, displayName }) =>
-      id.toLowerCase().includes(query) || (displayName || providerModelDisplayName(id)).toLowerCase().includes(query),
-    );
-  }, [candidateFilter, candidates]);
+  const filteredCandidates = useMemo(() => filterModelCandidates(candidates, candidateFilter), [candidateFilter, candidates]);
   const providerProtocolOptions = useMemo(() => {
     const presetProtocols = preset ? providerPresetProtocolsForGroup(preset, providerGroup) : [];
     return presetProtocols.length > 0 ? presetProtocols : PROVIDER_PROTOCOL_OPTIONS;
@@ -409,7 +400,7 @@ function ProviderProfileEditor({
       const { models } = response;
       const existing = new Set(form.getValues("models").map((model) => model.id.trim()).filter(Boolean));
       const nextCandidates = normalizeProviderModelCandidates(models).filter(({ id }) => !existing.has(id));
-      setCandidates(nextCandidates);
+      setCandidates(nextCandidates.map(candidate => mergeProviderModelCandidate(candidate, activeVariant, values.protocol)));
       setSelectedCandidateIDs([]);
       setCandidateFilter("");
     } catch {
@@ -438,7 +429,6 @@ function ProviderProfileEditor({
       return;
     }
     const values = form.getValues();
-    const variant = providerPresetVariantForSelection(preset, values.group, values.protocol);
     const existing = new Set(values.models.map((model) => model.id.trim()).filter(Boolean));
     const selected = candidates.filter(({ id }) => selectedCandidateIDs.includes(id) && !existing.has(id));
     if (selected.length === 0) {
@@ -447,7 +437,7 @@ function ProviderProfileEditor({
     }
     const nextModels = [
       ...values.models,
-      ...selected.map((candidate) => modelToForm(mergeProviderModelCandidate(candidate, variant, values.protocol), values.protocol)),
+      ...selected.map((candidate) => modelToForm(candidate, values.protocol)),
     ];
     commitModels(nextModels, () => {
       setPendingRevealModelID(selected[0].id.trim());
@@ -739,7 +729,7 @@ function ProviderProfileEditor({
                                     onCheckedChange={(checked) => toggleCandidate(id, checked)}
                                   />
                                   <span className="grid min-w-0 gap-0.5">
-                                    <span className="truncate">{displayName || providerModelDisplayName(id)}</span>
+                                    <span className="truncate">{formatModelLabel(id, displayName)}</span>
                                     <span className="truncate font-mono text-xs text-muted-foreground">{id}</span>
                                   </span>
                                 </label>
@@ -998,7 +988,7 @@ function SortableModelRow({
   onRemove: () => void;
 }) {
   const { t } = useI18n();
-  const displayName = model.displayName?.trim() || providerModelDisplayName(model.id) || t("provider.unnamedModel");
+  const displayName = formatModelLabel(model.id, model.displayName) || t("provider.unnamedModel");
   const { attributes, isDragging, listeners, setNodeRef, transform, transition } = useSortable({
     id: sortableID,
     disabled: sortableDisabled,
@@ -1181,7 +1171,7 @@ function ModelDetailsDialog({
               </PlainField>
               <PlainField hint={t("provider.modelNameAutoHint")} label={t("provider.modelName")}>
                 <Input
-                  placeholder={modelID.trim() ? providerModelDisplayName(modelID) : undefined}
+                  placeholder={modelID.trim() ? formatModelLabel(modelID) : undefined}
                   {...modelForm.register("displayName")}
                 />
               </PlainField>

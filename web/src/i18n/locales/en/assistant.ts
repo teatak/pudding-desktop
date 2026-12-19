@@ -4,6 +4,8 @@ export default {
   "live.settings": "Call settings",
   "live.profile": "Google profile",
   "live.model": "Voice model",
+  "live.thinkingLevel": "Thinking level",
+  "live.fast": "Fast",
   "live.start": "Start call",
   "live.privacy": "Google receives call audio, recent chats, preferences, tasks, lookup results and images you ask Puddy to inspect. Puddy saves the transcript and summary in chat and keeps no call recordings. Calls and previews may incur API fees.",
   "live.voice": "Voice",

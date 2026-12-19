@@ -17,6 +17,7 @@ import {
 } from "./widgetRunClient";
 import { createElement, useLayoutEffect, useRef, useState } from "react";
 import { desktopBridge, openExternalURL } from "@/lib/desktopBridge";
+import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 import { toast } from "@/lib/notifications";
 import { isClipboardWriteRefusal, widgetActionFailure } from "./widgetError";
 import { WidgetErrorPanel } from "./WidgetErrorPanel";
@@ -181,7 +182,10 @@ export function WidgetGuest({
     };
 
     let queueNotifications = false;
+    let unsubscribeModelNames: (() => void) | undefined;
     const disconnect = () => {
+      unsubscribeModelNames?.();
+      unsubscribeModelNames = undefined;
       if (permissionGuestID !== undefined) {
         void permissions?.unregister(permissionGuestID).catch(error => errorHandler.current?.(String(error)));
         permissionGuestID = undefined;
@@ -223,9 +227,10 @@ export function WidgetGuest({
         return false;
       }
     };
-    const unsubscribeClients = desktopBridge()?.widgetMCP?.onClientsChanged(() => {
+    const notifyCandidatesChanged = () => {
       send({ type: "interactionCandidatesChanged" });
-    });
+    };
+    const unsubscribeClients = desktopBridge()?.widgetMCP?.onClientsChanged(notifyCandidatesChanged);
     sendLocale.current = () => send({ type: "locale", locale: currentLocale.current });
     sendVisibility.current = (next) => {
       if (permissionGuestID !== undefined)
@@ -536,6 +541,8 @@ export function WidgetGuest({
         return runRef.current ? publicWidgetRun(runRef.current) : null;
       }
       if (message.method === "interactionCandidates") {
+        // An Agent catalog can finish loading after the first player list.
+        unsubscribeModelNames ??= useModelDisplayNameStore.subscribe(notifyCandidatesChanged);
         const candidates = widgetSessionCandidates.parse(
           await handler.current({ ...message, signal, targetID }),
         );

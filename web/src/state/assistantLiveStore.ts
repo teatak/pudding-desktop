@@ -30,6 +30,10 @@ export function saveCallOptions(sessionID: string, options: CallOptions) {
   localStorage.setItem(key(sessionID), JSON.stringify(options));
 }
 
+export function liveThinkingKey(level: CallOptions["thinkingLevel"]) {
+  return level === "minimal" ? "live.fast" : `provider.reasoningEffort.${level}`;
+}
+
 export function liveErrorKey(code?: string, fallback = "live.live_connection") {
   if (code === "credential_storage_unavailable") return "plugins.credentialStorageUnavailable";
   if (code && ["live_permission", "live_device", "live_vad", "live_busy", "live_quota", "live_record", "live_credentials", "live_protocol"].includes(code)) {

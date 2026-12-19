@@ -1019,6 +1019,21 @@ test("tool approval details preserve the review and user override in live and sa
     const [allowed] = await show(saved({ source: "model", status: "approved", review: { ...review, decision: "allow" } }));
     assert.ok(allowed.getAttribute("aria-description")?.includes(t("modelApproved")));
     await checkDetails(allowed, [t("modelApproved")]);
+    const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
+    const { byKey } = useModelDisplayNameStore.getState();
+    try {
+      await act(() => useModelDisplayNameStore.setState({ byKey: { "local_agent:custom:reviewer": "Review Agent" } }));
+      await act(async () => allowed.click());
+      const label = document.querySelector(`[role="dialog"] [title="${review.model}"]`);
+      assert.equal(label?.textContent, "Review Agent");
+      await act(() => useModelDisplayNameStore.setState({ byKey: {
+        "local_agent:custom:reviewer": "Review Agent", "other:reviewer": "Other reviewer",
+      } }));
+      assert.equal(label?.textContent, formatModelLabel(review.model));
+      await act(async () => allowed.click());
+    } finally {
+      await act(() => useModelDisplayNameStore.setState({ byKey }));
+    }
     const [manual] = await show(saved({ source: "user", status: "approved" }));
     assert.equal(manual.getAttribute("aria-description"), t("approved"));
     const [denied] = await show(saved({ source: "user", status: "denied" }));

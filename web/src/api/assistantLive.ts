@@ -1,10 +1,26 @@
 import { z } from "zod";
+import { attachment, type Attachment } from "@/contracts/api";
 import { fetchAPI, request } from "./client";
 
 export const liveModels = { "gemini-live-1": "Gemini Live 1", "gemini-4-live": "Gemini 4 Live" } as const;
-export const callOptions = z.object({ model: z.enum(["gemini-live-1", "gemini-4-live"]), profileID: z.string().min(1), voice: z.string() });
+export const liveThinkingLevels = ["minimal", "low", "medium", "high"] as const;
+export const defaultLiveThinking = "medium";
+export const callOptions = z.object({
+  model: z.enum(["gemini-live-1", "gemini-4-live"]),
+  profileID: z.string().min(1),
+  voice: z.string(),
+  thinkingLevel: z.enum(liveThinkingLevels).default(defaultLiveThinking),
+});
 export type CallOptions = z.infer<typeof callOptions>;
 export type CallAction = "mute" | "unmute" | "interrupt" | "end";
+
+const liveActivity = z.object({
+  id: z.string(),
+  sessionID: z.string(),
+  title: z.string(),
+  status: z.enum(["queued", "running", "approval_required", "input_required"]),
+});
+export type LiveActivity = z.infer<typeof liveActivity>;
 
 const liveState = z.object({
   id: z.string(),
@@ -13,19 +29,22 @@ const liveState = z.object({
   muted: z.boolean(),
   deviceChanged: z.boolean().optional(),
   speaking: z.boolean(),
+  thinking: z.boolean().optional(),
   level: z.number(),
   user: z.string(),
   answer: z.string(),
   receipt: z.string(),
   turnIDs: z.array(z.string()).optional(),
+  activities: z.array(liveActivity).optional(),
+  newCaptures: z.array(attachment).optional(),
   error: z.string().optional(),
 });
-export type LiveState = z.infer<typeof liveState>;
+export type LiveState = Omit<z.infer<typeof liveState>, "newCaptures"> & { captures?: Attachment[] };
 
 const voiceGroup = z.object({ id: z.string(), names: z.array(z.string()) });
 export type VoiceGroup = z.infer<typeof voiceGroup>;
 
-type VoicePreviewOptions = CallOptions & { language: string };
+type VoicePreviewOptions = Omit<CallOptions, "thinkingLevel"> & { language: string };
 
 export function voicePreviewKey({ profileID, model, voice, language }: VoicePreviewOptions) {
   return JSON.stringify([profileID, model, voice, language]);
@@ -83,6 +102,8 @@ export async function streamLive(token: string, input: CallOptions & { sessionID
   if (!response.body) throw new Error("live_connection");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let tail = "";
+  // Captures are incremental for this call. Activities are a full snapshot.
+  let captures: Attachment[] = [];
   try {
     for (;;) {
       const chunk = await reader.read();
@@ -90,8 +111,9 @@ export async function streamLive(token: string, input: CallOptions & { sessionID
       const lines = (tail + chunk.value).split("\n");
       tail = lines.pop()!;
       for (const line of lines) {
-        const state = liveState.parse(JSON.parse(line));
-        onState(state);
+        const { newCaptures, ...state } = liveState.parse(JSON.parse(line));
+        if (newCaptures?.length) captures = [...captures, ...newCaptures];
+        onState({ ...state, captures });
         if (state.phase === "ended" || state.phase === "failed") return;
       }
     }

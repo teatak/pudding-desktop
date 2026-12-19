@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { DailyUsageStat } from "../src/api/client.ts";
+import { buildDisplayNameByModel } from "../src/state/modelDisplayNameStore.ts";
 import {
   aggregateUsageByModel,
-  buildDisplayNameByModel,
   buildModelChartData,
   filterDaysByModel,
   summarizeDailyUsage,
@@ -126,4 +126,16 @@ test("buildDisplayNameByModel extracts model id from provider:model and local_ag
   assert.equal(map.get("gemini-pro-orchestrator-neon"), "Orchestrator (Neon)");
   assert.equal(map.get("qwen3:8b"), "Qwen3 8B");
   assert.equal(map.get("mimo-v2.5"), "MiMo V2.5");
+});
+
+test("provider-less records only use a name if providers agree on it", () => {
+  const names = buildDisplayNameByModel({
+    "local_agent:qoder:auto": "Qoder Auto",
+    "local_agent:custom:auto": "Custom Auto",
+    "local_agent:third:auto": "Qoder Auto",
+    "local_agent:antigravity:gemini-4-neon": "Gemini Neon",
+    "local_agent:custom:gemini-4-neon": "Gemini Neon",
+  });
+  assert.equal(names.has("auto"), false);
+  assert.equal(names.get("gemini-4-neon"), "Gemini Neon");
 });

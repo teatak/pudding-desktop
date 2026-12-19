@@ -11,7 +11,7 @@ import {
   MessageCirclePlus,
   MessageSquareText,
 } from "@/components/icons";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AppTooltip, TruncatedTooltip } from "@/components/AppTooltip";
 
 import { listProjects, listSessions, type Project } from "@/api/client";
@@ -57,10 +57,12 @@ function sortProjectsByActivity(projects: Project[]) {
 // 主区：选中项目显示详情；首页共用版式与整页拖拽，空态提供创建入口，有项目时显示搜索、卡片与最近对话。
 export function ProjectsPane({
   token,
+  toolbarActions,
   onCreateProject,
   onOpenProjectDraft,
 }: {
   token: string;
+  toolbarActions?: ReactNode;
   onCreateProject: (rootDirs?: string[]) => void;
   onOpenProjectDraft: (projectID: string) => void;
 }) {
@@ -101,7 +103,7 @@ export function ProjectsPane({
 
   return (
     <main className="flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background">
-      <PageHeader />
+      <PageHeader actions={toolbarActions} />
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         {projectsQuery.isLoading ? (
           <SectionPage><SectionLoadingState /></SectionPage>

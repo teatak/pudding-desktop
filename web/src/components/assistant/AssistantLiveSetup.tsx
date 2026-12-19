@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AssistantLiveVoice } from "./AssistantLiveVoice";
 import { Phone } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { liveModels, liveProfiles, type CallOptions } from "@/api/assistantLive";
+import { defaultLiveThinking, liveModels, liveProfiles, liveThinkingLevels, type CallOptions } from "@/api/assistantLive";
 import type { AssistantAppearance } from "@/lib/assistantAppearance";
 import { appearanceVoice } from "@/lib/assistantLooks";
 import { APIError, getAudioBindings, getAudioRuntime } from "@/api/client";
@@ -17,7 +17,7 @@ import { useI18n } from "@/i18n";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { desktopBridge } from "@/lib/desktopBridge";
 import { openSettings, useSettingsDialogStore } from "@/state/settingsDialogStore";
-import { liveErrorKey, saveCallOptions, savedCallOptions, startAssistantCall, useAssistantLive } from "@/state/assistantLiveStore";
+import { liveErrorKey, liveThinkingKey, saveCallOptions, savedCallOptions, startAssistantCall, useAssistantLive } from "@/state/assistantLiveStore";
 
 export function useCanCall() {
   const capabilities = useClientCapabilities();
@@ -70,6 +70,7 @@ function CallSetup({ token, sessionID, direct, options, lookVoice }: {
   // Retry the choices made for this call without replacing saved preferences before connection.
   const [saved] = useState(() => options ?? (sessionID ? savedCallOptions(sessionID) : undefined));
   const [model, setModel] = useState<CallOptions["model"]>(saved?.model ?? "gemini-live-1");
+  const [thinkingLevel, setThinkingLevel] = useState<CallOptions["thinkingLevel"]>(saved?.thinkingLevel ?? defaultLiveThinking);
   const [voice, setVoice] = useState(saved?.voice ?? "");
   const effectiveVoice = voice || lookVoice;
   const [choice, setChoice] = useState(saved?.profileID ?? "");
@@ -135,6 +136,14 @@ function CallSetup({ token, sessionID, direct, options, lookVoice }: {
                 <AppSelectItem key={id} value={id}>{name}</AppSelectItem>)}</AppSelectContent>
             </Select>
           </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>{t("live.thinkingLevel")}</span>
+            <Select value={thinkingLevel} onValueChange={level => setThinkingLevel(level as CallOptions["thinkingLevel"])}>
+              <SelectTrigger aria-label={t("live.thinkingLevel")}><SelectValue /></SelectTrigger>
+              <AppSelectContent>{liveThinkingLevels.map(level =>
+                <AppSelectItem key={level} value={level}>{t(liveThinkingKey(level))}</AppSelectItem>)}</AppSelectContent>
+            </Select>
+          </div>
           <AssistantLiveVoice token={token} profileID={profileID ?? ""} model={model} groups={profilesQuery.data?.voices ?? []}
             voice={effectiveVoice} followAppearance={!voice} onChange={setVoice} />
           {saveError && <p role="alert">{t("live.saveError")}</p>}
@@ -146,7 +155,7 @@ function CallSetup({ token, sessionID, direct, options, lookVoice }: {
           !pending && needsSetup ? <Button onClick={() => { setAuto(false); openSettings("model"); }}>{t("live.configure")}</Button> :
           <Button disabled={pending || needsSetup || !profileID || auto} onClick={() => {
             if (!profileID || !sessionID) return;
-            const options = { profileID, model, voice };
+            const options = { profileID, model, voice, thinkingLevel };
             if (direct && !vad.data?.installed) setInstall({ options, replaceOwner });
             else if (direct) void startAssistantCall(token, sessionID, options, effectiveVoice, replaceOwner);
             else {

@@ -420,7 +420,7 @@ function PluginUninstallDialog({
   );
 }
 
-export function PluginsPane({ token }: { token: string }) {
+export function PluginsPane({ token, toolbarActions }: { token: string; toolbarActions?: ReactNode }) {
   const { locale, t } = useI18n();
   const capabilities = useClientCapabilities();
   const queryClient = useQueryClient();
@@ -675,7 +675,7 @@ export function PluginsPane({ token }: { token: string }) {
   const enableMutation = usePluginEnabledMutation(token);
   return (
     <main className="flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-background">
-      <PageHeader />
+      <PageHeader actions={toolbarActions} />
       <div className="min-h-0 flex-1 overflow-auto">
         <SectionPage className="grid gap-8">
           {pluginsQuery.isLoading || connectionsQuery.isLoading ? (

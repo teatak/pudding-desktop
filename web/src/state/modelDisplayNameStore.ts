@@ -16,15 +16,45 @@ export function modelDisplayNameKey(provider: string, model: string): string {
   return `${provider}:${model}`;
 }
 
+// Usage totals and tool reviews only carry a model ID. Never choose between
+// conflicting names based on the order in which providers happened to load.
+const namesByModel = new WeakMap<Record<string, string>, ReadonlyMap<string, string>>();
+
+export function buildDisplayNameByModel(byKey: Record<string, string>): ReadonlyMap<string, string> {
+  const cached = namesByModel.get(byKey);
+  if (cached) return cached;
+  const result = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  for (const [key, name] of Object.entries(byKey)) {
+    const separator = key.indexOf(":", key.startsWith("local_agent:") ? "local_agent:".length : 0);
+    if (separator < 0 || !name) continue;
+    const model = key.slice(separator + 1);
+    if (!model || ambiguous.has(model)) continue;
+    if (result.has(model) && result.get(model) !== name) {
+      result.delete(model);
+      ambiguous.add(model);
+    } else {
+      result.set(model, name);
+    }
+  }
+  namesByModel.set(byKey, result);
+  return result;
+}
+
 export function resolveModelDisplayName(
   byKey: Record<string, string>,
   provider: string | undefined,
   model: string,
+  entry?: { displayName?: string },
 ): string | undefined {
-  if (!provider || !model) {
-    return undefined;
-  }
-  return byKey[modelDisplayNameKey(provider, model)];
+  if (!model) return undefined;
+  // An explicitly cleared configuration must not resurrect the old alias.
+  if (entry) return entry.displayName?.trim() || undefined;
+  return provider ? byKey[modelDisplayNameKey(provider, model)] : buildDisplayNameByModel(byKey).get(model);
+}
+
+export function useModelDisplayName(provider?: string, model = "", entry?: { displayName?: string }) {
+  return useModelDisplayNameStore(state => resolveModelDisplayName(state.byKey, provider, model, entry));
 }
 
 function readDisplayNames(): Record<string, string> {

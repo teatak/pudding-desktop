@@ -267,6 +267,35 @@ test("global search preserves relevance, latest activity, highlighting and keybo
 });
 
 for (const screen of ["global", "archive"] as const) {
+  test(screen + " searches provider-specific display names, generated versions and raw model IDs", async t => {
+    const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
+    const { byKey } = useModelDisplayNameStore.getState();
+    const sessions = [
+      makeSession("first", { provider: "local_agent:qoder", model: "auto" }),
+      makeSession("second", { provider: "local_agent:other", model: "auto" }),
+      makeSession("third", { provider: "api", model: "claude-opus-5-5" }),
+    ];
+    mockSearch(t, () => reply([]));
+    const ui = await mount(t);
+    t.after(() => useModelDisplayNameStore.setState({ byKey }));
+    useModelDisplayNameStore.setState({ byKey: { "local_agent:qoder:auto": "My reviewer" } });
+    ui.client.setQueryData(queryKeys.archivedSessions(), { sessions });
+    ui.client.setQueryData(queryKeys.projects(), { projects: [] });
+    await ui.render(screen === "global"
+      ? h(SessionSearchDialog, { open: true, projects: [], sessions, token: "token", onSelect() {}, onOpenChange() {} })
+      : h(ArchivedSessionsSettings, { token: "token" }));
+    const matches = () => {
+      const content = (screen === "global" ? document.querySelector('[role="dialog"]')! : ui.container).textContent!;
+      return sessions.filter(session => content.includes(session.title)).map(session => session.id);
+    };
+    await typeQuery(screen, "my reviewer");
+    assert.deepEqual(matches(), ["first"]);
+    await typeQuery(screen, "auto");
+    assert.deepEqual(matches(), ["first", "second"]);
+    await typeQuery(screen, "Claude Opus 5.5");
+    assert.deepEqual(matches(), ["third"]);
+  });
+
   test(screen + " search reports partial and full failures while retaining available matches", async t => {
     const sessions = makeSessions(201);
     const projects: Project[] = [

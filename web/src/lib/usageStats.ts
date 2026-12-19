@@ -53,41 +53,6 @@ export const OTHER_MODEL_COLOR = "#94a3b8";
 
 export const TOP_MODEL_SERIES_LIMIT = 8;
 
-type DisplayNameProfile = {
-  models: ReadonlyArray<{ displayName?: string; id: string }>;
-};
-
-const LOCAL_AGENT_PREFIX = "local_agent:";
-
-export function buildDisplayNameByModel(
-  byKey: Record<string, string>,
-  profiles?: ReadonlyArray<DisplayNameProfile>,
-): Map<string, string> {
-  const result = new Map<string, string>();
-  if (profiles) {
-    for (const profile of profiles) {
-      for (const model of profile.models) {
-        const displayName = model.displayName?.trim();
-        if (model.id && displayName && !result.has(model.id)) {
-          result.set(model.id, displayName);
-        }
-      }
-    }
-  }
-  for (const [key, displayName] of Object.entries(byKey)) {
-    const searchFrom = key.startsWith(LOCAL_AGENT_PREFIX) ? LOCAL_AGENT_PREFIX.length : 0;
-    const colonIndex = key.indexOf(":", searchFrom);
-    if (colonIndex < 0) {
-      continue;
-    }
-    const model = key.slice(colonIndex + 1);
-    if (model && displayName && !result.has(model)) {
-      result.set(model, displayName);
-    }
-  }
-  return result;
-}
-
 export function hasAnyModelBreakdown(days: DailyUsageStat[]): boolean {
   return days.some((day) => (day.models?.length ?? 0) > 0);
 }

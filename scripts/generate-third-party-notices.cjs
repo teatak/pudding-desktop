@@ -27,6 +27,10 @@ for (const arch of process.platform === "win32" ? [process.env.PUDDING_PACKAGE_A
   else if(process.env.PUDDING_PACKAGING_PIPELINE === "1")throw new Error(`Missing ${arch} widget runtime for license collection`);
 }
 addEntry({ id: "pudding-core", name: "Pudding Core", version: readLock().commit, source: "https://github.com/teatak/pudding-core", license: "Apache-2.0", licenseFiles: [path.join(coreRoot, "LICENSE")] });
+addEntry({
+  id: "lobe-icons:minimax", name: "Lobe Icons (MiniMax)", version: "", source: "https://github.com/lobehub/lobe-icons",
+  license: "MIT", licenseFiles: [], generatedLicenseText: mitLicenseText("2023 LobeHub"),
+});
 collectGoDependencies();
 if (process.platform === "win32") {
   collectWindowsLanguageServers();

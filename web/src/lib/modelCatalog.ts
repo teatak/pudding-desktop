@@ -69,7 +69,7 @@ export function localAgentModelCatalog(catalog?: AgentCatalog, agent?: ReturnTyp
   return {
     ...identity, localAgent: true,
     models: catalog?.status === "ready" ? catalog.models.map(model => ({
-      id: model.id, displayName: agent && model.id === "default" && !model.displayName ? agent.displayName : model.displayName,
+      id: model.id, displayName: model.displayName?.trim() || (model.id === "default" ? agent?.displayName : undefined),
       localAgent: isStandardACP(identity.id) && needsAgentEffort(catalog, model)
         ? { ...model, reasoningUnknown: true } : model,
       configuration: { id: model.id, costMultiplier: model.costMultiplier, capabilities: { image: catalog.image, audio: catalog.audio, tools: true } },
@@ -92,7 +92,7 @@ export function availableModelCatalog(models: AvailableModel[]): ModelCatalogPro
       profile = { id: model.provider, displayName: model.providerLabel, brand: model.providerBrand, protocol: model.providerProtocol, models: [] };
       profiles.set(model.provider, profile);
     }
-    profile.models.push({ id: model.model, displayName: model.label, configuration: model.configuration });
+    profile.models.push({ id: model.model, displayName: model.configuration.displayName?.trim() || model.label, configuration: model.configuration });
   }
   return [...profiles.values()];
 }

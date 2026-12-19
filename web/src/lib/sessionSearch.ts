@@ -1,4 +1,6 @@
 import type { Message, Project, Session } from "@/api/client";
+import { formatModelLabel } from "@/lib/model";
+import { resolveModelDisplayName } from "@/state/modelDisplayNameStore";
 
 export type SessionSearchResult = {
   session: Session;
@@ -12,6 +14,7 @@ export function buildSessionSearchResults(
   projects: Project[],
   messages: Message[],
   normalizedQuery: string,
+  modelDisplayNames: Record<string, string>,
 ): SessionSearchResult[] {
   const queryTerms = sessionSearchTerms(normalizedQuery);
   const projectByID = new Map(projects.map((project) => [project.id, project]));
@@ -29,7 +32,6 @@ export function buildSessionSearchResults(
       const message = messageBySessionID.get(session.id);
       const title = normalizeSessionSearchText(session.title);
       const projectText = normalizeSessionSearchText([project?.name, ...(project?.rootDirs || [])].filter(Boolean).join(" "));
-      const modelText = normalizeSessionSearchText(`${session.provider} ${session.model}`);
       let score = 0;
 
       if (normalizedQuery) {
@@ -41,7 +43,7 @@ export function buildSessionSearchResults(
           score = 2;
         } else if (containsSessionSearchTerms(projectText, queryTerms)) {
           score = 3;
-        } else if (containsSessionSearchTerms(modelText, queryTerms)) {
+        } else if (containsSessionSearchTerms(sessionModelSearchText(session, modelDisplayNames), queryTerms)) {
           score = 4;
         } else if (message) {
           score = 5;
@@ -63,6 +65,11 @@ export function buildSessionSearchResults(
       seen.add(session.id);
       return true;
     });
+}
+
+function sessionModelSearchText({ provider, model }: Session, names: Record<string, string>) {
+  const label = formatModelLabel(model, resolveModelDisplayName(names, provider, model));
+  return normalizeSessionSearchText(`${provider} ${model} ${label}`);
 }
 
 export function normalizeSessionSearchText(value: string) {
