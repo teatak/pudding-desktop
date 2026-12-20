@@ -1045,7 +1045,7 @@ async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation,
     pinned: false, pinnedOrder: 0, running: false, backgroundProcessCount: 0, createdAt: now, updatedAt: now, lastActivityAt: now };
   const runtime = Promise.withResolvers<void>();
   let bindings = { inputOwner: "", inputMode: "" };
-  const audio = { failStart: false, failEffort: false };
+  const audio = { failStart: false, failEffort: false, bindingReads: 0 };
   const projects: string[] = [];
   const executors: (ExecutionModel | undefined)[] = [];
   const approvalModes: string[] = [];
@@ -1089,6 +1089,7 @@ async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation,
       return Response.json({ ok: true, bindings });
     }
     assert.equal(path, `${sessionPath}/audio/bindings`);
+    audio.bindingReads++;
     return Response.json({ bindings });
   });
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
@@ -1194,6 +1195,25 @@ test("the composer offers queued guidance only to capable ACP agents and retains
     await render(id);
     assert.ok(guide(), id);
   }
+});
+
+test("Windows drafts and conversations keep text input without microphone controls or binding requests", async t => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const shell = document.documentElement.dataset.shell;
+  document.documentElement.dataset.shell = "electron-windows";
+  t.after(() => {
+    if (shell === undefined) delete document.documentElement.dataset.shell;
+    else document.documentElement.dataset.shell = shell;
+  });
+  const { audio, session, container, renderContent } = await setupVoiceDraft(t);
+  const checkInput = () => {
+    assert.ok(container.querySelector("textarea"));
+    assert.equal(container.querySelector(`[aria-label="${translate("voice.controls")}"]`), null);
+  };
+  checkInput();
+  await renderContent(createElement(Composer, { token: "fixture", session }));
+  checkInput();
+  assert.equal(audio.bindingReads, 0);
 });
 
 test("a Codex conversation can stop its microphone and start it again", async (t) => {

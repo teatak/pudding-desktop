@@ -39,6 +39,7 @@ import { VoiceSettings } from "@/components/settings/VoiceSettings";
 import { Spinner } from "@/components/Spinner";
 import { UnsavedChangesAlert } from "@/components/UnsavedChangesAlert";
 import { useI18n } from "@/i18n";
+import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { shouldKeepDialogOpenForSelectDismiss } from "@/lib/layerGuards";
 import type { SettingsSectionID } from "@/lib/route";
 import { cn } from "@/lib/utils";
@@ -94,11 +95,10 @@ const SETTINGS_GROUPS: Array<{ labelKey: string; sections: SettingsSection[] }> 
   },
 ];
 
-const SETTINGS_SECTIONS = SETTINGS_GROUPS.flatMap((group) => group.sections);
-
-function settingsSection(id?: SettingsSectionID) {
-  return SETTINGS_SECTIONS.find((section) => section.id === id) ?? SETTINGS_SECTIONS[0];
-}
+const SETTINGS_GROUPS_WITHOUT_VOICE = SETTINGS_GROUPS.map((group) => ({
+  ...group,
+  sections: group.sections.filter((section) => section.id !== "voice"),
+}));
 
 // Usage charts pull in recharts; load them only when the usage section opens.
 const UsageSettings = lazy(() =>
@@ -111,7 +111,10 @@ export function SettingsDialog({ token }: { token: string }) {
   const { t } = useI18n();
   const open = useSettingsDialogStore((state) => state.open);
   const section = useSettingsDialogStore((state) => state.section);
-  const current = settingsSection(section);
+  const { voice } = useClientCapabilities();
+  const groups = voice ? SETTINGS_GROUPS : SETTINGS_GROUPS_WITHOUT_VOICE;
+  const sections = groups.flatMap((group) => group.sections);
+  const current = sections.find((item) => item.id === section) ?? sections[0];
   // 有修改状态的分区（通用、模型配置、远程访问）自行上报，卸载或关闭时清掉。
   const [dirty, setDirty] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -210,7 +213,7 @@ export function SettingsDialog({ token }: { token: string }) {
               aria-label={t("settings.title")}
               className="flex min-h-0 flex-1 gap-1 overflow-x-auto px-2 pb-2.5 sm:flex-col sm:gap-0 sm:overflow-x-hidden sm:overflow-y-auto sm:pb-3"
             >
-              {SETTINGS_GROUPS.map((group) => (
+              {groups.map((group) => (
                 <div
                   key={group.labelKey}
                   className="flex shrink-0 items-center gap-0.5 sm:flex-col sm:items-stretch sm:pt-3 sm:first:pt-1"
@@ -293,7 +296,7 @@ export function SettingsDialog({ token }: { token: string }) {
                 {current.id === "advanced" ? (
                   <div className="grid gap-8">
                     <GeneralSettings token={token} view="advanced" onDirtyChange={setDirty} />
-                    <VoiceSettings token={token} view="advanced" />
+                    {voice && <VoiceSettings token={token} view="advanced" />}
                   </div>
                 ) : null}
                 {current.id === "about" ? <AboutSettings token={token} /> : null}

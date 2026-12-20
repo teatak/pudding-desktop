@@ -9,6 +9,7 @@ for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInput
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+dom.window.HTMLElement.prototype.scrollTo ??= () => {};
 Object.defineProperty(dom.window, "matchMedia", { configurable: true, value: (media: string) => ({
   media, matches: false, addEventListener() {}, removeEventListener() {},
 }) });
@@ -190,6 +191,35 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) {
     } finally { await ui.cleanup(); globalThis.fetch = originalFetch; }
   });
 }
+
+test("Windows hides voice settings, including advanced settings and old voice links", async t => {
+  const { SettingsDialog } = await server.ssrLoadModule("/src/components/SettingsPage.tsx");
+  const { openSettings, setSettingsSection, useSettingsDialogStore } = await server.ssrLoadModule("/src/state/settingsDialogStore.ts");
+  const previous = useSettingsDialogStore.getState();
+  const shell = document.documentElement.dataset.shell;
+  t.after(() => {
+    useSettingsDialogStore.setState(previous);
+    if (shell === undefined) delete document.documentElement.dataset.shell;
+    else document.documentElement.dataset.shell = shell;
+  });
+  document.documentElement.dataset.shell = "electron-windows";
+  openSettings("voice");
+  const ui = await mount(SettingsDialog, { token: "" });
+  try {
+    assert.ok(document.querySelector('[data-settings-page="dialogue"]'));
+    assert.equal(document.querySelector('[data-settings-section="voice"]'), null);
+    await act(() => setSettingsSection("advanced"));
+    assert.ok(document.querySelector('[data-settings-page="advanced"]'));
+    assert.equal(ui.client.getQueryState(queryKeys.audioConfig()), undefined);
+    document.documentElement.dataset.shell = "electron-mac";
+    await act(() => setSettingsSection("voice"));
+    assert.ok(document.querySelector('[data-settings-page="voice"]'));
+    assert.ok(document.querySelector('[data-settings-section="voice"]'));
+    assert.ok(ui.client.getQueryState(queryKeys.audioConfig()));
+  } finally {
+    await ui.cleanup();
+  }
+});
 
 test("Live recordings require an explicit choice on Mac and the folder stays accessible after disabling", async t => {
   setLocale("zh-CN");

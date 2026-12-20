@@ -1,6 +1,6 @@
 # Voice Input Architecture
 
-> 普通会话支持语音转写和原音消息。macOS 桌面端的小布另外支持 Gemini Live 和 GPT-Live 实时通话。
+> macOS 桌面端支持普通会话的语音转写、原音消息，以及小布的 Gemini Live 和 GPT-Live 实时通话。Windows 的现状和实施顺序见 [小布 Live 的 Windows 接入计划](windows-live-plan.md)。
 
 ## 普通语音输入
 

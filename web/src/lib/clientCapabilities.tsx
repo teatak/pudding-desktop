@@ -1,9 +1,12 @@
 import { createContext, useContext } from "react";
 import { desktopBridge } from "@/lib/desktopBridge";
+import { isWindowsShell } from "@/state/shell";
 
 export const desktopCapabilities = {
   autoFocusComposer: true,
-  nativeActions: true, voice: true, workspace: true, configuration: true,
+  // initShellMode runs after imports. Windows Core has no voice runtime.
+  get voice() { return !isWindowsShell(); },
+  nativeActions: true, workspace: true, configuration: true,
   modelSettings: true, sessionManagement: true,
   studio: true, tasks: true, plugins: true, projects: true,
   embeddedBrowser: true, widgetRuntime: true, gitWrite: true,
