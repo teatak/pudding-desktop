@@ -1221,7 +1221,7 @@ test("Mac call retries the attempted model without replacing saved preferences o
   api.inputOwner = "other";
   await act(async () => { setLocale("zh-TW"); await tick(); });
   await click("common.retry");
-  await waitFor(() => !!button("live.replace"), "new recording requires confirmation");
+  await waitFor(() => button("live.replace")?.disabled === false, "new recording requires confirmation");
   assert.equal(starts.length, 1);
   await click("live.replace");
   await waitFor(() => starts.length === 2, "retried");
