@@ -59,7 +59,7 @@ module.exports=async({host,tab,waitUntil,smokeHome})=>{
         createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:new QueryClient({defaultOptions:{queries:{retry:false}}})},React.createElement('main',{className:'p-6 bg-background text-foreground'},React.createElement(BrowserAuthenticationSettings))));`;},
       configureServer(server){server.middlewares.use(async(req,res,next)=>{if(req.url!=='/__auth')return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__auth','<!doctype html><html><body><div id="root"></div><script type="module" src="/__auth.js"></script></body></html>'));});},
     }]});await vite.listen();
-    ui=new BrowserWindow({width:720,height:500,show:true,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+    ui=new BrowserWindow({width:720,height:500,show:false,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
     const errors=[];ui.webContents.on('console-message',event=>{if(event.level==='error')errors.push(event.message);});
     registerBrowserAuthResetIPC(ipcMain,{authReset:host.authReset,authorize:event=>{assert.equal(event.sender,ui.webContents);assert.equal(event.senderFrame,ui.webContents.mainFrame);}});
     ipcMain.handle('pudding:desktop:set-locale',()=>{});

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { AssistantLiveVoice } from "./AssistantLiveVoice";
-import { Phone } from "lucide-react";
+import { Phone, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { defaultLiveThinking, liveModels, livePrivacy, liveProfiles, liveProvider, liveProviderNames, liveProviders, liveThinkingLabel, liveThinkingLevels, type CallOptions, type LiveProvider } from "@/api/assistantLive";
+import { cachedLiveModels, defaultLiveThinking, fetchLiveModels, liveModelName, liveModels, livePrivacy, liveProfiles, liveProvider, liveProviderNames, liveProviders, liveThinkingLabel, liveThinkingLevels, type CallOptions, type LiveModel, type LiveProvider, type VoiceGroup } from "@/api/assistantLive";
 import type { AssistantAppearance } from "@/lib/assistantAppearance";
 import { appearanceVoice } from "@/lib/assistantLooks";
 import { APIError, getAudioBindings, getAudioRuntime } from "@/api/client";
@@ -25,8 +25,19 @@ function useLiveProfiles(token: string, enabled = true) {
   });
 }
 
-function defaultModel(provider: LiveProvider) {
-  return provider === "openai" ? "gpt-live-1.2" : "gemini-live-1";
+function useLiveModels(token: string, provider: LiveProvider, profileID: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.liveModels(provider, profileID),
+    queryFn: ({ signal }) => fetchLiveModels(token, provider, profileID, signal),
+    initialData: () => profileID ? cachedLiveModels(provider, profileID) : undefined,
+    initialDataUpdatedAt: 0, staleTime: 5 * 60_000, refetchOnWindowFocus: false, retry: false,
+    enabled: enabled && !!profileID,
+  });
+}
+
+function availableVoices(groups: VoiceGroup[], supported?: string[]) {
+  if (!supported) return groups;
+  return groups.map(g => ({ ...g, names: g.names.filter(v => supported.includes(v)) })).filter(g => g.names.length);
 }
 
 export function AssistantAppearanceVoice({ token, sessionID, appearance, onChange }: {
@@ -44,14 +55,19 @@ export function AssistantAppearanceVoice({ token, sessionID, appearance, onChang
   const saved = sessionID ? savedCallOptions(sessionID, provider) : undefined;
   const profiles = data.profiles.filter(p => p.provider === provider);
   const profile = profiles.find(p => p.id === saved?.profileID) ?? profiles[0];
+  // The appearance editor can sample a voice without picking or saving a call model.
+  const model = saved?.model ?? (provider === "openai" ? "gpt-live-1.2" : "gemini-live-1");
+  const supported = profile && cachedLiveModels(provider, profile.id)?.find(m => m.id === model)?.voices;
+  const voice = appearanceVoice(appearance, provider);
   return <div className="mb-3 w-full space-y-1.5">
     {providers.length > 1 && <div role="group" aria-label={t("live.profile")} className="flex rounded-lg bg-muted p-0.5">
       {providers.map(id => <Button type="button" key={id} size="sm" variant="ghost" aria-pressed={id === provider}
         className="h-6 flex-1 px-1 text-xs aria-pressed:bg-background aria-pressed:shadow-sm"
         onClick={() => setChoice(id)}>{liveProviderNames[id]}</Button>)}
     </div>}
-    <AssistantLiveVoice key={provider} token={token} model={saved?.model ?? defaultModel(provider)} profileID={profile?.id ?? ""}
-      groups={provider === "openai" ? data.openaiVoices : data.voices} voice={appearanceVoice(appearance, provider)}
+    <AssistantLiveVoice key={provider} token={token} model={model} profileID={profile?.id ?? ""}
+      groups={availableVoices(provider === "openai" ? data.openaiVoices : data.voices, supported)} voice={voice}
+      unsupported={supported && !supported.includes(voice)}
       onChange={voice => onChange({ ...appearance, [provider === "openai" ? "openaiVoice" : "voice"]: voice })} />
     {!profile && <p className="text-xs text-muted-foreground">{t("live.noProfile")}</p>}
     {saved?.voice && <p className="text-xs text-muted-foreground">{t("live.fixedVoice", { voice: saved.voice })}</p>}
@@ -79,13 +95,8 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
   const { t, locale } = useI18n();
   // Retry the choices made for this call without replacing saved preferences before connection.
   const [saved] = useState(() => options ?? (sessionID ? savedCallOptions(sessionID) : undefined));
-  const [drafts, setDrafts] = useState(() => {
-    const draft = (provider: LiveProvider): Omit<CallOptions, "profileID"> => {
-      if (saved && liveProvider(saved.model) === provider) return saved;
-      return savedCallOptions(sessionID, provider) ?? { model: defaultModel(provider), voice: "", thinkingLevel: defaultLiveThinking[provider] };
-    };
-    return { google: draft("google"), openai: draft("openai") };
-  });
+  type Draft = Omit<CallOptions, "profileID"> & { selectedModel?: LiveModel };
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [choice, setChoice] = useState(saved?.profileID ?? "");
   const settings = useSettingsDialogStore(s => s.open);
   const [saveError, setSaveError] = useState(false);
@@ -97,15 +108,28 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
     enabled: !!sessionID && !settings, staleTime: 0, retry: false,
   });
   const profiles = profilesQuery.data?.profiles ?? [];
-  const selected = choice ? profiles.find(p => p.id === choice) : profiles.find(p => p.provider === "google") ?? profiles[0];
-  const profileID = selected?.id;
-  const provider = selected?.provider ?? (saved ? liveProvider(saved.model) : "google");
-  const { model, voice, thinkingLevel } = drafts[provider];
+  const selected = choice ? profiles.find(p => p.id === choice) : profiles.length === 1 ? profiles[0] : undefined;
+  const profileID = selected?.id ?? "";
+  const provider = selected?.provider ?? "google";
+  const catalog = useLiveModels(token, provider, profileID, !auto && !install && !settings);
+  const previous = saved && liveProvider(saved.model) === provider ? saved : savedCallOptions(sessionID, provider);
+  const draftKey = provider + "." + profileID;
+  const draft: Draft = drafts[draftKey] ?? (previous?.profileID === profileID ? previous :
+    { model: "", voice: "", thinkingLevel: defaultLiveThinking[provider] });
+  const { model, voice } = draft;
+  const update = (patch: Partial<Draft>) =>
+    setDrafts(current => ({ ...current, [draftKey]: { ...draft, ...patch } }));
+  const models = catalog.data?.map(m => m.id) ?? Object.keys(liveModels).filter(id => liveProvider(id) === provider);
+  // Redial and an in-progress choice survive a transient catalog omission.
+  if (model && !models.includes(model)) models.unshift(model);
+  const capabilities = catalog.data?.find(m => m.id === model) ?? draft.selectedModel;
+  const levels: readonly CallOptions["thinkingLevel"][] = capabilities?.thinkingLevels ??
+    (previous?.model === model && previous.thinkingLevel === "" ? [] : liveThinkingLevels[provider]);
+  const thinkingLevel = levels.includes(draft.thinkingLevel) ? draft.thinkingLevel : levels.length ? defaultLiveThinking[provider] : "";
   const thinkingLabel = t(liveThinkingLabel(model));
-  const update = (patch: Partial<Omit<CallOptions, "profileID">>) =>
-    setDrafts(previous => ({ ...previous, [provider]: { ...previous[provider], ...patch } }));
   const effectiveVoice = voice || appearanceVoice(appearance, provider);
-  const models = Object.entries(liveModels).filter(([id]) => liveProvider(id as CallOptions["model"]) === provider);
+  const unsupportedVoice = capabilities?.voices && !capabilities.voices.includes(effectiveVoice);
+  const groups = (provider === "openai" ? profilesQuery.data?.openaiVoices : profilesQuery.data?.voices) ?? [];
   const checkVAD = direct && !!profileID && !!sessionID && !settings;
   const vad = useQuery({
     queryKey: queryKeys.audioRuntime("live"), queryFn: () => getAudioRuntime(token, "live"),
@@ -119,11 +143,11 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
   useEffect(() => {
     if (!auto || settings || pending) return;
     setAuto(false);
-    if (sessionID && saved && selected?.provider === liveProvider(saved.model) && !error && !replaceOwner) {
+    if (sessionID && saved && selected?.provider === liveProvider(saved.model) && !unsupportedVoice && !error && !replaceOwner) {
       if (vad.data?.installed) void startAssistantCall(token, sessionID, saved, effectiveVoice, locale);
       else setInstall({ options: saved });
     }
-  }, [auto, settings, pending, error, saved, selected, replaceOwner, sessionID, token, vad.data?.installed, effectiveVoice, locale]);
+  }, [auto, settings, pending, error, saved, selected, replaceOwner, sessionID, token, vad.data?.installed, effectiveVoice, unsupportedVoice, locale]);
 
   if (install) return <AudioRuntimeInstallDialog
     open={!settings} token={token} profile="live"
@@ -132,41 +156,51 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
   />;
 
   return <Dialog open={!settings} onOpenChange={open => { if (!open) close(); }}>
-    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" {...(direct ? {} : { "aria-describedby": undefined })}>
       <DialogHeader>
         <DialogTitle>{t(direct ? "live.call" : "live.settings")}</DialogTitle>
-        <DialogDescription>{selected && t(livePrivacy(model))}</DialogDescription>
+        {direct && <DialogDescription>{selected && t(livePrivacy(provider))}</DialogDescription>}
       </DialogHeader>
       {error ? <p role="alert">{t(liveErrorKey(error instanceof APIError ? error.code : undefined))}</p> : pending || auto ? <Spinner /> : needsSetup ?
         <p className="text-sm">{t(!profiles.length ? "live.noProfile" : "composer.noModel")}</p> : <>
           <div className="flex items-center justify-between gap-3 text-sm">
             <span>{t("live.profile")}</span>
-            <Select value={profileID ?? ""} onValueChange={setChoice}>
-              <SelectTrigger className="max-w-56" aria-label={t("live.profile")}><SelectValue placeholder={t("live.profile")} /></SelectTrigger>
+            <Select value={profileID} onValueChange={setChoice}>
+              <SelectTrigger className="max-w-56" aria-label={t("live.profile")}><SelectValue placeholder={t("live.selectProfile")} /></SelectTrigger>
               <AppSelectContent>{profiles.map(profile => <AppSelectItem key={profile.id} value={profile.id}>
                 {profile.name || liveProviderNames[profile.provider]}
               </AppSelectItem>)}</AppSelectContent>
             </Select>
           </div>
-          <div className="flex items-center justify-between gap-3 text-sm">
-            <span>{t("live.model")}</span>
-            {models.length === 1 ? <span>{liveModels[model]}</span> : <Select value={model} onValueChange={id => update({ model: id as CallOptions["model"] })}>
-              <SelectTrigger aria-label={t("live.model")}><SelectValue /></SelectTrigger>
-              <AppSelectContent>{models.map(([id,name]) =>
-                <AppSelectItem key={id} value={id}>{name}</AppSelectItem>)}</AppSelectContent>
-            </Select>}
-          </div>
-          <div className="flex items-center justify-between gap-3 text-sm">
+          {selected && <div className="space-y-1">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span>{t("live.model")}</span>
+              <div className="flex min-w-0 items-center gap-1">
+                <Button type="button" variant="ghost" size="icon-sm" title={t("live.refreshModels")} aria-label={t("live.refreshModels")}
+                  disabled={catalog.isFetching} onClick={() => void catalog.refetch()}>
+                  <RefreshCw className={catalog.isFetching ? "animate-spin" : undefined} />
+                </Button>
+                <Select value={model} onValueChange={id => update({ model: id, selectedModel: catalog.data?.find(m => m.id === id) })}>
+                  <SelectTrigger className="max-w-56" title={model ? liveModelName(model) : undefined} aria-label={t("live.model")}><SelectValue placeholder={t("live.selectModel")} /></SelectTrigger>
+                  <AppSelectContent>{models.map(id =>
+                    <AppSelectItem key={id} value={id}>{liveModelName(id)}</AppSelectItem>)}</AppSelectContent>
+                </Select>
+              </div>
+            </div>
+            {catalog.isError && <p role="status" className="text-xs text-muted-foreground">{t(catalog.data ? "picker.modelsRefreshFailed" : "live.fallbackModels")}</p>}
+            {capabilities?.video === false && <p className="text-xs text-muted-foreground">{t("live.audioOnly")}</p>}
+          </div>}
+          {model && levels.length > 0 && <div className="flex items-center justify-between gap-3 text-sm">
             <span>{thinkingLabel}</span>
             <Select value={thinkingLevel} onValueChange={level => update({ thinkingLevel: level as CallOptions["thinkingLevel"] })}>
               <SelectTrigger aria-label={thinkingLabel}><SelectValue /></SelectTrigger>
-              <AppSelectContent>{liveThinkingLevels[provider].map(level =>
+              <AppSelectContent>{levels.map(level =>
                 <AppSelectItem key={level} value={level}>{t(liveThinkingKey(level))}</AppSelectItem>)}</AppSelectContent>
             </Select>
-          </div>
-          <AssistantLiveVoice key={provider} token={token} profileID={profileID ?? ""} model={model}
-            groups={(provider === "openai" ? profilesQuery.data?.openaiVoices : profilesQuery.data?.voices) ?? []}
-            voice={effectiveVoice} followAppearance={!voice} onChange={voice => update({ voice })} />
+          </div>}
+          {model && <AssistantLiveVoice key={model} token={token} profileID={profileID} model={model}
+            groups={availableVoices(groups, capabilities?.voices)} unsupported={unsupportedVoice}
+            voice={effectiveVoice} followAppearance={!voice} onChange={voice => update({ voice })} />}
           {saveError && <p role="alert">{t("live.saveError")}</p>}
           {direct && replaceOwner && <p className="text-sm text-warning">{t("live.recording")}</p>}
         </>}
@@ -174,8 +208,8 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
         <DialogCancelButton onClick={close}>{t("common.cancel")}</DialogCancelButton>
         {error ? <Button onClick={() => { if (sessionID) void audio.refetch(); if (checkVAD) void vad.refetch(); void profilesQuery.refetch(); }}>{t("common.retry")}</Button> :
           !pending && needsSetup ? <Button onClick={() => { setAuto(false); openSettings("model"); }}>{t("live.configure")}</Button> :
-          <Button disabled={pending || needsSetup || !profileID || auto} onClick={() => {
-            if (!profileID || !sessionID) return;
+          <Button disabled={pending || needsSetup || !profileID || !model || unsupportedVoice || auto} onClick={() => {
+            if (!profileID || !sessionID || !model || unsupportedVoice) return;
             const options = { profileID, model, voice, thinkingLevel };
             if (direct && !vad.data?.installed) setInstall({ options, replaceOwner });
             else if (direct) void startAssistantCall(token, sessionID, options, effectiveVoice, locale, replaceOwner);

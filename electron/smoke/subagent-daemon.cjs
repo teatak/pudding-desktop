@@ -11,6 +11,7 @@ const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pudding-suba
 const output = process.env.PUDDING_SUBAGENT_REPORT || fs.mkdtempSync(path.join(os.tmpdir(), 'pudding-subagent-report-'));
 fs.mkdirSync(output, { recursive: true });
 process.env.PUDDING_HOME = home;
+require('./background-shell.cjs')();
 process.env.PUDDING_ELECTRON_USER_DATA_DIR = path.join(home, 'user-data');
 process.env.PUDDING_DAEMON_BIN ||= path.join(repo, 'bin', process.platform === 'win32' ? 'puddingd.exe' : 'puddingd');
 process.env.PUDDING_DEV_REGISTER_OAUTH = '0';

@@ -34,7 +34,6 @@ async function run() {
     assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.join(repo, identity.file))).digest("hex"), identity.sha256, "rebuild the fixture after changing " + identity.file);
   }
   window = new BrowserWindow({ width: 820, height: 650, show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
-  window.showInactive();
   window.webContents.on("console-message", details => { if (details.level === "error") errors.push(details.message); });
   await window.loadFile(path.join(fixtureDir, "index.html"));
   stage("fixture page loaded");

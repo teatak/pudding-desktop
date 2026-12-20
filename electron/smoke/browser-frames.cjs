@@ -118,6 +118,7 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   assert.notEqual(reconnected.elements.find(el=>el.selector==='#send').ref, oldSend);
   await assert.rejects(host.click({...popupTarget, selector:oldSend}), /target reference expired/);
   assert.deepEqual(await contents.executeJavaScript('window.messages'), []);
+  window.show();
   window.focus();
   await host.type({...popupTarget, selector:'#value', text:'popup message'});
   assert.equal(window.isFocused(), true, 'popup automation restores the original native window');

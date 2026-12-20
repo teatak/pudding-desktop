@@ -79,7 +79,7 @@ async function run() {
     } }],
   });
   await server.listen();
-  window = new BrowserWindow({ width: 1120, height: 920, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  window = new BrowserWindow({ width: 1120, height: 920, show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   window.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   window.webContents.on('render-process-gone', (_event, details) => errors.push('Renderer exited: ' + JSON.stringify(details)));
   window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
@@ -87,7 +87,7 @@ async function run() {
     callback({ cancel: /invalid\.test/.test(details.url) });
   });
   await window.loadURL('http://127.0.0.1:' + server.httpServer.address().port + '/__crepe-fixture');
-  window.focus(); window.webContents.focus();
+  window.webContents.focus();
   await waitFor('window.fixtureReady');
   assert.deepEqual(await evaluate('fixture.errorMessages'), []);
   assert.equal(await evaluate('fixture.docs.a.changes'), 0);
@@ -208,7 +208,7 @@ async function run() {
   await waitFor('fixture.docs.a.props.value.includes("allowed package")');
   check('real CodeMirror preserves Go tabs, scopes Select All to the block and rejects locked edits without divergence');
 
-  window.focus(); window.webContents.focus();
+  window.webContents.focus();
   await evaluate('fixture.reset();fixture.selectText("Keep bold",5,9)');
   await settle();
   // Use the native Edit command: synthetic key events do not traverse the

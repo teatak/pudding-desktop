@@ -79,7 +79,7 @@ async function run() {
     }],
   });
   await vite.listen();
-  window = new BrowserWindow({width:740,height:600,show:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+  window = new BrowserWindow({width:740,height:600,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   window.webContents.on('console-message', details=>{if(details.level==='error'){errors.push(details.message);console.error(details.message);}});
   for (const scenario of ['canonical','long','live','history','thought']) {
     await window.loadURL('http://127.0.0.1:'+vite.httpServer.address().port+'/__fixture?'+scenario);

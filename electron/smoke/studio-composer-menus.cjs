@@ -1,9 +1,8 @@
 const assert = require('node:assert/strict');
 
 module.exports = async ({ api, js, waitFor, check, screenshot, window, token }) => {
-  const { app } = require('electron');
-  window.show(); app.focus({ steal: true }); window.focus();
-  await waitFor(() => window.isFocused(), 'smoke window focused');
+  window.webContents.focus();
+  await waitFor(() => js('document.hasFocus()'), 'smoke renderer focused');
   const q = JSON.stringify;
   const session = await api('/sessions', 'POST', { title: 'Menu clicks', provider: 'mock', model: 'mock' });
   const note = await api('/studio/items', 'POST', { kind: 'page', name: 'Menu note', sourceSessionID: session.id, body: 'Menu fixture.\n' });
@@ -53,6 +52,10 @@ module.exports = async ({ api, js, waitFor, check, screenshot, window, token }) 
   // Cancel only the fixture's hidden file chooser, while observing the real
   // menu -> Composer action -> file-input click chain without opening OS UI.
   await js(`(()=>{window.__menuAttachmentClicks=0;document.addEventListener('click',e=>{if(e.target.matches?.('input[type=file]')&&e.target.closest('${shell}')){window.__menuAttachmentClicks++;e.preventDefault();window.dispatchEvent(new Event('focus'))}},true)})()`);
+  await js(`(async()=>{
+    (await import('/src/state/aiRequestTargetStore.ts')).useAIRequestTargetStore.getState().select('studio:workspace',${q(session.id)});
+    (await import('/src/state/studioConversationStore.ts')).useStudioConversationStore.getState().update({presentation:'floating',mode:'compact',expanded:'compact'});
+  })()`);
   for (const item of [widget, note, sheet]) {
     await js(`(async()=>{const {router}=await import('/src/main.tsx');await router.options.context.queryClient.invalidateQueries();await router.navigate({to:'/',search:{view:'studio',item:${q(item.id)}}})})()`);
     await waitFor(() => js(`!!document.querySelector('${input}')`), 'floating composer mounted');
@@ -69,6 +72,9 @@ module.exports = async ({ api, js, waitFor, check, screenshot, window, token }) 
         await waitFor(() => js(`document.querySelector('${input}').value==='/rename '`), 'mouse selects slash command');
       }
       check(`${item.kind} ${mode}: repeated real mouse clicks select @ references and / commands`);
+      // Keep the previous mouse position from highlighting a row as the menu opens.
+      window.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
+      await settle();
       await type('@'); const index = await mark('内容库');
       const selected = await js(`(()=>{const all=[...document.querySelectorAll('${options}')];return all.findIndex(e=>e.getAttribute('aria-selected')==='true')})()`);
       for (let i = 0; i < Math.abs(index - selected); i++) await key(index > selected ? 'Down' : 'Up');

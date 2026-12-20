@@ -58,7 +58,7 @@ async function run() {
   });
   await vite.listen();
   const url = `http://127.0.0.1:${vite.httpServer.address().port}`;
-  window=new BrowserWindow({width:760,height:720,webPreferences:{contextIsolation:true,nodeIntegration:false}});
+  window=new BrowserWindow({width:760,height:720,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   window.webContents.on('console-message',details=>{if(details.level==='error')errors.push(details.message);});
   await window.loadURL(url);
   assert.equal(new URL(window.webContents.getURL()).origin,url);

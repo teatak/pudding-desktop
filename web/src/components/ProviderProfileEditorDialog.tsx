@@ -200,6 +200,7 @@ function ProviderProfileEditor({
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const [candidatesFailed, setCandidatesFailed] = useState(false);
   const [candidatePopoverOpen, setCandidatePopoverOpen] = useState(false);
+  const probingModels = candidatePopoverOpen && candidatesLoading;
   const [candidates, setCandidates] = useState<ProviderModel[]>([]);
   const [selectedCandidateIDs, setSelectedCandidateIDs] = useState<string[]>([]);
   const [candidateFilter, setCandidateFilter] = useState("");
@@ -441,8 +442,6 @@ function ProviderProfileEditor({
     ];
     commitModels(nextModels, () => {
       setPendingRevealModelID(selected[0].id.trim());
-      setCandidates((current) => current.filter(({ id }) => !selected.some((candidate) => candidate.id === id)));
-      setSelectedCandidateIDs([]);
       setCandidatePopoverOpen(false);
     });
   }
@@ -675,16 +674,18 @@ function ProviderProfileEditor({
                   </div>
                   <div className="flex gap-2">
                     {supportsModelDiscovery ? <Popover modal open={candidatePopoverOpen} onOpenChange={(nextOpen) => {
+                      // Ignore late responses, but keep the list intact through the exit animation.
+                      // The next probe or connection edit resets it.
+                      if (!nextOpen) modelProbeRequest.current += 1;
                       setCandidatePopoverOpen(nextOpen);
-                      if (!nextOpen) resetModelProbe();
                     }}>
                       <PopoverAnchor asChild>
-                        <Button disabled={candidatesLoading || saving} size="sm" type="button" variant="ghost" onClick={() => void loadCandidates()}>
-                          {candidatesLoading ? <Spinner className="size-4" /> : null}
+                        <Button disabled={probingModels || saving} size="sm" type="button" variant="ghost" onClick={() => void loadCandidates()}>
+                          {probingModels ? <Spinner className="size-4" /> : null}
                           {editingID ? t("provider.loadCandidates") : t("provider.testAndLoadModels")}
                         </Button>
                       </PopoverAnchor>
-                      <PopoverContent align="end" className="pudding-settings-control-surface w-80 gap-0 overflow-hidden p-0">
+                      <PopoverContent align="end" className="pudding-settings-control-surface h-112 max-h-(--radix-popover-content-available-height) w-80 gap-0 overflow-hidden p-0">
                         <PopoverHeader className="border-b px-3 py-2.5">
                           <PopoverTitle>{t("provider.candidateModels")}</PopoverTitle>
                           <PopoverDescription>{t("provider.candidateModelsHint")}</PopoverDescription>
@@ -699,17 +700,15 @@ function ProviderProfileEditor({
                             />
                           </div>
                         ) : null}
-                        <div
-                          className="h-64 overflow-y-scroll overscroll-contain"
-                        >
-                          <div className="grid p-1">
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                          <div className={cn("grid p-1", !filteredCandidates.length && "min-h-full")}>
                             {candidatesLoading ? (
-                              <div className="flex h-24 items-center justify-center gap-2 text-sm text-muted-foreground">
+                              <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
                                 <Spinner className="size-4" />
                                 {t("common.loading")}
                               </div>
                             ) : candidatesFailed ? (
-                              <div className="flex h-40 flex-col items-center justify-center gap-3 px-4 text-center text-sm text-muted-foreground">
+                              <div className="flex flex-col items-center justify-center gap-3 px-4 text-center text-sm text-muted-foreground">
                                 <span>{t("provider.candidatesFailed")}</span>
                                 <Button size="sm" type="button" variant="outline" onClick={() => void loadCandidates()}>
                                   {t("provider.retryCandidates")}
@@ -735,7 +734,7 @@ function ProviderProfileEditor({
                                 </label>
                               ))
                             ) : (
-                              <div className="flex h-24 items-center justify-center px-3 text-center text-sm text-muted-foreground">
+                              <div className="flex items-center justify-center px-3 text-center text-sm text-muted-foreground">
                                 {candidates.length > 0 ? t("provider.candidatesNoMatch") : t("provider.candidatesEmpty")}
                               </div>
                             )}

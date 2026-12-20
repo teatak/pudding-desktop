@@ -3,7 +3,7 @@ const path = require('node:path');
 const { app, Menu } = require('electron');
 const { normalizeNativeLocale } = require('../native-i18n.cjs');
 
-module.exports = async ({ js, waitFor, click, check, screenshot, window }) => {
+module.exports = async ({ js, waitFor, click, clickText, reloadSmokeDocument, check, screenshot, window }) => {
   if (process.platform === 'darwin') {
     assert.equal(process.execPath, path.resolve(__dirname, '../../web/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'));
   }
@@ -15,18 +15,29 @@ module.exports = async ({ js, waitFor, click, check, screenshot, window }) => {
   process.env.PUDDING_LOCALE = 'zh-CN';
   await js("import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{view:'settings'}}))");
   await waitFor(() => js('!!document.querySelector("#pudding-interface-language")'), 'language setting');
+  const reloadSettings = async () => {
+    await reloadSmokeDocument();
+    await click('[data-sidebar-utility="settings"]');
+  };
   const expectLabel = label => waitFor(() => js(`document.querySelector('#pudding-interface-language')?.textContent === ${JSON.stringify(label)}`), label);
   const select = async label => {
     await click('#pudding-interface-language');
-    await waitFor(() => js(`Array.from(document.querySelectorAll('[role="option"]')).some(el=>el.textContent===${JSON.stringify(label)})`), 'language option');
-    await js(`Array.from(document.querySelectorAll('[role="option"]')).find(el=>el.textContent===${JSON.stringify(label)}).id='locale-smoke-option'`);
-    await click('#locale-smoke-option');
-    await waitFor(() => js("getComputedStyle(document.body).pointerEvents !== 'none' && !document.querySelector('[role=\"listbox\"]')"), 'language dropdown closed');
+    await clickText(label, '[role="listbox"] [role="option"]');
+    // The settings dialog keeps the page behind it inert after the list closes.
+    await waitFor(() => js(`(() => {
+      const trigger = document.querySelector('#pudding-interface-language');
+      return trigger?.getAttribute('aria-expanded') === 'false' && getComputedStyle(trigger).pointerEvents !== 'none'
+        && !document.querySelector('[role="listbox"]');
+    })()`), 'language dropdown closed');
   };
   await expectLabel('自动检测');
   await select('English');
   await expectLabel('English');
   await waitFor(() => Menu.getApplicationMenu().getMenuItemById('app-zoom-reset').label === 'Actual Size', 'English native menu');
+  if (process.platform === 'darwin') {
+    assert.equal(Menu.getApplicationMenu().getMenuItemById('window').role.toLowerCase(), 'windowmenu');
+    check('macOS keeps its native Window menu after a language change');
+  }
   await select('Auto-detect');
   await expectLabel('自动检测');
   await waitFor(() => Menu.getApplicationMenu().getMenuItemById('app-zoom-reset').label === '实际大小', 'system native menu');
@@ -37,7 +48,7 @@ module.exports = async ({ js, waitFor, click, check, screenshot, window }) => {
     await js("window.dispatchEvent(new Event('focus'))");
     await expectLabel(label);
     await waitFor(() => Menu.getApplicationMenu().getMenuItemById('app-zoom-reset').label === menu, 'localized native menu');
-    await window.webContents.reload();
+    await reloadSettings();
     await expectLabel(label);
     await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     await screenshot('system-locale-' + locale);
@@ -57,12 +68,12 @@ module.exports = async ({ js, waitFor, click, check, screenshot, window }) => {
   process.env.PUDDING_LOCALE = 'zh-CN';
   await js("window.dispatchEvent(new Event('languagechange'))");
   await expectLabel('English');
-  await window.webContents.reload();
+  await reloadSettings();
   await expectLabel('English');
   check('Manual preference survives system changes and renderer reload');
   await select('Auto-detect');
   await expectLabel('自动检测');
-  await window.webContents.reload();
+  await reloadSettings();
   await expectLabel('自动检测');
   await screenshot('system-locale-simplified');
   check('System preference survives reload; focus refresh uses the current system language');

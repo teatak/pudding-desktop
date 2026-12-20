@@ -79,7 +79,7 @@ test("Qoder waits for its own models and never inherits AGY capabilities or hand
   assert.equal(qoder.models[0].displayName, "Qoder");
   assert.equal(resolved.modelConfig.capabilities.audio, false);
   assert.equal(resolved.modelConfig.capabilities.image, true);
-  for (const role of ["plan", "execute"]) assert.equal(canUseModelRole(resolved, role, true), false);
+  for (const role of ["plan", "execute"]) assert.equal(canUseModelRole(resolved, role), false);
 });
 
 test("GPT-6.3 Astra keeps direct OpenAI voice capabilities separate from Codex", () => {
@@ -139,16 +139,14 @@ test("roles follow advertised capabilities independently of a local provider's n
       id: selection.provider, displayName: "Fixture", localAgent: true,
       models: [{ id: selection.model, localAgent }],
     }], selection);
-    assert.equal(canUseModelRole(model, "plan", true), canPlan);
-    assert.equal(canUseModelRole(model, "execute", true), canExecute);
-    assert.equal(canUseModelRole(model, "plan", false), false);
-    assert.equal(canUseModelRole(model, "execute", false), false);
+    assert.equal(canUseModelRole(model, "plan"), canPlan);
+    assert.equal(canUseModelRole(model, "execute"), canExecute);
   }
   const api = resolveCatalogModel(providerModelCatalog([profile]), { provider: "mock", model: "mock" });
   for (const role of ["plan", "execute"]) {
-    assert.equal(canUseModelRole(api, role, true), true);
-    assert.equal(canUseModelRole({ ...api, modelConfig: { capabilities: { tools: false } } }, role, true), false);
-    assert.equal(canUseModelRole(null, role, true), false);
+    assert.equal(canUseModelRole(api, role), true);
+    assert.equal(canUseModelRole({ ...api, modelConfig: { capabilities: { tools: false } } }, role), false);
+    assert.equal(canUseModelRole(null, role), false);
   }
 });
 

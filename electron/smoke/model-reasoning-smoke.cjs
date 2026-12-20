@@ -35,13 +35,12 @@ async function run() {
   window = new BrowserWindow({
     width: 620,
     height: 700,
-    show: true,
+    show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
   window.webContents.on("render-process-gone", (_event, details) => {
     void finish(new Error(`Renderer exited: ${details.reason}`));
   });
-  window.focus();
   // Test both motion settings explicitly instead of inheriting the CI host's
   // accessibility preference. Keep CDP attached so the override survives loads.
   await window.loadURL("about:blank");
@@ -56,8 +55,6 @@ async function run() {
   const loadFixture = async (mode) => {
     await window.loadURL(`${baseURL}/test/fixtures/model-reasoning.html?mode=${mode}`);
     await waitFor(`new URL(location.href).searchParams.get("mode") === ${JSON.stringify(mode)} && Boolean(window.modelReasoningSmoke && document.querySelector(".pudding-composer-model-picker"))`);
-    app.focus({ steal: true });
-    window.focus();
     window.webContents.focus();
     await evaluate('document.querySelector("#composer-a").focus()');
     await waitFor('document.hasFocus() && document.activeElement?.id === "composer-a"');
@@ -1193,7 +1190,6 @@ async function checkProfileIconColors() {
   window.webContents.sendInputEvent({ type: "mouseMove", ...point });
   await waitFor('document.activeElement?.title === "BuzzHive smoke"');
   assert.deepEqual(await appearance("BuzzHive smoke"), buzzBefore, "hover keeps the brand icon's colors");
-  window.focus();
   window.webContents.focus();
   window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Down" });
   window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Down" });

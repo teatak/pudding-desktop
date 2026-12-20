@@ -44,7 +44,7 @@ async function run() {
     onStateChange:state=>window?.webContents.send('state',state), onInteractiveResult:result=>results.push(storeUpdateDialogOptions(result,'en')) });
   ipcMain.handle('state',()=>manager.getState()); ipcMain.handle('store',()=>manager.openStore());
   ipcMain.handle('download',()=>manager.getState().source==='store'?manager.download():(calls.downloads++,false));ipcMain.handle('restart',()=>manager.getState().source==='store'?manager.install():(calls.restarts++,false));
-  window = new BrowserWindow({width:820,height:540,show:true,webPreferences:{preload,contextIsolation:true,nodeIntegration:false}});
+  window = new BrowserWindow({width:820,height:540,show:false,webPreferences:{preload,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   window.webContents.on('console-message',details=>{if(details.level==='error')errors.push(details.message)});
   await window.loadURL('http://127.0.0.1:'+server.httpServer.address().port+'/__acceptance');
   await wait('!!window.fixture');

@@ -114,7 +114,7 @@ async function verifyUI({host,origin,waitUntil,smokeHome}) {
       configureServer(server){server.middlewares.use(async(req,res,next)=>{if(req.url!=='/__site-data')return next();res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/__site-data','<!doctype html><html><body><div id="root"></div><script type="module" src="/__site-data.js"></script></body></html>'));});},
     }]});
     await vite.listen();
-    window=new BrowserWindow({show:true,width:800,height:650,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+    window=new BrowserWindow({show:false,width:800,height:650,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
     const errors=[];window.webContents.on('console-message',event=>{if(event.level==='error')errors.push(event.message);});
     registerBrowserSiteDataIPC(ipcMain,{siteData:host.siteData,authorize:event=>{assert.equal(event.sender,window.webContents);assert.equal(event.senderFrame,window.webContents.mainFrame);}});
     ipcMain.handle('pudding:desktop:set-locale',()=>{});

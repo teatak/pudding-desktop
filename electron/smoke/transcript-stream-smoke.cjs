@@ -97,7 +97,7 @@ async function main(){
   },
  }]});
  await vite.listen();
- win=new BrowserWindow({width:850,height:650,show:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+ win=new BrowserWindow({width:850,height:650,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
  win.webContents.on('console-message',details=>{if(details.level==='error'){errors.push(details.message);console.error(details.message);}});
  const specs=[{name:'thought-30k-closed',kind:'thought',lines:2000},{name:'markdown-12k',kind:'markdown',lines:100},{name:'code-500-lines',kind:'code',lines:500},{name:'code-500-growing',kind:'code',lines:500,growing:true},{name:'thought-after-code-500',kind:'thought',lines:500,priorCode:true},{name:'thought-after-200-tools',kind:'thought',lines:20,tools:200}];
  const results=[];

@@ -59,7 +59,7 @@ async function submitted(expected) {
   assert.equal(await js('!!document.querySelector("[data-input-flow-panel]")'), false);
 }
 async function checkInputFocusRing(type, width) {
-  window.focus();window.webContents.focus();
+  window.webContents.focus();
   window.setSize(width,700);
   await show([{id:'value',type,allowCustom:true,title:'输入测试值',options:Array.from({length:9},(_,i)=>({title:'选项 '+(i+1),value:'value-'+i}))}]);
   if(type==='single_select') {
@@ -222,7 +222,7 @@ async function run() {
       });},
     }]});
   await vite.listen();
-  window = new BrowserWindow({width:760,height:700,show:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+  window = new BrowserWindow({width:760,height:700,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   window.webContents.on('console-message',details=>{if(details.level==='error') errors.push(details.message);});
   const url='http://127.0.0.1:'+vite.httpServer.address().port+'/__fixture';
   await window.loadURL(url);

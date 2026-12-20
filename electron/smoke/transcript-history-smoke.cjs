@@ -151,7 +151,7 @@ async function run() {
     }],
   });
   await vite.listen();
-  window = new BrowserWindow({ width: 1000, height: 800, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  window = new BrowserWindow({ width: 1000, height: 800, show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   window.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   const url = 'http://127.0.0.1:' + vite.httpServer.address().port + '/__fixture';
   for (const count of [1, 2, 3, 4, 15, 20, 40]) {

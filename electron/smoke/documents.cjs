@@ -475,8 +475,8 @@ module.exports = async ({
         "scheduled turn completed",
       );
     } finally {
-      window.show();
-      window.focus();
+      window.showInactive();
+      window.webContents.focus();
     }
     await waitFor(
       async () => (await text()).includes(editText),
@@ -590,8 +590,8 @@ module.exports = async ({
         "blocked quit restores normal close-to-hide behavior",
       );
       assert.equal(window.isDestroyed(), false);
-      window.show();
-      window.focus();
+      window.showInactive();
+      window.webContents.focus();
     }
     check(
       "blocked application quit leaves the window and daemon usable and restores normal window closing",

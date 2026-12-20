@@ -1,16 +1,10 @@
 const assert = require('node:assert/strict');
 
-module.exports = async ({ api, js, waitFor, check, screenshot, window, token, home, runFile }) => {
+module.exports = async ({ api, js, waitFor, check, screenshot, window, token, nativeInput }) => {
   const ui = await require('./ui-text.cjs')(js, {"usage": "usage.contextWindow"});
-  const { app, webContents } = require('electron');
+  const { webContents } = require('electron');
   const q = JSON.stringify;
-  window.show(); app.focus({ steal: true }); window.focus();
   window.webContents.focus();
-  const path = require('node:path');
-  const helper = path.join(home, 'macos-input');
-  await runFile('xcrun', ['clang', '-fobjc-arc', '-framework', 'AppKit', '-framework', 'ApplicationServices', '-framework', 'Carbon', path.join(__dirname, 'macos-input.m'), '-o', helper]);
-  await runFile(helper, ['activate', String(process.pid)]);
-  await waitFor(() => window.isFocused(), 'source Electron activated');
   // Local catalog only: no model request or provider discovery is needed.
   for (const id of ['floating-one', 'floating-two']) await api('/providers', 'POST', {
     id, displayName: id, protocol: 'openai-compatible', baseURL: 'http://127.0.0.1:9/v1',
@@ -49,7 +43,7 @@ module.exports = async ({ api, js, waitFor, check, screenshot, window, token, ho
   };
   const mouse = async pos => {
     const bounds = window.getContentBounds(), zoom = window.webContents.getZoomFactor();
-    await runFile(helper, ['click', String(process.pid), String(bounds.x + pos.x * zoom), String(bounds.y + pos.y * zoom)]);
+    await nativeInput.raw('click', bounds.x + pos.x * zoom, bounds.y + pos.y * zoom);
     await frames();
   };
   const click = async selector => mouse(await point(selector));
@@ -80,6 +74,8 @@ module.exports = async ({ api, js, waitFor, check, screenshot, window, token, ho
   };
   // OS input must cross the host/guest boundary. sendInputEvent on the host alone
   // can bypass the guest hit test and would make a no-click-through test vacuous.
+  await nativeInput('status');
+  await waitFor(() => window.isFocused(), 'source Electron activated');
   await mouse(await guestPoint());
   await waitFor(async () => (await events()).click === 1, 'native widget click baseline');
   for (const mode of ['compact', 'full']) {

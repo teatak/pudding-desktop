@@ -44,7 +44,7 @@ module.exports=async({host,sessionID,activeID,completedID,waitUntil,smokeHome})=
       }],
     });
     await vite.listen();
-    window=new BrowserWindow({width:760,height:680,show:true,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+    window=new BrowserWindow({width:760,height:680,show:false,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
     window.webContents.on('console-message',details=>{if(details.level==='error')errors.push(details.message);});
     registerBrowserDownloadIPC(ipcMain,{downloads:host.downloads,authorize:event=>{
       assert.equal(event.sender,window.webContents);assert.equal(event.senderFrame,window.webContents.mainFrame);

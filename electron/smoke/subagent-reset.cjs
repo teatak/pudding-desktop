@@ -88,7 +88,6 @@ async function run() {
   await build();
   window=new BrowserWindow({width:1100,height:800,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   window.webContents.on('console-message',details=>{if(details.level==='error')errors.push(details.message)});
-  window.showInactive();
   await window.loadFile(path.join(output,'build/index.html'));
   const button='[data-subagent-context-reset] button';
   await waitFor('!!window.fixture?.current && !!document.querySelector("[data-subagent-context-reset] button")','real virtualized transcript loaded');

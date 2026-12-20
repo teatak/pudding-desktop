@@ -124,7 +124,7 @@ async function run() {
     }],
   });
   await vite.listen();
-  window = new BrowserWindow({width:1200,height:900,show:true,webPreferences:{backgroundThrottling:false}});
+  window = new BrowserWindow({width:1200,height:900,show:false,webPreferences:{backgroundThrottling:false}});
   window.webContents.on('console-message', details=>{if(details.level==='error') errors.push(details.message);});
   await window.loadURL('http://127.0.0.1:'+vite.httpServer.address().port+'/__plugin-names');
   await waitFor(`typeof window.setQuery === 'function' && document.querySelector('[role=option]')`);

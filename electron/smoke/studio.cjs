@@ -378,7 +378,7 @@ export default function App(){const [page,setPage]=useState(1);const mail=useQue
       assert.ok(colors.size > 10, 'hidden-window screenshot contains rendered content, not a blank image');
       assert.equal(window.isVisible(), false, 'inspection does not show a hidden desktop window');
       fs.writeFileSync(path.join(reportDir, 'widget-hidden-inspection.png'), png);
-    } finally { window.show(); }
+    } finally { window.showInactive(); }
     check('background session and hidden-window inspection return real data and rendered screenshots');
     await js(`import('/src/main.tsx').then(({router})=>router.navigate({to:'/',search:{session:${JSON.stringify(sessionID)}}}))`);
     await waitFor(() => js(`Boolean(document.querySelector('webview[title="Combined plugin widget"]'))`), 'return to widget session');

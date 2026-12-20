@@ -52,7 +52,7 @@ async function run() {
   fs.writeFileSync(projectFile, "<!doctype html><title>Project File</title><main>Project file ready</main>");
 
   window = new BrowserWindow({
-    show: true,
+    show: false,
     width: 900,
     height: 700,
     webPreferences: {
@@ -138,8 +138,7 @@ async function run() {
     globalName: "__puddingSmokeFocus",
   }).outputFiles[0].text;
   await window.webContents.executeJavaScript(focusHelper);
-  app.focus({ steal: true });
-  window.focus();
+  window.webContents.focus();
   await new Promise((resolve) => setTimeout(resolve, 100));
 
   const fileTab = await host.ensure({
@@ -1537,7 +1536,7 @@ async function checkBrowserBackgroundClicks(tab, baseURL) {
       const events=await guest.executeJavaScript("window.rowInputs.filter(e=>['mousedown','mouseup','click'].includes(e.type)).map(e=>({type:e.type,trusted:e.trusted}))");
       assert.deepEqual(events,[{type:'mousedown',trusted:true},{type:'mouseup',trusted:true},{type:'click',trusted:true}]);
     }
-  } finally { window.focus(); }
+  } finally { window.webContents.focus(); }
   console.log(`browser background: ${repeat} reload/scroll/click cycles delivered exactly one trusted click without activating the window`);
 }
 

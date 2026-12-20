@@ -17,16 +17,6 @@
     width: 100%;
 }
 
-/* Follow the same column as the messages, even when the sidebar or workspace resizes. */
-[data-assistant-page] [data-conversation-composer] .pudding-chat-column {
-    anchor-name: --pudding-assistant-column;
-}
-
-.app-toaster[data-x-position="center"]:has(.pudding-live-ended-toast[data-front="true"]) {
-    inset-inline: anchor(--pudding-assistant-column left, var(--mobile-offset-left))
-                  anchor(--pudding-assistant-column right, var(--mobile-offset-right));
-}
-
 /* Fade top notices in place so their entrance/exit never covers the window bar. */
 .app-toaster [data-sonner-toast][data-y-position="top"][data-mounted="false"] {
     --y: translateY(0);

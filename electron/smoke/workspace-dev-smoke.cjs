@@ -21,6 +21,15 @@ if (['computer-app-grants', 'approval-failures'].includes(process.env.PUDDING_SM
   require('./computer-app-grants.cjs').installHostFixture();
 }
 const windowsScenarios = ['windows-mvp', 'windows-project', 'windows-chrome', 'windows-about', 'windows-widget', 'windows-tray'];
+const scenario = process.env.PUDDING_SMOKE_SCENARIO;
+require('./background-shell.cjs')({
+  // Native menus, captions and the tray require a visible owner window.
+  show: ['application-zoom', 'windows-chrome', 'windows-about', 'windows-tray'].includes(scenario),
+  // These tests start hidden and activate only for real OS input or focus changes.
+  nativeFocus: Boolean(notificationRecorder) || [
+    'native-ime', 'native-chrome', 'studio-workspace', 'studio-floating-layers', 'floating-baseline', 'split-focus',
+  ].includes(scenario),
+});
 const restoreHome = process.env.PUDDING_SMOKE_RESTORE_HOME;
 if (restoreHome) {
   assert.ok(['windows-widget','widget-pages','session-restart'].includes(process.env.PUDDING_SMOKE_SCENARIO));
@@ -151,47 +160,18 @@ async function api(route, method = "GET", body) {
 }
 const js = (source) => window.webContents.executeJavaScript(source, true);
 const runFile = promisify(execFile);
-async function focusSmokeWindow(native = false) {
-  if (['assistant-rename', 'assistant-memory', 'project-git-ime', 'project-layout'].includes(process.env.PUDDING_SMOKE_SCENARIO)) {
-    window.showInactive();
-    window.webContents.focus();
-    return;
-  }
-  if (['computer-use-live', 'project-markdown', 'project-recovery', 'project-git-recovery', 'code-rename-conflict', 'turn-file-change-recovery', 'archive-navigation'].includes(process.env.PUDDING_SMOKE_SCENARIO)) {
-    window.showInactive();
-    window.webContents.focus();
-    return;
-  }
-  if (process.env.PUDDING_SMOKE_SCENARIO === 'draft-persistence') {
-    window.showInactive();
-    window.webContents.focus();
-    return;
-  }
-  if (windowsScenarios.includes(process.env.PUDDING_SMOKE_SCENARIO)) {
-    window.show();
-    window.focus();
-    window.webContents.focus();
-    return;
-  }
-  if (!native && (Boolean(widgetScenario) || ['conversation-feedback', 'transcript-selection', 'floating-baseline', 'studio-workspace', 'compact-submission', 'provider-operation-feedback', 'provider-model-discovery', 'provider-save-acknowledgement', 'plugin-toolbar', 'model-setup', 'assistant-delete', 'assistant-workspace', 'assistant-setup', 'assistant-halloween', 'projects-landing', 'question-notifications', 'background-notifications', 'overview', 'library-search', 'batch-close', 'canvas-migration', 'studio-appearance', 'studio-archive', 'studio', 'content-plugins', 'documents', 'document-leases', 'page-stream-edit', 'page-stream-live', 'sheets', 'studio-write-recovery', 'studio-creation-recovery', 'studio-conversation', 'studio-composer-menus', 'studio-session-picker', 'studio-floating-layers', 'studio-collaboration', 'studio-page-controls', 'studio-editor-idle', 'studio-docx', 'docx-ai', 'docx-ai-live', 'catalog-preview', 'extension-compatibility', 'pocket-studio-layout', 'pocket-studio-files', 'gomoku-live', 'pocket-studio-live', 'gmail-board-live', 'workspace-collapse', 'split-focus', 'conversation-resize', 'conversation-markdown-resize', 'computer-app-grants', 'permission-scopes', 'approval-failures', 'external-agent-composer', 'composer-draft-submit', 'cancel-failures', 'first-submit-recovery', 'first-draft-acknowledgement', 'session-metadata', 'attachment-upload-recovery', 'queued-draft-acknowledgement', 'audio-input-recovery', 'command-session-approvals', 'command-sandbox-autonomy', 'command-results', 'code-tools-feedback', 'file-copy', 'browser-tab-sizing', 'browser-screenshot', 'browser-link-loading', 'browser-local-navigation', 'markdown-links', 'chat-image-links', 'pending-fixes', 'settings-page', 'app-navigation'].includes(process.env.PUDDING_SMOKE_SCENARIO))) {
-    // This scenario checks renderer pointer handling, not OS keyboard/IME
-    // routing. macOS may refuse foreground activation while another app is in
-    // use; renderer focus and targeted input avoid stealing the user's focus.
-    window.showInactive();
-    window.webContents.focus();
-    return;
-  }
+// Only OS-level gestures need the frontmost app. Ordinary input targets
+// webContents directly and works even when the native window is hidden.
+async function nativeInput(action, ...args) {
   const helper = path.join(home, "macos-input");
   if (!fs.existsSync(helper)) await runFile("xcrun", ["clang", "-fobjc-arc", "-framework", "AppKit", "-framework", "ApplicationServices", "-framework", "Carbon", path.join(__dirname, "macos-input.m"), "-o", helper]);
   // Several source Electron instances may share one bundle ID; activate this PID.
-  await runFile(helper, ["activate", String(process.pid)]);
-  window.show();
-  window.focus();
-  await waitFor(() => window.isFocused(), "native input window focused");
-  return helper;
-}
-async function nativeInput(action, ...args) {
-  const helper = await focusSmokeWindow(true);
+  if (!window.isFocused()) {
+    await runFile(helper, ["activate", String(process.pid)]);
+    window.show();
+    window.focus();
+    await waitFor(() => window.isFocused(), "native input window focused");
+  }
   return runFile(helper, [action, String(process.pid), ...args.map(String)]);
 }
 nativeInput.raw = (action, ...args) => runFile(path.join(home, "macos-input"), [action, String(process.pid), ...args.map(String)]);
@@ -379,11 +359,6 @@ async function verifyNativeWindowChrome(sessionID) {
   await screenshot('native-window-chrome');
 }
 const visible = `(el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'`;
-async function reloadRenderer() {
-  window.focus();
-  await waitFor(() => window.isFocused(), 'reload window focused');
-  await reloadSmokeDocument();
-}
 async function reloadSmokeDocument() {
   // Wait for the new document rather than accepting the old tree during reload.
   await new Promise(resolve => {
@@ -400,7 +375,7 @@ async function selectTopTab(key) {
   await clickElement(source);
 }
 async function clickElement(source) {
-  await focusSmokeWindow();
+  window.webContents.focus();
   const target = await js(`(() => {
     const el = ${source};
     const r = el.getBoundingClientRect();
@@ -631,7 +606,7 @@ async function verifyMixedTabs(sessionID) {
   await verifyProjectTabShape(sessionID, browserKey, widgetKey);
   assert.equal(await js(`document.querySelectorAll('.pudding-workspace-topbar').length`), 1);
   assert.equal(await js(`Boolean(document.querySelector('[data-workspace-tab-key="project"] .pudding-workspace-tab-close'))`), true);
-  await reloadRenderer();
+  await reloadSmokeDocument();
   await waitFor(() => js(`document.querySelectorAll('.pudding-workspace-tabs-scroll [data-workspace-tab-key]').length === ${original.length + 1}`), "mixed order restores after reload");
   assert.deepEqual(await js(`Array.from(document.querySelectorAll('.pudding-workspace-tabs-scroll [data-workspace-tab-key]')).slice(0,2).map(el => el.dataset.workspaceTabKey)`), [browserKey, widgetKey]);
   assert.equal(await js(`document.querySelectorAll('.pudding-workspace-topbar button[aria-haspopup="dialog"]').length`), 0, "no top-level overflow popup");
@@ -876,7 +851,7 @@ async function verifyProjectEmpty(sessionID, projectRoot) {
   }
   await click('[data-project-workspace] button[aria-label="关闭文件标签 file-01.md"]');
   await waitFor(async () => (await tabs()).length === 0, "close before reload");
-  await reloadRenderer();
+  await reloadSmokeDocument();
   await selectSurface("项目");
   await verifyTree("reloaded");
   await clickElement(fileSource);
@@ -899,7 +874,7 @@ async function verifyProjectTreeReveal(sessionID, projectRoot) {
   await waitFor(()=>js(`(${treeSource})?.scrollHeight > (${treeSource})?.clientHeight`),'scrollable project tree');
   const measure=`(() => {const tree=${treeSource},file=${targetSource}; const t=tree?.getBoundingClientRect(),r=file?.getBoundingClientRect();return {scroll:tree?.scrollTop,visible:Boolean(r&&t&&r.top>=t.top&&r.bottom<=t.bottom),focused:document.activeElement===file,active:Array.from(document.querySelectorAll('[data-project-workspace] .pudding-workspace-tab-select')).find(el=>el.getAttribute('aria-pressed')==='true')?.textContent,filesTab:document.querySelector('[data-project-workspace] nav button[aria-pressed="true"]')?.textContent};})()`;
   const revealMenu=async()=>{
-    app.focus({steal:true});window.show();window.focus();
+    window.webContents.focus();
     const p=await js(`(() => {const el=Array.from(document.querySelectorAll('[data-project-workspace] .pudding-workspace-tab-select')).find(el=>el.textContent==='target.md');el.scrollIntoView({block:'nearest',inline:'nearest'});const r=el.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);
     const zoom=window.webContents.getZoomFactor(); p.x=Math.round(p.x*zoom);p.y=Math.round(p.y*zoom);
     window.webContents.sendInputEvent({type:'mouseDown',...p,button:'right',clickCount:1});
@@ -1050,7 +1025,7 @@ async function seedConversation(sessionID) {
 async function verifyConversationResize(sessionID) {
   phase = "conversation resize anchors";
   window.setContentSize(1440, 920);
-  await focusSmokeWindow();
+  window.webContents.focus();
   await js(`window.__resizeErrors = []; window.addEventListener('error', event => window.__resizeErrors.push(event.message));`);
   const viewport = `document.querySelector('.pudding-conversation[data-session-id="${sessionID}"] [data-transcript-viewport]')`;
   const measure = `(() => {
@@ -1241,8 +1216,8 @@ async function verifyConversationRestore(primaryID, secondaryID) {
   })()`);
   const readHistory = async (id, distance) => {
     const point = await js(`(() => { const r=${viewport(id)}.getBoundingClientRect(); return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+100)}; })()`);
-    app.focus({steal:true}); window.focus();
-    await waitFor(() => window.isFocused(), 'reading window focused');
+    window.webContents.focus();
+    await waitFor(() => js('document.hasFocus()'), 'reading renderer focused');
     window.webContents.sendInputEvent({type:'mouseMove',...point});
     for (let step = 0; step < 4; step++) {
       window.webContents.sendInputEvent({type:'mouseWheel',...point,deltaX:0,deltaY:distance/4});
@@ -1416,9 +1391,9 @@ async function verifyEditorContinuity(sessionID, secondaryID, projectRoot) {
   assert.deepEqual(after.cursorState, before.cursorState, 'cursor retained');
   assert.deepEqual(after.viewState, before.viewState, 'scroll retained');
   assert.deepEqual(after.contributionsState, before.contributionsState, 'folding retained');
-  app.focus({steal:true}); window.focus();
-  await waitFor(() => window.isFocused(), 'undo window focused');
+  window.webContents.focus();
   await js(`window.__editorA.focus()`);
+  await waitFor(() => js('document.hasFocus() && window.__editorA.hasTextFocus()'), 'undo editor focused');
   assert.ok(await js(`window.__modelA.canUndo()`), 'undo stack retained');
   window.webContents.sendInputEvent({type:'keyDown',keyCode:'Z',modifiers:['meta']});
   window.webContents.sendInputEvent({type:'keyUp',keyCode:'Z',modifiers:['meta']});
@@ -1689,7 +1664,7 @@ async function verifyComputerPreview(sessionID, otherSessionID) {
     window.hide();
     await waitFor(() => js(`document.visibilityState === 'hidden' && !document.querySelector('[data-computer-preview]')`), 'hidden page removes preview');
     await waitFor(() => !entry()?.child && exited(captured), 'hidden page still releases capture');
-    window.show();
+    window.showInactive();
     await waitFor(() => js(`document.visibilityState === 'visible'`), 'page becomes visible again');
     window.webContents.setBackgroundThrottling(false);
     await live(first);
@@ -2094,7 +2069,7 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
     await js(`(${expression}).scrollIntoView({block:'center'})`);
     await delay(150);
     if (!modifier) { await clickElement(expression); return; }
-    await focusSmokeWindow();
+    window.webContents.focus();
     const rect=await js(`(${expression}).getBoundingClientRect().toJSON()`);
     const zoom=window.webContents.getZoomFactor(), point={x:Math.round((rect.x+rect.width/2)*zoom),y:Math.round((rect.y+rect.height/2)*zoom)};
     window.webContents.sendInputEvent({type:'mouseMove',...point});
@@ -2844,7 +2819,7 @@ async function run() {
   if (process.env.PUDDING_SMOKE_SCENARIO === 'plugin-toolbar') {
     await prepareSmokeWindow();
     phase = 'plugin toolbar';
-    await require('./plugin-toolbar.cjs')({api, js, waitFor, click, check, screenshot, window, focusSmokeWindow});
+    await require('./plugin-toolbar.cjs')({api, js, waitFor, click, check, screenshot, window});
     assert.deepEqual(rendererErrors, [], 'plugin toolbar renderer errors');
     return;
   }
@@ -2914,7 +2889,7 @@ async function run() {
   if (process.env.PUDDING_SMOKE_SCENARIO === 'system-locale') {
     await prepareSmokeWindow();
     phase = 'system locale';
-    await require('./system-locale.cjs')({js, waitFor, click, check, screenshot, window});
+    await require('./system-locale.cjs')({js, waitFor, click, clickText, reloadSmokeDocument, check, screenshot, window});
     assert.deepEqual(rendererErrors, [], 'system locale renderer errors');
     return;
   }
@@ -3268,7 +3243,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   }
   if (process.env.PUDDING_SMOKE_SCENARIO === "widget-clipboard") {
     phase = "Widget clipboard permissions";
-    await require("./widget-clipboard.cjs").run({api, js, waitFor, click, check, screenshot, token, focusSmokeWindow});
+    await require("./widget-clipboard.cjs").run({api, js, waitFor, click, check, screenshot, token, window});
     assert.deepEqual(rendererErrors, [], "Widget clipboard host renderer errors"); return;
   }
   if (process.env.PUDDING_SMOKE_SCENARIO === "extension-compatibility") {
@@ -3338,7 +3313,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   }
   if (["studio-conversation", "studio-composer-menus", "studio-session-picker", "studio-assistant", "studio-floating-layers"].includes(process.env.PUDDING_SMOKE_SCENARIO)) {
     phase = "Studio floating conversation";
-    await require(`./${process.env.PUDDING_SMOKE_SCENARIO}.cjs`)({api,js,waitFor,click,check,screenshot,window,token,home,runFile});
+    await require(`./${process.env.PUDDING_SMOKE_SCENARIO}.cjs`)({api,js,waitFor,click,check,screenshot,window,token,nativeInput});
     assert.deepEqual(rendererErrors, [], "Studio floating conversation renderer errors"); return;
   }
   if (process.env.PUDDING_SMOKE_SCENARIO === "studio-collaboration") {
@@ -3826,7 +3801,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   assert.equal((await api(`/sessions/${primary.id}/studio/mounts`)).items.find(i=>i.id==='smoke-01').revision,revision.revision);
   // Reload fetches the real canonical fixture and also verifies that closed
   // widget references survive a renderer restart.
-  await reloadRenderer();
+  await reloadSmokeDocument();
   await waitFor(() => js(`Boolean(document.querySelector('.pudding-workspace-topbar'))`), "renderer reload");
   await selectSurface("项目");
   await waitFor(async () => (await tabs()).length === 20, "project tabs restored after reload");
@@ -3958,7 +3933,12 @@ async function prepareSmokeWindow() {
     window = BrowserWindow.getAllWindows().find(w => !w.isDestroyed() && w.webContents.getURL().startsWith(process.env.PUDDING_DEV_URL));
     return Boolean(window);
   }, "source renderer");
-  await focusSmokeWindow();
+  // These scenarios exercise real hide/show transitions without keyboard focus.
+  if (['studio', 'documents', 'computer-preview', 'browser-screenshot'].includes(scenario)) {
+    window.setFocusable(false);
+    window.showInactive();
+  }
+  window.webContents.focus();
   window.webContents.setBackgroundThrottling(false);
   await waitFor(() => js(`Boolean(document.querySelector('#root')?.childElementCount)`), "React mount");
   window.webContents.on("console-message", (details) => {

@@ -546,6 +546,9 @@ async function macCallFixture(t: import("node:test").TestContext) {
     return { supported: true, microphone: true };
   } };
   const api = { inputOwner: "", configured: true, openai: false, failConnect: false, locked: false, bindingReads: 0,
+    catalogReads: [] as string[], loadModels: async (id: string) => Response.json({ models: id === "oa"
+      ? [{ id: "gpt-live-1.2", thinkingLevels: ["none", "low", "medium", "high", "xhigh"], video: true }]
+      : ["gemini-live-1", "gemini-4-live"].map(id => ({ id, thinkingLevels: ["minimal", "low", "medium", "high"], video: true })) }),
     vadInstalled: true, vadRunning: false, installs: 0, cancels: 0 };
   const starts: any[] = [];
   const previews: any[] = [];
@@ -575,6 +578,11 @@ async function macCallFixture(t: import("node:test").TestContext) {
     if (String(url) === "/assistant/live/preview") {
       previews.push(JSON.parse(init.body));
       return Response.json({ error: "live_credentials" }, { status: 400 });
+    }
+    if (String(url).startsWith("/assistant/live/models?")) {
+      const id = new URL(String(url), "http://localhost").searchParams.get("profileID")!;
+      api.catalogReads.push(id);
+      return api.loadModels(id);
     }
     assert.equal(String(url), "/assistant/live");
     if (api.locked) return Response.json({ error: "credential_storage_unavailable" }, { status: 503 });
@@ -615,17 +623,25 @@ async function macCallFixture(t: import("node:test").TestContext) {
   const button = (key: string) => [...document.querySelectorAll<HTMLButtonElement>("button")]
     .find(el => el.getAttribute("aria-label") === translate(key) || el.textContent?.trim() === translate(key));
   const click = async (key: string) => act(async () => { assert.ok(button(key), key); button(key)!.click(); await tick(); });
+  const pick = async (key: string, name: string) => {
+    await waitFor(() => !!button(key), key);
+    await click(key);
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === name);
+    assert.ok(option, name);
+    await act(async () => { option.click(); await tick(); });
+  };
   t.after(async () => {
     await act(async () => { closeAssistantCall(); closeSettings(); root.unmount(); });
     client.clear(); host.remove();
     for (const suffix of ["", ".google", ".openai"]) window.localStorage.removeItem("pudding.live." + sessionID + suffix);
+    for (const profile of ["google.official", "openai.oa"]) window.localStorage.removeItem("pudding.live-models.v1." + profile);
     if (oldPlatform) Object.defineProperty(navigator, "platform", oldPlatform);
     else Reflect.deleteProperty(navigator, "platform");
     if (oldStorage) Object.defineProperty(globalThis, "localStorage", oldStorage);
     else Reflect.deleteProperty(globalThis, "localStorage");
     (window as any).puddingElectronDesktop = oldBridge;
   });
-  return { api, render, button, click, permissions: () => permissions, sessionID, starts, previews, useAssistantLive, closeAssistantCall,
+  return { api, render, button, click, pick, client, permissions: () => permissions, sessionID, starts, previews, useAssistantLive, closeAssistantCall,
     saveCallOptions, closeSettings, useSettingsDialogStore, renderVoiceEditor,
     update: (patch: Record<string, unknown>) => act(async () => { emitState(patch); await tick(); }) };
 }
@@ -749,10 +765,11 @@ test("Live keeps captures for just this call and prioritizes only outstanding wo
 });
 
 test("Mac calls wait for the Live detector download before asking for the mic, including one-click redial", async t => {
-  const { api, render, button, click, permissions, sessionID, starts } = await macCallFixture(t);
+  const { api, render, button, click, pick, permissions, sessionID, starts } = await macCallFixture(t);
   api.vadInstalled = false;
   await render(desktopCapabilities);
   await click("live.call");
+  await pick("live.model", "Gemini Live 1");
   await waitFor(() => !!button("live.start") && !button("live.start")!.disabled, "ready to dial");
   await click("live.start");
   await waitFor(() => !!button("voice.runtimeDownload"), "offer VAD download");
@@ -780,11 +797,15 @@ test("Mac calls wait for the Live detector download before asking for the mic, i
 });
 
 test("Mac call waits for consent, remembers a separate voice model and never replaces an active recording silently", async t => {
-  const { api, render, button, click, permissions, sessionID, starts, useAssistantLive, closeAssistantCall, saveCallOptions } = await macCallFixture(t);
+  const { api, render, button, click, pick, permissions, sessionID, starts, useAssistantLive, closeAssistantCall, saveCallOptions } = await macCallFixture(t);
   await render(remoteCapabilities);
   assert.equal(button("live.call"), undefined);
   await render(desktopCapabilities);
   await click("live.call");
+  await waitFor(() => !!button("live.model"), "manual first choice");
+  assert.equal(button("live.model")?.textContent, translate("live.selectModel"));
+  assert.equal(button("live.start")?.disabled, true);
+  await pick("live.model", "Gemini Live 1");
   await waitFor(() => !!button("live.start") && !button("live.start")!.disabled, "initial consent ready");
   assert.equal(button("live.thinkingLevel")?.textContent, translate("provider.reasoningEffort.medium"));
   assert.equal(document.querySelector('[role="dialog"] [role="switch"]'), null);
@@ -832,7 +853,7 @@ test("Mac call waits for consent, remembers a separate voice model and never rep
 });
 
 test("Mac call explains the missing Google profile before a first session exists and reloads it after settings", async t => {
-  const { api, render, button, click, permissions, starts, closeSettings, useSettingsDialogStore } = await macCallFixture(t);
+  const { api, render, button, click, pick, permissions, starts, closeSettings, useSettingsDialogStore } = await macCallFixture(t);
   api.configured = false;
   await render(desktopCapabilities, "");
   await click("live.call");
@@ -844,15 +865,17 @@ test("Mac call explains the missing Google profile before a first session exists
   api.configured = true;
   await render(desktopCapabilities);
   await act(async () => { closeSettings(); await tick(); });
+  await pick("live.model", "Gemini Live 1");
   await waitFor(() => !!button("live.start") && !button("live.start")!.disabled, "new Google profile ready");
   assert.equal(permissions(), 0);
   assert.equal(starts.length, 0);
 });
 
 test("Mac call settings save fast thinking for the next call without starting the microphone", async t => {
-  const { render, click, button, permissions, starts, useAssistantLive } = await macCallFixture(t);
+  const { render, click, button, pick, permissions, starts, useAssistantLive } = await macCallFixture(t);
   await render(desktopCapabilities);
   await act(async () => { useAssistantLive.setState({ setup: { mode: "settings" } }); await tick(); });
+  await pick("live.model", "Gemini Live 1");
   await waitFor(() => !!button("live.thinkingLevel"), "call settings ready");
   await click("live.thinkingLevel");
   const fast = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === translate("live.fast"));
@@ -903,7 +926,6 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   const { api, render, button, click, starts, previews, sessionID, useAssistantLive, saveCallOptions, closeAssistantCall } = await macCallFixture(t);
   api.openai = true;
   mockPreviewAudio(t);
-  saveCallOptions(sessionID, { profileID: "official", model: "gemini-4-live", voice: "Bodi", thinkingLevel: "high" });
   // Legacy OpenAI preferences have no explicit tool effort.
   window.localStorage.setItem("pudding.live." + sessionID + ".openai", JSON.stringify({
     profileID: "oa", model: "gpt-live-1.2", voice: "", thinkingLevel: "medium",
@@ -919,6 +941,14 @@ test("Mac Live switches provider, privacy, models and voice together and restore
     assert.ok(option);
     await act(async () => { option.click(); await tick(); });
   };
+  await click("live.call");
+  await waitFor(() => !!button("live.profile"), "first dial");
+  await pick("Google");
+  assert.ok(document.body.textContent?.includes(translate("live.privacy")));
+  await pick("OpenAI");
+  assert.ok(document.body.textContent?.includes(translate("live.privacyOpenAI")));
+  await click("common.cancel");
+  saveCallOptions(sessionID, { profileID: "official", model: "gemini-4-live", voice: "Bodi", thinkingLevel: "high" });
   await settings();
   await pick("OpenAI");
   assert.equal(button("live.thinkingLevel"), undefined);
@@ -927,7 +957,7 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   const efforts = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
   assert.deepEqual(efforts.map(el => el.textContent), ["none", "low", "medium", "high", "xhigh"].map(level => translate("provider.reasoningEffort." + level)));
   await act(async () => { efforts[4].click(); await tick(); });
-  assert.ok(document.body.textContent?.includes(translate("live.privacyOpenAI")));
+  assert.equal(document.body.textContent?.includes(translate("live.privacyOpenAI")), false);
   assert.ok(document.body.textContent?.includes("GPT-Live 1.2"));
   assert.equal(button("live.voice")?.textContent, translate("live.voiceDefault"));
   await click("live.preview");
@@ -950,7 +980,7 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   assert.equal(button("live.voice")?.textContent, "Bodi");
   assert.equal(button("live.thinkingLevel")?.textContent, translate("provider.reasoningEffort.high"));
   assert.equal(button("live.model")?.textContent, "Gemini 4 Live");
-  assert.ok(document.body.textContent?.includes(translate("live.privacy")));
+  assert.equal(document.body.textContent?.includes(translate("live.privacy")), false);
   await click("common.save");
   await settings();
   await pick("OpenAI");
@@ -958,10 +988,110 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   assert.equal(button("live.toolThinkingLevel")?.textContent, translate("provider.reasoningEffort.xhigh"));
 });
 
+test("Mac Live discovers models without blocking selection, refreshes and keeps the last catalog across restarts", async t => {
+  const { api, render, button, click, pick, client, permissions, starts, previews, sessionID, useAssistantLive } = await macCallFixture(t);
+  api.openai = true;
+  mockPreviewAudio(t);
+  const pending = Promise.withResolvers<Response>();
+  const models = (id: string) => Response.json({ models: [
+    { id, thinkingLevels: ["none", "low", "medium", "high", "xhigh"], video: true },
+  ] });
+  api.loadModels = () => pending.promise;
+  const settings = async () => {
+    await act(async () => { useAssistantLive.setState({ setup: { mode: "settings" } }); await tick(); });
+    await waitFor(() => !!button("live.profile"), "provider list");
+  };
+  await render(desktopCapabilities);
+  await settings();
+  assert.equal(button("live.profile")?.textContent, translate("live.selectProfile"));
+  assert.equal(button("common.save")?.disabled, true);
+  assert.deepEqual(api.catalogReads, []);
+  await pick("live.profile", "OpenAI");
+  assert.equal(button("live.model")?.textContent, translate("live.selectModel"));
+  assert.equal(button("common.save")?.disabled, true);
+  await pick("live.model", "GPT-Live 1.2");
+  await act(async () => { pending.resolve(models("gpt-live-1.3")); await tick(); });
+  await waitFor(() => !button("live.refreshModels")?.disabled, "background discovery");
+  assert.equal(button("live.model")?.textContent, "GPT-Live 1.2");
+  await pick("live.model", "GPT-Live 1.3");
+  api.loadModels = async () => models("gpt-live-2");
+  await click("live.refreshModels");
+  await waitFor(() => !button("live.refreshModels")?.disabled, "manual refresh");
+  assert.equal(button("live.model")?.textContent, "GPT-Live 1.3");
+  await pick("live.model", "GPT-Live 2");
+  assert.deepEqual(api.catalogReads, ["oa", "oa"]);
+  await click("common.cancel");
+  client.clear();
+  api.loadModels = async () => Response.json({ error: "live_catalog_unavailable" }, { status: 502 });
+  await settings();
+  await pick("live.profile", "OpenAI");
+  await waitFor(() => !!document.body.textContent?.includes(translate("picker.modelsRefreshFailed")), "cached result after failure");
+  assert.equal(button("live.model")?.textContent, translate("live.selectModel"));
+  await pick("live.model", "GPT-Live 2");
+  await pick("live.profile", "Google");
+  await waitFor(() => !!document.body.textContent?.includes(translate("live.fallbackModels")), "uncached profile uses built-ins");
+  await pick("live.model", "Gemini 4 Live");
+  await pick("live.profile", "OpenAI");
+  assert.equal(button("live.model")?.textContent, "GPT-Live 2");
+  await click("live.preview");
+  assert.equal(previews[0].model, "gpt-live-2");
+  await click("common.save");
+  assert.equal(permissions(), 0);
+  assert.equal(JSON.parse(window.localStorage.getItem("pudding.live." + sessionID)!).model, "gpt-live-2");
+  const reads = api.catalogReads.length;
+  await click("live.call");
+  await waitFor(() => starts.length === 1, "saved discovered model redial");
+  assert.equal(starts[0].model, "gpt-live-2");
+  assert.equal(starts[0].thinkingLevel, "medium");
+  assert.equal(api.catalogReads.length, reads);
+});
+
+test("Mac Live respects discovered Gemini voice and thinking limits without changing the saved model", async t => {
+  const { api, render, button, click, pick, sessionID, saveCallOptions, useAssistantLive, starts } = await macCallFixture(t);
+  api.loadModels = async () => Response.json({ models: [
+    { id: "gemini-3.8-live", thinkingLevels: [], video: true },
+    { id: "gemini-3.8-live-extended-thinking", thinkingLevels: ["low", "medium", "high"], video: true },
+    { id: "gemini-3.1-flash-live-preview", thinkingLevels: ["minimal", "low", "medium", "high"], voices: ["Charon"], video: true },
+  ] });
+  const saved = { profileID: "official", model: "gemini-4-live", voice: "Lumi", thinkingLevel: "minimal" };
+  saveCallOptions(sessionID, saved);
+  await render(desktopCapabilities);
+  await act(async () => { useAssistantLive.setState({ setup: { mode: "settings" } }); await tick(); });
+  await waitFor(() => button("live.refreshModels")?.disabled === false, "catalog ready");
+  assert.equal(button("live.model")?.textContent, "Gemini 4 Live");
+  await pick("live.model", "Gemini 3.1 Flash Live Preview");
+  assert.equal(button("live.preview")?.disabled, true);
+  assert.equal(button("common.save")?.disabled, true);
+  assert.deepEqual(JSON.parse(window.localStorage.getItem("pudding.live." + sessionID)!), saved);
+  await pick("live.model", "Gemini 3.8 Live Extended Thinking");
+  assert.equal(button("live.thinkingLevel")?.textContent, translate("provider.reasoningEffort.medium"));
+  assert.equal(button("live.voice")?.textContent, "Lumi");
+  await pick("live.model", "Gemini 3.8 Live");
+  assert.equal(button("live.thinkingLevel"), undefined);
+  api.loadModels = async () => Response.json({ models: [
+    { id: "gemini-4-live", thinkingLevels: ["minimal", "low", "medium", "high"], video: true },
+  ] });
+  await click("live.refreshModels");
+  await waitFor(() => button("live.refreshModels")?.disabled === false, "updated catalog omits the selected model");
+  assert.equal(button("live.model")?.textContent, "Gemini 3.8 Live");
+  assert.equal(button("live.thinkingLevel"), undefined);
+  await click("common.save");
+  await act(async () => { useAssistantLive.setState({ setup: { mode: "settings" } }); await tick(); });
+  await waitFor(() => button("live.model")?.textContent === "Gemini 3.8 Live", "saved model remains available");
+  assert.equal(button("live.thinkingLevel"), undefined);
+  await click("common.cancel");
+  await click("live.call");
+  await waitFor(() => starts.length === 1, "fixed reasoning model redial");
+  assert.equal(starts[0].model, "gemini-3.8-live");
+  assert.equal(starts[0].thinkingLevel, "");
+  assert.equal(starts[0].voice, "Lumi");
+});
+
 test("Mac voice picker combines gender, use case and text search before dialing", async t => {
-  const { render, button, click, starts } = await macCallFixture(t);
+  const { render, button, click, pick, starts } = await macCallFixture(t);
   await render(desktopCapabilities);
   await click("live.call");
+  await pick("live.model", "Gemini Live 1");
   await waitFor(() => !!button("live.voice"), "voice picker ready");
   await click("live.voice");
   const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -1047,7 +1177,7 @@ test("Live previews reuse PCM across settings visits and keep different voice ch
 });
 
 test("Mac call distinguishes a locked credential store from a rejected Google key during preview", async t => {
-  const { api, render, button, click, permissions, starts, previews, sessionID } = await macCallFixture(t);
+  const { api, render, button, click, pick, permissions, starts, previews, sessionID } = await macCallFixture(t);
   mockPreviewAudio(t);
   api.locked = true;
   await render(desktopCapabilities, sessionID, { ...DEFAULT_ASSISTANT_APPEARANCE, voice: "Bodi" });
@@ -1056,6 +1186,7 @@ test("Mac call distinguishes a locked credential store from a rejected Google ke
   assert.equal(document.querySelector('[role="alert"]')?.textContent, translate("plugins.credentialStorageUnavailable"));
   api.locked = false;
   await click("common.retry");
+  await pick("live.model", "Gemini Live 1");
   await waitFor(() => !!button("live.preview"), "voices available");
   await click("live.preview");
   assert.equal(previews[0].voice, "Bodi");

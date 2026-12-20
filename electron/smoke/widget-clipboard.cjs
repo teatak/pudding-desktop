@@ -18,7 +18,7 @@ function install() {
   };
 }
 
-async function run({ api, js, waitFor, click, check, screenshot, token, focusSmokeWindow }) {
+async function run({ api, js, waitFor, click, check, screenshot, token, window }) {
   const q = JSON.stringify;
   const prefix = `widget-clipboard-${randomUUID()}:`;
   const before = await Promise.all((await clipboard.read()).map(async item => new ClipboardItem(
@@ -56,7 +56,7 @@ async function run({ api, js, waitFor, click, check, screenshot, token, focusSmo
   };
   const closeDialog = () => js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   const focusGuest = async (guest, item) => {
-    await focusSmokeWindow(true);
+    window.webContents.focus();
     await js(`document.querySelector('webview[data-widget-ready="true"][data-widget-guest^="${item.id}:"]').focus()`);
     guest.focus();
     const point = await guest.executeJavaScript(`(()=>{const r=document.querySelector('textarea').getBoundingClientRect();return {x:Math.round(r.x+10),y:Math.round(r.y+10)}})()`);

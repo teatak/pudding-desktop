@@ -570,14 +570,17 @@ nativeTheme.on("updated", () => {
 
 function createMainWindow() {
   const savedBounds = readWindowState();
+  const backgroundSmoke = !app.isPackaged && process.env.PUDDING_SMOKE_BACKGROUND === "1";
   const window = new BrowserWindow({
     ...savedBounds,
+    show: !backgroundSmoke,
     minWidth: minWindowBounds.width,
     minHeight: minWindowBounds.height,
     title: nativeAppName(),
     backgroundColor: themeBackgroundColor(),
     ...mainWindowChrome(process.platform, nativeTheme.shouldUseDarkColors, macTrafficLightPosition),
     webPreferences: {
+      backgroundThrottling: !backgroundSmoke,
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
@@ -987,7 +990,12 @@ function updateApplicationMenu() {
       { label: nativeMenuText("bringAllToFront"), role: "front" },
     );
   }
-  template.push({ id: "window", label: nativeMenuText("window"), submenu: windowSubmenu });
+  template.push({
+    id: "window",
+    label: nativeMenuText("window"),
+    role: process.platform === "darwin" ? "windowMenu" : undefined,
+    submenu: windowSubmenu,
+  });
   const helpSubmenu = [
     {
       label: nativeMenuText("puddingHelp"),

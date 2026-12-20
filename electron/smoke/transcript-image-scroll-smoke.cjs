@@ -91,7 +91,7 @@ async function run() {
     }],
   });
   await vite.listen();
-  window = new BrowserWindow({ width: 840, height: 620, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  window = new BrowserWindow({ width: 840, height: 620, show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   window.webContents.on('console-message', (details) => { if (details.level === 'error') errors.push(details.message); });
   await window.loadURL('http://127.0.0.1:' + vite.httpServer.address().port + '/__images-fixture');
   await waitFor('!!document.querySelector("#viewport img")');

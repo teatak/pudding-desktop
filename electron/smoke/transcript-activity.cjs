@@ -76,7 +76,6 @@ async function run() {
     }]});
   await server.listen();
   window = new BrowserWindow({width:900,height:360,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
-  window.showInactive();
   window.webContents.on('console-message',details=>{if(details.level==='error')errors.push(details.message)});
   await window.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/__activity`);
   const deadline=Date.now()+20000;

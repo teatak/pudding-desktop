@@ -145,7 +145,7 @@ async function run() {
     { name: 'payload', width: 1000, height: 760, outputPrefix: '' },
     { name: 'compact', width: 720, height: 1000, outputPrefix: 'compact-' },
   ]) {
-    window = new BrowserWindow({ width: scenario.width, height: scenario.height, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    window = new BrowserWindow({ width: scenario.width, height: scenario.height, show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
     window.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
     await window.loadURL('http://127.0.0.1:' + vite.httpServer.address().port + '/__fixture?scenario=' + scenario.name);
     await waitFor("Boolean(document.querySelector('[data-widget-notification]'))", scenario.name + ' notifications');

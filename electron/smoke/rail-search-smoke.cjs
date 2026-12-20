@@ -158,11 +158,11 @@ async function run() {
     }],
   });
   await server.listen();
-  window = new BrowserWindow({width:1000,height:760,show:true,titleBarStyle:'hidden',trafficLightPosition:{x:16,y:16},webPreferences:{backgroundThrottling:false}});
+  window = new BrowserWindow({width:1000,height:760,show:false,titleBarStyle:'hidden',trafficLightPosition:{x:16,y:16},webPreferences:{backgroundThrottling:false}});
   window.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   await window.loadURL('http://127.0.0.1:'+server.httpServer.address().port+'/__rail-search');
   await waitFor(`document.querySelector(${JSON.stringify(searchButton)}) && document.querySelector('.pudding-chat-pane-header')`);
-  app.focus({steal:true}); window.focus();
+  window.webContents.focus();
   if (process.env.PUDDING_RAIL_SMOKE_SCENARIO === 'icon-alignment') {
     await checkSidebarIconAlignment();
     return;
@@ -525,7 +525,7 @@ async function checkTaskHistory() {
     window.webContents.sendInputEvent({type:'mouseMove',x:30,y:50});await settle();
     assert.notEqual(await evaluate(`getComputedStyle(document.querySelector('${trigger('failed')}')).backgroundColor`),idle,'expanded control remains highlighted');
     await capture(theme+'-task-history-expanded-'+width);
-    app.focus({steal:true});window.focus();
+    window.webContents.focus();
     await waitFor(`document.hasFocus()`);
     await evaluate(`document.querySelector('${trigger('failed')}').focus()`);await key('Enter');
     await waitFor(`document.querySelector('${trigger('failed')}').getAttribute('aria-expanded')==='false'`);

@@ -70,7 +70,7 @@ async function verifyUI({host,request,origin,waitUntil,smokeHome,trustAndLoad}) 
     }]});await vite.listen();
     // Native input waits for the real animation/layout frames even if this
     // fixture window is occluded by another window on the test desktop.
-    window=new BrowserWindow({show:true,width:900,height:760,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+    window=new BrowserWindow({show:false,width:900,height:760,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
     const errors=[];window.webContents.on('console-message',event=>{if(event.level==='error')errors.push(event.message);});
     registerBrowserSiteInfoIPC(ipcMain,{siteInfo:host.siteInfo,authorize:event=>{assert.equal(event.sender,window.webContents);assert.equal(event.senderFrame,window.webContents.mainFrame);}});
     ipcMain.handle('pudding:desktop:set-locale',()=>{});

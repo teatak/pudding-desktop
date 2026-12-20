@@ -246,17 +246,8 @@ export function SettingsDialog({ token }: { token: string }) {
             </nav>
           </aside>
           <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background" data-settings-page={current.id}>
-            <ShellActionButton
-              aria-label={t("common.close")}
-              className="absolute top-2.5 right-3 z-10 size-7 text-muted-foreground hover:text-foreground"
-              data-settings-close
-              size="icon-sm"
-              onClick={requestClose}
-            >
-              <X className="size-4" />
-            </ShellActionButton>
-            {subheader ? (
-              <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border/70 px-11 sm:px-12">
+            <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border/70 pr-3 pl-4 sm:pl-6">
+              {subheader ? (
                 <ShellActionButton
                   aria-label={t("common.back")}
                   className="-ml-1.5 size-7 shrink-0 text-muted-foreground hover:text-foreground"
@@ -266,13 +257,22 @@ export function SettingsDialog({ token }: { token: string }) {
                 >
                   <ArrowLeft className="size-4" />
                 </ShellActionButton>
-                <h2 className="min-w-0 truncate text-sm font-medium text-foreground">
-                  {subheader.title}
-                </h2>
-              </header>
-            ) : null}
+              ) : null}
+              <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight text-foreground">
+                {subheader?.title ?? t(current.labelKey)}
+              </h2>
+              <ShellActionButton
+                aria-label={t("common.close")}
+                className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+                data-settings-close
+                size="icon-sm"
+                onClick={requestClose}
+              >
+                <X className="size-4" />
+              </ShellActionButton>
+            </header>
             <div ref={scrollContainerRef} className="pudding-settings-surface min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-              <div className="flex min-w-0 flex-col gap-4 px-11 pt-7 pb-10 sm:px-12">
+              <div className="flex min-w-0 flex-col gap-4 px-4 pt-7 pb-10 sm:px-6">
                 {current.id === "dialogue" ? <GeneralSettings token={token} onDirtyChange={setDirty} /> : null}
                 {current.id === "model" ? (
                   <ProviderSettings token={token} onDirtyChange={setDirty} onHeaderChange={setSubheader} />

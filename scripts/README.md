@@ -87,3 +87,13 @@ existing logos and promotional images; changing them requires the owner's explic
 
 Packaging helpers belong under `packaging/`; Electron smoke fixtures belong under `electron/smoke/`. Do not add
 one-off asset or test helpers back to this directory.
+
+## Electron smoke windows
+
+Renderer tests run in hidden windows with background throttling disabled. Target input at the test
+window's `webContents`. Fixtures that load `electron/main.cjs` call the helper in
+`electron/smoke/background-shell.cjs` before Electron becomes ready. It sets
+`PUDDING_SMOKE_BACKGROUND=1` and prevents macOS activation. Packaged apps ignore the flag.
+
+Visibility tests can show an inactive window. Tests that exercise native focus, IME, window dragging,
+OS menus, notifications or popup focus restoration can still bring a window to the front.

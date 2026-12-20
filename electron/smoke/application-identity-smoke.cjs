@@ -12,6 +12,7 @@ const { app, BrowserWindow, ipcMain } = require("electron");
 const repo = path.resolve(__dirname, "../..");
 const output = fs.mkdtempSync(path.join(os.tmpdir(), "pudding-identity-smoke-"));
 process.env.PUDDING_HOME = path.join(output, "home");
+require('./background-shell.cjs')();
 process.env.PUDDING_ELECTRON_USER_DATA_DIR = path.join(output, "user-data");
 process.env.PUDDING_DAEMON_BIN = path.join(repo, "bin/puddingd");
 process.env.PUDDING_COMPUTER_USE_HELPER_BIN = path.join(repo, "bin/computer-use-helper-build/debug/PuddingComputerUseHelper");

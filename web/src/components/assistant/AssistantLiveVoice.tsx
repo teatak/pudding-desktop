@@ -22,6 +22,7 @@ type Props = {
   groups: VoiceGroup[];
   voice: string;
   followAppearance?: boolean;
+  unsupported?: boolean;
   onChange: (value: string) => void;
 };
 
@@ -75,7 +76,7 @@ function VoiceMenu({ model, groups, voice, followAppearance, onChange }: Omit<Pr
   </Command>;
 }
 
-export function AssistantLiveVoice({ token, profileID, model, groups, voice, followAppearance, onChange }: Props) {
+export function AssistantLiveVoice({ token, profileID, model, groups, voice, followAppearance, unsupported, onChange }: Props) {
   const { t, locale } = useI18n();
   const editor = followAppearance === undefined;
   const [open, setOpen] = useState(false);
@@ -140,7 +141,7 @@ export function AssistantLiveVoice({ token, profileID, model, groups, voice, fol
     <div className={cn("flex text-sm", editor ? "flex-col gap-1.5" : "items-center justify-between gap-3")}>
       <span className={editor ? "text-xs font-medium text-muted-foreground" : undefined}>{t("live.voice")}</span>
       <div className="flex min-w-0 items-center gap-1">
-        <Button type="button" variant="ghost" size={editor ? "icon-sm" : "default"} disabled={!profileID} onClick={() => void listen()}
+        <Button type="button" variant="ghost" size={editor ? "icon-sm" : "default"} disabled={!profileID || unsupported} onClick={() => void listen()}
           className={editor ? undefined : "bg-clip-border font-normal"}
           title={editor ? t(active ? "live.stop" : "live.preview") : undefined}
           aria-label={t(active ? "live.stop" : "live.preview")}>
@@ -160,6 +161,7 @@ export function AssistantLiveVoice({ token, profileID, model, groups, voice, fol
         </Popover>
       </div>
     </div>
+    {unsupported && <p role="alert" className="text-xs text-destructive">{t("live.voiceUnsupported", { voice })}</p>}
     {typeof preview === "object" && <p role="alert" className="text-xs text-destructive">
       {t(liveErrorKey(preview.error, "live.previewFailed"))}
       {preview.error === "live_credentials" && <Button variant="link" size="sm" onClick={() => openSettings("model")}>{t("live.configure")}</Button>}

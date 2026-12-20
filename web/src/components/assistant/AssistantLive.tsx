@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Captions, ChevronDown, Info, LoaderCircle, Mic, MicOff, MonitorUp, Phone, PhoneOff, ScreenShareOff, Square, Video, VideoOff } from "lucide-react";
 import type { AssistantAppearance } from "@/api/assistant";
-import { liveModels, livePrivacy, liveThinkingLabel, type LiveState } from "@/api/assistantLive";
+import { liveModelName, livePrivacy, liveProvider, liveThinkingLabel, type LiveState } from "@/api/assistantLive";
 import { queryKeys } from "@/api/queryKeys";
 import { useAssistantTasks } from "@/hooks/useAssistantTasks";
 import { AppTooltip } from "@/components/AppTooltip";
@@ -24,7 +24,6 @@ type CallProps = { token: string; appearance?: AssistantAppearance };
 export function AssistantLiveLifecycle() {
   const client = useQueryClient();
   const { t } = useI18n();
-  const navigate = useNavigate();
   const sessionID = useAssistantLive(s => s.call?.sessionID);
   const phase = useAssistantLive(s => s.call?.state.phase);
   const receipt = useAssistantLive(s => s.call?.state.receipt);
@@ -58,19 +57,8 @@ export function AssistantLiveLifecycle() {
     if (phase !== "ended" && phase !== "failed") return;
     void client.invalidateQueries({ queryKey: queryKeys.turns(sessionID) });
     void client.invalidateQueries({ queryKey: queryKeys.audioBindings() });
-    if (phase === "ended") {
-      if (useAssistantLive.getState().call?.state.seconds) {
-        toast.success(t("live.ended"), {
-          className: "pudding-live-ended-toast",
-          action: {
-            label: t("live.review"),
-            onClick: () => void navigate({ to: "/", search: { view: "assistant" } }),
-          },
-        });
-      }
-      closeAssistantCall();
-    }
-  }, [client, navigate, phase, sessionID, receipt, t]);
+    if (phase === "ended") closeAssistantCall();
+  }, [client, phase, sessionID, receipt]);
   return null;
 }
 
@@ -252,7 +240,7 @@ export function AssistantLivePanel({ token, appearance, previewRef }: CallProps 
       {state.audioDiagnostics === "recording" && <span className="flex items-center gap-1.5 text-destructive">
         <span className="size-2 rounded-full bg-current" />{t("live.diagnosticRecording")}
       </span>}
-      <AppTooltip content={[liveModels[options.model], `${t(liveThinkingLabel(options.model))} ${t(liveThinkingKey(options.thinkingLevel))}`, call.voice, options.profileID, t(livePrivacy(options.model))].filter(Boolean).join(" · ")}>
+      <AppTooltip content={[liveModelName(options.model), options.thinkingLevel && `${t(liveThinkingLabel(options.model))} ${t(liveThinkingKey(options.thinkingLevel))}`, call.voice, options.profileID, t(livePrivacy(liveProvider(options.model)))].filter(Boolean).join(" · ")}>
         <button aria-label={t("live.settings")}><Info className="size-3.5" /></button>
       </AppTooltip>
     </div>

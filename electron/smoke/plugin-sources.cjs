@@ -91,7 +91,7 @@ async function run() {
     }],
   });
   await vite.listen();
-  window=new BrowserWindow({width:1180,height:860,show:true,webPreferences:{backgroundThrottling:false}});
+  window=new BrowserWindow({width:1180,height:860,show:false,webPreferences:{backgroundThrottling:false}});
   window.webContents.on('console-message',details=>{if(details.level==='error' && !details.message.includes('503'))errors.push(details.message);});
   const url='http://127.0.0.1:'+vite.httpServer.address().port+'/__fixture';
   await window.loadURL(url);
@@ -262,7 +262,7 @@ async function checkPluginTitleTooltips() {
     fs.writeFileSync(path.join(output,'plugin-title-'+theme+'.png'),(await window.webContents.capturePage()).toPNG());
     window.webContents.sendInputEvent({type:'mouseMove',x:880,y:700});
     await waitFor(`!document.querySelector('[role=tooltip]')`);
-    app.focus({steal:true});window.focus();
+    window.webContents.focus();
     await waitFor(`document.hasFocus()`);
     await evaluate(`document.activeElement?.blur();document.querySelector('${selector}').focus()`);
     assert.ok(await evaluate(`document.activeElement===document.querySelector('${selector}')`));

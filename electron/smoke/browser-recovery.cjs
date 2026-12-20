@@ -106,7 +106,7 @@ async function verifyRecoveryUI({host,request,waitUntil,smokeHome}) {
       }],
     });
     await vite.listen();
-    window=new BrowserWindow({show:true,width:760,height:650,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}});
+    window=new BrowserWindow({show:false,width:760,height:650,webPreferences:{preload:path.join(repo,'electron/preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false}});
     const authorize=(event,input)=>{
       assert.equal(event.sender,window.webContents);assert.equal(event.senderFrame,window.webContents.mainFrame);
       assert.equal(input.sessionID,request.sessionID);assert.equal(input.tabID,request.tabID);

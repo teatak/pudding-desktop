@@ -3,17 +3,22 @@ import { attachment, type Attachment } from "@/contracts/api";
 import type { Locale } from "@/i18n";
 import { fetchAPI, request } from "./client";
 
+// Available offline on the first run. Model discovery is scoped to one profile.
 export const liveModels = { "gemini-live-1": "Gemini Live 1", "gemini-4-live": "Gemini 4 Live", "gpt-live-1.2": "GPT-Live 1.2" } as const;
 export const liveProviders = ["google", "openai"] as const;
 export type LiveProvider = typeof liveProviders[number];
 export const liveProviderNames = { google: "Gemini", openai: "OpenAI" };
-export function liveProvider(model: keyof typeof liveModels): LiveProvider {
-  return model === "gpt-live-1.2" ? "openai" : "google";
+export function liveProvider(model: string): LiveProvider {
+  return model.startsWith("gpt-live-") ? "openai" : "google";
 }
-export function livePrivacy(model: keyof typeof liveModels) {
-  return liveProvider(model) === "openai" ? "live.privacyOpenAI" : "live.privacy";
+export function liveModelName(id: string) {
+  return id.startsWith("gpt-live-") ? id.replace("gpt-live-", "GPT-Live ")
+    : id.split("-").map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
 }
-export function liveThinkingLabel(model: keyof typeof liveModels) {
+export function livePrivacy(provider: LiveProvider) {
+  return provider === "openai" ? "live.privacyOpenAI" : "live.privacy";
+}
+export function liveThinkingLabel(model: string) {
   return liveProvider(model) === "openai" ? "live.toolThinkingLevel" : "live.thinkingLevel";
 }
 export const liveThinkingLevels = {
@@ -25,19 +30,21 @@ const callProfile = z.object({
   profileID: z.string().min(1),
   voice: z.string(),
 });
+const googleModel = z.string().regex(/^gemini-(?:[a-z0-9.]+-)*live(?:-[a-z0-9.]+)*$/);
+const openAIModel = z.string().regex(/^gpt-live-[0-9][a-z0-9.-]*$/);
 // Old OpenAI preferences contained a hidden Gemini thinkingLevel that was never sent.
-export const callOptions = z.discriminatedUnion("model", [
+export const callOptions = z.union([
   callProfile.extend({
-    model: z.enum(["gemini-live-1", "gemini-4-live"]),
-    thinkingLevel: z.enum(liveThinkingLevels.google).default(defaultLiveThinking.google),
+    model: googleModel,
+    thinkingLevel: z.enum(["", ...liveThinkingLevels.google]).default(defaultLiveThinking.google),
   }),
   callProfile.extend({
-    model: z.literal("gpt-live-1.2"),
+    model: openAIModel,
     delegationEffort: z.enum(liveThinkingLevels.openai).default(defaultLiveThinking.openai),
   }),
 ]).transform(o => ({
   profileID: o.profileID, voice: o.voice, model: o.model,
-  thinkingLevel: o.model === "gpt-live-1.2" ? o.delegationEffort : o.thinkingLevel,
+  thinkingLevel: "delegationEffort" in o ? o.delegationEffort : o.thinkingLevel,
 }));
 export type CallOptions = z.infer<typeof callOptions>;
 export type CallAction = "mute" | "unmute" | "interrupt" | "end";
@@ -116,6 +123,35 @@ export function liveProfiles(token: string) {
     openaiVoices: z.array(voiceGroup).default([]),
     profiles: z.array(z.object({ id: z.string(), name: z.string(), provider: z.enum(liveProviders).default("google") })),
   }));
+}
+
+function catalogSchema(provider: LiveProvider) {
+  return z.array(z.object({
+    id: provider === "google" ? googleModel : openAIModel,
+    thinkingLevels: z.array(z.enum(liveThinkingLevels[provider])),
+    voices: z.array(z.string()).optional(),
+    video: z.boolean(),
+  })).min(1);
+}
+export type LiveModel = z.infer<ReturnType<typeof catalogSchema>>[number];
+
+const catalogKey = (provider: LiveProvider, profileID: string) => `pudding.live-models.v1.${provider}.${profileID}`;
+
+export function cachedLiveModels(provider: LiveProvider, profileID: string) {
+  try {
+    const stored = localStorage.getItem(catalogKey(provider, profileID));
+    return stored ? catalogSchema(provider).safeParse(JSON.parse(stored)).data : undefined;
+  } catch { return undefined; }
+}
+
+export async function fetchLiveModels(token: string, provider: LiveProvider, profileID: string, signal: AbortSignal) {
+  const { models } = await request(token, "/assistant/live/models?profileID=" + encodeURIComponent(profileID),
+    z.object({ models: catalogSchema(provider) }), { signal });
+  signal.throwIfAborted();
+  try {
+    localStorage.setItem(catalogKey(provider, profileID), JSON.stringify(models));
+  } catch { /* The in-memory query still supplies this catalog. */ }
+  return models;
 }
 
 export function controlLive(token: string, id: string, action: CallAction) {

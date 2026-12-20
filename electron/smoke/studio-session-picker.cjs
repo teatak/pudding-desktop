@@ -1,9 +1,8 @@
 const assert = require('node:assert/strict');
 
 module.exports = async ({ api, js, waitFor, check, screenshot, window }) => {
-  const { app } = require('electron');
-  window.show(); app.focus({ steal: true }); window.focus();
-  await waitFor(() => window.isFocused(), 'smoke window focused');
+  window.webContents.focus();
+  await waitFor(() => js('document.hasFocus()'), 'smoke renderer focused');
   const q = JSON.stringify;
   const sessions = [];
   for (let i = 0; i < 8; i++) sessions.push(await api('/sessions', 'POST', {

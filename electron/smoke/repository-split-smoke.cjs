@@ -10,6 +10,7 @@ const { app, BrowserWindow } = require('electron');
 const repo = path.resolve(__dirname, '../..');
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pudding-split-smoke-')));
 process.env.PUDDING_HOME = home;
+require('./background-shell.cjs')();
 process.env.PUDDING_ELECTRON_USER_DATA_DIR = path.join(home, 'user-data');
 delete process.env.PUDDING_DEV_URL;
 delete process.env.PUDDING_API_BASE;

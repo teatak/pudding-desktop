@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 // Exercise the real shell with disposable conversations and loaded-plugin snapshots.
-module.exports = async ({api, js, waitFor, click, check, screenshot, window, focusSmokeWindow}) => {
+module.exports = async ({api, js, waitFor, click, check, screenshot, window}) => {
   const primary = '[data-chat-pane-role="primary"]';
   const workspaceToggle = '[data-workspace-toggle]';
   const divider = '[data-workspace-control-divider]';
@@ -157,7 +157,7 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window, foc
   const popup = `[role="dialog"][aria-label=${q(pluginLabel)}]:not([hidden])`;
 
   async function hoverWorkspace() {
-    await focusSmokeWindow();
+    window.webContents.focus();
     const zoom = window.webContents.getZoomFactor();
     const awayPoint = {x: Math.round(360 * zoom), y: Math.round(140 * zoom)};
     window.webContents.sendInputEvent({type: 'mouseMove', ...awayPoint});

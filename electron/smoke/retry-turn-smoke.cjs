@@ -122,7 +122,7 @@ async function run() {
     }],
   });
   await server.listen();
-  window = new BrowserWindow({ width: 1100, height: 750, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  window = new BrowserWindow({ width: 1100, height: 750, show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   window.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/__retry-fixture';
   await window.loadURL(url);
@@ -204,7 +204,7 @@ async function run() {
   await waitFor(`!!document.querySelector('[data-retry-history] [data-transcript-turn-id="attempt-1"]')`);
   await evaluate(`window.revealAttempt(undefined); document.querySelector('${historySelector}').click()`);
   await waitFor(`!document.querySelector('[data-retry-history]')`);
-  app.focus({ steal: true }); window.focus(); window.webContents.focus();
+  window.webContents.focus();
   await evaluate(`document.querySelector('${historySelector}').focus()`);
   await waitFor(`document.hasFocus() && document.activeElement?.matches('${historySelector}')`);
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });

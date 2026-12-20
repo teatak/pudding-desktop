@@ -29,8 +29,8 @@ async function run() {
   for (const locale of ['zh-CN', 'zh-TW', 'en']) {
     for (const theme of ['light', 'dark']) {
       nativeTheme.themeSource = theme;
-      const window = new BrowserWindow({ width: 500, height: 280, useContentSize: true, resizable: false,
-        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+      const window = new BrowserWindow({ width: 500, height: 280, useContentSize: true, resizable: false, show: false,
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
       window.setMenuBarVisibility(false);
       let delayed;
       const controller = attachStoreUpdateStatus(window, key => nativeText(locale, key), {

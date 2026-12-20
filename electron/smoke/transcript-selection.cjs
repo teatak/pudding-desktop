@@ -14,7 +14,6 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   await api(`/sessions/${secondaryID}/submit`,'POST',{clientMessageID:'quote',parts:[{type:'text',text:`分屏时，${phrase}。`}]});
   await waitFor(async () => (await api(`/sessions/${secondaryID}/turns`)).turns[0]?.status === 'completed','mock reply');
   window.setContentSize(1600,1000);
-  window.showInactive();
   window.webContents.focus();
   await js(`import('/src/main.tsx').then(async ({router})=>{
     await router.options.context.queryClient.invalidateQueries({queryKey:['providers']});

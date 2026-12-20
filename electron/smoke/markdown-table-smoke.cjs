@@ -71,7 +71,7 @@ async function run() {
     }],
   });
   await server.listen();
-  window = new BrowserWindow({ width: 1100, height: 1000, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  window = new BrowserWindow({ width: 1100, height: 1000, show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   window.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   await window.loadURL('http://127.0.0.1:' + server.httpServer.address().port + '/__table-fixture');
   await waitFor('document.querySelectorAll("table").length === 5');

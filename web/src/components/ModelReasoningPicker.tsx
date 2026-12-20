@@ -209,15 +209,14 @@ export function ModelReasoningPicker({
   const executionName = savedExecutor ? formatModelLabel(savedExecutor.model, executionDisplayName) : "";
   const executionBrand = savedExecutor ? modelBrandKey(savedExecutor.model, executionDisplayName, executionProfile) : "";
   const executionReasoning = resolveReasoningEffortForSelection(executionSelection, savedExecutor?.reasoningEffort);
-  const project = !session || Boolean(session.projectID);
-  const planningAvailable = canUseModelRole(resolvedSelection, "plan", project);
-  const executionAvailable = canUseModelRole(executionSelection, "execute", project);
+  const planningAvailable = canUseModelRole(resolvedSelection, "plan");
+  const executionAvailable = canUseModelRole(executionSelection, "execute");
   const showSavedExecutor = Boolean(executor || (planningAvailable && executionAvailable));
   const executionLabel = showSavedExecutor && reasoningEffortOptionsForSelection(executionSelection).length
     ? reasoningOptionLabel(executionReasoning, executionSelection, t) : "";
   const canPick = (choice: ResolvedModelSelection | null) => editingExecution
-    ? planningAvailable && canUseModelRole(choice, "execute", project)
-    : !executor || canUseModelRole(choice, "plan", project);
+    ? planningAvailable && canUseModelRole(choice, "execute")
+    : !executor || canUseModelRole(choice, "plan");
   const pairHint = t("picker.orchestrationPairs");
   const catalogSelection = editingExecution ? executionSelection : resolvedSelection;
   const effectiveReasoning = resolveReasoningEffortForSelection(resolvedSelection, reasoningValue);

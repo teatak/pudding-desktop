@@ -49,13 +49,14 @@ test('the Windows sandbox keeps the normal daemon shutdown grace period', async 
   }
 });
 
-function desktopLifecycle() {
+function desktopLifecycle({ isPackaged = false, env = {} } = {}) {
   const calls = [];
   const child = new EventEmitter();
   child.exitCode = null; child.signalCode = null;
   child.stdin = { end() { calls.push('stdin-end'); } };
   child.kill = signal => assert.fail(`unexpected forced daemon termination: ${signal}`);
   const app = new EventEmitter();
+  app.isPackaged = isPackaged;
   let exited = false;
   const event = () => ({ defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } });
   function finishQuit() {
@@ -64,10 +65,12 @@ function desktopLifecycle() {
     if (!e.defaultPrevented) exited = true;
   }
   class Window extends EventEmitter {
-    constructor() {
+    constructor(options) {
       super();
+      this.options = options;
       this.webContents = new EventEmitter();
       this.webContents.setWindowOpenHandler = () => {};
+      this.webContents.send = channel => calls.push(channel);
       this.destroyed = false;
     }
     setMenuBarVisibility() {}
@@ -86,7 +89,7 @@ function desktopLifecycle() {
   }
   const stop = () => Promise.resolve();
   const context = {
-    app, BrowserWindow: Window, process: { platform: 'win32' }, path, __dirname,
+    app, BrowserWindow: Window, process: { platform: 'win32', env }, path, __dirname,
     readWindowState: () => ({}), minWindowBounds: { width: 100, height: 100 },
     nativeAppName: () => 'Pudding', themeBackgroundColor: () => '#fff',
     mainWindowChrome: () => ({}), nativeTheme: {}, macTrafficLightPosition: {},
@@ -118,11 +121,20 @@ function desktopLifecycle() {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test('only opted-in development smoke windows start hidden and unthrottled', () => {
+  const env = { PUDDING_SMOKE_BACKGROUND: '1' };
+  for (const [config, visible] of [[{}, true], [{ env }, false], [{ isPackaged: true, env }, true]]) {
+    const { options } = desktopLifecycle(config).window;
+    assert.equal(options.show, visible);
+    assert.equal(options.webPreferences.backgroundThrottling, visible);
+  }
+});
+
 test('Windows close still hides to the tray; a shutdown query alone does not stop the daemon', () => {
   const f = desktopLifecycle();
   f.window.emit('query-session-end', { reasons: ['close-app'], preventDefault() { assert.fail('must not veto the update'); } });
   f.window.close();
-  assert.deepEqual(f.calls, ['hide']);
+  assert.deepEqual(f.calls, ['pudding:desktop:window-closing', 'hide']);
   assert.equal(f.window.isDestroyed(), false);
   assert.equal(f.exited(), false);
 });

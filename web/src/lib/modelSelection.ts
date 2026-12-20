@@ -14,10 +14,10 @@ export function modelSelectionKey(selection: { provider: string; model: string }
   return `${selection.provider}:${selection.model}`;
 }
 
-export function canUseModelRole(selection: ResolvedModelSelection | null, role: "plan" | "execute", project: boolean) {
+export function canUseModelRole(selection: ResolvedModelSelection | null, role: "plan" | "execute") {
   if (!selection || selection.modelConfig?.unavailable) return false;
   if (selection.localAgent) {
-    return project && (role === "plan" ? selection.localAgent.canPlan : selection.localAgent.canExecute) === true;
+    return (role === "plan" ? selection.localAgent.canPlan : selection.localAgent.canExecute) === true;
   }
   const capabilities = selection.modelConfig?.capabilities;
   return !capabilities || capabilities.tools === true;

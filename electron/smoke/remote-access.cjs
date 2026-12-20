@@ -15,6 +15,7 @@ const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pudding-remo
 const report = process.env.PUDDING_SMOKE_OUTPUT || fs.mkdtempSync(path.join(os.tmpdir(), "pudding-remote-access-result-"));
 fs.mkdirSync(report, { recursive: true });
 process.env.PUDDING_HOME = home;
+require('./background-shell.cjs')();
 process.env.PUDDING_ELECTRON_USER_DATA_DIR = path.join(home, "desktop-profile");
 process.env.PUDDING_DEV_REGISTER_OAUTH = "0";
 process.env.PUDDING_LOCALE = "en";
@@ -56,14 +57,14 @@ async function api(route, method = "GET", body) {
   return text ? JSON.parse(text) : undefined;
 }
 const js = (owner, source) => owner.webContents.executeJavaScript(source, true);
-async function click(owner, selector) {
-  if (!owner.isVisible()) owner.show();
+async function focusRenderer(owner, label) {
   // Re-focusing an already active Windows webContents dismisses Radix menus.
-  if (!owner.isFocused() || !await js(owner, "document.hasFocus()")) {
-    app.focus({ steal: true }); owner.focus(); owner.webContents.focus();
-  }
-  await waitFor(() => js(owner, "document.hasFocus()"), `test window focus: ${selector}`);
+  if (!await js(owner, "document.hasFocus()")) owner.webContents.focus();
+  await waitFor(() => js(owner, "document.hasFocus()"), label);
   await js(owner, "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(null))))");
+}
+async function click(owner, selector) {
+  await focusRenderer(owner, `test window focus: ${selector}`);
   let point, initial;
   await waitFor(async () => {
     const hit = await js(owner, `(() => { const e=document.querySelector(${JSON.stringify(selector)}); if(!e) return {ready:false}; e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect(); const x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2),hit=document.elementFromPoint(x,y); return {x,y,ready:r.width>0&&r.height>0&&!e.matches(':disabled')&&e.contains(hit),disabled:e.matches(':disabled'),control:e.textContent.trim(),hit:hit?.textContent.trim().slice(0,80)}; })()`);
@@ -166,14 +167,7 @@ function check(label) { checks.push(label); console.log(`[remote-access-smoke] P
 async function shot(owner, name) {
   const previousPhase = phase;
   phase = `${previousPhase} / screenshot ${name}`;
-  // A covered Windows window may pause its document timeline. Focus it and wait
-  // for the frame/dialog that we capture, not unrelated animation.finished promises.
-  owner.show();
-  app.focus({ steal: true });
-  owner.focus();
-  owner.webContents.focus();
-  await waitFor(() => js(owner, "document.hasFocus()"), `screenshot window focus: ${name}`);
-  await js(owner, "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(null))))");
+  await focusRenderer(owner, `screenshot window focus: ${name}`);
   await waitFor(() => js(owner, "[...document.querySelectorAll('[role=dialog]')].every(e=>Number(getComputedStyle(e).opacity)===1)"), `screenshot dialog visible: ${name}`);
   fs.writeFileSync(path.join(report, `${name}.png`), (await owner.webContents.capturePage()).toPNG());
   phase = previousPhase;
@@ -305,7 +299,7 @@ async function run() {
     }
     callback({});
   });
-  phone = new BrowserWindow({ width: 375, height: 812, useContentSize: true, show: true, webPreferences: { contextIsolation: true, nodeIntegration: false, session: phoneSession, backgroundThrottling: false } });
+  phone = new BrowserWindow({ width: 375, height: 812, useContentSize: true, show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, session: phoneSession, backgroundThrottling: false } });
   // Each navigation initializes a new renderer view and resets device metrics.
   phone.webContents.on("did-finish-load", applyViewport);
   phone.on("resize", applyViewport);

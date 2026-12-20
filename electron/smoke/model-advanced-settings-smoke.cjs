@@ -40,6 +40,7 @@ async function save(count) {
   await waitFor(`window.payloads.length === ${count} && document.querySelectorAll('[role="dialog"]').length === 1`);
 }
 async function dragModel(from, to) {
+  window.webContents.focus();
   // The editor reveals a newly saved row on the next animation frame.
   await js(`new Promise(resolve => requestAnimationFrame(() => {
     document.querySelectorAll('button[class*="cursor-grab"]')[${from}].scrollIntoView({block:"center",behavior:"instant"});
@@ -115,7 +116,7 @@ async function run() {
     }],
   });
   await vite.listen();
-  window = new BrowserWindow({width:1000,height:850,show:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
+  window = new BrowserWindow({width:1000,height:850,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   window.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   for (const [index, protocol] of ['openai-compatible', 'openai-responses', 'anthropic', 'google'].entries()) {
     const field = protocol === 'anthropic' ? 'anthropicMaxTokens' : 'maxCompletionTokens';

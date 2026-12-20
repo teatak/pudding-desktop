@@ -69,7 +69,6 @@ async function run() {
     }]});
   await server.listen();
   window = new BrowserWindow({width:1600,height:900,show:false,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
-  window.showInactive();
   window.webContents.on('console-message',details=>{if(details.level==='error')errors.push(details.message)});
   await window.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/__alignment`);
   const until = Date.now()+20000;

@@ -1025,7 +1025,7 @@ async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation,
   if (codex) {
     const account = { id: "personal", email: "me@example.test", signedIn: true, planEnabled: true };
     client.setQueryData(queryKeys.codexAccount(), { installed: true, active: account.id, accounts: [account] });
-    client.setQueryData(queryKeys.codexModels(account.id), { models: [{ id: model.model, displayName: "Fixture", reasoningOptions: [], defaultReasoning: "", canPlan: true }] });
+    client.setQueryData(queryKeys.codexModels(account.id), { models: [{ id: model.model, displayName: "Fixture", reasoningOptions: [], defaultReasoning: "", canPlan: true, canExecute: true }] });
   }
   client.setQueryData(queryKeys.agents(), { agents: [] });
   client.setQueryData(queryKeys.providers(), { providers: [profile] });
@@ -1128,26 +1128,37 @@ for (const codex of [true, false]) {
   });
 }
 
-test("a project conversation can still view and re-enable its executor after a Puddy task", async (t) => {
-  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
-  const { session, picker, renderContent, patches } = await setupVoiceDraft(t, { codex: true });
-  const executor = { provider: profile.id, model: profile.models[0].id };
-  const target = { ...session, projectID: "a", assistantSessionID: "puddy", assistantTaskActive: false };
-  const render = (disabled: boolean, parentSessionID?: string) => renderContent(createElement(Composer, {
-    token: "", session: { ...target, executionModel: { ...executor, disabled } }, parentSessionID,
-  }));
-  await render(false);
-  assert.ok(picker().querySelector("[data-orchestration]"));
-  await render(true);
-  assert.equal(picker().querySelector("[data-orchestration]"), null);
-  await act(() => picker().click());
-  const toggle = document.querySelector<HTMLButtonElement>('[data-execution-actions] [role="switch"]');
-  assert.equal(toggle?.getAttribute("aria-checked"), "false");
-  await act(async () => { toggle!.click(); await tick(); });
-  assert.deepEqual(patches, [{ path: `/sessions/${session.id}`, body: { executionModel: executor } }]);
-  await render(false, "parent");
-  assert.equal(picker().querySelector("[data-orchestration]"), null);
-});
+for (const { name, project, localExecutor } of [
+  { name: "a project conversation after a Puddy task", project: true, localExecutor: false },
+  { name: "a non-project conversation with a local planner", project: false, localExecutor: false },
+  { name: "a non-project conversation with a local executor", project: false, localExecutor: true },
+]) {
+  test(`${name} can view and re-enable its executor`, async (t) => {
+    const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+    const { session, picker, renderContent, patches } = await setupVoiceDraft(t, { codex: true });
+    const api = { provider: profile.id, model: profile.models[0].id };
+    const executor = localExecutor ? { provider: session.provider, model: session.model } : api;
+    const target = {
+      ...session,
+      ...(project && { projectID: "a", assistantSessionID: "puddy", assistantTaskActive: false }),
+      ...(localExecutor && { ...api, reasoningModelKey: `${api.provider}:${api.model}`, reasoningEffort: "medium" }),
+    };
+    const render = (disabled: boolean, parentSessionID?: string) => renderContent(createElement(Composer, {
+      token: "", session: { ...target, executionModel: { ...executor, disabled } }, parentSessionID,
+    }));
+    await render(false);
+    assert.ok(picker().querySelector("[data-orchestration]"));
+    await render(true);
+    assert.equal(picker().querySelector("[data-orchestration]"), null);
+    await act(() => picker().click());
+    const toggle = document.querySelector<HTMLButtonElement>('[data-execution-actions] [role="switch"]');
+    assert.equal(toggle?.getAttribute("aria-checked"), "false");
+    await act(async () => { toggle!.click(); await tick(); });
+    assert.deepEqual(patches, [{ path: `/sessions/${session.id}`, body: { executionModel: executor } }]);
+    await render(false, "parent");
+    assert.equal(picker().querySelector("[data-orchestration]"), null);
+  });
+}
 
 test("the composer offers queued guidance only to capable ACP agents and retains AGY and Codex guidance", async (t) => {
   const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
