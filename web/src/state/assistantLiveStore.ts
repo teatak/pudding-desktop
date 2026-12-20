@@ -37,13 +37,19 @@ export function savedCallOptions(sessionID: string, provider?: LiveProvider): Ca
   return readOptions(key(sessionID) + "." + provider);
 }
 
+function storedOptions(options: CallOptions) {
+  if (liveProvider(options.model) === "google") return JSON.stringify(options);
+  const { thinkingLevel, ...profile } = options;
+  return JSON.stringify({ ...profile, delegationEffort: thinkingLevel });
+}
+
 export function saveCallOptions(sessionID: string, options: CallOptions) {
   // Keep the existing key for redial. Archive the previous provider only when switching.
   const active = savedCallOptions(sessionID);
   if (active && liveProvider(active.model) !== liveProvider(options.model)) {
-    localStorage.setItem(key(sessionID) + "." + liveProvider(active.model), JSON.stringify(active));
+    localStorage.setItem(key(sessionID) + "." + liveProvider(active.model), storedOptions(active));
   }
-  localStorage.setItem(key(sessionID), JSON.stringify(options));
+  localStorage.setItem(key(sessionID), storedOptions(options));
 }
 
 export function liveThinkingKey(level: CallOptions["thinkingLevel"]) {

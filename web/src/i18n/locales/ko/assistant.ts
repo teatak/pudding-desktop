@@ -5,6 +5,7 @@ export default {
   "live.profile": "제공업체 설정",
   "live.model": "음성 모델",
   "live.thinkingLevel": "사고 수준",
+  "live.toolThinkingLevel": "도구 선택 추론 수준",
   "live.fast": "빠르게",
   "live.start": "통화 시작",
   "live.privacy": "통화 음성, 최근 대화, 선호 사항, 작업, 조회 결과와 확인을 요청한 이미지가 Google로 전송됩니다. 채팅에 자막과 요약이 남으며 기본적으로 통화 녹음은 저장되지 않습니다. 통화와 미리듣기에는 API 요금이 발생할 수 있습니다. 공유한 실시간 영상도 제공업체에 전송되며 추가 비용이 발생할 수 있습니다. 영상은 채팅에 저장되지 않습니다.",

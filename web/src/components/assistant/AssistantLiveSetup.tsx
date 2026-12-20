@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AssistantLiveVoice } from "./AssistantLiveVoice";
 import { Phone } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { defaultLiveThinking, liveModels, livePrivacy, liveProfiles, liveProvider, liveProviderNames, liveProviders, liveThinkingLevels, type CallOptions, type LiveProvider } from "@/api/assistantLive";
+import { defaultLiveThinking, liveModels, livePrivacy, liveProfiles, liveProvider, liveProviderNames, liveProviders, liveThinkingLabel, liveThinkingLevels, type CallOptions, type LiveProvider } from "@/api/assistantLive";
 import type { AssistantAppearance } from "@/lib/assistantAppearance";
 import { appearanceVoice } from "@/lib/assistantLooks";
 import { APIError, getAudioBindings, getAudioRuntime } from "@/api/client";
@@ -82,7 +82,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
   const [drafts, setDrafts] = useState(() => {
     const draft = (provider: LiveProvider): Omit<CallOptions, "profileID"> => {
       if (saved && liveProvider(saved.model) === provider) return saved;
-      return savedCallOptions(sessionID, provider) ?? { model: defaultModel(provider), voice: "", thinkingLevel: defaultLiveThinking };
+      return savedCallOptions(sessionID, provider) ?? { model: defaultModel(provider), voice: "", thinkingLevel: defaultLiveThinking[provider] };
     };
     return { google: draft("google"), openai: draft("openai") };
   });
@@ -101,6 +101,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
   const profileID = selected?.id;
   const provider = selected?.provider ?? (saved ? liveProvider(saved.model) : "google");
   const { model, voice, thinkingLevel } = drafts[provider];
+  const thinkingLabel = t(liveThinkingLabel(model));
   const update = (patch: Partial<Omit<CallOptions, "profileID">>) =>
     setDrafts(previous => ({ ...previous, [provider]: { ...previous[provider], ...patch } }));
   const effectiveVoice = voice || appearanceVoice(appearance, provider);
@@ -155,14 +156,14 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
                 <AppSelectItem key={id} value={id}>{name}</AppSelectItem>)}</AppSelectContent>
             </Select>}
           </div>
-          {provider === "google" && <div className="flex items-center justify-between gap-3 text-sm">
-            <span>{t("live.thinkingLevel")}</span>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>{thinkingLabel}</span>
             <Select value={thinkingLevel} onValueChange={level => update({ thinkingLevel: level as CallOptions["thinkingLevel"] })}>
-              <SelectTrigger aria-label={t("live.thinkingLevel")}><SelectValue /></SelectTrigger>
-              <AppSelectContent>{liveThinkingLevels.map(level =>
+              <SelectTrigger aria-label={thinkingLabel}><SelectValue /></SelectTrigger>
+              <AppSelectContent>{liveThinkingLevels[provider].map(level =>
                 <AppSelectItem key={level} value={level}>{t(liveThinkingKey(level))}</AppSelectItem>)}</AppSelectContent>
             </Select>
-          </div>}
+          </div>
           <AssistantLiveVoice key={provider} token={token} profileID={profileID ?? ""} model={model}
             groups={(provider === "openai" ? profilesQuery.data?.openaiVoices : profilesQuery.data?.voices) ?? []}
             voice={effectiveVoice} followAppearance={!voice} onChange={voice => update({ voice })} />

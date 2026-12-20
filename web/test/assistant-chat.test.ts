@@ -892,6 +892,7 @@ test("Mac appearance editor changes only the selected provider and previews the 
   await render(desktopCapabilities, sessionID, appearance);
   await click("live.call");
   await waitFor(() => starts.length === 1, "redial with saved look");
+  assert.equal(starts[0].thinkingLevel, "medium");
   assert.equal(starts[0].voice, previews[0].voice);
   assert.equal(starts[0].model, previews[0].model);
   assert.equal(starts[0].profileID, previews[0].profileID);
@@ -903,6 +904,10 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   api.openai = true;
   mockPreviewAudio(t);
   saveCallOptions(sessionID, { profileID: "official", model: "gemini-4-live", voice: "Bodi", thinkingLevel: "high" });
+  // Legacy OpenAI preferences have no explicit tool effort.
+  window.localStorage.setItem("pudding.live." + sessionID + ".openai", JSON.stringify({
+    profileID: "oa", model: "gpt-live-1.2", voice: "", thinkingLevel: "medium",
+  }));
   await render(desktopCapabilities, sessionID, { ...DEFAULT_ASSISTANT_APPEARANCE, openaiVoice: "bailin" });
   const settings = async () => {
     await act(async () => { useAssistantLive.setState({ setup: { mode: "settings" } }); await tick(); });
@@ -917,6 +922,11 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   await settings();
   await pick("OpenAI");
   assert.equal(button("live.thinkingLevel"), undefined);
+  assert.equal(button("live.toolThinkingLevel")?.textContent, translate("provider.reasoningEffort.medium"));
+  await click("live.toolThinkingLevel");
+  const efforts = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  assert.deepEqual(efforts.map(el => el.textContent), ["none", "low", "medium", "high", "xhigh"].map(level => translate("provider.reasoningEffort." + level)));
+  await act(async () => { efforts[4].click(); await tick(); });
   assert.ok(document.body.textContent?.includes(translate("live.privacyOpenAI")));
   assert.ok(document.body.textContent?.includes("GPT-Live 1.2"));
   assert.equal(button("live.voice")?.textContent, translate("live.voiceDefault"));
@@ -932,10 +942,11 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   await click("common.save");
   await click("live.call");
   await waitFor(() => starts.length === 1, "GPT-Live connected");
-  assert.deepEqual(starts[0], { profileID: "oa", model: "gpt-live-1.2", voice: "tanyang", language: "zh-CN", sessionID, history: true, keepNotes: true });
+  assert.deepEqual(starts[0], { profileID: "oa", model: "gpt-live-1.2", voice: "tanyang", thinkingLevel: "xhigh", language: "zh-CN", sessionID, history: true, keepNotes: true });
   await act(async () => { closeAssistantCall(); await tick(); });
   await settings();
   await pick("Google");
+  assert.equal(button("live.toolThinkingLevel"), undefined);
   assert.equal(button("live.voice")?.textContent, "Bodi");
   assert.equal(button("live.thinkingLevel")?.textContent, translate("provider.reasoningEffort.high"));
   assert.equal(button("live.model")?.textContent, "Gemini 4 Live");
@@ -944,6 +955,7 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   await settings();
   await pick("OpenAI");
   assert.equal(button("live.voice")?.textContent, "tanyang");
+  assert.equal(button("live.toolThinkingLevel")?.textContent, translate("provider.reasoningEffort.xhigh"));
 });
 
 test("Mac voice picker combines gender, use case and text search before dialing", async t => {

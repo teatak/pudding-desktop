@@ -5,6 +5,7 @@ export default {
   "live.profile": "プロバイダー設定",
   "live.model": "音声モデル",
   "live.thinkingLevel": "思考レベル",
+  "live.toolThinkingLevel": "ツール選択の思考レベル",
   "live.fast": "高速",
   "live.start": "通話を開始",
   "live.privacy": "通話音声、最近の会話、設定した好み、タスク、検索結果、確認を依頼した画像が Google に送信されます。字幕と要約はチャットに残ります。既定では通話の録音は保存されません。通話と試聴には API 料金がかかる場合があります。共有中の映像もプロバイダに送信され、追加料金がかかる場合があります。映像はチャットに保存されません。",

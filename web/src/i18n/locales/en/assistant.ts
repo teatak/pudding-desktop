@@ -5,6 +5,7 @@ export default {
   "live.profile": "Provider profile",
   "live.model": "Voice model",
   "live.thinkingLevel": "Thinking level",
+  "live.toolThinkingLevel": "Tool reasoning effort",
   "live.fast": "Fast",
   "live.start": "Start call",
   "live.privacy": "Google receives call audio, recent chats, preferences, tasks, lookup results and images you ask Puddy to inspect. Puddy saves the transcript and summary in chat and does not keep call recordings by default. Calls and previews may incur API fees. Shared live video goes to the provider and may cost extra. It is not saved in chat.",

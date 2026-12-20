@@ -5,6 +5,7 @@ export default {
   "live.profile": "服务商配置",
   "live.model": "语音模型",
   "live.thinkingLevel": "思考强度",
+  "live.toolThinkingLevel": "工具思考强度",
   "live.fast": "快速",
   "live.start": "开始通话",
   "live.privacy": "Google 会收到通话音频、近期对话、偏好、任务和查询结果，以及你请小布查看的图片。聊天里会保留字幕和摘要，默认不保存通话录音。通话和试听可能产生 API 费用。共享的实时画面也会发送给服务商，可能额外计费，不存入聊天。",

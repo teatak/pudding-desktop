@@ -5,6 +5,7 @@ export default {
   "live.profile": "Perfil del proveedor",
   "live.model": "Modelo de voz",
   "live.thinkingLevel": "Nivel de razonamiento",
+  "live.toolThinkingLevel": "Razonamiento para herramientas",
   "live.fast": "Rápido",
   "live.start": "Llamar",
   "live.privacy": "Google recibe el audio de la llamada, las conversaciones recientes, las preferencias, las tareas, los resultados de consultas y las imágenes que pidas analizar. Puddy guarda la transcripción y el resumen en el chat. De forma predeterminada, no conserva la grabación. Las llamadas y las muestras pueden generar costes de API. El vídeo en directo compartido se envía al proveedor y puede suponer un coste adicional. No se guarda en el chat.",

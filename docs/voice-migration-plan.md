@@ -29,7 +29,7 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR -> engine.Submit
 在「设置 → 模型」添加 Gemini 或 OpenAI 官方 API 配置。首次点击小布右上角的「语音通话」即可选择服务商配置。以后从小布名称旁的「… → 通话设置」修改。小布按服务商分别记住上次保存或接通的选择。
 
 - Gemini 支持 `gemini-live-1` 和 `gemini-4-live`，可按性别和使用场景筛选 [AI Studio 常用分类](https://aistudio.google.com/live?model=gemini-4-live) 的 70 个声音。两款模型都支持「快速、低、中、高」四档思考强度，默认用「中」。
-- OpenAI 使用 `gpt-live-1.2`，可按性别和音色母语筛选[声音](https://developers.openai.com/api/docs/guides/live-conversations#voice-options)。通过 [Responses 委托](https://developers.openai.com/api/docs/guides/live-delegation?delegation-mode=responses)，OpenAI 在同一通话中按需调用 `gpt-6-luna` 选择工具和处理返回结果。Luna 使用低思考强度。Pudding 检查权限并执行工具，复杂任务交给小布当前的文字模型。
+- OpenAI 使用 `gpt-live-1.2`，可按性别和音色母语筛选[声音](https://developers.openai.com/api/docs/guides/live-conversations#voice-options)。通过 [Responses 委托](https://developers.openai.com/api/docs/guides/live-delegation?delegation-mode=responses)，OpenAI 在同一通话中按需调用 `gpt-6-luna` 选择工具和处理返回结果。「工具思考强度」仅调节 Luna，支持「关闭、低、中、高、极高」，默认用「中」。选「关闭」仍可调用工具。Pudding 检查权限并执行工具，复杂任务交给小布当前的文字模型。
 - 同时配置两个服务商后，可以在形象编辑器里分别选声和试听。收藏、恢复形象时一并保留各自的声音。没有设置 OpenAI 音色的旧形象默认使用与原音色性别相符的 Tanyang 或 Bailin。
 - 通话默认跟随形象。旧形象没有绑定声音时，按推荐形象匹配，无法匹配则用默认小布的声音。通话设置里手动指定的音色优先，通话时显示随音量变化的声球。改回「跟随形象」即可恢复小布形象和配音。
 - 试听只生成固定的问候语，Gemini 试听用快速模式，OpenAI 试听不调用 Luna。音频按服务商配置、模型、声音和语言缓存在本机。通话、首次试听、Luna 和文字模型处理任务可能分别产生 API 费用。
@@ -54,6 +54,7 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR -> engine.Submit
 - Gemini Live 和 GPT-Live 共享当前会话允许的 Core 工具，可以查询时间、天气、记忆、会话和任务。网页和作品查询取决于已加载的插件、连接和访问范围。拍照或截图默认留在聊天，要求小布看图时才把对应单张图片随工具结果发给所选通话服务商。
 - 小布按用户的目的分工。问「一加一等于几」或「屏幕上写着什么」时由 Live 直接回答。要求「用计算器算一加一」或「点击这个按钮」时，Live 自动交给当前文字模型操作，无需用户指定转交。目标不清楚时先问清楚。
 - 交办成功后，通话卡片显示具体任务标题。文字模型收到用户原话，必要时附上前文中的目标、操作方式和限制。指向共享画面时，还可附上页面名、按钮文字或位置等简短线索，不附视频帧。语音交办会提示文字模型在操作前核对当前界面，无法确定时询问用户。标题、背景和画面信息均不授予工具权限。
+- Gemini 直接描述画面目标。GPT-Live 由语音端说出目标，转交时最多等 2.5 秒收齐本轮回复。用户插话会取消尚未提交的请求。没等到完整回复时，仍转交用户原话，省略可能识别错误的画面描述。普通工具和挂断不等字幕。
 - 修改数据、多步分析和派工由小布当前文字模型处理。通话中会把对应的结果摘要发给所选通话服务商，空闲时播报。审批和表单仍在原界面操作。挂断后交办的任务继续执行，结果留在聊天。
 
 ## 架构原则

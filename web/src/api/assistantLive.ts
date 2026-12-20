@@ -13,14 +13,32 @@ export function liveProvider(model: keyof typeof liveModels): LiveProvider {
 export function livePrivacy(model: keyof typeof liveModels) {
   return liveProvider(model) === "openai" ? "live.privacyOpenAI" : "live.privacy";
 }
-export const liveThinkingLevels = ["minimal", "low", "medium", "high"] as const;
-export const defaultLiveThinking = "medium";
-export const callOptions = z.object({
-  model: z.enum(["gemini-live-1", "gemini-4-live", "gpt-live-1.2"]),
+export function liveThinkingLabel(model: keyof typeof liveModels) {
+  return liveProvider(model) === "openai" ? "live.toolThinkingLevel" : "live.thinkingLevel";
+}
+export const liveThinkingLevels = {
+  google: ["minimal", "low", "medium", "high"],
+  openai: ["none", "low", "medium", "high", "xhigh"],
+} as const;
+export const defaultLiveThinking = { google: "medium", openai: "medium" } as const;
+const callProfile = z.object({
   profileID: z.string().min(1),
   voice: z.string(),
-  thinkingLevel: z.enum(liveThinkingLevels).default(defaultLiveThinking),
 });
+// Old OpenAI preferences contained a hidden Gemini thinkingLevel that was never sent.
+export const callOptions = z.discriminatedUnion("model", [
+  callProfile.extend({
+    model: z.enum(["gemini-live-1", "gemini-4-live"]),
+    thinkingLevel: z.enum(liveThinkingLevels.google).default(defaultLiveThinking.google),
+  }),
+  callProfile.extend({
+    model: z.literal("gpt-live-1.2"),
+    delegationEffort: z.enum(liveThinkingLevels.openai).default(defaultLiveThinking.openai),
+  }),
+]).transform(o => ({
+  profileID: o.profileID, voice: o.voice, model: o.model,
+  thinkingLevel: o.model === "gpt-live-1.2" ? o.delegationEffort : o.thinkingLevel,
+}));
 export type CallOptions = z.infer<typeof callOptions>;
 export type CallAction = "mute" | "unmute" | "interrupt" | "end";
 
@@ -117,7 +135,7 @@ export async function streamLive(token: string, input: CallOptions & { sessionID
   signal: AbortSignal, onState: (state: LiveState) => void) {
   const response = await fetchAPI(token, "/assistant/live", {
     method: "POST", signal, headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...input, thinkingLevel: liveProvider(input.model) === "google" ? input.thinkingLevel : undefined, history: true, keepNotes: true }),
+    body: JSON.stringify({ ...input, history: true, keepNotes: true }),
   });
   if (!response.body) throw new Error("live_connection");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

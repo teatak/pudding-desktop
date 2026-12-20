@@ -5,6 +5,7 @@ export default {
   "live.profile": "Anbieterprofil",
   "live.model": "Sprachmodell",
   "live.thinkingLevel": "Denkintensität",
+  "live.toolThinkingLevel": "Denkintensität für Werkzeuge",
   "live.fast": "Schnell",
   "live.start": "Anrufen",
   "live.privacy": "Google erhält das Gesprächsaudio, aktuelle Chats, Vorlieben, Aufgaben, Suchergebnisse und Bilder, die Puddy auf Wunsch prüft. Puddy speichert Transkript und Zusammenfassung im Chat. Standardmäßig werden keine Tonaufnahmen gespeichert. Für Anrufe und Hörproben können API-Gebühren anfallen. Livebilder werden bei Freigabe an den Anbieter gesendet und können zusätzliche Kosten verursachen. Sie werden nicht im Chat gespeichert.",
