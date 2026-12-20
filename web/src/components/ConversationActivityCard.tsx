@@ -20,7 +20,6 @@ export function ConversationActivityCard({
   token,
   artifacts = [],
   widgetPreview,
-  browserPreview,
   assistantTask,
   preview = false,
 }: {
@@ -30,7 +29,6 @@ export function ConversationActivityCard({
   token: string;
   artifacts?: WorkspaceArtifact[];
   widgetPreview?: { content: ReactNode; resourceID: string };
-  browserPreview?: { content: ReactNode; resourceID: string };
   assistantTask?: ReactNode;
   preview?: boolean;
 }) {
@@ -105,15 +103,14 @@ export function ConversationActivityCard({
           </div>
           {artifacts.map((artifact) => {
             const key = `${artifact.kind}:${artifact.resourceID}`;
-            const embeddedPreview = artifact.kind === "browser" ? browserPreview : widgetPreview;
-            const showPreview = !preview && artifact.resourceID === embeddedPreview?.resourceID;
+            const showPreview = !preview && artifact.kind === "studio" && artifact.resourceID === widgetPreview?.resourceID;
             return (
               <Fragment key={key}>
                 <WorkspaceActivityRow
                   artifact={artifact}
                   onOpen={() => revealWorkspace(() => openWorkspaceArtifact(artifact))}
                 />
-                {showPreview ? <div className="mx-1.5">{embeddedPreview?.content}</div> : null}
+                {showPreview ? <div className="mx-1.5">{widgetPreview.content}</div> : null}
               </Fragment>
             );
           })}

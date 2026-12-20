@@ -1,32 +1,48 @@
 import { create } from "zustand";
 import { APIError } from "@/api/client";
-import { callOptions, controlLive, streamLive, type CallAction, type CallOptions, type LiveState } from "@/api/assistantLive";
+import { callOptions, controlLive, liveProvider, streamLive, type CallAction, type CallOptions, type LiveProvider, type LiveState } from "@/api/assistantLive";
 import { requestDesktopPermission } from "@/lib/desktopBridge";
+import { LiveVideo, type VideoState } from "@/lib/liveVideo";
+import { supportsLiveRTC } from "@/lib/liveRTC";
+import type { Locale } from "@/i18n";
 
 export type AssistantCall = {
   sessionID: string;
   options: CallOptions;
   voice: string;
   controller: AbortController;
+  video: LiveVideo;
   state: LiveState;
 };
 type Store = {
   call?: AssistantCall;
+  view: VideoState;
   compact: boolean;
   captions: boolean;
   setup: { mode: "dial" | "settings"; options?: CallOptions } | null;
 };
 
-export const useAssistantLive = create<Store>(() => ({ compact: false, captions: true, setup: null }));
+export const useAssistantLive = create<Store>(() => ({ compact: false, captions: true, setup: null, view: {} }));
 const { getState, setState } = useAssistantLive;
 const key = (sessionID: string) => "pudding.live." + sessionID;
 
-export function savedCallOptions(sessionID: string): CallOptions | undefined {
-  try { return callOptions.safeParse(JSON.parse(localStorage.getItem(key(sessionID)) ?? "null")).data; }
+function readOptions(storageKey: string): CallOptions | undefined {
+  try { return callOptions.safeParse(JSON.parse(localStorage.getItem(storageKey) ?? "null")).data; }
   catch { return undefined; }
 }
 
+export function savedCallOptions(sessionID: string, provider?: LiveProvider): CallOptions | undefined {
+  const active = readOptions(key(sessionID));
+  if (!provider || (active && liveProvider(active.model) === provider)) return active;
+  return readOptions(key(sessionID) + "." + provider);
+}
+
 export function saveCallOptions(sessionID: string, options: CallOptions) {
+  // Keep the existing key for redial. Archive the previous provider only when switching.
+  const active = savedCallOptions(sessionID);
+  if (active && liveProvider(active.model) !== liveProvider(options.model)) {
+    localStorage.setItem(key(sessionID) + "." + liveProvider(active.model), JSON.stringify(active));
+  }
   localStorage.setItem(key(sessionID), JSON.stringify(options));
 }
 
@@ -52,12 +68,13 @@ export function useCallOwnsAudio() {
 
 export function closeAssistantCall() {
   getState().call?.controller.abort();
-  setState({ call: undefined, setup: null });
+  setState({ call: undefined, setup: null, view: {} });
 }
 
 export async function sendCallAction(token: string, action: CallAction) {
   const call = getState().call;
   if (!call) return;
+  if (action === "end") call.video.stop();
   if (!call.state.id || call.state.phase === "failed" || call.state.phase === "ended") {
     if (action === "end") closeAssistantCall();
     return;
@@ -70,11 +87,15 @@ export async function sendCallAction(token: string, action: CallAction) {
   }
 }
 
-export async function startAssistantCall(token: string, sessionID: string, options: CallOptions, voice: string, replaceOwner?: string) {
+export async function startAssistantCall(token: string, sessionID: string, options: CallOptions, voice: string, language: Locale, replaceOwner?: string) {
   if (getState().call && getState().call?.state.phase !== "failed") return;
   const controller = new AbortController();
   // Keep the empty follow-appearance preference on disk and use the resolved voice for this call only.
-  const call = { sessionID, options, voice, controller };
+  const video = new LiveVideo(token, view => {
+    if (getState().call?.controller === controller) setState({ view });
+  });
+  controller.signal.addEventListener("abort", video.close, { once: true });
+  const call = { sessionID, options, voice, controller, video };
   const initial: LiveState = {
     id: "", phase: "connecting", seconds: 0, muted: false, speaking: false, level: 0, user: "", answer: "", receipt: "",
   };
@@ -82,7 +103,7 @@ export async function startAssistantCall(token: string, sessionID: string, optio
     if (getState().call?.controller !== controller) return;
     setState({ call: { ...call, state }, ...(state.phase === "summarizing" && { compact: true }) });
   };
-  setState({ call: { ...call, state: initial }, compact: false, captions: true, setup: null });
+  setState({ call: { ...call, state: initial }, compact: false, captions: true, setup: null, view: {} });
   try {
     const permission = await requestDesktopPermission("microphone");
     if (controller.signal.aborted) return;
@@ -91,17 +112,21 @@ export async function startAssistantCall(token: string, sessionID: string, optio
       return;
     }
     let remembered = false;
-    await streamLive(token, { sessionID, ...options, voice, replaceOwner }, controller.signal, state => {
+    const webRTC = (liveProvider(options.model) === "openai" && supportsLiveRTC()) || undefined;
+    await streamLive(token, { sessionID, ...options, voice, language, replaceOwner, webRTC }, controller.signal, state => {
+      if (controller.signal.aborted) return;
       if (state.phase === "connected" && !remembered) {
         remembered = true;
         try { saveCallOptions(sessionID, options); } catch { /* Session-only when storage is unavailable. */ }
       }
-      update(state);
+      update(video.update(state));
     });
   } catch (error) {
     if (!controller.signal.aborted) {
       controller.abort();
       update({ ...initial, phase: "failed", error: error instanceof APIError ? error.code : "live_connection" });
     }
+  } finally {
+    video.close();
   }
 }

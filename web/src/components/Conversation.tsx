@@ -44,6 +44,7 @@ export function Conversation({
   workspaceClosingWidth,
   workspaceOpening = false,
   active = true,
+  live,
   composerOptions,
   renderEmptyState,
   onSearchOpenChange,
@@ -57,6 +58,7 @@ export function Conversation({
   workspaceClosingWidth?: number;
   workspaceOpening?: boolean;
   active?: boolean;
+  live?: { previewHost: HTMLDivElement | null };
   composerOptions?: Pick<ComponentProps<typeof Composer>, "autoFocus" | "assistantAppearance" | "assistantConversation" | "prepareSubmission" | "onReferenceRemoved" | "onSubmitted">;
   renderEmptyState?: (onChoosePrompt: (text: string) => void) => ReactNode;
   onSearchOpenChange: (open: boolean) => void;
@@ -120,7 +122,7 @@ export function Conversation({
   // The overview owns task and artifact cards while this session's workspace is open.
   // Wide cards share space with the centered reading column. At smaller widths,
   // the toolbar previews the same list without reserving space in the transcript.
-  // Standalone execution previews remain overlays.
+  // Execution previews use the same width breakpoint without reserving a rail.
   const showActivityRail = !floating && (showTasks || showArtifacts || showAssistantTask);
   const activityCardProps = {
     sessionID: session.id,
@@ -289,7 +291,7 @@ export function Conversation({
           />
         </TranscriptErrorBoundary>
       </div>
-      {active && fullHistory && (
+      {active && !live && fullHistory && (
         <TranscriptSelectionAction
           key={session.id}
           conversationRef={conversationRef}
@@ -301,10 +303,11 @@ export function Conversation({
         <ConversationActivity
           key={session.id}
           {...activityCardProps}
+          live={live}
           presentation={activityPresentation}
           transition={activityRailExiting ? "exiting" : workspaceClosingWidth !== undefined ? "entering" : undefined}
         />
-        <WorkspaceActivityPreview sessionID={session.id} enabled={Boolean(showActivityRail && !workspaceOpen && activityPresentation === "toolbar")}>
+        <WorkspaceActivityPreview sessionID={session.id} enabled={Boolean(!live && showActivityRail && !workspaceOpen && activityPresentation === "toolbar")}>
           <ConversationActivityCard {...activityCardProps} preview />
         </WorkspaceActivityPreview>
       </>}

@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { desktopBridge } from "@/lib/desktopBridge";
 
 export const desktopCapabilities = {
   autoFocusComposer: true,
@@ -17,6 +18,11 @@ export const remoteCapabilities = {
 export type ClientCapabilities = typeof desktopCapabilities;
 export const ClientCapabilitiesContext = createContext<ClientCapabilities>(desktopCapabilities);
 export function useClientCapabilities() { return useContext(ClientCapabilitiesContext); }
+
+export function useCanCall() {
+  const capabilities = useClientCapabilities();
+  return capabilities.voice && capabilities.nativeActions && Boolean(desktopBridge()) && /^Mac/.test(navigator.platform);
+}
 
 export function hasComposerModel(resolvedModel: unknown) {
   return Boolean(resolvedModel);

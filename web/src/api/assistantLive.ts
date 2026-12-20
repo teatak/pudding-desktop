@@ -1,12 +1,22 @@
 import { z } from "zod";
 import { attachment, type Attachment } from "@/contracts/api";
+import type { Locale } from "@/i18n";
 import { fetchAPI, request } from "./client";
 
-export const liveModels = { "gemini-live-1": "Gemini Live 1", "gemini-4-live": "Gemini 4 Live" } as const;
+export const liveModels = { "gemini-live-1": "Gemini Live 1", "gemini-4-live": "Gemini 4 Live", "gpt-live-1.2": "GPT-Live 1.2" } as const;
+export const liveProviders = ["google", "openai"] as const;
+export type LiveProvider = typeof liveProviders[number];
+export const liveProviderNames = { google: "Gemini", openai: "OpenAI" };
+export function liveProvider(model: keyof typeof liveModels): LiveProvider {
+  return model === "gpt-live-1.2" ? "openai" : "google";
+}
+export function livePrivacy(model: keyof typeof liveModels) {
+  return liveProvider(model) === "openai" ? "live.privacyOpenAI" : "live.privacy";
+}
 export const liveThinkingLevels = ["minimal", "low", "medium", "high"] as const;
 export const defaultLiveThinking = "medium";
 export const callOptions = z.object({
-  model: z.enum(["gemini-live-1", "gemini-4-live"]),
+  model: z.enum(["gemini-live-1", "gemini-4-live", "gpt-live-1.2"]),
   profileID: z.string().min(1),
   voice: z.string(),
   thinkingLevel: z.enum(liveThinkingLevels).default(defaultLiveThinking),
@@ -27,7 +37,8 @@ const liveState = z.object({
   phase: z.enum(["connecting", "connected", "reconnecting", "summarizing", "failed", "ended"]),
   seconds: z.number(),
   muted: z.boolean(),
-  deviceChanged: z.boolean().optional(),
+  video: z.enum(["frames", "webrtc"]).optional(),
+  audioDiagnostics: z.enum(["recording", "failed"]).optional(),
   speaking: z.boolean(),
   thinking: z.boolean().optional(),
   level: z.number(),
@@ -82,7 +93,11 @@ export async function previewVoice(token: string, values: VoicePreviewOptions, s
 }
 
 export function liveProfiles(token: string) {
-  return request(token, "/assistant/live", z.object({ voices: z.array(voiceGroup), profiles: z.array(z.object({ id: z.string(), name: z.string() })) }));
+  return request(token, "/assistant/live", z.object({
+    voices: z.array(voiceGroup),
+    openaiVoices: z.array(voiceGroup).default([]),
+    profiles: z.array(z.object({ id: z.string(), name: z.string(), provider: z.enum(liveProviders).default("google") })),
+  }));
 }
 
 export function controlLive(token: string, id: string, action: CallAction) {
@@ -91,13 +106,18 @@ export function controlLive(token: string, id: string, action: CallAction) {
   });
 }
 
-// Keep PCM and Google credentials in the daemon. A read may split a character
-// or contain several updates, including the final receipt.
-export async function streamLive(token: string, input: CallOptions & { sessionID: string; replaceOwner?: string },
+export function sendLiveFrame(token: string, id: string, jpeg: Blob, signal: AbortSignal) {
+  return fetchAPI(token, "/assistant/live/frame?id=" + encodeURIComponent(id), {
+    method: "POST", signal, headers: { "Content-Type": "image/jpeg" }, body: jpeg,
+  });
+}
+
+// A read may split a character or contain several updates, including the final receipt.
+export async function streamLive(token: string, input: CallOptions & { sessionID: string; language: Locale; replaceOwner?: string; webRTC?: boolean },
   signal: AbortSignal, onState: (state: LiveState) => void) {
   const response = await fetchAPI(token, "/assistant/live", {
     method: "POST", signal, headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...input, history: true, keepNotes: true }),
+    body: JSON.stringify({ ...input, thinkingLevel: liveProvider(input.model) === "google" ? input.thinkingLevel : undefined, history: true, keepNotes: true }),
   });
   if (!response.body) throw new Error("live_connection");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

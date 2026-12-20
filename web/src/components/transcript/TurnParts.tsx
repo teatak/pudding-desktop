@@ -1557,7 +1557,7 @@ function ToolUsePart({
   return disclosure;
 }
 
-function ToolAttachmentMediaPreview({
+export function ToolAttachmentMediaPreview({
   attachments,
   imageVariant = "content",
   token,
@@ -1833,7 +1833,7 @@ export const MarkdownBody = memo(function MarkdownBody({
   );
 });
 
-type MarkdownImageCardVariant = "content" | "screenshot";
+type MarkdownImageCardVariant = "content" | "screenshot" | "call";
 
 function MarkdownImageCard({
   image,
@@ -1851,7 +1851,9 @@ function MarkdownImageCard({
     <span
       className={cn(
         "pudding-transcript-card group/image relative my-2 overflow-hidden",
-        variant === "screenshot" ? "block aspect-video w-36" : "inline-flex size-36 shrink-0",
+        variant === "screenshot" ? "block aspect-video w-36" : "inline-flex shrink-0",
+        variant === "call" && "size-20",
+        variant === "content" && "size-36",
       )}
     >
       <button

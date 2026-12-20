@@ -5,15 +5,16 @@ import { acknowledgeComputerPreview, onComputerPreview, subscribeComputerPreview
 import { createComputerPreviewAcknowledgements, updateComputerPreviews } from "@/lib/automationPreview";
 import { useOverlayStore } from "@/state/overlayStore";
 
-export function useComputerPreview(sessionID: string) {
+export function useComputerPreview(sessionID: string, presented: boolean) {
   const enabled = useClientCapabilities().nativeActions;
   const turnID = useOverlayStore(state => state.runningTurns[sessionID]);
-  const [visible, setVisible] = useState(document.visibilityState === "visible");
+  const [pageVisible, setPageVisible] = useState(document.visibilityState === "visible");
+  const visible = presented && pageVisible;
   const [previews, setPreviews] = useState<DesktopComputerPreviewFrame[]>([]);
   const terminalStatus = useOverlayStore(state => previews[0] ? state.assistants[previews[0].turnID]?.status : undefined);
 
   useEffect(() => {
-    const changed = () => setVisible(document.visibilityState === "visible");
+    const changed = () => setPageVisible(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", changed);
     return () => document.removeEventListener("visibilitychange", changed);
   }, []);
@@ -33,9 +34,11 @@ export function useComputerPreview(sessionID: string) {
   }, [enabled, sessionID, turnID, visible]);
   useEffect(() => {
     if (!enabled) return;
-    if (!visible) setPreviews([]);
+    // Pause native capture while the rail is hidden. Keep a finished turn's
+    // last frame only until its original deadline when the layout changes.
+    if (!pageVisible || (!presented && turnID)) setPreviews([]);
     void subscribeComputerPreview(sessionID, turnID || "", visible).catch(() => setPreviews([]));
-  }, [enabled, sessionID, turnID, visible]);
+  }, [enabled, pageVisible, presented, sessionID, turnID, visible]);
   useEffect(() => () => { if (enabled) void subscribeComputerPreview(sessionID, "", false); }, [enabled, sessionID]);
   useEffect(() => {
     if (!previews.length) return;

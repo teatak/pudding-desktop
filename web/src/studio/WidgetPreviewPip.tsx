@@ -12,7 +12,7 @@ export function useWidgetSourcePreview(sessionID: string) {
   return [...(context?.mainTargets ?? [])].some(key => key === target || key.startsWith(`${target}:`)) ? undefined : activity;
 }
 
-// Lives in the same resource card as BrowserAutomationPip.
+// Source previews stay inside the corresponding widget's resource card.
 export function WidgetPreviewPip({ sessionID }: { sessionID: string }) {
   const activity = useWidgetSourcePreview(sessionID);
   if (!activity) return null;

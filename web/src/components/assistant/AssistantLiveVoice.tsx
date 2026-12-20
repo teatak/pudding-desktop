@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Play, Square } from "lucide-react";
-import { previewVoice, voicePreviewKey, type CallOptions, type VoiceGroup } from "@/api/assistantLive";
+import { liveProvider, previewVoice, voicePreviewKey, type CallOptions, type VoiceGroup } from "@/api/assistantLive";
 import { APIError } from "@/api/client";
 import { liveErrorKey } from "@/state/assistantLiveStore";
 import { openSettings } from "@/state/settingsDialogStore";
@@ -25,10 +25,13 @@ type Props = {
   onChange: (value: string) => void;
 };
 
-function VoiceMenu({ groups, voice, followAppearance, onChange }: Pick<Props, "groups" | "voice" | "followAppearance" | "onChange">) {
-  const { t } = useI18n();
+function VoiceMenu({ model, groups, voice, followAppearance, onChange }: Omit<Props, "profileID" | "token">) {
+  const { t, locale } = useI18n();
+  const languages = liveProvider(model) === "openai" ? new Intl.DisplayNames([locale], { type: "language" }) : null;
+  const category = t(languages ? "language.label" : "live.useCase");
+  const groupName = (id: string) => languages ? languages.of(id) ?? id : t(`live.group.${id}`);
   const [gender, setGender] = useState("all");
-  const [useCase, setUseCase] = useState("all");
+  const [filter, setFilter] = useState("all");
   return <Command>
     <CommandInput placeholder={t("live.searchVoice")} />
     <div className="mt-2 flex gap-2 px-1" onKeyDown={event => event.stopPropagation()}>
@@ -40,26 +43,26 @@ function VoiceMenu({ groups, voice, followAppearance, onChange }: Pick<Props, "g
           <AppSelectItem value="female">{t("live.female")}</AppSelectItem>
         </AppSelectContent>
       </Select>
-      <Select value={useCase} onValueChange={setUseCase}>
-        <SelectTrigger size="sm" aria-label={t("live.useCase")} className="min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger>
+      <Select value={filter} onValueChange={setFilter}>
+        <SelectTrigger size="sm" aria-label={category} className="min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger>
         <AppSelectContent>
-          <AppSelectItem value="all">{t("live.useCase")}</AppSelectItem>
-          {groups.map(group => <AppSelectItem value={group.id} key={group.id}>{t(`live.group.${group.id}`)}</AppSelectItem>)}
+          <AppSelectItem value="all">{category}</AppSelectItem>
+          {groups.map(group => <AppSelectItem value={group.id} key={group.id}>{groupName(group.id)}</AppSelectItem>)}
         </AppSelectContent>
       </Select>
     </div>
     <CommandList className="mt-1.5 max-h-[min(18rem,38vh)]">
       <CommandEmpty>{t("live.noVoice")}</CommandEmpty>
-      {followAppearance !== undefined && gender === "all" && useCase === "all" &&
+      {followAppearance !== undefined && gender === "all" && filter === "all" &&
         <CommandItem value="default" keywords={[t("live.voiceDefault")]} data-checked={followAppearance} onSelect={() => onChange("")}>
           {t("live.voiceDefault")}
           {followAppearance && <span className="truncate text-xs text-muted-foreground">{voice}</span>}
         </CommandItem>}
       {groups.map(group => {
-        if (useCase !== "all" && group.id !== useCase) return null;
+        if (filter !== "all" && group.id !== filter) return null;
         const names = group.names.filter(name => gender === "all" || gender === voiceGender[name]);
         if (!names.length) return null;
-        const heading = t(`live.group.${group.id}`);
+        const heading = groupName(group.id);
         return <CommandGroup key={group.id} heading={heading}>
           {names.map(name => <CommandItem key={name} value={name} className="pl-5" keywords={[heading]}
             data-checked={!followAppearance && voice === name} onSelect={() => onChange(name)}>
@@ -137,20 +140,21 @@ export function AssistantLiveVoice({ token, profileID, model, groups, voice, fol
     <div className={cn("flex text-sm", editor ? "flex-col gap-1.5" : "items-center justify-between gap-3")}>
       <span className={editor ? "text-xs font-medium text-muted-foreground" : undefined}>{t("live.voice")}</span>
       <div className="flex min-w-0 items-center gap-1">
-        <Button type="button" variant="ghost" size={editor ? "icon-sm" : "sm"} disabled={!profileID} onClick={() => void listen()}
+        <Button type="button" variant="ghost" size={editor ? "icon-sm" : "default"} disabled={!profileID} onClick={() => void listen()}
+          className={editor ? undefined : "bg-clip-border font-normal"}
           title={editor ? t(active ? "live.stop" : "live.preview") : undefined}
           aria-label={t(active ? "live.stop" : "live.preview")}>
           {preview === "loading" ? <Spinner /> : active ? <Square className="size-3 fill-current"/> : <Play className="size-3 fill-current" />}
-          {!editor && t(active ? "live.stop" : "live.preview")}
+          {!editor && <span>{t(active ? "live.stop" : "live.preview")}</span>}
         </Button>
         <Popover modal open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <Button type="button" variant="outline" aria-label={t("live.voice")} className={cn("min-w-0 gap-2 font-normal", editor && "flex-1 justify-between px-2")}>
+            <Button type="button" variant="outline" aria-label={t("live.voice")} className={cn("min-w-0 gap-2 font-normal", editor ? "flex-1 justify-between px-2" : "shrink")}>
               <span className="truncate">{followAppearance ? t("live.voiceDefault") : voice}</span><ChevronDown className="size-4 opacity-60" />
             </Button>
           </PopoverTrigger>
           <AppPopoverContent align="end" className="w-72 max-w-[calc(100vw-1rem)] p-0">
-            <VoiceMenu groups={groups} voice={voice} followAppearance={followAppearance}
+            <VoiceMenu model={model} groups={groups} voice={voice} followAppearance={followAppearance}
               onChange={value => { onChange(value); setOpen(false); }} />
           </AppPopoverContent>
         </Popover>

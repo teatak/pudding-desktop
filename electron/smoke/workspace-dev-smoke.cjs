@@ -1637,15 +1637,20 @@ async function verifyComputerPreview(sessionID, otherSessionID) {
       await waitFor(() => js(`(() => {const card=document.querySelector('[data-computer-preview]'), img=card?.querySelector('img[draggable="false"]');if(!img?.complete)return false; const r=img.getBoundingClientRect(),box=img.parentElement.getBoundingClientRect(),c=card.getBoundingClientRect();return Math.abs(r.width/r.height-${ratio})<0.01 && Math.abs(box.width-r.width)<1 && Math.abs(box.height-r.height)<1 && Math.abs(c.height-r.height-2)<1 && Math.abs(r.top-c.top-1)<1 && card.querySelectorAll('img').length===1 && Boolean(card.getAttribute('aria-label'));})()`), 'titleless preview fits its image without header space or letterboxing');
     };
     await assertAspect(first.frame.width / first.frame.height);
-    for (const [label, ratio] of [['wide',960/532],['portrait',360/672],['restored',520/532]]) {
+    // The fixture resizes its content area. The macOS title bar height varies.
+    const titleHeight = first.frame.height - 500;
+    for (const [label, width, height] of [['wide',960,500],['portrait',360,640],['restored',520,500]]) {
       children.find(child => child.pid === first.pid).kill('SIGUSR1');
-      await assertAspect(ratio);
+      await assertAspect(width / (height + titleHeight));
       assert.equal(entry().child, captured, 'resizing reuses the same stream');
       await screenshot(`computer-preview-${label}`);
     }
     check('titleless preview follows wide and portrait resizing without header space, letterboxing or restarting capture');
 
 
+    // Leave the chat column wide enough for a preview even with the workspace open.
+    window.setContentSize(3000, 920);
+    await waitFor(() => js('innerWidth === 3000'), 'wide chat with workspace');
     const workspaceDeadline = entry().expiresAt;
     await js(`window.__previewNode = document.querySelector('[data-computer-preview]');
       window.__previewImage = window.__previewNode.querySelector('img');`);
@@ -1672,15 +1677,10 @@ async function verifyComputerPreview(sessionID, otherSessionID) {
     await native.act({bundleID:fixtureBundleID,windowID:first.windowID,elementID:editor.elementID,action:'set_value',value:'Workspace preview still live'});
     await waitFor(async () => (await image()) !== expandedFrame, 'expanded workspace still receives updated native frames');
     await screenshot('computer-preview-workspace-open');
-    await click('button[aria-label="专注"]'); await settle();
-    await assertContinuousPreview(); await assertExpandedPosition();
-    await screenshot('computer-preview-workspace-focused');
-    await click('button[aria-label="退出专注"]'); await settle();
-    await assertContinuousPreview(); await assertExpandedPosition();
     await click('button[aria-label="收起工作区"]'); await settle();
     await assertContinuousPreview();
     assert.ok((await api(`/sessions/${sessionID}`)).running, 'workspace changes do not cancel the turn');
-    check('workspace expansion/focus/collapse reuse image DOM and capture process, preserve expiry, and receive live frames at chat top-right');
+    check('wide workspace expansion/collapse reuse image DOM and capture process, preserve expiry, and receive live frames at chat top-right');
 
     // The smoke disables throttling globally for deterministic frame checks.
     // Electron also keeps visibilityState="visible" in that mode, even when
@@ -1707,16 +1707,28 @@ async function verifyComputerPreview(sessionID, otherSessionID) {
     const expected = entry().target.windowID;
     await operation(first, turnID, otherSessionID);
     assert.equal(entry().target.windowID, expected, 'another session cannot replace this preview');
+    const narrowCapture = entry().child;
+    const narrowDeadline = entry().expiresAt;
     window.setContentSize(720, 920);
-    await waitFor(() => js(`(() => {const r=document.querySelector('[data-computer-preview]')?.getBoundingClientRect();return r && r.width>100 && r.x>=0 && r.right<=innerWidth && r.bottom<=innerHeight})()`), 'narrow preview stays visible');
+    await waitFor(() => js(`!document.querySelector('[data-computer-preview]')`), 'narrow chat hides preview even with artifacts');
+    await waitFor(() => exited(narrowCapture) && entry()?.child === null, 'narrow chat pauses capture without losing the target');
     await screenshot('computer-preview-narrow');
     await js(`import('/src/state/workspaceStore.ts').then(m => m.closeWorkspaceTabs(${JSON.stringify(sessionID)}, m.getWorkspaceSessionUI(${JSON.stringify(sessionID)}).tabOrder))`);
-    await waitFor(() => js(`!document.querySelector('[data-conversation-activity-card]') && Boolean(document.querySelector('[data-computer-preview]'))`), 'preview remains independent when all artifacts close');
+    await waitFor(() => js(`!document.querySelector('[data-conversation-activity-card], [data-computer-preview]')`), 'narrow chat stays clear after closing all artifacts');
     const standaloneGeometry = new Map();
     for (const width of [720, 1440]) {
       window.setContentSize(width, 920);
       await waitFor(() => js(`innerWidth === ${width}`), 'standalone preview viewport resize');
       await js(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+      standaloneGeometry.set(width, await chatGeometry());
+      if (width === 720) {
+        assert.equal(await image(), undefined, 'no standalone preview on narrow screens');
+        assert.equal(entry().target.windowID, expected);
+        await screenshot('computer-preview-standalone-720');
+        continue;
+      }
+      await live(second);
+      assert.equal(entry().expiresAt, narrowDeadline, 'widening resumes the same target without renewing activity');
       const position = await js(`(() => {
         const conversation=document.querySelector('.pudding-conversation'), card=document.querySelector('[data-computer-preview]');
         const c=conversation.getBoundingClientRect(), p=card.getBoundingClientRect();
@@ -1726,11 +1738,21 @@ async function verifyComputerPreview(sessionID, otherSessionID) {
       assert.equal(position.right, 16, 'standalone preview floats at the conversation right edge');
       assert.equal(position.top, 16, 'standalone preview floats at the conversation top edge');
       assert.ok(position.left >= 0, JSON.stringify(position));
-      standaloneGeometry.set(width, await chatGeometry());
       await screenshot(`computer-preview-standalone-${width}`);
     }
-    check('window switching drops old frames; session isolation; wide/narrow standalone preview floats at top-right without an artifact rail');
+    check('window switching and session isolation; narrow chat pauses capture; wide chat resumes top-right without artifacts');
 
+    window.setContentSize(3000, 920);
+    await click('button[aria-label="打开工作区"]'); await settle(); await assertExpandedPosition();
+    const beforeFocus = entry().child;
+    await click('button[aria-label="专注"]'); await settle();
+    await waitFor(() => js(`!document.querySelector('[data-computer-preview]')`), 'focused floating chat hides execution previews');
+    await waitFor(() => exited(beforeFocus), 'focused floating chat releases capture');
+    await screenshot('computer-preview-workspace-focused');
+    await click('button[aria-label="退出专注"]'); await settle();
+    await waitFor(() => [...computerPreviewManager.clients.values()].some(c => c.sessionID === sessionID && c.turnID === turnID && c.visible), 'wide chat subscribes again after focus mode');
+    await operation(second, turnID); await live(second); await assertExpandedPosition();
+    await click('button[aria-label="收起工作区"]'); await settle();
     const cancelled = entry().child;
     await api(`/sessions/${sessionID}/cancel`, 'POST');
     await waitFor(() => exited(cancelled) && !entry(), 'turn cancellation stops and releases capture');
@@ -1742,6 +1764,7 @@ async function verifyComputerPreview(sessionID, otherSessionID) {
       assert.deepEqual(await chatGeometry(), standaloneGeometry.get(width), 'preview removal does not move or resize transcript/composer columns');
     }
     check('standalone preview appearance/removal leaves transcript and composer geometry unchanged');
+    window.setContentSize(3000, 920);
     const completedTurnID = await startTurn(sessionID, 'preview-complete', 100);
     await operation(first, completedTurnID); await live(first);
     const completed = entry().child;
@@ -1959,10 +1982,27 @@ async function verifyAutomationPresentation(sessionID, otherSessionID) {
   assert.equal(await guest.executeJavaScript('document.querySelector("input").value'), "Quiet automation");
   assert.equal((await state()).presentation, "hidden");
   await waitFor(() => js(`document.querySelector('.pudding-browser-runtime-host[data-pip="true"][data-anchored="true"]')?.dataset.presentation === 'visible'`), "PiP native frame prepared and visible");
+  const preview = `[data-browser-preview="${tab.id}"]`;
+  const assertDetachedPreview = () => waitFor(() => js(`(() => {
+    const pip = document.querySelector('${preview}');
+    const frame = document.querySelector('.pudding-browser-runtime-host[data-pip="true"][data-anchored="true"]');
+    const card = document.querySelector('[data-conversation-activity-card]');
+    if (!frame || !card || !pip || card.contains(pip)) return false;
+    const p = pip.getBoundingClientRect(), f = frame.getBoundingClientRect(), c = card.getBoundingClientRect();
+    return p.top > c.bottom && Math.abs(p.right - c.right) < 1 && Math.abs(p.bottom - f.bottom) <= 2;
+  })()`), 'native browser surface follows its own floating preview below the card');
+  await assertDetachedPreview();
   await screenshot("automation-pip");
+  window.setContentSize(900, 920);
+  await waitFor(() => js(`!document.querySelector('${preview}, [data-pip="true"][data-anchored="true"]')`), 'narrow chat removes both browser preview and native anchor');
+  await api(`${route}/type`, "POST", { selector: 'input', text: 'Narrow automation', clear: true });
+  assert.equal(await guest.executeJavaScript('document.querySelector("input").value'), "Narrow automation");
+  window.setContentSize(1440, 920);
+  await assertDetachedPreview();
   check("browser creation, navigation, typing and completion keep workspace hidden while real PiP is visible");
 
   await generateWidget("automation-hidden");
+  await assertDetachedPreview();
   assert.equal((await state()).presentation, "hidden", "widget generation must not expand workspace");
   assert.equal((await state(otherSessionID)).presentation, "hidden");
   check("widget generation selects its result without expanding either session");
@@ -3061,12 +3101,14 @@ db.commit();db.close()`, path.join(home,'data/pudding.db'), primary.id, text]);
     await Promise.all([seedConversation(primary.id), seedConversation(secondary.id)]);
   }
   const resizeConversation = ["conversation-resize", "conversation-markdown-resize"].includes(process.env.PUDDING_SMOKE_SCENARIO);
-  if (resizeConversation) {
-    // The 24 long turns must fit without triggering context compaction.
+  if (resizeConversation || process.env.PUDDING_SMOKE_SCENARIO === "computer-preview") {
+    // Both scenarios stream long mock turns and require an explicit context budget.
     await api("/providers", "POST", {
       id:"mock", displayName:"Conversation mock", protocol:"openai-compatible",
       baseURL:"http://127.0.0.1:1/v1", apiKey:"fixture", models:[{id:"mock", contextWindow:128000, limits:{maxOutputTokens:2048}}],
     });
+  }
+  if (resizeConversation) {
     await seedConversation(primary.id);
   }
   if (process.env.PUDDING_SMOKE_SCENARIO === "conversation-markdown-resize") {

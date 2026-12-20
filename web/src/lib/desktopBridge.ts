@@ -238,6 +238,7 @@ type ElectronDesktopBridge = {
     | { ok: false; reason: "denied" | "changed" | "not_found" | "too_large" | "unsupported" }
   >);
   revealPath?: (path: string) => Promise<boolean>;
+  openLiveDiagnostics?: () => Promise<boolean>;
   showEditorContextMenu?: (request: DesktopEditorContextMenuRequest) => Promise<DesktopEditorCommand | null>;
   pickDirectories: (options?: DirectoryPickerOptions) => Promise<string[]>;
   setLocale?: (locale: Locale) => Promise<string>;

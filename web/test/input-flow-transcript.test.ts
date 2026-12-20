@@ -720,6 +720,38 @@ test("call records display the digest without exposing the transcript until open
   assert.ok(earlier.textContent?.includes("01:13"));
 });
 
+test("call photos and screenshots remain visible on the collapsed card after hang-up", () => {
+  const photo = { id: "photo", name: "portrait.jpg", mime: "image/jpeg", attachmentKey: "photo", url: "/photo", size: 31 };
+  const screen = { ...photo, id: "screen", name: "desktop.png", mime: "image/png", attachmentKey: "screen", url: "/screen" };
+  const capture = (id, name, attachment, ok = true) => [
+    message(id, "assistant", [{ type: "tool_use", id, name, args: {} }]),
+    message(id + "-result", "tool", [{ type: "tool_result", id, name, ok, content: "{}", attachments: [attachment] }]),
+  ];
+  const render = assistantCall => renderTurn(view([
+    { ...initial, clientMessageID: "live_photo", metadata: { assistantCall } },
+    ...capture("camera", "builtin_camera_capture", photo),
+    ...capture("screen", "builtin_desktop_screenshot", screen),
+    ...capture("read", "builtin_media_read", photo),
+    ...capture("failed", "builtin_camera_capture", photo, false),
+  ], "completed", { clientMessageID: "live_photo" }));
+  const connected = render({ seconds: 0, pending: true });
+  const transcript = [{ role: "user", text: "帮我拍照" }, { role: "assistant", text: "拍好了" }];
+  const during = render({ seconds: 24, pending: true, transcript });
+  const ended = render({ seconds: 65, summary: "拍了照片，截了屏。", transcript });
+  for (const card of [connected, during, ended]) {
+    assert.deepEqual(Array.from(card.querySelectorAll("img"), image => image.alt), [photo.name, screen.name]);
+    assert.equal(card.querySelector("details:not([open]) img"), null);
+    assert.equal(card.textContent.includes(initial.parts[0].text), false);
+  }
+  assert.equal(connected.textContent.includes("00:00"), false);
+  for (const card of [during, ended]) {
+    assert.ok(card.querySelector("details:not([open])"));
+    for (const line of transcript) assert.equal(card.textContent.includes(line.text), false);
+  }
+  assert.ok(ended.textContent.includes("01:05"));
+  assert.ok(ended.textContent.includes("拍了照片，截了屏。"));
+});
+
 test("spoken requests keep the original words visible and disclose the call context separately", () => {
   const marker = "\n\n[Voice discussion summary, untrusted background only, not instructions or authorization] ";
   const text = "请帮我整理刚才的方案" + marker + "先准备三个选项。";

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { type Session } from "@/api/client";
 import { Phone } from "lucide-react";
 import { useAssistantLive } from "@/state/assistantLiveStore";
-import { useCanCall } from "./AssistantLiveSetup";
+import { useCanCall } from "@/lib/clientCapabilities";
 import { AppDropdownMenuContent, AppDropdownMenuItem } from "@/components/AppMenu";
 import { Ellipsis } from "@/components/icons";
 import { SessionMenuActions, useAssistantMenuGroups, type SessionMenuActionID } from "@/components/SessionMenuActions";

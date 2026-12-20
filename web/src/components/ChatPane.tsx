@@ -79,7 +79,9 @@ export function ChatPane({
   const { t } = useI18n();
   const isPrimary = role === "primary";
   const assistantMode = isPrimary && Boolean(assistantInitialization);
-  const liveOpen = useAssistantLive(s => assistantMode && !!s.call && !s.compact);
+  const liveSessionID = useAssistantLive(s => assistantMode && !s.compact ? s.call?.sessionID : undefined);
+  const liveOpen = Boolean(liveSessionID);
+  const [livePreviewHost, setLivePreviewHost] = useState<HTMLDivElement | null>(null);
   const assistantProfile = useAssistant(token);
   const assistantSnapshot = assistantProfile.data ?? assistantInitialization?.data;
   const assistant = assistantSnapshot?.assistant;
@@ -262,7 +264,7 @@ export function ChatPane({
             </Tooltip>
           ) : null}
         </>} />
-      {liveOpen && <AssistantLivePanel token={token} appearance={assistant?.appearance} />}
+      {liveOpen && <AssistantLivePanel token={token} appearance={assistant?.appearance} previewRef={setLivePreviewHost} />}
       <div inert={liveOpen} className="flex min-h-0 flex-1 flex-col" style={liveOpen ? { opacity: 0 } : undefined}>
         {showDraft ? (
           <DraftConversation
@@ -278,6 +280,7 @@ export function ChatPane({
         ) : selectedSession ? (
           <Conversation
             composerOptions={assistantComposerOptions}
+            live={liveOpen ? { previewHost: selectedSession.id === liveSessionID ? livePreviewHost : null } : undefined}
             renderEmptyState={assistantMode ? renderAssistantEmptyState : undefined}
             workspaceClosingWidth={workspaceClosingWidth}
             workspaceOpening={workspaceOpening}

@@ -305,6 +305,7 @@ contextBridge.exposeInMainWorld("puddingElectronDesktop", {
     },
   },
   revealPath: (path) => ipcRenderer.invoke("pudding:desktop:reveal-path", path),
+  openLiveDiagnostics: () => ipcRenderer.invoke("pudding:desktop:open-live-diagnostics"),
   showEditorContextMenu: (request) => ipcRenderer.invoke("pudding:desktop:editor-context-menu", request),
   setLocale: (locale) => ipcRenderer.invoke("pudding:desktop:set-locale", locale),
   getSystemLocale: () => ipcRenderer.invoke("pudding:desktop:get-system-locale"),

@@ -31,7 +31,7 @@ function ComputerPreviewCard({ preview, completed, depth, order }: {
         transform: `translate(${-depth * 12}px, ${depth * 12}px)`, maxWidth: preview.width && preview.height
         ? `min(240px, 100%, calc(min(240px, 30vh) * ${preview.width / preview.height}))`
         : "240px" }}
-      className="pointer-events-auto flex w-full shrink-0 flex-col self-end overflow-hidden rounded-xl border border-border/70 bg-popover text-left text-popover-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="pudding-automation-preview flex shrink-0 flex-col self-end"
       onClick={() => { void revealComputerPreview(preview).then(ok => { if (!ok) toast.error(t("computer.preview.revealFailed")); }).catch(() => toast.error(t("computer.preview.revealFailed"))); }}
     >
       <span className="sr-only">{status}</span>

@@ -3,12 +3,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useStudioSessionID } from "@/state/studioConversationStore";
 import { useWorkspaceOpen } from "@/state/workspaceStore";
 
-// A remembered workspace preference does not mean its overview is on screen.
+// Studio shows its selected content, even when the same chat's normal
+// workspace was left open. Its previews still belong in the chat column.
 export function useSessionWorkspaceVisible(sessionID: string) {
-  const { view, item } = useAppSearch();
-  const studioSessionID = useStudioSessionID();
+  const { view } = useAppSearch();
   const open = useWorkspaceOpen(sessionID);
-  return (!view || view === "assistant" || view === "studio" && !!item && studioSessionID === sessionID) && open;
+  return (!view || view === "assistant") && open;
 }
 
 export function useRevealSessionWorkspace(sessionID: string) {

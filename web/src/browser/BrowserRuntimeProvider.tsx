@@ -1,4 +1,5 @@
-import { useSessionWorkspaceVisible } from "@/hooks/useSessionWorkspacePresentation";
+import { useRevealSessionWorkspace, useSessionWorkspaceVisible } from "@/hooks/useSessionWorkspacePresentation";
+import { openBrowserReveal } from "@/state/browserRevealStore";
 import {
   memo,
   useCallback,
@@ -18,7 +19,6 @@ import {
   ElectronWebviewBrowser,
   type ElectronWebviewRuntimeHandle,
 } from "@/browser/ElectronWebviewBrowser";
-import { BrowserFavicon } from "@/browser/BrowserFavicon";
 import {
   BrowserAutomationActivityContext,
   BrowserRuntimeContext,
@@ -38,8 +38,6 @@ import {
   useElectronRequiredBrowserTabs,
   type ElectronBrowserSurfaceTab,
 } from "@/browser/useElectronRequiredBrowserTabs";
-import { Check, Globe, X } from "@/components/icons";
-import { Spinner } from "@/components/Spinner";
 import { useI18n } from "@/i18n";
 import { AUTOMATION_PREVIEW_DISMISS_DELAY_MS } from "@/lib/automationPreview";
 import { onDesktopMenuCommand } from "@/lib/desktopBridge";
@@ -197,12 +195,7 @@ export function BrowserRuntimeProvider({
       if (automation) {
         const automationViewport = selectActiveViewport(viewportsRef.current, key);
         const anchored = Boolean(
-          automationViewport && applyRuntimeGeometry(
-            runtime.host,
-            automationViewport.element,
-            automationViewport.clipElement,
-            automationViewport.interactive,
-          ),
+          automationViewport && applyRuntimeGeometry(runtime.host, automationViewport),
         );
         if (!anchored) {
           clearRuntimeGeometry(runtime.host);
@@ -213,17 +206,11 @@ export function BrowserRuntimeProvider({
           anchored,
           automationViewport?.interactive || false,
           automationViewport?.pip,
-          automationViewport?.pipEmbedded,
         );
         return;
       }
       if (viewport?.key === key) {
-        if (!applyRuntimeGeometry(
-          runtime.host,
-          viewport.element,
-          viewport.clipElement,
-          viewport.interactive,
-        )) {
+        if (!applyRuntimeGeometry(runtime.host, viewport)) {
           clearRuntimeGeometry(runtime.host);
           applyRuntimePresentation(runtime, "standby", false, false);
           return;
@@ -234,7 +221,6 @@ export function BrowserRuntimeProvider({
           true,
           viewport.interactive,
           viewport.pip,
-          viewport.pipEmbedded,
         );
         return;
       }
@@ -587,7 +573,6 @@ export const BrowserViewportPlaceholder = memo(function BrowserViewportPlacehold
   active,
   interactive = true,
   pip = false,
-  pipEmbedded,
   priority = workspaceViewportPriority,
   sessionID,
   tabID,
@@ -595,7 +580,6 @@ export const BrowserViewportPlaceholder = memo(function BrowserViewportPlacehold
   active: boolean;
   interactive?: boolean;
   pip?: boolean;
-  pipEmbedded?: boolean;
   priority?: number;
   sessionID: string;
   tabID?: string;
@@ -621,17 +605,16 @@ export const BrowserViewportPlaceholder = memo(function BrowserViewportPlacehold
       interactive,
       key,
       pip,
-      pipEmbedded,
       priority,
     });
-  }, [active, interactive, key, pip, pipEmbedded, priority, registerViewport, viewportID]);
+  }, [active, interactive, key, pip, priority, registerViewport, viewportID]);
 
   return (
     <div
       ref={elementRef}
       aria-hidden="true"
       className="pudding-browser-viewport-placeholder absolute inset-0"
-      style={{ "--pudding-browser-anchor": anchorName } as CSSProperties}
+      style={{ "--pudding-browser-anchor": pip ? `${anchorName}-pip` : anchorName } as CSSProperties}
     />
   );
 });
@@ -664,15 +647,14 @@ export const BrowserViewportOverlay = memo(function BrowserViewportOverlay({
 
 export const BrowserAutomationPip = memo(function BrowserAutomationPip({
   collapseOnComplete = false,
-  embedded = false,
   sessionID,
 }: {
   collapseOnComplete?: boolean;
-  embedded?: boolean;
   sessionID: string;
 }) {
   const { t } = useI18n();
   const workspaceOpen = useSessionWorkspaceVisible(sessionID);
+  const revealWorkspace = useRevealSessionWorkspace(sessionID);
   const {
     automationActivitiesBySession,
     dismissCompletedAutomationActivity,
@@ -728,11 +710,11 @@ export const BrowserAutomationPip = memo(function BrowserAutomationPip({
   useEffect(() => {
     if (
       automationActivity?.presence === "closing"
-      && (workspaceOpen || !tab || !ready)
+      && (!entered || workspaceOpen || !tab || !ready)
     ) {
       finishAutomationActivity(sessionID, automationActivity);
     }
-  }, [automationActivity, finishAutomationActivity, ready, sessionID, tab, workspaceOpen]);
+  }, [automationActivity, entered, finishAutomationActivity, ready, sessionID, tab, workspaceOpen]);
 
   if (
     !automationActivity
@@ -748,8 +730,6 @@ export const BrowserAutomationPip = memo(function BrowserAutomationPip({
     || browserHost(tab.url)
     || t("browser.noTitle");
   const actionLabel = browserAutomationActionLabel(t, automationActivity.action);
-  const completed = automationActivity.phase === "complete";
-  const failed = completed && automationActivity.ok === false;
 
   return (
     <div
@@ -768,55 +748,29 @@ export const BrowserAutomationPip = memo(function BrowserAutomationPip({
         setSurfaceKey(entryKey);
       }}
     >
-      <aside
-        aria-label={`${actionLabel}: ${pageTitle}`}
-        aria-live="polite"
-        className={embedded
-          ? "pudding-browser-pip pointer-events-none relative w-full overflow-hidden border-t border-border/70 bg-popover text-popover-foreground"
-          : "pudding-browser-pip pointer-events-none relative w-full overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-xl"}
+      <button
+        type="button"
+        aria-label={`${t("workspace.openArtifact")}: ${pageTitle}`}
+        title={`${pageTitle} · ${actionLabel}`}
+        className="pudding-browser-pip pudding-automation-preview relative"
+        data-browser-preview={automationActivity.tabID}
         data-phase={automationActivity.phase}
-        role="status"
+        onClick={() => revealWorkspace(() => openBrowserReveal(sessionID, automationActivity.tabID))}
       >
-        {embedded ? null : <div className="flex min-h-11 items-center gap-2 border-b border-border/70 bg-popover/95 px-2.5 py-2 backdrop-blur-md">
-        <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-          <BrowserFavicon
-            className="size-full rounded-sm object-cover"
-            fallback={<Globe className="size-3.5" />}
-            faviconURL={tab.faviconURL}
-            pageURL={tab.url || ""}
-          />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs font-medium">{actionLabel}</span>
-          <span className="block truncate text-[11px] text-muted-foreground">{pageTitle}</span>
-        </span>
-        {completed ? (
-          <span className={failed
-            ? "grid size-5 shrink-0 place-items-center rounded-full bg-destructive text-white"
-            : "grid size-5 shrink-0 place-items-center rounded-full bg-emerald-500 text-white"}
-          >
-            {failed
-              ? <X aria-hidden="true" className="size-3" strokeWidth={3} />
-              : <Check aria-hidden="true" className="size-3" strokeWidth={3} />}
-          </span>
-        ) : (
-          <Spinner className="size-3.5 shrink-0 text-muted-foreground" />
-        )}
-        </div>}
-        <div className="relative aspect-video overflow-hidden bg-muted/50">
+        <span className="sr-only" role="status">{actionLabel}</span>
+        <span className="relative block aspect-video w-full overflow-hidden bg-muted/50">
           {surfaceKey === entryKey && automationActivity.presence === "visible" ? (
             <BrowserViewportPlaceholder
               active
               interactive={false}
               pip
-              pipEmbedded={embedded}
               priority={pipViewportPriority}
               sessionID={sessionID}
               tabID={automationActivity.tabID}
             />
           ) : null}
-        </div>
-      </aside>
+        </span>
+      </button>
     </div>
   );
 });
@@ -972,9 +926,7 @@ function completeAutomationLease(lease: AutomationLease, ok: boolean, diagnostic
 
 function applyRuntimeGeometry(
   host: HTMLDivElement,
-  element: HTMLDivElement,
-  clipElement?: HTMLElement,
-  syncSurfaceSize = false,
+  { element, clipElement, interactive: syncSurfaceSize, pip }: BrowserRuntimeViewport,
 ) {
   const rect = element.getBoundingClientRect();
   const clipRect = clipElement?.getBoundingClientRect();
@@ -987,8 +939,11 @@ function applyRuntimeGeometry(
   if (rect.width <= 0 || width <= 0 || height <= 0) {
     return false;
   }
-  host.style.top = `${top}px`;
-  host.style.left = `${left}px`;
+  // The activity card above a PiP can grow without resizing the PiP itself.
+  // Anchor the native surface to the preview so it moves in the same frame.
+  const anchor = pip && element.style.getPropertyValue("--pudding-browser-anchor");
+  host.style.top = anchor ? `anchor(${anchor} top, ${top}px)` : `${top}px`;
+  host.style.left = anchor ? `anchor(${anchor} left, ${left}px)` : `${left}px`;
   host.style.width = `${width}px`;
   host.style.height = `${height}px`;
   host.style.setProperty("--pudding-browser-surface-top", `${rect.top - top}px`);
@@ -1059,9 +1014,8 @@ function applyRuntimePresentation(
   anchored: boolean,
   interactive: boolean,
   pip?: boolean,
-  pipEmbedded?: boolean,
 ) {
-  const presentation = `${mode}:${anchored ? "anchored" : "standby"}:${interactive ? "interactive" : "passive"}:${pip ? "pip" : "workspace"}:${pipEmbedded ? "embedded" : "standalone"}`;
+  const presentation = `${mode}:${anchored ? "anchored" : "standby"}:${interactive ? "interactive" : "passive"}:${pip ? "pip" : "workspace"}`;
   if (runtime.presentation === presentation && !runtime.needsResizePaint) {
     return;
   }
@@ -1081,10 +1035,8 @@ function applyRuntimePresentation(
   runtime.host.dataset.interactive = interactive ? "true" : "false";
   if (pip) {
     runtime.host.dataset.pip = "true";
-    runtime.host.dataset.pipEmbedded = pipEmbedded ? "true" : "false";
   } else {
     delete runtime.host.dataset.pip;
-    delete runtime.host.dataset.pipEmbedded;
   }
   const reveal = mode === "visible" && anchored && !wasVisible && !runtime.sizePrepared;
   const warmBackground = mode === "standby" && !runtime.sizePrepared;

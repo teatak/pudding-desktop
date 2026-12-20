@@ -21,7 +21,6 @@ export type BrowserRuntimeViewport = {
   interactive: boolean;
   key: string;
   pip?: boolean;
-  pipEmbedded?: boolean;
   priority: number;
 };
 

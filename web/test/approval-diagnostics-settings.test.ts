@@ -191,6 +191,53 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) {
   });
 }
 
+test("Live recordings require an explicit choice on Mac and the folder stays accessible after disabling", async t => {
+  setLocale("zh-CN");
+  const props = { view: "advanced", onDirtyChange() {} };
+  const selector = "#pudding-live-audio-diagnostics";
+  const key = "developer_live_audio_diagnostics";
+  const browser = await mount(GeneralSettings, props);
+  try {
+    assert.equal(browser.container.querySelector(selector), null);
+  } finally { await browser.cleanup(); }
+  const platform = Object.getOwnPropertyDescriptor(navigator, "platform");
+  const bridge = Object.getOwnPropertyDescriptor(window, "puddingElectronDesktop");
+  let opened = 0;
+  Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
+  Object.defineProperty(window, "puddingElectronDesktop", { configurable: true, value: {
+    openLiveDiagnostics: async () => { opened++; return true; },
+  } });
+  t.after(() => {
+    if (platform) Object.defineProperty(navigator, "platform", platform);
+    else Reflect.deleteProperty(navigator, "platform");
+    if (bridge) Object.defineProperty(window, "puddingElectronDesktop", bridge);
+    else Reflect.deleteProperty(window, "puddingElectronDesktop");
+  });
+  const writes: Record<string, string>[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    assert.equal(init.method, "PUT");
+    writes.push(JSON.parse(String(init.body)));
+    return new Response(null, { status: 204 });
+  });
+  for (const enabled of [true, false]) {
+    const ui = await mount(GeneralSettings, props, writes.at(-1));
+    try {
+      const toggle = ui.container.querySelector<HTMLButtonElement>(selector)!;
+      assert.equal(toggle.getAttribute("aria-checked"), String(!enabled));
+      await act(async () => { toggle.click(); await tick(); });
+      assert.equal(toggle.getAttribute("aria-checked"), String(enabled));
+      assert.deepEqual(writes.at(-1), { [key]: String(enabled) });
+      assert.equal(ui.container.querySelector("#pudding-approval-diagnostics")?.getAttribute("aria-checked"), "false");
+      if (!enabled) {
+        const open = [...ui.container.querySelectorAll("button")].find(button => button.textContent === translate("settings.general.openLiveDiagnostics"));
+        assert.ok(open);
+        await act(async () => open.click());
+        assert.equal(opened, 1);
+      }
+    } finally { await ui.cleanup(); }
+  }
+});
+
 test("temporary permissions hide cached diagnostics while keeping grant management available", async () => {
   setLocale("en");
   const ui = await mount(CommandApprovalsDialog, { sessionID: "session", onClose() {} });

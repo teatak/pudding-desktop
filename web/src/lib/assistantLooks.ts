@@ -1,4 +1,6 @@
 import { DEFAULT_ASSISTANT_APPEARANCE, sameAssistantAppearance, type AssistantAppearance } from "./assistantAppearance";
+import type { LiveProvider } from "@/api/assistantLive";
+import { voiceGender } from "./liveVoices";
 import { CHRISTMAS_APPEARANCE, HALLOWEEN_APPEARANCE, SPRING_FESTIVAL_APPEARANCE } from "./assistantSeasonal";
 
 const defaultVoice = "Achird";
@@ -13,6 +15,9 @@ export const assistantLooks = [
   { id: "halloween", voice: "Algenib", appearance: HALLOWEEN_APPEARANCE },
 ] as const satisfies readonly { id: string; voice: string; appearance: AssistantAppearance }[];
 
-export function appearanceVoice(appearance: AssistantAppearance) {
-  return appearance.voice || assistantLooks.find(look => sameAssistantAppearance(look.appearance, appearance))?.voice || defaultVoice;
+export function appearanceVoice(appearance: AssistantAppearance, provider: LiveProvider = "google") {
+  const { openaiVoice, voice, ...look } = appearance;
+  const gemini = voice || assistantLooks.find(preset => sameAssistantAppearance(preset.appearance, look))?.voice || defaultVoice;
+  if (provider === "google") return gemini;
+  return openaiVoice || (voiceGender[gemini] === "female" ? "bailin" : "tanyang");
 }

@@ -454,6 +454,7 @@ async function startDesktop(signal) {
     const webAuthn = require('./browser-webauthn.cjs').configureBrowserWebAuthn(app, runtimeProfile.appId);
     console.info('[electron] browser WebAuthn', webAuthn);
     configureManagedBrowserPermissions(session.fromPartition(managedBrowserPartition), browserHost.permissions);
+    if (process.platform === "darwin") require("./live-screen.cjs").configureLiveScreen(session.defaultSession, () => mainWindow);
     sessionsConfigured = true;
   }
   // Wait for both starters even if one fails, before tearing down their resources.
@@ -1737,6 +1738,13 @@ ipcMain.handle("pudding:desktop:save-to-downloads", async (event, request) => {
     }
   }
   throw new Error("Could not allocate unique download filename");
+});
+
+ipcMain.handle("pudding:desktop:open-live-diagnostics", async (event) => {
+  assertTrustedSender(event);
+  const dir = path.join(puddingHomePath(), "diagnostics", "live");
+  await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
+  return (await shell.openPath(dir)) === "";
 });
 
 ipcMain.handle("pudding:desktop:reveal-path", async (event, rawPath) => {

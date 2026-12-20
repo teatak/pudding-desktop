@@ -1,6 +1,7 @@
 export const SETTINGS_KEYS = {
   toolOutputTextEnabled: "tool_output_text_enabled",
   developerApprovalDiagnostics: "developer_approval_diagnostics",
+  developerLiveAudioDiagnostics: "developer_live_audio_diagnostics",
   toolResultCoolingEnabled: "tool_result_cooling_enabled",
   toolResultCoolingKeepTurns: "tool_result_cooling_keep_turns",
   compactAutoThresholdPercent: "compact_auto_threshold_percent",
@@ -22,6 +23,7 @@ export const DEFAULT_GIT_COMMIT_LANGUAGE = "en";
 export const SETTINGS_DEFAULTS: Record<string, string> = {
   [SETTINGS_KEYS.toolOutputTextEnabled]: "true",
   [SETTINGS_KEYS.developerApprovalDiagnostics]: "false",
+  [SETTINGS_KEYS.developerLiveAudioDiagnostics]: "false",
   [SETTINGS_KEYS.toolResultCoolingEnabled]: "true",
   [SETTINGS_KEYS.toolResultCoolingKeepTurns]: "2",
   [SETTINGS_KEYS.compactAutoThresholdPercent]: "80",

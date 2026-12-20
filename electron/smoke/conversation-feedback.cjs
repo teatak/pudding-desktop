@@ -35,27 +35,40 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
     check(entry+' cold target shows loading/error/retry without selecting another conversation');
   }
 
-  // Both entry points have one toast, no inline duplicate and unchanged input geometry.
+  // Delivery failures stay on the message. Command failures still use one
+  // toast and must leave the draft and input geometry intact in both views.
   for (const entry of ['conversation','studio']) {
     const root=entry==='studio'?studio:main;
     if(entry==='studio') await navigate({view:'studio',item:page.id});
     else await navigate({session:target.id});
     await waitFor(()=>js(`!!document.querySelector('${root} textarea')`),'error composer');
-    await input(root+' textarea','Preserve failed draft '+entry);
+    const failed = 'Failed delivery '+entry;
+    await input(root+' textarea',failed);
     await waitFor(()=>js(`!document.querySelector('${root} button[type=submit]').disabled`),'send enabled after controlled input');
     await js(`import('/src/lib/notifications.ts').then(m=>m.toast.dismiss())`);
-    await js(`(()=>{const original=window.fetch;window.__feedbackRestore=()=>{window.fetch=original};window.fetch=(...args)=>new URL(String(args[0]),location.href).pathname.endsWith('/submit')?Promise.resolve(Response.json({error:'fixture_submission_failed'},{status:503})):original(...args)})()`);
+    await waitFor(()=>js(`!document.querySelector('[data-sonner-toast]')`),'previous toast finished closing');
+    await js(`(()=>{const original=window.fetch;window.__feedbackRestore=()=>{window.fetch=original};window.fetch=(...args)=>{
+      const path=new URL(String(args[0]),location.href).pathname;
+      if(path.endsWith('/submit') || (path===${q('/sessions/'+target.id)} && args[1]?.method==='PATCH')) return Promise.resolve(Response.json({error:'fixture_submission_failed'},{status:503}));
+      return original(...args);
+    }})()`);
+    await click(root+' button[type=submit]');
+    await waitFor(()=>js(`Array.from(document.querySelectorAll('${root} [data-transcript-message-role=user]')).some(el=>el.innerText.includes(${q(failed)})&&el.querySelector('[data-retry-delivery]'))`),'failed message with retry');
+    assert.deepEqual(await js(`Array.from(document.querySelectorAll('[data-sonner-toast][data-type=error]'),el=>el.innerText)`),[]);
+    const command='/rename Preserve failed draft '+entry;
+    await input(root+' textarea',command);
+    await waitFor(()=>js(`!document.querySelector('${root} button[type=submit]').disabled`),'command submission enabled');
     const rect=await js(`document.querySelector('${root} textarea').getBoundingClientRect().toJSON()`);
     await click(root+' button[type=submit]');
     await waitFor(()=>js(`!!document.querySelector('[data-sonner-toast][data-type=error]')`),'single error toast');
     await waitFor(()=>js(`!document.querySelector('${root} button[type=submit]').disabled`),'failed send settled');
-    assert.equal(await js(`document.querySelector('${root} textarea').value`),'Preserve failed draft '+entry);
+    assert.equal(await js(`document.querySelector('${root} textarea').value`),command);
     assert.equal(await js(`import('/src/lib/notifications.ts').then(m=>m.toast.getToasts().filter(t=>t.id==='conversation-submit:${target.id}').length)`),1);
     assert.equal(await js(`document.querySelectorAll('${root} [role=status]').length`),0);
     const after=await js(`document.querySelector('${root} textarea').getBoundingClientRect().toJSON()`);
     assert.ok(Math.abs(after.bottom-rect.bottom)<1);
     await js(`window.__feedbackRestore()`);
-    check(entry+' failed send reports once and preserves input position and draft');
+    check(entry+' failed delivery keeps retry; failed command reports once and preserves input position and draft');
   }
 
   // Use canonical-shaped fixture snapshots. No model calls or real app capture.
@@ -67,7 +80,8 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   await js(`(()=>{const original=window.fetch;window.__activityRestore=()=>{window.fetch=original};window.fetch=(...args)=>{const p=new URL(String(args[0]),location.href).pathname;if(p===${q('/sessions/'+target.id+'/children')})return Promise.resolve(Response.json({children:[${q(childView)}]}));if(p==='/scheduled-tasks')return Promise.resolve(Response.json({tasks:[${q(task)}]}));return original(...args)}})()`);
   await cache(`client.invalidateQueries({queryKey:['sessions']});client.invalidateQueries({queryKey:['scheduled-tasks']});client.invalidateQueries({queryKey:['session',${q(target.id)}]});`);
   // The main workspace is remembered open while Studio owns the visible chat.
-  await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspacePresentation(${q(target.id)},'docked'))`);
+  window.setContentSize(2800,1000);
+  await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspacePresentation(${q(target.id)},'standard'))`);
   await navigate({view:'studio',item:page.id});
   await waitFor(()=>js(`document.querySelector('${studio} [data-conversation-activity-card]')?.innerText.includes('Feedback')||!!document.querySelector('${studio} [data-conversation-activity-card] button')`),'Studio activities despite remembered workspace');
   const buttons=await js(`Array.from(document.querySelectorAll('${studio} [data-conversation-activity-card] button')).map(b=>b.getAttribute('aria-label')||b.textContent)`);
@@ -77,8 +91,7 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   await screenshot('studio-execution-feedback');
   check('Studio shares child tasks, scheduled tasks and artifacts even when the main workspace preference is open');
 
-  // Native preview hosts remain shared; a wide chat uses the existing embedded cards.
-  window.setContentSize(2800,1000);
+  // Widget source stays in its own card. Browser and App previews float separately.
   await waitFor(()=>js(`document.querySelector('${studio} .pudding-conversation')?.dataset.activityRail==='wide'`),'wide Studio activity rail');
   await js(`import('/src/studio/previewRuntime.ts').then(m=>m.showWidgetPreview(${q({sessionID:target.id,id:widget.itemID,mountID:widget.id,revisionHash:detail.activeRevision})}))`);
   await waitFor(()=>js(`!!document.querySelector('${studio} [data-widget-preview-pip]')`),'Studio source preview');
@@ -87,13 +100,12 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   await js(`import('/src/studio/previewRuntime.ts').then(m=>m.closeWidgetPreview(${q(widget.itemID)}))`);
   const browser = await api(`/sessions/${target.id}/browser/tabs`,'POST');
   await api(`/sessions/${target.id}/browser/tabs/${browser.id}/open`,'POST',{url:process.env.PUDDING_DEV_URL+'/__workspace_smoke?feedback=1'});
-  await waitFor(()=>js(`!!document.querySelector('${studio} .pudding-browser-pip')`),'Studio browser automation feedback');
+  await waitFor(()=>js(`!!document.querySelector('${studio} [data-browser-preview="${browser.id}"]')`),'Studio browser automation feedback');
   await waitFor(()=>js(`Array.from(document.querySelectorAll('.pudding-browser-runtime-host[data-pip="true"][data-anchored="true"]')).some(v=>v.getBoundingClientRect().width>0)`),'browser preview anchors the existing native runtime');
-  assert.equal(await js(`document.querySelectorAll('.pudding-browser-pip').length`),1);
+  assert.equal(await js(`document.querySelectorAll('[data-browser-preview]').length`),1);
+  assert.equal(await js(`!!document.querySelector('[data-conversation-activity-card] [data-browser-preview]')`),false);
   await screenshot('studio-native-execution-previews');
   check('Studio uses the existing widget and browser preview components with one anchored native runtime');
-  window.setContentSize(1600,980);
-
   // Real IPC delivery drives the existing shared ComputerUsePip without capturing apps.
   const preview={sessionID:target.id,turnID:'feedback-turn',appID:'feedback.fixture',windowID:1,version:1,activityVersion:1,expiresAt:Date.now()+30000,width:320,height:180,status:'live',imageURL:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#ccc"/></svg>')};
   await js(`import('/src/state/overlayStore.ts').then(m=>m.useOverlayStore.setState(s=>({runningTurns:{...s.runningTurns,[${q(target.id)}]:'feedback-turn'}})))`);
@@ -101,12 +113,18 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   window.webContents.send('pudding:desktop:computer-preview',preview);
   await waitFor(()=>js(`!!document.querySelector('${studio} [data-computer-preview]')`),'Studio computer preview');
   assert.equal(await js(`document.querySelectorAll('[data-computer-preview]').length`),1);
+  window.setContentSize(1600,980);
+  await waitFor(()=>js(`document.querySelector('${studio} .pudding-conversation')?.dataset.activityRail==='toolbar' && !document.querySelector('[data-computer-preview], [data-browser-preview], [data-pip="true"][data-anchored="true"]')`),'narrow Studio column hides both previews and the native browser surface');
+  window.setContentSize(2800,1000);
+  await waitFor(()=>js(`document.querySelector('${studio} .pudding-conversation')?.dataset.activityRail==='wide'`),'wide Studio activity rail returns');
+  window.webContents.send('pudding:desktop:computer-preview',{...preview,version:2});
+  await waitFor(()=>js(`!!document.querySelector('${studio} [data-computer-preview]')`),'wide Studio receives App previews again');
   await js(`import('/src/state/studioConversationStore.ts').then(m=>m.useStudioConversationStore.getState().update({presentation:'floating',mode:'compact'}))`);
   await waitFor(()=>js(`!document.querySelector('[data-computer-preview]')`),'floating layout does not keep a hidden preview viewport');
   await js(`import('/src/state/studioConversationStore.ts').then(m=>m.useStudioConversationStore.getState().update({presentation:'inline',mode:'full'}))`);
   await waitFor(()=>js(`!!document.querySelector('${studio} textarea')`),'restored inline');
   await new Promise(r=>setTimeout(r,200));
-  window.webContents.send('pudding:desktop:computer-preview',{...preview,version:2,expiresAt:Date.now()+30000});
+  window.webContents.send('pudding:desktop:computer-preview',{...preview,version:3,expiresAt:Date.now()+30000});
   await waitFor(()=>js(`!!document.querySelector('${studio} [data-computer-preview]')`),'preview resubscribes');
   check('Studio receives shared computer feedback; floating layout releases hidden preview subscriptions');
 

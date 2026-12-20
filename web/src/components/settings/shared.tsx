@@ -132,7 +132,7 @@ export function SettingsToggleRow({
 }: {
   animate?: boolean;
   checked: boolean;
-  description: string;
+  description: ReactNode;
   disabled?: boolean;
   id: string;
   label: string;

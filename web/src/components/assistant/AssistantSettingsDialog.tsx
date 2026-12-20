@@ -16,7 +16,8 @@ import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { useI18n } from "@/i18n";
 import { DEFAULT_ASSISTANT_APPEARANCE, sameAssistantAppearance } from "@/lib/assistantAppearance";
 import { appearanceVoice } from "@/lib/assistantLooks";
-import { AssistantAppearanceVoice, useCanCall } from "./AssistantLiveSetup";
+import { useCanCall } from "@/lib/clientCapabilities";
+import { AssistantAppearanceVoice } from "./AssistantLiveSetup";
 import { AssistantAppearanceEditor } from "./AssistantAppearanceEditor";
 import { AssistantAppearanceLibrary } from "./AssistantAppearanceLibrary";
 import { AssistantAvatar } from "./AssistantAvatar";
@@ -151,8 +152,8 @@ export function AssistantSettingsForm({ ref, token, snapshot, onSaved, onSaveCom
             <span aria-hidden="true" className="absolute bottom-5 h-2 w-24 rounded-[50%] bg-black/8 blur-[3px] dark:bg-black/30" />
             <AssistantAvatar appearance={input.appearance} className="size-36" animated />
           </div>
-          {canCall && <AssistantAppearanceVoice token={token} sessionID={snapshot.assistant?.sessionID} voice={appearanceVoice(input.appearance)}
-            onChange={voice => changeAppearance({ ...input.appearance, voice })} />}
+          {canCall && <AssistantAppearanceVoice token={token} sessionID={snapshot.assistant?.sessionID}
+            appearance={input.appearance} onChange={changeAppearance} />}
           <div className="flex w-full items-center gap-2">
             <Button type="submit" data-assistant-save data-assistant-retry={mutation.isError && !conflict ? "" : undefined} disabled={!canSave} className="min-w-0 flex-1">
               {t(mutation.isPending ? "assistant.saving" : saved ? "assistant.saved" : mutation.isError ? "common.retry" : "common.save")}

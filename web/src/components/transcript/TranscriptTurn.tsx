@@ -1,6 +1,7 @@
 import { Phone } from "lucide-react";
 import { z } from "zod";
-import { callDuration } from "@/state/assistantLiveStore";
+import { useShallow } from "zustand/react/shallow";
+import { callDuration, useAssistantLive } from "@/state/assistantLiveStore";
 import { LiveTasks } from "@/components/assistant/AssistantLive";
 import { memo, useLayoutEffect, useState } from "react";
 
@@ -16,6 +17,7 @@ import { errorFromTurn, TurnErrorRow } from "./TurnErrorRow";
 import { AssistantOutput, AssistantOutputMeta, CompactRunMarker } from "./AssistantOutput";
 import { TurnFileChanges } from "./TurnFileChanges";
 import { TurnHeader } from "./TurnHeader";
+import { ToolAttachmentMediaPreview } from "./TurnParts";
 import { TurnPlanCard } from "./TurnPlanCard";
 import { extractTurnPlan } from "./turnPlan";
 import { assistantDisclosureKey, type TranscriptDisplaySettings, type TranscriptTurnVM, type TurnDisclosureState } from "./types";
@@ -25,38 +27,70 @@ import { Button } from "@/components/ui/button";
 import type { SubagentResetHistory } from "./subagentReset";
 
 const callRecord = z.object({ assistantCall: z.object({
+  pending: z.boolean().optional(),
   summary: z.string().optional(), excerpt: z.string().optional(), assistantName: z.string().optional(),
   transcript: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string() })).optional(),
   seconds: z.number().nonnegative(), requests: z.array(z.string()).nullish(), turnIDs: z.array(z.string()).nullish(),
 }) });
 
-function AssistantCallRecord({ call, token, sessionID }: { call: z.infer<typeof callRecord>["assistantCall"]; token: string; sessionID: string }) {
+function PendingCallLabel({ sessionID, callID }: { sessionID: string; callID?: string }) {
+  const { t } = useI18n();
+  const current = useAssistantLive(useShallow(({ call }) =>
+    call?.sessionID === sessionID && call.state.id === callID
+      ? { phase: call.state.phase, seconds: call.state.seconds } : null));
+  if (current?.phase === "summarizing") return <span role="status">{t("live.summarizing")}</span>;
+  if (current?.phase !== "connected" && current?.phase !== "reconnecting") {
+    return <><Phone className="size-3.5" />{t("live.call")}</>;
+  }
+  return <Button type="button" variant="ghost" size="sm" className="-mx-2 gap-2" aria-label={t("live.expand")}
+    onClick={() => useAssistantLive.setState({ compact: false })}>
+    <Phone className="size-3.5 text-success" />
+    {current.phase === "reconnecting" ? t("live.reconnecting") : t("live.call")} · {callDuration(current.seconds)}
+  </Button>;
+}
+
+function AssistantCallRecord({ call, token, sessionID, turn }: {
+  call: z.infer<typeof callRecord>["assistantCall"]; token: string; sessionID: string; turn: TranscriptTurnVM;
+}) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const captures = turn.assistant?.kind === "canonical" ? turn.assistant.messages.flatMap(message =>
+    message.parts.flatMap(part => part.type === "tool_result" && part.ok &&
+      (part.name === "builtin_camera_capture" || part.name === "builtin_desktop_screenshot") ? part.attachments ?? [] : [])) : [];
   const label = <span className="inline-flex items-center gap-2 py-1 text-sm tabular-nums text-muted-foreground">
-    <Phone className="size-3.5" />{t("live.call")} · {callDuration(call.seconds)}
+    {call.pending ? <PendingCallLabel sessionID={sessionID} callID={turn.user?.clientMessageID} />
+      : <><Phone className="size-3.5" />{t("live.call")} · {callDuration(call.seconds)}</>}
   </span>;
   const digest = call.summary || call.excerpt;
-  if (!call.requests?.length && !digest && !call.transcript?.length) return label;
-  return <details className="rounded-xl border px-4 py-2" onToggle={event => setOpen(event.currentTarget.open)}>
+  const hasDetails = digest || call.requests?.length || call.transcript?.length || call.turnIDs?.length;
+  const header = !hasDetails ? label : <details onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer text-muted-foreground">
       {label}
-      {digest && <span className="block pb-2 text-sm whitespace-pre-line text-foreground wrap-anywhere">
+      {digest && <span data-transcript-message-text className="selectable-text block cursor-text pb-2 text-sm whitespace-pre-line text-foreground wrap-anywhere"
+        onClick={event => {
+          // A drag over the digest also clicks the native disclosure in Chromium.
+          const selection = window.getSelection();
+          if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) event.preventDefault();
+        }}>
         {call.excerpt && <span className="mr-2 text-xs text-muted-foreground">{t("live.excerpt")}</span>}{digest}
       </span>}
     </summary>
     {!!call.requests?.length && <>
       <p className="pt-1 text-xs font-medium text-muted-foreground">{t("live.requests")}</p>
-      <ul className="list-disc space-y-1 py-2 pl-4 text-sm">{call.requests.map((request, i) => <li key={i}>{request}</li>)}</ul>
+      <ul data-transcript-message-text className="selectable-text list-disc space-y-1 py-2 pl-4 text-sm">{call.requests.map((request, i) => <li key={i}>{request}</li>)}</ul>
     </>}
-    {open && !!call.transcript?.length && <div className="max-h-64 space-y-2 overflow-y-auto border-t py-3 text-sm">
+    {open && !!call.transcript?.length && <div data-transcript-message-text className="selectable-text max-h-64 space-y-2 overflow-y-auto border-t py-3 text-sm">
       <p className="text-xs font-medium text-muted-foreground">{t("live.transcript")}</p>
       {call.transcript.map(({ role, text }, index) => <p key={index} className="whitespace-pre-wrap wrap-anywhere">
-        <span className="mr-2 text-xs text-muted-foreground">{role === "user" ? t("live.you") : call.assistantName || t("assistant.defaultName")}</span>{text}
+        <span className="mr-1 text-xs text-muted-foreground">{role === "user" ? t("live.you") : call.assistantName || t("assistant.defaultName")}{" "}</span>{text}
       </p>)}
     </div>}
     {open && !!call.turnIDs?.length && <LiveTasks token={token} sessionID={sessionID} turnIDs={call.turnIDs} />}
   </details>;
+  return <div className="min-w-0 rounded-xl border px-4 py-2">
+    {header}
+    {captures.length > 0 && <ToolAttachmentMediaPreview token={token} attachments={captures} imageVariant="call" />}
+  </div>;
 }
 
 function ExternalAgentTaskCard({ text, metadata, messageID }: { text: string; metadata?: unknown; messageID?: string }) {
@@ -197,7 +231,7 @@ function TranscriptTurnView({
   if (turn.user?.metadata) {
     const record = callRecord.safeParse(turn.user.metadata);
     if (record.success) return <div className="pudding-transcript-turn" data-transcript-turn-id={anchorTurnID}>
-      <AssistantCallRecord token={token} sessionID={sessionID} call={record.data.assistantCall} />
+      <AssistantCallRecord token={token} sessionID={sessionID} turn={turn} call={record.data.assistantCall} />
     </div>;
   }
   if (turn.contextReset) {

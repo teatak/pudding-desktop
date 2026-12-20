@@ -26,7 +26,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { type LocalePreference, useI18n } from "@/i18n";
 import { localeNames, supportedLocales } from "@/i18n/locales";
 import { DEFAULT_GIT_COMMIT_LANGUAGE, SETTINGS_KEYS, settingsWithDefaults } from "@/lib/appSettings";
+import { useCanCall } from "@/lib/clientCapabilities";
 import {
+  desktopBridge,
   type DesktopUpdateState,
   getDesktopUpdateState,
   onDesktopUpdateState,
@@ -77,6 +79,8 @@ export function GeneralSettings({
   const [showPreviewWidgetVersions, setShowPreviewWidgetVersions] = useState(false);
   const [toolOutputTextEnabled, setToolOutputTextEnabled] = useState(true);
   const [approvalDiagnostics, setApprovalDiagnostics] = useState(false);
+  const canCall = useCanCall();
+  const [liveAudioDiagnostics, setLiveAudioDiagnostics] = useState(false);
   const [editorFontFamily, setEditorFontFamily] = useState("");
   const [editorFontSize, setEditorFontSize] = useState("12");
   const [gitCommitLanguage, setGitCommitLanguage] = useState(DEFAULT_GIT_COMMIT_LANGUAGE);
@@ -160,6 +164,7 @@ export function GeneralSettings({
     setShowPreviewPluginVersions(savedSettings[SETTINGS_KEYS.showPluginPreviewVersions] === "true");
     setShowPreviewWidgetVersions(savedSettings[SETTINGS_KEYS.showWidgetPreviewVersions] === "true");
     setApprovalDiagnostics(savedSettings[SETTINGS_KEYS.developerApprovalDiagnostics] === "true");
+    setLiveAudioDiagnostics(savedSettings[SETTINGS_KEYS.developerLiveAudioDiagnostics] === "true");
     setToolOutputTextEnabled(savedSettings[SETTINGS_KEYS.toolOutputTextEnabled] !== "false");
     setEditorFontFamily(savedSettings[SETTINGS_KEYS.editorFontFamily]);
     setEditorFontSize(savedSettings[SETTINGS_KEYS.editorFontSize]);
@@ -610,6 +615,24 @@ export function GeneralSettings({
             label={t("settings.general.approvalDiagnostics")}
             onChange={(next) => saveBooleanSetting(SETTINGS_KEYS.developerApprovalDiagnostics, next, setApprovalDiagnostics)}
           />
+          {canCall && <SettingsToggleRow
+            animate={settingsTransitionsReady}
+            checked={liveAudioDiagnostics}
+            description={<>
+              {t("settings.general.liveAudioDiagnosticsDesc")}{" "}
+              <button type="button" className="text-foreground underline underline-offset-2 hover:text-primary"
+                onClick={async () => {
+                  const opened = await desktopBridge()?.openLiveDiagnostics?.().catch(() => false);
+                  if (!opened) toast.error(t("composer.revealFailed"));
+                }}>
+                {t("settings.general.openLiveDiagnostics")}
+              </button>
+            </>}
+            disabled={settingsDisabled}
+            id="pudding-live-audio-diagnostics"
+            label={t("settings.general.liveAudioDiagnostics")}
+            onChange={(next) => saveBooleanSetting(SETTINGS_KEYS.developerLiveAudioDiagnostics, next, setLiveAudioDiagnostics)}
+          />}
           <SettingsToggleRow
             animate={desktopUpdateTransitionReady}
             checked={desktopUpdateState?.receivePreviewUpdates === true}

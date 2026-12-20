@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 export const assistantAppearance = z.object({
   version: z.literal(1),
   voice: z.string().optional(),
+  openaiVoice: z.string().optional(),
   palette: z.enum(["original", "apricot", "coffee", "gold", "crimson", "coral", "orange", "yellow", "emerald", "mint", "teal", "blue", "rose", "lavender", "violet", "custom"]),
   customColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   body: z.enum(["classic", "round", "square", "pudding", "hexagon", "cat", "devil", "plump"]),

@@ -1,9 +1,9 @@
-import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { AudioLines, Captions, ChevronDown, Info, Mic, MicOff, Phone, PhoneOff, Square } from "lucide-react";
+import { AudioLines, Captions, ChevronDown, Info, LoaderCircle, Mic, MicOff, MonitorUp, Phone, PhoneOff, ScreenShareOff, Square, Video, VideoOff } from "lucide-react";
 import type { AssistantAppearance } from "@/api/assistant";
-import { liveModels, type LiveState } from "@/api/assistantLive";
+import { liveModels, livePrivacy, liveProvider, type LiveState } from "@/api/assistantLive";
 import { queryKeys } from "@/api/queryKeys";
 import { useAssistantTasks } from "@/hooks/useAssistantTasks";
 import { AppTooltip } from "@/components/AppTooltip";
@@ -28,6 +28,19 @@ export function AssistantLiveLifecycle() {
   const sessionID = useAssistantLive(s => s.call?.sessionID);
   const phase = useAssistantLive(s => s.call?.state.phase);
   const receipt = useAssistantLive(s => s.call?.state.receipt);
+  const recordingFailed = useAssistantLive(s => s.call?.state.audioDiagnostics === "failed");
+  const videoError = useAssistantLive(s => s.view.error);
+  useEffect(() => {
+    if (videoError) toast.error(t(videoError === "camera" ? "live.cameraError" : "live.screenError"), {
+      action: {
+        label: t("settings.permissions.openSettings"),
+        onClick: () => void openDesktopPermissionSettings(videoError === "camera" ? "camera" : "screenRecording"),
+      },
+    });
+  }, [videoError, t]);
+  useEffect(() => {
+    if (recordingFailed) toast.error(t("live.recordingFailed"));
+  }, [recordingFailed, t]);
   useEffect(() => {
     const remove = desktopBridge()?.onMainWindowClosing?.(closeAssistantCall);
     window.addEventListener("pagehide", closeAssistantCall);
@@ -47,8 +60,13 @@ export function AssistantLiveLifecycle() {
     void client.invalidateQueries({ queryKey: queryKeys.audioBindings() });
     if (phase === "ended") {
       if (useAssistantLive.getState().call?.state.seconds) {
-        toast.success(t("live.ended"), { action: { label: t("live.review"),
-          onClick: () => void navigate({ to: "/", search: { view: "assistant" } }) } });
+        toast.success(t("live.ended"), {
+          className: "pudding-live-ended-toast",
+          action: {
+            label: t("live.review"),
+            onClick: () => void navigate({ to: "/", search: { view: "assistant" } }),
+          },
+        });
       }
       closeAssistantCall();
     }
@@ -64,7 +82,6 @@ export function CallBadge() {
 
 const statusKey = (state: LiveState) => {
   if (state.phase !== "connected") return `live.${state.phase}`;
-  if (state.deviceChanged) return "live.micSwitched";
   if (state.muted) return "live.muted";
   if (state.speaking) return "live.speaking";
   return state.thinking ? "transcript.thinking" : "live.listening";
@@ -118,6 +135,7 @@ export function CompactCall({ token, appearance }: CallProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const call = useAssistantLive(s => s.call);
+  const source = useAssistantLive(s => s.view.source);
   if (!call) return null;
   const { state } = call;
   const connected = state.phase === "connected";
@@ -130,8 +148,13 @@ export function CompactCall({ token, appearance }: CallProps) {
     <Button variant="ghost" size="sm" onClick={expand} aria-label={t("live.expand")} title={t(statusKey(state))}
       className="gap-1.5 rounded-full px-1.5 text-xs font-medium tabular-nums">
       <CallAvatar call={call} appearance={appearance} compact />
-      {connected && !state.deviceChanged ? callDuration(state.seconds) : t(statusKey(state))}
+      {state.audioDiagnostics === "recording" && <span role="img" aria-label={t("live.diagnosticRecording")} title={t("live.diagnosticRecording")} className="size-2 rounded-full bg-destructive" />}
+      {connected ? callDuration(state.seconds) : t(statusKey(state))}
     </Button>
+    {source && <Button variant="ghost" size="icon-sm" className="rounded-full text-success" aria-label={t("live.stopSharing")}
+      title={t("live.stopSharing")} onClick={() => call.video.stop()}>
+      {source === "camera" ? <VideoOff /> : <ScreenShareOff />}
+    </Button>}
     {connected && <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={t(state.muted ? "live.unmute" : "live.mute")}
       onClick={() => void sendCallAction(token, state.muted ? "unmute" : "mute")}>
       {state.muted ? <MicOff className="text-destructive"/> : <Mic />}
@@ -149,15 +172,45 @@ function Wave({ level }: { level: number }) {
   </div>;
 }
 
-function CallButton({ children, label, active, end, onClick }: {
-  children: ReactNode; label: string; active?: boolean; end?: boolean; onClick: () => void;
+function CallButton({ children, label, active, end, onClick, disabled }: {
+  children: ReactNode; label: string; active?: boolean; end?: boolean; onClick: () => void; disabled?: boolean;
 }) {
-  return <button type="button" aria-pressed={active} onClick={onClick}
-    className="group flex min-w-0 flex-col items-center gap-2 rounded-lg text-center text-xs font-medium">
+  return <button type="button" aria-pressed={active} onClick={onClick} disabled={disabled}
+    className="group flex min-w-0 flex-col items-center gap-2 rounded-lg text-center text-xs font-medium wrap-anywhere disabled:opacity-50">
     <span className={cn("grid size-12 place-items-center rounded-full bg-muted group-hover:brightness-95 dark:group-hover:brightness-125 [&_svg]:size-5",
       active && "bg-foreground text-background", end && "bg-destructive text-white")}>{children}</span>
     <span>{label}</span>
   </button>;
+}
+
+function SharedView({ call }: { call: AssistantCall }) {
+  const { t } = useI18n();
+  const { stream, source } = useAssistantLive(s => s.view);
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const player = ref.current;
+    if (!player || !stream) return;
+    player.srcObject = stream;
+    return () => { player.srcObject = null; };
+  }, [stream]);
+  if (!stream) return null;
+  return <div className="relative mb-2 aspect-video h-[clamp(88px,21vh,176px)] max-w-full shrink-0 overflow-hidden rounded-2xl border bg-black shadow-sm">
+    <video ref={ref} aria-label={t(source === "camera" ? "live.camera" : "live.shareScreen")} autoPlay playsInline muted
+      className={cn("size-full object-contain", source === "camera" && "-scale-x-100")} />
+    <button type="button" className="absolute right-2 bottom-2 flex h-6 items-center gap-1.5 rounded-full bg-black/70 px-2.5 text-xs font-medium text-white hover:bg-black/90"
+      onClick={() => call.video.stop()}><Square className="size-2.5 fill-current" />{t("live.stopSharing")}</button>
+  </div>;
+}
+
+function VideoControls({ call }: { call: AssistantCall }) {
+  const { t } = useI18n();
+  const { source, pending } = useAssistantLive(s => s.view);
+  return <>{(["camera", "screen"] as const).map(kind =>
+    <CallButton key={kind} label={t(kind === "camera" ? "live.camera" : "live.shareScreen")}
+      active={source === kind} disabled={!!pending && source !== kind && pending !== kind}
+      onClick={() => void call.video.toggle(kind, call.state)}>
+      {pending === kind ? <LoaderCircle className="animate-spin" /> : kind === "camera" ? <Video /> : <MonitorUp />}
+    </CallButton>)}</>;
 }
 
 export function LiveTasks({ token, sessionID, turnIDs }: { token: string; sessionID: string; turnIDs: string[] }) {
@@ -169,7 +222,7 @@ export function LiveTasks({ token, sessionID, turnIDs }: { token: string; sessio
   </div>;
 }
 
-export function AssistantLivePanel({ token, appearance }: CallProps) {
+export function AssistantLivePanel({ token, appearance, previewRef }: CallProps & { previewRef?: Ref<HTMLDivElement> }) {
   const { t } = useI18n();
   const call = useAssistantLive(s => s.call);
   const captions = useAssistantLive(s => s.captions);
@@ -192,9 +245,14 @@ export function AssistantLivePanel({ token, appearance }: CallProps) {
     useAssistantLive.setState({ setup: { mode: configure ? "settings" : "dial", options } });
   };
   return <section aria-label={t("live.call")} className="absolute inset-x-0 top-(--toolbar-h) bottom-0 z-10 flex min-h-0 flex-col items-center bg-background px-4">
+    {connected && <div ref={previewRef} data-live-preview={sessionID}
+      className="pointer-events-none absolute top-4 right-4 bottom-4 flex w-[calc(var(--pudding-activity-rail-wide-width)-1rem)] flex-col gap-3" />}
     <div className="flex h-10 shrink-0 items-center gap-2 text-xs text-muted-foreground tabular-nums">
       <Phone className="size-3.5"/>{callDuration(state.seconds)}
-      <AppTooltip content={`${liveModels[options.model]} · ${t("live.thinkingLevel")} ${t(liveThinkingKey(options.thinkingLevel))} · ${call.voice} · ${options.profileID} · ${t("live.privacy")}`}>
+      {state.audioDiagnostics === "recording" && <span className="flex items-center gap-1.5 text-destructive">
+        <span className="size-2 rounded-full bg-current" />{t("live.diagnosticRecording")}
+      </span>}
+      <AppTooltip content={[liveModels[options.model], liveProvider(options.model) === "google" && `${t("live.thinkingLevel")} ${t(liveThinkingKey(options.thinkingLevel))}`, call.voice, options.profileID, t(livePrivacy(options.model))].filter(Boolean).join(" · ")}>
         <button aria-label={t("live.settings")}><Info className="size-3.5" /></button>
       </AppTooltip>
     </div>
@@ -219,7 +277,7 @@ export function AssistantLivePanel({ token, appearance }: CallProps) {
           <Button variant="outline" onClick={() => retry(true)}>{t("live.settings")}</Button>
           <Button variant="ghost" onClick={closeAssistantCall}>{t("live.back")}</Button>
         </div> : <>
-          <div className="grid h-28 w-full content-start gap-2 wrap-anywhere [@media(max-height:580px)]:h-14">
+          <div className="selectable-text grid h-28 w-full content-start gap-2 wrap-anywhere [@media(max-height:580px)]:h-14">
             {captions && <>
               <p className="flex h-10 flex-col justify-end overflow-hidden text-sm leading-5 text-muted-foreground [@media(max-height:580px)]:h-5"><span className="shrink-0">{state.user}</span></p>
               <p className="flex h-14 flex-col justify-end overflow-hidden text-lg leading-7 [@media(max-height:580px)]:h-7"><span className="shrink-0">{state.answer}</span></p>
@@ -229,11 +287,14 @@ export function AssistantLivePanel({ token, appearance }: CallProps) {
         </>}
       </div>
     </div>
-    {!failed && <div className="grid w-full max-w-sm shrink-0 auto-cols-fr grid-flow-col items-start gap-1 pt-3 pb-[clamp(12px,5vh,48px)]">
+    {connected && state.video && <SharedView call={call} />}
+    {!failed && <div className={cn("grid w-full shrink-0 auto-cols-fr grid-flow-col items-start gap-1 pt-3 pb-[clamp(12px,5vh,48px)]",
+      connected && state.video ? "max-w-lg" : "max-w-sm")}>
       {connected && <>
         <CallButton label={t(state.muted ? "live.unmute" : "live.mute")} active={state.muted} onClick={() => void sendCallAction(token, state.muted ? "unmute" : "mute")}>
           {state.muted ? <MicOff/> : <Mic/>}
         </CallButton>
+        {state.video && <VideoControls call={call} />}
         <CallButton label={t("live.captions")} active={captions} onClick={() => useAssistantLive.setState({ captions: !captions })}><Captions /></CallButton>
       </>}
       <CallButton label={t("live.collapse")} onClick={collapse}><ChevronDown /></CallButton>

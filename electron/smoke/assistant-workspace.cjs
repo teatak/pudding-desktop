@@ -201,4 +201,64 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
   assert.deepEqual((await api(`/sessions/${ordinary.id}/directories`)).rootDirs, [folder], 'other conversation retains independent consent');
   assert.equal((await api('/projects')).projects.length, 0, 'directory editing never creates a project');
   check('assistant and ordinary conversation folders appear in files and Git without a project; folder-only management saves and revokes independently');
+
+  // Exercise a real guest surface across both layouts without starting a call.
+  window.setContentSize(1600, 920);
+  await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspaceOpen(${q(assistantID)}, false))`);
+  await settle();
+  const tab = await api(`/sessions/${assistantID}/browser/tabs`, 'POST');
+  await api(`/sessions/${assistantID}/browser/tabs/${tab.id}/open`, 'POST', {url: process.env.PUDDING_DEV_URL + '/__workspace_smoke?call=1'});
+  const preview = `[data-browser-preview="${tab.id}"]`;
+  const live = `[data-live-preview="${assistantID}"]`;
+  const assertPreview = parent => waitFor(() => js(`(() => {
+    const pip = document.querySelector('${parent} ${preview}');
+    const surfaces = document.querySelectorAll('[data-pip="true"][data-anchored="true"]');
+    if (!pip || document.querySelectorAll('${preview}').length !== 1 || surfaces.length !== 1) return false;
+    const r = pip.getBoundingClientRect(), f = surfaces[0].getBoundingClientRect();
+    return r.width > 0 && Math.abs(r.top - f.top) <= 2 && Math.abs(r.left - f.left) <= 2 &&
+      document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)?.closest('${preview}') === pip;
+  })()`), 'one aligned and clickable browser preview in ' + parent);
+  await assertPreview('[data-activity-surface]');
+  await js(`import('/src/state/assistantLiveStore.ts').then(({useAssistantLive}) => {
+    const canvas = document.createElement('canvas');
+    canvas.width=640; canvas.height=360;
+    const stream=canvas.captureStream(1);
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#164e63'; ctx.fillRect(0,0,640,360);
+    ctx.fillStyle='#5eead4'; ctx.fillRect(200,120,240,120);
+    useAssistantLive.setState({
+    compact:false, view:{stream,source:'camera'}, call:{sessionID:${q(assistantID)}, controller:new AbortController(), voice:'Lumi',
+      options:{model:'gemini-live-1',profileID:'fixture',voice:'Lumi',thinkingLevel:'medium'},
+      state:{id:'preview',phase:'connected',video:'frames',seconds:1,muted:false,speaking:false,level:0,user:'',answer:'',receipt:''}}
+    });
+  })`);
+  const assertSharedVideo = () => waitFor(() => js(`(() => {
+    const panel=document.querySelector('${live}')?.closest('section');
+    const video=panel?.querySelector('video');
+    if (!video?.videoWidth || video.paused) return false;
+    const rect=video.getBoundingClientRect(), area=panel.getBoundingClientRect();
+    const mic=panel.querySelector('button[aria-pressed]')?.getBoundingClientRect();
+    return rect.height>0 && mic && rect.bottom<mic.top &&
+      Math.abs(rect.x+rect.width/2-area.x-area.width/2)<2;
+  })()`), 'moving video centered above the call controls');
+  await assertPreview(live);
+  await assertSharedVideo();
+  assert.equal(await js(`!!document.querySelector('[data-activity-surface] ${preview}')`), false);
+  await screenshot('assistant-live-browser-preview');
+  window.setContentSize(900, 920);
+  await waitFor(() => js(`!!document.querySelector('${live}') && !document.querySelector('${preview}, [data-pip="true"][data-anchored="true"]')`), 'narrow call releases the preview');
+  await assertSharedVideo();
+  window.setContentSize(1600, 920);
+  await assertPreview(live);
+  await js(`import('/src/state/assistantLiveStore.ts').then(({useAssistantLive}) => useAssistantLive.setState({compact:true}))`);
+  await assertPreview('[data-activity-surface]');
+  await js(`import('/src/state/assistantLiveStore.ts').then(({useAssistantLive}) => {
+    useAssistantLive.getState().view.stream.getTracks().forEach(t=>t.stop());
+    useAssistantLive.setState({call:undefined,compact:false,view:{}});
+  })`);
+  await click(preview);
+  await waitFor(() => js(`document.querySelector('[data-workspace-tab-key="browser:${tab.id}"]') && !document.querySelector('${preview}')`), 'opening the browser removes the duplicate preview');
+  await settle();
+  assert.equal(await js(`import('/src/state/workspaceStore.ts').then(m=>m.getWorkspaceSessionUI(${q(assistantID)}).activeTab)`), 'browser:' + tab.id);
+  check('Live and Chat share the same browser, release it on narrow layouts and reveal its exact tab');
 };

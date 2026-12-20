@@ -31,6 +31,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Select, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
+import { useCanCall } from "@/lib/clientCapabilities";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/notifications";
 
@@ -71,6 +72,7 @@ const VOICE_NS_LEVEL_OPTIONS = ["low", "moderate", "high", "very_high"];
 export function VoiceSettings({ token, view = "general" }: { token: string; view?: "general" | "advanced" }) {
   const queryClient = useQueryClient();
   const { t } = useI18n();
+  const canCall = useCanCall();
   const initialConfig = queryClient.getQueryData<{ config: AudioConfig }>(queryKeys.audioConfig())?.config;
   const [form, setForm] = useState<VoiceFormState>(() => initialConfig ? voiceFormFromConfig(initialConfig) : defaultVoiceForm());
   const [formHydrated, setFormHydrated] = useState(Boolean(initialConfig));
@@ -342,6 +344,7 @@ export function VoiceSettings({ token, view = "general" }: { token: string; view
       </SettingsSection>
 
       {view === "advanced" ? <SettingsSection title={t("settings.voice.vad")}>
+        {canCall && <p className="text-xs leading-5 text-muted-foreground">{t("settings.voice.vadShared")}</p>}
         <div className={SETTINGS_GROUP_CLASS}>
           <SettingsNumberField
             description={t("settings.voice.vadPrerollDesc")}
@@ -367,7 +370,7 @@ export function VoiceSettings({ token, view = "general" }: { token: string; view
             onChange={(value) => setForm((prev) => ({ ...prev, vadThreshold: value }))}
           />
           <SettingsNumberField
-            description={t("settings.voice.vadMinEnergyDesc")}
+            description={t(canCall ? "settings.voice.vadSharedEnergyDesc" : "settings.voice.vadMinEnergyDesc")}
             disabled={disabled}
             id="pudding-voice-vad-min-energy"
             label={t("settings.voice.vadMinEnergy")}
@@ -395,7 +398,7 @@ export function VoiceSettings({ token, view = "general" }: { token: string; view
             id="pudding-voice-vad-min-speech"
             label={t("settings.voice.vadMinSpeech")}
             max={5000}
-            min={100}
+            min={96}
             value={form.vadMinSpeechMillis}
             onBlur={saveCurrentVoiceForm}
             onChange={(value) => setForm((prev) => ({ ...prev, vadMinSpeechMillis: value }))}
@@ -604,8 +607,8 @@ function defaultVoiceForm(): VoiceFormState {
     asrNumThreads: "2",
     asrUseITN: false,
     vadMinSilenceMillis: "400",
-    vadMinSpeechMillis: "300",
-    vadPrerollMillis: "500",
+    vadMinSpeechMillis: "96",
+    vadPrerollMillis: "640",
     vadThreshold: "0.6",
     vadMinEnergy: "0.01",
     aecEnabled: true,
@@ -621,11 +624,11 @@ function voiceFormFromConfig(config: AudioConfig): VoiceFormState {
     asrLanguage: config.asr.language || "zh",
     asrNumThreads: String(config.asr.numThreads || 2),
     asrUseITN: config.asr.useITN ?? false,
-    vadMinSilenceMillis: String(config.asr.vad.minSilenceMillis || 400),
-    vadMinSpeechMillis: String(config.asr.vad.minSpeechMillis || 300),
-    vadPrerollMillis: String(config.asr.vad.prerollMillis || 500),
-    vadThreshold: String(config.asr.vad.threshold || 0.6),
-    vadMinEnergy: String(config.asr.vad.minEnergy || 0.01),
+    vadMinSilenceMillis: String(config.asr.vad.minSilenceMillis),
+    vadMinSpeechMillis: String(config.asr.vad.minSpeechMillis),
+    vadPrerollMillis: String(config.asr.vad.prerollMillis),
+    vadThreshold: String(config.asr.vad.threshold),
+    vadMinEnergy: String(config.asr.vad.minEnergy),
     aecEnabled: config.aec.enabled ?? true,
     nsEnabled: config.ns.enabled ?? true,
     nsLevel: config.ns.level || "moderate",
