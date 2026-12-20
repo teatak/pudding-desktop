@@ -5,6 +5,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { webContents } = require('electron');
+const { commandResult } = require('./command-tool-result.cjs');
 
 module.exports = async ({api, js, waitFor, click, input, check, screenshot, projectID, projectRoot}) => {
   const failures = [], executions = [];
@@ -22,7 +23,7 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, proj
       if (!body.tools?.some(t => t.function.name === 'builtin_command_run')) {
         send({content: 'Windows acceptance'}, 'stop');
       } else if (results.length) {
-        executions.push(JSON.parse(results.at(-1).content));
+        executions.push(commandResult(results.at(-1).content));
         send({content: 'WINDOWS_COMMAND_COMPLETE'}, 'stop');
       } else if (text.includes('COMMAND') || text.includes('CANCEL')) {
         assert.ok(++calls <= 4, 'bounded fixture calls');
@@ -72,7 +73,13 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, proj
       return (await api(`/sessions/${id}/turns/${turn}`)).status === status;
     }, `turn ${status}`, 30_000);
     await api('/desktop/about');
-    assert.equal((await api('/settings/audio/runtime')).state, 'unsupported');
+    const voice = await api('/settings/audio/runtime');
+    const live = await api('/settings/audio/runtime?profile=live');
+    assert.equal(voice.state, 'idle');
+    assert.deepEqual(voice.missing.map(file => file.label).sort(), ['asr_model', 'asr_tokens', 'vad_model']);
+    assert.equal(live.state, 'idle');
+    assert.deepEqual(live.missing.map(file => file.label), ['vad_model']);
+    check('Fresh Windows profile requires only Silero for Live and adds SenseVoice for conversation input');
     await navigate(first);
     await ended(first, await sendUI(first, 'CHAT 中文输入验收'));
     await waitFor(() => js("document.body.innerText.includes('WINDOWS_CHAT_REPLY')"), 'stream/canonical chat rendered');
