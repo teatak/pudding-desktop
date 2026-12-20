@@ -110,6 +110,9 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
   assert.equal(await js(`document.querySelector('${main} textarea').value`),'保留原来的草稿');
   check('manual send includes the quotation in the model input and shows the card on the user message');
 
+  // Let the split finish streaming before testing native clicks in the primary pane.
+  await waitFor(async () => (await api(`/sessions/${secondaryID}/turns/${followup.turnID}`)).status === 'completed','split follow-up completed');
+
   // Two text blocks around a file tool, in the same assistant message.
   const path = 'web/src/components/transcript/TranscriptList.tsx';
   const paragraph = '我会先查看源文件，确认三击选中整段文字之后也能直接添加到对话。即使这段说明在窗口中自动换行，下面紧挨着工具记录，也应该只引用这段话。';
@@ -143,14 +146,8 @@ module.exports = async ({api, js, waitFor, click, input, check, screenshot, wind
     for (const type of ['mouseDown','mouseUp']) window.webContents.sendInputEvent({type,button:'left',clickCount,...position});
     await paint();
   };
-  await js(`(()=>{
-    window.probes=[];
-    const probe=(e)=>window.probes.push([Math.round(performance.now()),e.type,e.target?.tagName,e.target?.closest?.('[data-chat-pane-role]')?.dataset.chatPaneRole,e.target?.hasAttribute?.('data-transcript-viewport'),document.activeElement?.tagName,getSelection().toString().slice(0,6),!!getSelection().anchorNode?.parentElement?.closest('[data-transcript-message-text]'),!!document.querySelector('${main} [data-composer-text-input]:enabled'),!!document.querySelector('${mainAction}')]);
-    for (const name of ['scroll','selectionchange','focus','blur','pointerdown','pointerup','dblclick','resize']) window.addEventListener(name,probe,true);
-  })()`);
   await clickText(1);
   await clickText(2);
-  console.log("probe",target,await js('new Promise(resolve=>setTimeout(()=>resolve(JSON.stringify(window.probes)),450))'));
   await waitFor(()=>js(`!!document.querySelector('${mainAction}')`),'quote action after double-click');
   // A final DOM check misses a button that reappears for a single frame.
   await js(`(() => {
