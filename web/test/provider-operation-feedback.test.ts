@@ -1197,7 +1197,7 @@ test("the composer offers queued guidance only to capable ACP agents and retains
   }
 });
 
-test("Windows drafts and conversations keep text input without microphone controls or binding requests", async t => {
+test("Windows drafts and conversations offer dictation alongside text input", async t => {
   const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
   const shell = document.documentElement.dataset.shell;
   document.documentElement.dataset.shell = "electron-windows";
@@ -1205,15 +1205,16 @@ test("Windows drafts and conversations keep text input without microphone contro
     if (shell === undefined) delete document.documentElement.dataset.shell;
     else document.documentElement.dataset.shell = shell;
   });
-  const { audio, session, container, renderContent } = await setupVoiceDraft(t);
+  const { audio, session, container, renderContent, microphone } = await setupVoiceDraft(t);
   const checkInput = () => {
     assert.ok(container.querySelector("textarea"));
-    assert.equal(container.querySelector(`[aria-label="${translate("voice.controls")}"]`), null);
+    assert.ok(container.querySelector(`[aria-label="${translate("voice.controls")}"]`));
+    assert.ok(microphone(false));
   };
   checkInput();
   await renderContent(createElement(Composer, { token: "fixture", session }));
   checkInput();
-  assert.equal(audio.bindingReads, 0);
+  assert.equal(audio.bindingReads, 1);
 });
 
 test("a Codex conversation can stop its microphone and start it again", async (t) => {

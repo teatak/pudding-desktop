@@ -284,6 +284,7 @@ export function AudioRuntimeInstallDialog({
 
 export function audioAPIErrorMessage(error: unknown, fallback: string, t: (key: string) => string) {
   if (error instanceof APIError) {
+    if (error.code === "live_permission" || error.code === "live_device") return t(`live.${error.code}`);
     if (error.code === "audio_input_unavailable") {
       return t("voice.inputUnavailable");
     }

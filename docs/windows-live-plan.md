@@ -1,10 +1,18 @@
 # 小布 Live 在 Windows 上的能力缺口与接入计划
 
-Windows x64 和 ARM64 当前都无法发起小布 Live 通话。Gemini 和 OpenAI 的协议代码已包含在两种构建中，主要缺口是本机收音、播放、人声检测和权限处理。**建议先验证外放下的双向通话和真人插话，再开放入口。普通听写和原音可以独立排期。**
+**P0 已接入 Windows 小布 Live 和普通会话语音。** 新对话和已有对话都可以听写，支持音频输入的模型还可以收原音。摄像头、屏幕共享按后续阶段安排。外放回声消除效果和蓝牙耳机切换留到全部功能完成后在真机验收。
 
-调研基线为 Desktop `ac1fdcc`、[Core `6cf1ae09`](https://github.com/teatak/pudding-core/tree/6cf1ae090d3ccf859840807926c2d1300474c667)，对照 [macOS 现有语音能力](voice-migration-plan.md)。以下结论来自源码、构建依赖检查和模拟桌面验证。Windows 实机音频与视频质量尚未验证。
+## P0 已验证范围
 
-## 为什么只显示通话按钮还打不通
+- Windows x64 的 PVE 虚拟机使用 Electron 虚拟麦克风、合成中文语音和真实 Silero 模型。空目录首次安装只下载 VAD。提示音正常送到播放端，静音时持续传输静音帧，解除静音后能检测到人声，结束后释放设备。
+- 在 Core 音频入口分别模拟提示音结束后立即开口和 500 毫秒后开口。两次都保留了开头 640 毫秒的语音。该检查不衡量云端识别率。
+- 普通会话在 Windows x64 虚拟机通过现有安装器下载 SenseVoice、词表和 Silero。用同一支虚拟麦克风从听写切换到原音，模拟提交端先收到文字，再收到带转写的 WAV。停录、重新开启、断开释放通过。此项不验证云端模型识别率。
+- Windows x64 和 ARM64 使用同一份 Sherpa ONNX 发行包中各自架构配套的推理库。构建时校验架构和文件哈希。ARM64 仅做交叉编译及运行库校验。模型协议使用自动化测试，未在虚拟机向云端发送通话。
+- 麦克风权限由 [Electron 页面收音](../web/src/lib/liveDesktopAudio.ts) 触发。权限被拒绝时提示打开 Windows 麦克风隐私设置。仅本机桌面可以打开音频通道，Live 和普通会话共用 Core 的麦克风占用检查。
+
+## P0 前的调研基线
+
+以下两表记录 Desktop `ac1fdcc`、[Core `6cf1ae09`](https://github.com/teatak/pudding-core/tree/6cf1ae090d3ccf859840807926c2d1300474c667) 当时的行为，对照 [macOS 语音能力](voice-migration-plan.md)。
 
 | 检查位置 | 当前行为 | Windows 上的影响 |
 | --- | --- | --- |
@@ -17,7 +25,7 @@ Windows x64 和 ARM64 当前都无法发起小布 Live 通话。Gemini 和 OpenA
 
 另用模拟的 `Win32` 桌面环境直接调用拨号流程。`gemini-live-1`、`gemini-4-live`、`gpt-live-1.2` 均在麦克风权限请求处失败，HTTP 请求数为零。该检查只覆盖本地调用顺序，未请求真实模型。
 
-## 功能对照
+### 功能对照
 
 “可复用”表示已有共用代码，仍需接通 Windows 音频后联调。
 
@@ -35,16 +43,17 @@ Windows x64 和 ARM64 当前都无法发起小布 Live 通话。Gemini 和 OpenA
 | 本机 App 操作 | [Computer Use 桥接](../electron/computer-use-bridge-server.cjs) 仅在 Mac 启动 | 独立规划。能共享窗口不代表能操作窗口，只向模型提供实际可用的工具 |
 | 诊断录音 | 已有诊断文件和设置逻辑 | 核对麦克风、处理后、实际发送、播放四路音频的含义。默认关闭，开启时显示录音状态 |
 
-## 建议的接入方式
+## 接入方式
 
-保留 Mac 现有音频实现。Windows 优先试验由 Electron 操作设备、Core 管理通话的方案。两家服务商共用同一条本地音频路径。
+保留 Mac 现有音频实现。Windows 由 Electron 操作设备，Core 管理通话。双方用 24 kHz 单声道 PCM16，每 20 毫秒交换一帧。Core 将收音重采样到 16 kHz，复用现有的首句保护、能量门、插话判断和接通提示音。
 
 ```text
 麦克风 → Electron 采集与回声消除、降噪 → Core 人声检测与插话保护 → Live
 扬声器 ← Electron 播放                 ← Core 播放队列与打断控制 ← Live
 ```
 
-- **设备与权限**。Core 继续管理麦克风归属、静音和通话生命周期。Electron 只为当前本机通话打开设备，报告切换和失败。参考 [Electron 媒体权限接口](https://www.electronjs.org/docs/latest/api/system-preferences#systempreferencesgetmediaaccessstatusmediatype-windows-macos) 区分权限拒绝和设备不可用，给出 Windows 隐私设置指引。
+- **设备与权限**。Core 管理麦克风归属、静音和通话生命周期。Electron 按本机用户操作打开设备。断开后释放麦克风。参考 [Electron 媒体权限接口](https://www.electronjs.org/docs/latest/api/system-preferences#systempreferencesgetmediaaccessstatusmediatype-windows-macos) 区分权限拒绝和设备不可用，给出 Windows 隐私设置指引。
+- **普通对话**。识别器就绪后播放 120 毫秒提示音，再留出 80 毫秒余音时间，之后才向 Core 提交收音，避免提示音进入语音预缓冲。切换听写和原音复用已打开的设备。回声消除与降噪由 Electron 处理，因此 Windows 高级设置保留切句参数，隐藏 Mac 专用的音频处理选项。
 - **音频质量**。先验证 Chromium 回声消除能否覆盖实际的扬声器播放路径。如果浏览器已处理麦克风信号，诊断文件需标明采集位置。若外放回声仍触发插话，再评估 Windows 原生回声消除。保留接通提示音，静音段维持协议需要的音频节奏。
 - **功能开放**。分别判断 Live、普通听写和原音是否可用。Live 就绪时可以独立开放。Core 保留本机桌面来源检查、已有工具审批和凭据管理，远程客户端不能打开或控制设备。
 - **实时画面**。Windows 可用 [Electron 的窗口和显示器列表](https://www.electronjs.org/docs/latest/api/desktop-capturer#desktopcapturergetsourcesoptions) 复用现有选择菜单。Gemini 沿用 JPEG 抽帧，GPT-Live 沿用 [WebRTC 视频协商](../web/src/lib/liveRTC.ts)。按模型和本机编解码能力开放视频，视频不可用时保留语音。一次只共享一路，不采集系统声音，不把连续画面写入聊天。
@@ -54,10 +63,10 @@ Windows x64 和 ARM64 当前都无法发起小布 Live 通话。Gemini 和 OpenA
 | 阶段 | 交付范围 | 验收重点 |
 | --- | --- | --- |
 | P0 | 双向音频、权限、VAD、回声消除与降噪 | 空模型目录只提示下载 Silero。接通提示音结束后立即和半秒后分别说“你好”，首字完整。外放连续讲故事时，小布的声音不应出现在用户字幕里，真人说“停一下”能打断 |
+| P0 | 普通语音转写和原音 | 首次使用按需安装识别模型。保留启动提示音，安静时不误发“嗯”。听写默认只提交文字，原音携带 WAV 和转写 |
 | P1 | 通话入口、模型和声音设置、设备切换、工具、记录与诊断 | 试听不打开麦克风。切换蓝牙耳机不断线，保留手动静音。审批未通过不执行。挂断释放设备，文字小布能接上通话内容 |
 | P2 | 摄像头、屏幕共享、单次拍照和截屏 | 能选择、取消、切换和停止共享。挂断或断线立即停止，重连不自动恢复共享。单次图片出现在本次通话卡片中，文字小布可按引用读图 |
-| P3 | 普通语音转写和原音 | 单独接入本地语音识别。保留启动提示音，安静时不误发“嗯”，转写和原音附件分别符合原有行为 |
 
 **验证范围**　Windows x64 与 ARM64 分别记录构建结果和实机结果，注明系统版本、音频设备、模型和视频协商结果。两款 Gemini Live 和 GPT-Live 分别覆盖外放、耳机、工具和挂断。Mac 回归原有 Live、听写和原音。
 
-现有 [Windows 桌面冒烟测试](../electron/smoke/windows-mvp.cjs) 和 [Core 测试](https://github.com/teatak/pudding-core/blob/6cf1ae090d3ccf859840807926c2d1300474c667/internal/daemon/audio_windows_test.go) 覆盖语音不可用的现状。实施时分别验证 Live 已可用和普通输入尚未启用两种状态，保留对未支持功能的检查。
+[桌面通话测试](../web/test/assistant-chat.test.ts) 覆盖 Windows 拨号、授权失败、静音和挂断。[普通语音测试](../web/test/voice-runtime.test.ts) 检查提示音和余音不会进入听写。Core 的 `internal/daemon/audio_windows_test.go` 验证两套模型需求、会话归属、采样率及断开释放。

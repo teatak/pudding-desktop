@@ -241,4 +241,5 @@ test("desktop permission settings URLs cover every managed macOS permission", ()
   assert.match(desktopPermissionSettingsURL("microphone", "darwin"), /Privacy_Microphone$/);
   assert.equal(desktopPermissionSettingsURL("speaker", "darwin"), "");
   assert.equal(desktopPermissionSettingsURL("camera", "win32"), "");
+  assert.equal(desktopPermissionSettingsURL("microphone", "win32"), "ms-settings:privacy-microphone");
 });

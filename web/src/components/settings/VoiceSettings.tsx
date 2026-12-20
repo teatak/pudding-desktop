@@ -13,6 +13,7 @@ import {
   type DesktopAboutSection,
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
+import { isWindowsShell } from "@/state/shell";
 import { DialogSelectContent } from "@/components/DialogSelectContent";
 import { Spinner } from "@/components/Spinner";
 import {
@@ -407,7 +408,7 @@ export function VoiceSettings({ token, view = "general" }: { token: string; view
         </div>
       </SettingsSection> : null}
 
-      {view === "advanced" ? <SettingsSection title={t("settings.voice.dsp")}>
+      {view === "advanced" && !isWindowsShell() ? <SettingsSection title={t("settings.voice.dsp")}>
         <div className={SETTINGS_GROUP_CLASS}>
           <SettingsToggleRow
             checked={form.aecEnabled}
@@ -565,9 +566,9 @@ function voiceReadOnlyLabel(label: string, t: (key: string) => string) {
 function voiceRuntimeReadOnlyRows(sections: DesktopAboutSection[], path: string, driver: string): SettingsReadOnlyRow[] {
   const rows: SettingsReadOnlyRow[] = [
     { id: "path", label: "path", value: path },
-    { id: "driver", label: "driver", value: driver },
+    { id: "driver", label: "driver", value: isWindowsShell() ? "Electron" : driver },
   ];
-  rows.push(...voiceSectionReadOnlyRows(sections, "driver", ["capture_sample_rate", "playback_sample_rate", "channels", "period_millis"]));
+  if (!isWindowsShell()) rows.push(...voiceSectionReadOnlyRows(sections, "driver", ["capture_sample_rate", "playback_sample_rate", "channels", "period_millis"]));
   rows.push(...voiceSectionReadOnlyRows(sections, "health", ["capture"]));
   rows.push(...voiceSectionReadOnlyRows(sections, "audio_bindings", ["input_owner", "input_mode"]));
   return rows;

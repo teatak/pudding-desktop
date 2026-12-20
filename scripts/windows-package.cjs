@@ -11,6 +11,7 @@ const {buildProfile} = require("../electron/runtime-profile.cjs");
 
 const {windowsBuildTarget} = require("./windows-build-target.cjs");
 const mxc = require("./prepare-windows-mxc.cjs");
+const onnx = require("./prepare-windows-onnx.cjs");
 const root = path.resolve(__dirname, "..");
 
 function remoteBuildExpectation() {
@@ -69,7 +70,9 @@ function verifyStorePackage(appDir, arch, version) {
     assert.ok(indexes.includes("resources.pri"), "Store package resource index is missing");
     execFileSync(tar, ["-xf", appx, "-C", directory,
       "AppxManifest.xml", "assets", ...indexes, "app/resources/app/web/dist/remote",
-      "app/resources/app/bin/mxc_ffi.dll", "app/resources/app/bin/mxc.LICENSE"]);
+      "app/resources/app/bin/mxc_ffi.dll", "app/resources/app/bin/mxc.LICENSE",
+      ...onnx.files.map(file => "app/resources/app/bin/" + file)]);
+    assert.ok(onnx.verified(path.join(directory, "app/resources/app/bin"), arch), `invalid ${arch} ONNX Runtime in Store package`);
     assert.ok(mxc.verified(path.join(directory, "app/resources/app/bin"), arch), `invalid ${arch} MXC runtime in Store package`);
     const manifest = fs.readFileSync(path.join(directory, "AppxManifest.xml"), "utf8");
     for (const expected of ['Name="Teatak.Pudding"', "Publisher='CN=B4CD8474-3C41-4CDF-A03E-3610A8D0DE64'", `ProcessorArchitecture="${arch}"`,
@@ -133,6 +136,9 @@ async function verifyWindowsPackage(appDir, arch, expectedChannel) {
   const notices = fs.readFileSync(path.join(legal, "THIRD_PARTY_NOTICES.txt"), "utf8");
   assert.ok(mxc.verified(path.join(resources, "app/bin"), arch), "missing or invalid MXC runtime");
   assert.equal(peArchitecture(path.join(resources, "app/bin/mxc_ffi.dll")), arch);
+  assert.ok(onnx.verified(path.join(resources, "app/bin"), arch), "missing or invalid ONNX Runtime");
+  for (const name of onnx.files.filter(file => file.endsWith(".dll"))) assert.equal(peArchitecture(path.join(resources, "app/bin", name)), arch);
+  assert.ok(notices.includes("Microsoft ONNX Runtime") && notices.includes("Sherpa ONNX"), "missing Windows audio notices");
   assert.ok(notices.includes("Microsoft MXC SDK"), "missing MXC notice");
   for (const component of ["Electron", "Pudding Core", "go-sqlite3", "typescript-language-server", "gopls", "shadcn"]) assert.ok(notices.includes(component), component);
   for (const entry of fs.readdirSync(path.join(resources, "widget-runtime"), {recursive: true})) {
@@ -166,6 +172,7 @@ async function packageWindows(argv, initialEnv, {step=async(name,deps,action)=>a
   fs.mkdirSync(runtime, {recursive: true});
   await step("runtime",[],async()=>{
     mxc.prepare(runtime, arch);
+    onnx.prepare(runtime, arch);
     if (store) {
       require("./build-windows-store-query.cjs").buildStoreQuery(runtime);
       require("./build-windows-store-query.cjs").buildStoreRestart(runtime, arch, env);

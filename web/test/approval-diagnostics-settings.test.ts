@@ -192,7 +192,7 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) {
   });
 }
 
-test("Windows hides voice settings, including advanced settings and old voice links", async t => {
+test("Windows opens voice settings and advanced ASR controls without native Mac DSP options", async t => {
   const { SettingsDialog } = await server.ssrLoadModule("/src/components/SettingsPage.tsx");
   const { openSettings, setSettingsSection, useSettingsDialogStore } = await server.ssrLoadModule("/src/state/settingsDialogStore.ts");
   const previous = useSettingsDialogStore.getState();
@@ -206,16 +206,27 @@ test("Windows hides voice settings, including advanced settings and old voice li
   openSettings("voice");
   const ui = await mount(SettingsDialog, { token: "" });
   try {
-    assert.ok(document.querySelector('[data-settings-page="dialogue"]'));
-    assert.equal(document.querySelector('[data-settings-section="voice"]'), null);
+    assert.ok(document.querySelector('[data-settings-page="voice"]'));
+    assert.ok(document.querySelector('[data-settings-section="voice"]'));
+    await act(async () => {
+      ui.client.setQueryData(queryKeys.audioConfig(), { config: {
+        driver: { type: "portaudio" }, aec: {}, ns: {},
+        asr: { vad: { threshold: 0.6, minEnergy: 0.01, prerollMillis: 500, minSilenceMillis: 400, minSpeechMillis: 300 } },
+      } });
+      await tick();
+    });
     await act(() => setSettingsSection("advanced"));
     assert.ok(document.querySelector('[data-settings-page="advanced"]'));
-    assert.equal(ui.client.getQueryState(queryKeys.audioConfig()), undefined);
+    assert.ok(ui.client.getQueryState(queryKeys.audioConfig()));
+    assert.equal(document.querySelector<HTMLInputElement>("#pudding-voice-vad-threshold")?.value, "0.6");
+    assert.equal(document.querySelector("#pudding-voice-aec-enabled"), null);
     document.documentElement.dataset.shell = "electron-mac";
     await act(() => setSettingsSection("voice"));
     assert.ok(document.querySelector('[data-settings-page="voice"]'));
     assert.ok(document.querySelector('[data-settings-section="voice"]'));
     assert.ok(ui.client.getQueryState(queryKeys.audioConfig()));
+    await act(() => setSettingsSection("advanced"));
+    assert.ok(document.querySelector("#pudding-voice-aec-enabled"));
   } finally {
     await ui.cleanup();
   }

@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/Spinner";
 import { useI18n } from "@/i18n";
-import { useCanCall } from "@/lib/clientCapabilities";
+import { useCanCall, useClientCapabilities } from "@/lib/clientCapabilities";
 import { openSettings, useSettingsDialogStore } from "@/state/settingsDialogStore";
 import { liveErrorKey, liveThinkingKey, saveCallOptions, savedCallOptions, startAssistantCall, useAssistantLive } from "@/state/assistantLiveStore";
 
@@ -103,9 +103,10 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
   const [auto, setAuto] = useState(direct && !!saved);
   const [install, setInstall] = useState<{ options: CallOptions; replaceOwner?: string }>();
   const profilesQuery = useLiveProfiles(token, !settings);
+  const checkOwner = useClientCapabilities().voice && !!sessionID && !settings;
   const audio = useQuery({
     queryKey: queryKeys.audioBindings(), queryFn: () => getAudioBindings(token, sessionID),
-    enabled: !!sessionID && !settings, staleTime: 0, retry: false,
+    enabled: checkOwner, staleTime: 0, retry: false,
   });
   const profiles = profilesQuery.data?.profiles ?? [];
   const selected = choice ? profiles.find(p => p.id === choice) : profiles.length === 1 ? profiles[0] : undefined;
@@ -135,10 +136,10 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
     queryKey: queryKeys.audioRuntime("live"), queryFn: () => getAudioRuntime(token, "live"),
     enabled: checkVAD, staleTime: 0, refetchOnWindowFocus: false, retry: false,
   });
-  const replaceOwner = audio.data?.bindings.inputOwner;
+  const replaceOwner = checkOwner ? audio.data?.bindings.inputOwner : undefined;
   const needsSetup = !profiles.length || !sessionID;
-  const pending = profilesQuery.isFetching || (!!sessionID && audio.isFetching) || (checkVAD && vad.isFetching);
-  const error = profilesQuery.error ?? (sessionID ? audio.error : null) ?? (checkVAD ? vad.error : null);
+  const pending = profilesQuery.isFetching || (checkOwner && audio.isFetching) || (checkVAD && vad.isFetching);
+  const error = profilesQuery.error ?? (checkOwner ? audio.error : null) ?? (checkVAD ? vad.error : null);
   const close = () => useAssistantLive.setState({ setup: null });
   useEffect(() => {
     if (!auto || settings || pending) return;
@@ -206,7 +207,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
         </>}
       <DialogFooter>
         <DialogCancelButton onClick={close}>{t("common.cancel")}</DialogCancelButton>
-        {error ? <Button onClick={() => { if (sessionID) void audio.refetch(); if (checkVAD) void vad.refetch(); void profilesQuery.refetch(); }}>{t("common.retry")}</Button> :
+        {error ? <Button onClick={() => { if (checkOwner) void audio.refetch(); if (checkVAD) void vad.refetch(); void profilesQuery.refetch(); }}>{t("common.retry")}</Button> :
           !pending && needsSetup ? <Button onClick={() => { setAuto(false); openSettings("model"); }}>{t("live.configure")}</Button> :
           <Button disabled={pending || needsSetup || !profileID || !model || unsupportedVoice || auto} onClick={() => {
             if (!profileID || !sessionID || !model || unsupportedVoice) return;

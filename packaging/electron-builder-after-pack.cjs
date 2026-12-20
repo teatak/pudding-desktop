@@ -13,7 +13,8 @@ module.exports = async function afterPack(context) {
     const runtime = path.join(root, "dist", "runtime", "windows", arch);
     const appRoot = path.join(context.appOutDir, "resources", "app");
     fs.mkdirSync(path.join(appRoot, "bin"), { recursive: true });
-    for (const file of ["puddingd.exe", "mxc_ffi.dll", "mxc.LICENSE"]) {
+    const onnx = require("../scripts/prepare-windows-onnx.cjs");
+    for (const file of ["puddingd.exe", "mxc_ffi.dll", "mxc.LICENSE", ...onnx.files]) {
       fs.copyFileSync(path.join(runtime, file), path.join(appRoot, "bin", file));
     }
     if (process.env.PUDDING_WINDOWS_STORE === "1") {

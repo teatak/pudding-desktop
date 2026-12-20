@@ -35,6 +35,11 @@ collectGoDependencies();
 if (process.platform === "win32") {
   collectWindowsLanguageServers();
   const {version} = require("./prepare-windows-mxc.cjs");
+  const onnx = require("./prepare-windows-onnx.cjs");
+  addEntry({id: "onnxruntime", name: "Microsoft ONNX Runtime", version: onnx.version, source: "https://github.com/microsoft/onnxruntime",
+    license: "MIT", licenseFiles: onnx.files.filter(file => file.startsWith("onnxruntime.") && !file.endsWith(".dll")).map(file => path.join(root, "dist/runtime/windows", process.env.PUDDING_PACKAGE_ARCH, file))});
+  addEntry({id: "sherpa-onnx", name: "Sherpa ONNX", version: onnx.sherpaVersion, source: "https://github.com/k2-fsa/sherpa-onnx",
+    license: "Apache-2.0", licenseFiles: [path.join(root, "dist/runtime/windows", process.env.PUDDING_PACKAGE_ARCH, "sherpa-onnx.LICENSE")]});
   addEntry({id: "mxc-sdk", name: "Microsoft MXC SDK", version, source: "https://github.com/microsoft/mxc",
     license: "MIT", licenseFiles: [path.join(root, "dist/runtime/windows", process.env.PUDDING_PACKAGE_ARCH, "mxc.LICENSE")]});
 }
@@ -190,8 +195,8 @@ function ensureElectronLicenses() {
 }
 
 function collectNativeComponents() {
-  // Windows MVP has no native audio/AEC stack; its Go dependency licenses are
-  // collected from the actual Windows daemon build graph above.
+  // Windows ships its own ONNX Runtime above. The native components below
+  // belong to the Mac audio stack.
   if (process.platform === "win32") return;
   const components = [
     [

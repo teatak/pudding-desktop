@@ -130,6 +130,9 @@ function prepareDevelopment(config, run = runChecked, readProfile = readProvisio
   if (config.platform === 'win32' && env.PUDDING_WINDOWS_COMMAND_SANDBOX !== '0') {
     run(process.execPath, [path.join(root, 'scripts', 'prepare-windows-mxc.cjs'), path.dirname(daemonBin), config.arch], options);
   }
+  if (config.platform === 'win32') {
+    run(process.execPath, [path.join(root, 'scripts', 'prepare-windows-onnx.cjs'), path.dirname(daemonBin), config.arch], options);
+  }
   if (config.platform === 'darwin') {
     run('codesign', ['--force', '--sign', '-', '--identifier', 'com.teatak.pudding.dev.daemon', daemonBin], options);
     const electronApp = path.join(root, 'web', 'node_modules', 'electron', 'dist', 'Electron.app');
