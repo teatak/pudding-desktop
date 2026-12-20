@@ -45,6 +45,7 @@ export default {
   "settings.general.approvalDiagnosticsDesc": "初期設定はオフです。コマンドの実行許可の再利用状況を表示し、会話 ID、承認のリクエスト元、種類、理由コード、結果、待ち時間をローカルに記録します。オフにするとメモリー内の集計は消去されますが、既存のログは残ります。",
   "settings.general.liveAudioDiagnostics": "通話の診断用録音を保存",
   "settings.general.liveAudioDiagnosticsDesc": "次の通話から、マイクの原音、処理後の音声、再生音、Live に送った音声をこの Mac に個別に保存します。周囲の音も含まれることがあります。ミュート中はマイクの音を録音しません。調査後はオフにして録音を削除してください。",
+  "settings.general.liveAudioDiagnosticsWindowsDesc": "次の通話から、エコーとノイズを抑えたマイク音声、発話検出直前の音声、再生音、Live に送信した音声をこの PC に個別に保存します。周囲の音が含まれる場合があります。ミュート中はマイク音声を録音しません。調査後はオフにして録音を削除してください。",
   "settings.general.openLiveDiagnostics": "録音フォルダを開く",
   "settings.general.display": "会話の表示",
   "settings.general.editor": "エディター",

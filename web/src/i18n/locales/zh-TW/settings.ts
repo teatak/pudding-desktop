@@ -45,6 +45,7 @@ export default {
   "settings.general.approvalDiagnosticsDesc": "預設關閉。開啟後顯示命令授權的重複使用情形，並在本機記錄對話 ID、核准來源、類型、原因代碼、結果和等待時間。關閉後清空記憶體中的統計資料，保留既有日誌。",
   "settings.general.liveAudioDiagnostics": "儲存小布通話診斷錄音",
   "settings.general.liveAudioDiagnosticsDesc": "從下次通話起，在本機分別儲存麥克風原音、處理後的聲音、小布播放的聲音和傳給 Live 的音訊。可能錄到環境音，靜音時不錄製麥克風。排查後請關閉並手動刪除錄音。",
+  "settings.general.liveAudioDiagnosticsWindowsDesc": "從下次通話起，在本機分別儲存回音消除和降噪後的麥克風音訊、人聲偵測前的音訊、播放音和傳給 Live 的音訊。可能錄到環境音，靜音時不錄製麥克風。排查後請關閉並手動刪除錄音。",
   "settings.general.openLiveDiagnostics": "開啟錄音資料夾",
   "settings.general.display": "對話顯示",
   "settings.general.editor": "編輯器",

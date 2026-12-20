@@ -28,6 +28,13 @@ test("Windows conversation capture excludes the chime and tail, while Live strea
   const live = new Processor({ processorOptions: { device: true } });
   tick(live);
   assert.equal(live.blocks.length, 1);
+  live.process([[input]], [[new Float32Array(128)]]);
+  live.port.onmessage({ data: new Int16Array(480).fill(8192).buffer });
+  live.port.onmessage({ data: "input_changed" });
+  assert.equal(live.blocks[1], "input_changed");
+  live.process([[new Float32Array(480).fill(0.25)]], [[output]]);
+  assert.deepEqual(new Int16Array(live.blocks[2]), new Int16Array(480).fill(8192));
+  assert.equal(output[0], 0.25, "changing inputs must preserve playback");
   const voice = new Processor({ processorOptions: { device: true, dictation: true } });
   tick(voice);
   voice.port.onmessage({ data: new Int16Array(2880).fill(8192).buffer });

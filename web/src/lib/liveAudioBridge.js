@@ -14,6 +14,12 @@ class LiveAudioBridge extends AudioWorkletProcessor {
     // completely out of the ASR pre-roll, using the actual playback clock.
     this.skip = options?.processorOptions?.dictation ? Infinity : 0;
     this.port.onmessage = ({ data }) => {
+      if (device && data === "input_changed") {
+        // Order the route boundary with captured PCM, without clearing playback.
+        this.filled = 0;
+        this.port.postMessage(data);
+        return;
+      }
       if (data === null) {
         this.mic = [];
         this.offset = this.queued = 0;

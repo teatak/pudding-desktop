@@ -45,6 +45,7 @@ export default {
   "settings.general.approvalDiagnosticsDesc": "默认关闭。开启后显示命令授权复用情况，并在本机记录对话 ID、审批来源、类型、原因代码、结果和等待时长。关闭后清空内存统计，保留已有日志。",
   "settings.general.liveAudioDiagnostics": "保存小布通话诊断录音",
   "settings.general.liveAudioDiagnosticsDesc": "从下次通话起，在本机分别保存麦克风原声、处理后的声音、小布播放的声音和发给 Live 的音频。可能录到环境声，静音时不录麦克风。排查后请关闭并手动删除录音。",
+  "settings.general.liveAudioDiagnosticsWindowsDesc": "从下次通话起，在本机分别保存回声消除和降噪后的麦克风音频、人声检测前的音频、播放音和发给 Live 的音频。可能录到环境声，静音时不录麦克风。排查后请关闭并手动删除录音。",
   "settings.general.openLiveDiagnostics": "打开录音目录",
   "settings.general.display": "对话显示",
   "settings.general.editor": "编辑器",

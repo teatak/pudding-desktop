@@ -7,6 +7,32 @@ const {
   desktopPermissionState,
   requestDesktopPermission,
 } = require("../desktop-permissions.cjs");
+const { configureLiveScreen } = require("../live-screen.cjs");
+
+test("screen sharing requires the local main frame and explicit video-only selection", async () => {
+  const frame = {};
+  let window = { webContents: { mainFrame: frame } };
+  const sources = [{ name: "Display" }, { name: "Editor" }];
+  let request, choose, menus = 0;
+  configureLiveScreen({ setDisplayMediaRequestHandler: handler => { request = handler; } }, () => window, {
+    desktopCapturer: { getSources: async () => sources },
+    Menu: { buildFromTemplate: items => ({ popup({ callback }) {
+      menus++;
+      choose?.(items);
+      callback();
+    } }) },
+  });
+  const share = options => new Promise(resolve => request({ frame, userGesture: true, videoRequested: true, ...options }, resolve));
+  for (const invalid of [{ frame: {} }, { userGesture: false }, { audioRequested: true }, { videoRequested: false }]) {
+    assert.equal(await share(invalid), null);
+  }
+  assert.equal(menus, 0);
+  assert.equal(await share(), null);
+  choose = items => items[1].click();
+  assert.deepEqual(await share(), { video: sources[1] });
+  choose = items => { items[0].click(); window = null; };
+  assert.equal(await share(), null);
+});
 
 test("desktop permission controller is the shared state source", async () => {
   let accessibility = false;
@@ -234,12 +260,14 @@ test("a repeated screen recording request opens System Settings", async () => {
   assert.equal(calls.filter((params) => params?.promptScreenRecording === true).length, 1);
 });
 
-test("desktop permission settings URLs cover every managed macOS permission", () => {
+test("desktop permission settings URLs cover macOS and Windows media permissions", () => {
   assert.match(desktopPermissionSettingsURL("accessibility", "darwin"), /Privacy_Accessibility$/);
   assert.match(desktopPermissionSettingsURL("screenRecording", "darwin"), /Privacy_ScreenCapture$/);
   assert.match(desktopPermissionSettingsURL("camera", "darwin"), /Privacy_Camera$/);
   assert.match(desktopPermissionSettingsURL("microphone", "darwin"), /Privacy_Microphone$/);
   assert.equal(desktopPermissionSettingsURL("speaker", "darwin"), "");
-  assert.equal(desktopPermissionSettingsURL("camera", "win32"), "");
+  assert.equal(desktopPermissionSettingsURL("camera", "win32"), "ms-settings:privacy-webcam");
+  assert.equal(desktopPermissionSettingsURL("screenRecording", "win32"), "ms-settings:privacy-graphicscaptureprogrammatic");
+  assert.equal(desktopPermissionSettingsURL("accessibility", "win32"), "");
   assert.equal(desktopPermissionSettingsURL("microphone", "win32"), "ms-settings:privacy-microphone");
 });

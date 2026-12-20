@@ -601,6 +601,11 @@ async function desktopCallFixture(t: import("node:test").TestContext, windows = 
         ...(api.configured ? [{ id: "official", name: "Google" }] : []),
       ],
       openaiVoices: api.openai ? [{ id: "zh", names: ["bailin", "tanyang"] }, { id: "en", names: ["marin"] }] : undefined,
+      openaiToolModels: [
+        { id: "gpt-6-luna", thinkingLevels: ["none", "low", "medium", "high", "xhigh"] },
+        { id: "gpt-6-sol", thinkingLevels: ["none", "low", "medium", "high", "xhigh"] },
+        { id: "gpt-6.3-astra", thinkingLevels: ["low", "medium", "high", "xhigh"] },
+      ],
     });
     starts.push(JSON.parse(init.body));
     if (api.failConnect) return Response.json({ error: "live_credentials" }, { status: 400 });
@@ -778,26 +783,39 @@ test("Live keeps captures for just this call and prioritizes only outstanding wo
   assert.deepEqual(visible(), []);
 });
 
-test("Windows Live opens a local duplex device only after VAD, sends silence on mute and releases it on hangup", async t => {
-  const { api, render, button, click, sessionID, starts, useAssistantLive, permissions, saveCallOptions, update } = await desktopCallFixture(t, true);
+test("Windows Live waits for VAD, keeps mute and the same call across device changes and releases on hangup", async t => {
+  const { api, render, button, click, sessionID, starts, useAssistantLive, permissions, saveCallOptions, update, closeAssistantCall } = await desktopCallFixture(t, true);
   const replace = (object: object, key: string, value: unknown) => {
     const old = Object.getOwnPropertyDescriptor(object, key);
     Object.defineProperty(object, key, { configurable: true, value });
     t.after(() => { if (old) Object.defineProperty(object, key, old); else Reflect.deleteProperty(object, key); });
   };
-  const mic = { enabled: true, stop: t.mock.fn() };
+  const track = () => ({ enabled: true, readyState: "live", onended: null as (() => void) | null, stop: t.mock.fn() });
+  const mic = track(), headset = track(), fallback = track(), late = track();
+  const pending = Promise.withResolvers<void>();
+  let route = "built-in", unplugging = false;
   const capture = t.mock.fn(async (options: MediaStreamConstraints) => {
     assert.deepEqual(options, { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false }, video: false });
-    return { getAudioTracks: () => [mic] };
+    if (unplugging) {
+      unplugging = false;
+      throw new DOMException("", "NotFoundError");
+    }
+    if (route === "late") await pending.promise;
+    const current = route === "built-in" ? mic : route === "headset" ? headset : route === "late" ? late : fallback;
+    return { getAudioTracks: () => [current] };
   });
-  replace(navigator, "mediaDevices", { getUserMedia: capture });
+  const devices = Object.assign(new window.EventTarget(), {
+    getUserMedia: capture,
+    enumerateDevices: t.mock.fn(async () => [{ kind: "audioinput", deviceId: "default", groupId: route }]),
+  });
+  replace(navigator, "mediaDevices", devices);
   replace(globalThis, "location", window.location);
   const close = t.mock.fn();
-  const port = { onmessage: undefined as undefined | ((e: { data: ArrayBuffer }) => void), postMessage: t.mock.fn(), close: t.mock.fn() };
+  const port = { onmessage: undefined as undefined | ((e: { data: ArrayBuffer | string }) => void), postMessage: t.mock.fn(), close: t.mock.fn() };
   replace(globalThis, "AudioContext", class {
     audioWorklet = { async addModule() {} };
     async resume() {}
-    createMediaStreamSource() { return { connect() {} }; }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
     close = close;
   });
   replace(globalThis, "AudioWorkletNode", class { port = port; connect() {} disconnect() {} });
@@ -833,14 +851,52 @@ test("Windows Live opens a local duplex device only after VAD, sends silence on 
   await click("live.mute");
   assert.equal(mic.enabled, false);
   port.onmessage!({ data: block });
-  await click("live.unmute");
-  assert.equal(mic.enabled, true);
+  devices.dispatchEvent(new Event("devicechange"));
+  await waitFor(() => devices.enumerateDevices.mock.callCount() === 2, "check unchanged mic");
+  assert.equal(capture.mock.callCount(), 1, "unrelated devices must not restart the microphone");
+  route = "headset";
+  devices.dispatchEvent(new Event("devicechange"));
+  await waitFor(() => mic.stop.mock.callCount() === 1, "new default input");
+  assert.equal(headset.enabled, false);
+  assert.equal(port.postMessage.mock.calls.at(-1)?.arguments[0], "input_changed");
+  port.onmessage!({ data: "input_changed" });
   port.onmessage!({ data: block });
-  assert.deepEqual(socket.send.mock.calls.map(c => c.arguments[0]), [block, new ArrayBuffer(960), block]);
+  await click("live.unmute");
+  assert.equal(headset.enabled, true);
+  port.onmessage!({ data: block });
+  assert.deepEqual(socket.send.mock.calls.map(c => c.arguments[0]), [block, new ArrayBuffer(960), "input_changed", new ArrayBuffer(960), block]);
+  route = "fallback";
+  unplugging = true;
+  headset.readyState = "ended";
+  headset.onended!();
+  await waitFor(() => !!fallback.onended, "retry when the fallback is not yet ready");
+  assert.equal(fallback.enabled, true);
+  assert.equal(urls.length, 1);
+  assert.equal(starts.length, 1);
+  assert.equal(socket.close.mock.callCount(), 0);
+  route = "late";
+  devices.dispatchEvent(new Event("devicechange"));
+  await waitFor(() => capture.mock.callCount() === 5, "replacement pending");
   await update({ phase: "ended" });
+  pending.resolve();
+  await waitFor(() => late.stop.mock.callCount() === 1, "late device released");
+  assert.equal(fallback.stop.mock.callCount(), 1);
   assert.equal(mic.stop.mock.callCount(), 1);
   assert.equal(socket.close.mock.callCount(), 1);
   assert.equal(close.mock.callCount(), 1);
+
+  // A second call can offer H.264 while continuing to use the Windows
+  // microphone bridge. An audio-only answer should still connect.
+  replace(globalThis, "RTCPeerConnection", class {});
+  replace(globalThis, "RTCRtpSender", { getCapabilities: () => ({ codecs: [{ mimeType: "video/H264" }] }) });
+  route = "built-in";
+  await act(async () => { closeAssistantCall(); await tick(); });
+  await click("live.call");
+  await waitFor(() => useAssistantLive.getState().call?.state.id === "call-2", "RTC-capable Windows call");
+  assert.equal(starts[1].webRTC, true);
+  assert.equal(urls[1].pathname, "/assistant/live/audio");
+  assert.equal(button("live.camera"), undefined);
+  await update({ phase: "ended" });
 });
 
 test("Windows microphone denial and missing input fail before contacting the Live provider", async t => {
@@ -1012,6 +1068,7 @@ test("Mac appearance editor changes only the selected provider and previews the 
   await waitFor(() => starts.length === 1, "redial with saved look");
   assert.equal(starts[0].thinkingLevel, "medium");
   assert.equal(starts[0].voice, previews[0].voice);
+  assert.equal(starts[0].toolModel, "gpt-6-luna");
   assert.equal(starts[0].model, previews[0].model);
   assert.equal(starts[0].profileID, previews[0].profileID);
   assert.equal(document.querySelector('[data-call-avatar="abstract"]'), null);
@@ -1021,7 +1078,7 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   const { api, render, button, click, pick, starts, previews, sessionID, useAssistantLive, saveCallOptions, closeAssistantCall } = await desktopCallFixture(t);
   api.openai = true;
   mockPreviewAudio(t);
-  // Legacy OpenAI preferences have no explicit tool effort.
+  // Legacy OpenAI preferences have no explicit tool model or effort.
   window.localStorage.setItem("pudding.live." + sessionID + ".openai", JSON.stringify({
     profileID: "oa", model: "gpt-live-1.2", voice: "", thinkingLevel: "medium",
   }));
@@ -1035,18 +1092,29 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   await pick("live.profile", "Google");
   assert.ok(document.body.textContent?.includes(translate("live.privacy")));
   await pick("live.profile", "OpenAI");
-  assert.ok(document.body.textContent?.includes(translate("live.privacyOpenAI")));
+  const privacy = (toolModel: string) => translate("live.privacyOpenAI", { toolModel });
+  assert.ok(document.body.textContent?.includes(privacy("GPT-6 Luna")));
+  await pick("live.toolThinkingLevel", translate("provider.reasoningEffort.none"));
+  await pick("live.toolModel", "GPT-6.3 Astra");
+  assert.ok(document.body.textContent?.includes(privacy("GPT-6.3 Astra")));
+  assert.equal(button("live.toolThinkingLevel")?.textContent, translate("provider.reasoningEffort.medium"));
+  await click("live.toolThinkingLevel");
+  const required = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  assert.deepEqual(required.map(el => el.textContent), ["low", "medium", "high", "xhigh"].map(level => translate("provider.reasoningEffort." + level)));
+  await act(async () => { required[0].click(); await tick(); });
   await click("common.cancel");
   saveCallOptions(sessionID, { profileID: "official", model: "gemini-4-live", voice: "Bodi", thinkingLevel: "high" });
   await settings();
   await pick("live.profile", "OpenAI");
   assert.equal(button("live.thinkingLevel"), undefined);
+  assert.equal(button("live.toolModel")?.textContent, "GPT-6 Luna");
+  await pick("live.toolModel", "GPT-6 Sol");
   assert.equal(button("live.toolThinkingLevel")?.textContent, translate("provider.reasoningEffort.medium"));
   await click("live.toolThinkingLevel");
   const efforts = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
   assert.deepEqual(efforts.map(el => el.textContent), ["none", "low", "medium", "high", "xhigh"].map(level => translate("provider.reasoningEffort." + level)));
   await act(async () => { efforts[4].click(); await tick(); });
-  assert.equal(document.body.textContent?.includes(translate("live.privacyOpenAI")), false);
+  assert.equal(document.body.textContent?.includes(privacy("GPT-6 Sol")), false);
   assert.ok(document.body.textContent?.includes("GPT-Live 1.2"));
   assert.equal(button("live.voice")?.textContent, translate("live.voiceDefault"));
   await click("live.preview");
@@ -1061,10 +1129,11 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   await click("common.save");
   await click("live.call");
   await waitFor(() => starts.length === 1, "GPT-Live connected");
-  assert.deepEqual(starts[0], { profileID: "oa", model: "gpt-live-1.2", voice: "tanyang", thinkingLevel: "xhigh", language: "zh-CN", sessionID, history: true, keepNotes: true });
+  assert.deepEqual(starts[0], { profileID: "oa", model: "gpt-live-1.2", toolModel: "gpt-6-sol", voice: "tanyang", thinkingLevel: "xhigh", language: "zh-CN", sessionID, history: true, keepNotes: true });
   await act(async () => { closeAssistantCall(); await tick(); });
   await settings();
   await pick("live.profile", "Google");
+  assert.equal(button("live.toolModel"), undefined);
   assert.equal(button("live.toolThinkingLevel"), undefined);
   assert.equal(button("live.voice")?.textContent, "Bodi");
   assert.equal(button("live.thinkingLevel")?.textContent, translate("provider.reasoningEffort.high"));
@@ -1074,6 +1143,7 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   await settings();
   await pick("live.profile", "OpenAI");
   assert.equal(button("live.voice")?.textContent, "tanyang");
+  assert.equal(button("live.toolModel")?.textContent, "GPT-6 Sol");
   assert.equal(button("live.toolThinkingLevel")?.textContent, translate("provider.reasoningEffort.xhigh"));
 });
 
@@ -1131,6 +1201,7 @@ test("Mac Live discovers models without blocking selection, refreshes and keeps 
   await click("live.call");
   await waitFor(() => starts.length === 1, "saved discovered model redial");
   assert.equal(starts[0].model, "gpt-live-2");
+  assert.equal(starts[0].toolModel, "gpt-6-luna");
   assert.equal(starts[0].thinkingLevel, "medium");
   assert.equal(api.catalogReads.length, reads);
 });
@@ -1265,8 +1336,15 @@ test("Live previews reuse PCM across settings visits and keep different voice ch
   assert.equal(calls, 5);
 });
 
-test("Mac call distinguishes a locked credential store from a rejected Google key during preview", async t => {
-  const { api, render, button, click, pick, permissions, starts, previews, sessionID } = await desktopCallFixture(t);
+for (const windows of [false, true]) test(`${windows ? "Windows" : "Mac"} Live preview distinguishes locked credentials from a rejected key without opening the mic`, async t => {
+  const { api, render, button, click, pick, permissions, starts, previews, sessionID } = await desktopCallFixture(t, windows);
+  const media = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  const capture = t.mock.fn();
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: capture } });
+  t.after(() => {
+    if (media) Object.defineProperty(navigator, "mediaDevices", media);
+    else Reflect.deleteProperty(navigator, "mediaDevices");
+  });
   mockPreviewAudio(t);
   api.locked = true;
   await render(desktopCapabilities, sessionID, { ...DEFAULT_ASSISTANT_APPEARANCE, voice: "Bodi" });
@@ -1283,6 +1361,7 @@ test("Mac call distinguishes a locked credential store from a rejected Google ke
   await waitFor(() => !!button("live.configure"), "key settings offered");
   assert.ok(document.querySelector('[role="alert"]')?.textContent?.includes(translate("live.live_credentials")));
   assert.equal(permissions(), 0);
+  assert.equal(capture.mock.callCount(), 0);
   assert.equal(starts.length, 0);
 });
 

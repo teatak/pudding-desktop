@@ -3,6 +3,32 @@ const test = require("node:test");
 
 const { BrowserBridgeServer, classifyError } = require("../browser-bridge-server.cjs");
 
+test("only authenticated camera requests capture a photo and disconnect cancels a pending shot", async t => {
+  const started = Promise.withResolvers();
+  const cancelled = Promise.withResolvers();
+  let calls = 0;
+  const server = new BrowserBridgeServer({}, async signal => {
+    if (++calls === 1) return { jpeg: "photo" };
+    signal.addEventListener("abort", () => cancelled.resolve(), { once: true });
+    started.resolve();
+    await cancelled.promise;
+  });
+  t.after(() => server.stop());
+  const { url, token } = await server.start();
+  const post = (key, signal) => fetch(url + "/desktop/camera", {
+    method: "POST", headers: { authorization: "Bearer " + key }, signal,
+  });
+  assert.equal((await post("invalid")).status, 401);
+  assert.equal(calls, 0);
+  assert.deepEqual(await (await post(token)).json(), { jpeg: "photo" });
+  const controller = new AbortController();
+  const pending = post(token, controller.signal);
+  await started.promise;
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  await cancelled.promise;
+});
+
 test("batch close reports confirmed tabs on veto and keeps forced session disposal separate", async (t) => {
   const released = [];
   const server = new BrowserBridgeServer({

@@ -1,5 +1,45 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
+// Windows still photos use Chromium's camera in the isolated preload world.
+// Own a separate video-only track so a shot never stops an active Live share.
+ipcRenderer.on("pudding:desktop:camera", async ({ ports: [port] }) => {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  let stream;
+  let cancelled = false;
+  const release = () => {
+    stream?.getTracks().forEach(track => track.stop());
+    video.srcObject = null;
+    port.close();
+  };
+  port.onmessage = () => {
+    cancelled = true;
+    release();
+  };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+    });
+    if (cancelled) return;
+    video.srcObject = stream;
+    await video.play();
+    if (cancelled) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d", { alpha: false }).drawImage(video, 0, 0);
+    const jpeg = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+    port.postMessage(jpeg ? { jpeg } : { error: "camera_failed" });
+  } catch (err) {
+    const error = err.name === "NotAllowedError" ? "camera_permission_denied"
+      : ["NotFoundError", "NotReadableError"].includes(err.name) ? "camera_unavailable" : "camera_failed";
+    if (!cancelled) port.postMessage({ error });
+  } finally {
+    release();
+  }
+});
+
 contextBridge.exposeInMainWorld("puddingElectronWidget", {
   operate: (webContentsID, input) => ipcRenderer.invoke("pudding:widget:operate", webContentsID, input),
   capture: (webContentsID) => ipcRenderer.invoke("pudding:widget:capture", webContentsID),

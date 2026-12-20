@@ -45,6 +45,7 @@ export default {
   "settings.general.approvalDiagnosticsDesc": "Off by default. Shows command permission reuse and logs conversation IDs, approval sources, types, reason codes, outcomes and wait times locally. Turning this off clears in-memory counts and keeps existing logs.",
   "settings.general.liveAudioDiagnostics": "Save diagnostic recordings of Puddy calls",
   "settings.general.liveAudioDiagnosticsDesc": "Starting with the next call, save raw and processed mic audio, playback and audio sent to Live separately on this Mac. Recordings may include background sounds. The mic is not recorded while muted. Turn this off and delete files after troubleshooting.",
+  "settings.general.liveAudioDiagnosticsWindowsDesc": "Starting with the next call, save four tracks on this PC for diagnostics. These include the mic after echo and noise reduction, the input to voice detection, playback and audio sent to Live. Recordings may include background sounds. The mic is not recorded while muted. Turn this off and delete the files after troubleshooting.",
   "settings.general.openLiveDiagnostics": "Open recordings folder",
   "settings.general.display": "Conversation display",
   "settings.general.editor": "Editor",

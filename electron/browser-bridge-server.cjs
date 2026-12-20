@@ -3,8 +3,9 @@ const http = require("node:http");
 const { runBrowserOperation } = require('./browser-operation.cjs');
 
 class BrowserBridgeServer {
-  constructor(browserHost) {
+  constructor(browserHost, capturePhoto) {
     this.browserHost = browserHost;
+    this.capturePhoto = capturePhoto;
     this.server = null;
     this.startPromise = null;
     this.stopPromise = null;
@@ -122,6 +123,11 @@ class BrowserBridgeServer {
       }
       if (request.headers.authorization !== `Bearer ${this.token}`) {
         writeJSON(response, 401, { error: "unauthorized" });
+        return;
+      }
+      if (request.url === "/desktop/camera" && this.capturePhoto) {
+        const photo = await this.capturePhoto(controller.signal);
+        if (!controller.signal.aborted) writeJSON(response, 200, photo);
         return;
       }
       const body = await readJSON(request);

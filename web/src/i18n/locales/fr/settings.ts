@@ -45,6 +45,7 @@ export default {
   "settings.general.approvalDiagnosticsDesc": "Désactivé par défaut. Affiche la réutilisation des autorisations de commandes et consigne localement l’identifiant de conversation, la source, le type, les codes de motif, le résultat et le délai d’attente de chaque autorisation. La désactivation efface les compteurs en mémoire et conserve les journaux existants.",
   "settings.general.liveAudioDiagnostics": "Enregistrer les appels à des fins de diagnostic",
   "settings.general.liveAudioDiagnosticsDesc": "À partir du prochain appel, ce Mac conserve séparément le son brut et traité du micro, le son diffusé et l’audio envoyé à Live. Les bruits ambiants peuvent être enregistrés. Le micro coupé n’est pas enregistré. Après le diagnostic, désactivez cette option et supprimez les fichiers.",
+  "settings.general.liveAudioDiagnosticsWindowsDesc": "Dès le prochain appel, ce PC enregistre séparément le son du micro après réduction de l’écho et du bruit, le son avant détection de la voix, la lecture et l’audio envoyé à Live. Des bruits ambiants peuvent être inclus. Le micro coupé n’est pas enregistré. Après le diagnostic, désactivez cette option et supprimez les fichiers.",
   "settings.general.openLiveDiagnostics": "Ouvrir le dossier des enregistrements",
   "settings.general.display": "Affichage des conversations",
   "settings.general.editor": "Éditeur",

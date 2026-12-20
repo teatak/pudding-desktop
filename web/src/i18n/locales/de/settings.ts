@@ -45,6 +45,7 @@ export default {
   "settings.general.approvalDiagnosticsDesc": "Standardmäßig deaktiviert. Zeigt die Wiederverwendung von Befehlsfreigaben an und protokolliert lokal Unterhaltungs-ID, Quelle, Typ, Grundcodes, Ergebnis und Wartezeit der Freigabe. Beim Deaktivieren werden die Zähler im Arbeitsspeicher gelöscht. Bestehende Protokolle bleiben erhalten.",
   "settings.general.liveAudioDiagnostics": "Anrufe zur Diagnose aufzeichnen",
   "settings.general.liveAudioDiagnosticsDesc": "Ab dem nächsten Anruf speichert dieser Mac das unbearbeitete und verarbeitete Mikrofonsignal, die Wiedergabe und das an Live gesendete Audio getrennt. Umgebungsgeräusche können enthalten sein. Bei Stummschaltung wird das Mikrofon nicht aufgezeichnet. Nach der Diagnose die Option ausschalten und die Dateien löschen.",
+  "settings.general.liveAudioDiagnosticsWindowsDesc": "Ab dem nächsten Anruf speichert dieser PC das Mikrofonsignal nach Echo- und Rauschunterdrückung, das Signal vor der Spracherkennung, die Wiedergabe und das an Live gesendete Audio getrennt. Umgebungsgeräusche können enthalten sein. Bei Stummschaltung wird das Mikrofon nicht aufgezeichnet. Nach der Diagnose die Option ausschalten und die Dateien löschen.",
   "settings.general.openLiveDiagnostics": "Aufnahmeordner öffnen",
   "settings.general.display": "Unterhaltungsanzeige",
   "settings.general.editor": "Editor",

@@ -149,8 +149,10 @@ async function requestDesktopPermission(
 }
 
 function desktopPermissionSettingsURL(permission, platform = process.platform) {
-  if (platform === "win32" && permission === "microphone") {
-    return "ms-settings:privacy-microphone";
+  if (platform === "win32") {
+    if (permission === "microphone") return "ms-settings:privacy-microphone";
+    if (permission === "camera") return "ms-settings:privacy-webcam";
+    if (permission === "screenRecording") return "ms-settings:privacy-graphicscaptureprogrammatic";
   }
   if (platform !== "darwin") {
     return "";

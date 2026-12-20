@@ -232,7 +232,7 @@ test("Windows opens voice settings and advanced ASR controls without native Mac 
   }
 });
 
-test("Live recordings require an explicit choice on Mac and the folder stays accessible after disabling", async t => {
+for (const windows of [false, true]) test(`Live diagnostics on ${windows ? "Windows" : "Mac"} require opt-in and keep the folder accessible after disabling`, async t => {
   setLocale("zh-CN");
   const props = { view: "advanced", onDirtyChange() {} };
   const selector = "#pudding-live-audio-diagnostics";
@@ -244,11 +244,15 @@ test("Live recordings require an explicit choice on Mac and the folder stays acc
   const platform = Object.getOwnPropertyDescriptor(navigator, "platform");
   const bridge = Object.getOwnPropertyDescriptor(window, "puddingElectronDesktop");
   let opened = 0;
-  Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
+  const shell = document.documentElement.dataset.shell;
+  document.documentElement.dataset.shell = windows ? "electron-windows" : "electron-mac";
+  Object.defineProperty(navigator, "platform", { configurable: true, value: windows ? "Win32" : "MacIntel" });
   Object.defineProperty(window, "puddingElectronDesktop", { configurable: true, value: {
     openLiveDiagnostics: async () => { opened++; return true; },
   } });
   t.after(() => {
+    if (shell === undefined) delete document.documentElement.dataset.shell;
+    else document.documentElement.dataset.shell = shell;
     if (platform) Object.defineProperty(navigator, "platform", platform);
     else Reflect.deleteProperty(navigator, "platform");
     if (bridge) Object.defineProperty(window, "puddingElectronDesktop", bridge);
@@ -264,6 +268,8 @@ test("Live recordings require an explicit choice on Mac and the folder stays acc
     const ui = await mount(GeneralSettings, props, writes.at(-1));
     try {
       const toggle = ui.container.querySelector<HTMLButtonElement>(selector)!;
+      const desc = windows ? "settings.general.liveAudioDiagnosticsWindowsDesc" : "settings.general.liveAudioDiagnosticsDesc";
+      assert.ok(ui.container.textContent?.includes(translate(desc)));
       assert.equal(toggle.getAttribute("aria-checked"), String(!enabled));
       await act(async () => { toggle.click(); await tick(); });
       assert.equal(toggle.getAttribute("aria-checked"), String(enabled));

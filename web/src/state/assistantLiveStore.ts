@@ -125,7 +125,7 @@ export async function startAssistantCall(token: string, sessionID: string, optio
       return;
     }
     let remembered = false;
-    const webRTC = (!audio && liveProvider(options.model) === "openai" && supportsLiveRTC()) || undefined;
+    const webRTC = (liveProvider(options.model) === "openai" && supportsLiveRTC()) || undefined;
     await streamLive(token, { sessionID, ...options, voice, language, replaceOwner, webRTC }, controller.signal, state => {
       if (controller.signal.aborted) return;
       if (state.phase === "connecting") audio?.connect(token, state.id);

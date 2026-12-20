@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AssistantLiveVoice } from "./AssistantLiveVoice";
 import { Phone, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { cachedLiveModels, defaultLiveThinking, fetchLiveModels, liveModelName, liveModels, livePrivacy, liveProfiles, liveProvider, liveProviderNames, liveProviders, liveThinkingLabel, liveThinkingLevels, type CallOptions, type LiveModel, type LiveProvider, type VoiceGroup } from "@/api/assistantLive";
+import { cachedLiveModels, defaultLiveThinking, defaultLiveToolModel, fetchLiveModels, liveModelName, liveModels, livePrivacy, liveProfiles, liveProvider, liveProviderNames, liveProviders, liveThinkingLabel, liveThinkingLevels, type CallOptions, type LiveModel, type LiveProvider, type VoiceGroup } from "@/api/assistantLive";
 import type { AssistantAppearance } from "@/lib/assistantAppearance";
 import { appearanceVoice } from "@/lib/assistantLooks";
 import { APIError, getAudioBindings, getAudioRuntime } from "@/api/client";
@@ -124,7 +124,10 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
   // Redial and an in-progress choice survive a transient catalog omission.
   if (model && !models.includes(model)) models.unshift(model);
   const capabilities = catalog.data?.find(m => m.id === model) ?? draft.selectedModel;
-  const levels: readonly CallOptions["thinkingLevel"][] = capabilities?.thinkingLevels ??
+  const toolModels = profilesQuery.data?.openaiToolModels ?? [];
+  const toolModel = provider === "openai" ? draft.toolModel ?? defaultLiveToolModel : undefined;
+  const toolLevels = toolModels.find(m => m.id === toolModel)?.thinkingLevels;
+  const levels: readonly CallOptions["thinkingLevel"][] = toolLevels ?? capabilities?.thinkingLevels ??
     (previous?.model === model && previous.thinkingLevel === "" ? [] : liveThinkingLevels[provider]);
   const thinkingLevel = levels.includes(draft.thinkingLevel) ? draft.thinkingLevel : levels.length ? defaultLiveThinking[provider] : "";
   const thinkingLabel = t(liveThinkingLabel(model));
@@ -160,7 +163,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md" {...(direct ? {} : { "aria-describedby": undefined })}>
       <DialogHeader>
         <DialogTitle>{t(direct ? "live.call" : "live.settings")}</DialogTitle>
-        {direct && <DialogDescription>{selected && t(livePrivacy(provider))}</DialogDescription>}
+        {direct && <DialogDescription>{selected && t(livePrivacy(provider), toolModel ? { toolModel: liveModelName(toolModel) } : undefined)}</DialogDescription>}
       </DialogHeader>
       {error ? <p role="alert">{t(liveErrorKey(error instanceof APIError ? error.code : undefined))}</p> : pending || auto ? <Spinner /> : needsSetup ?
         <p className="text-sm">{t(!profiles.length ? "live.noProfile" : "composer.noModel")}</p> : <>
@@ -191,6 +194,14 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
             {catalog.isError && <p role="status" className="text-xs text-muted-foreground">{t(catalog.data ? "picker.modelsRefreshFailed" : "live.fallbackModels")}</p>}
             {capabilities?.video === false && <p className="text-xs text-muted-foreground">{t("live.audioOnly")}</p>}
           </div>}
+          {model && toolModel && toolModels.length > 0 && <div className="flex items-center justify-between gap-3 text-sm">
+            <span>{t("live.toolModel")}</span>
+            <Select value={toolModel} onValueChange={id => update({ toolModel: id })}>
+              <SelectTrigger className="max-w-56" aria-label={t("live.toolModel")}><SelectValue /></SelectTrigger>
+              <AppSelectContent>{toolModels.map(m =>
+                <AppSelectItem key={m.id} value={m.id}>{liveModelName(m.id)}</AppSelectItem>)}</AppSelectContent>
+            </Select>
+          </div>}
           {model && levels.length > 0 && <div className="flex items-center justify-between gap-3 text-sm">
             <span>{thinkingLabel}</span>
             <Select value={thinkingLevel} onValueChange={level => update({ thinkingLevel: level as CallOptions["thinkingLevel"] })}>
@@ -211,7 +222,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
           !pending && needsSetup ? <Button onClick={() => { setAuto(false); openSettings("model"); }}>{t("live.configure")}</Button> :
           <Button disabled={pending || needsSetup || !profileID || !model || unsupportedVoice || auto} onClick={() => {
             if (!profileID || !sessionID || !model || unsupportedVoice) return;
-            const options = { profileID, model, voice, thinkingLevel };
+            const options = { profileID, model, toolModel, voice, thinkingLevel };
             if (direct && !vad.data?.installed) setInstall({ options, replaceOwner });
             else if (direct) void startAssistantCall(token, sessionID, options, effectiveVoice, locale, replaceOwner);
             else {

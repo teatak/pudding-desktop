@@ -244,7 +244,9 @@ const browserCredentialVault = new BrowserCredentialVault({
   safeStorage,
 });
 const browserCredentials = new BrowserCredentialController({ vault: browserCredentialVault });
-const browserBridgeServer = new BrowserBridgeServer(browserHost);
+const browserBridgeServer = new BrowserBridgeServer(browserHost, process.platform === "win32"
+  ? signal => require("./desktop-camera.cjs").capturePhoto(getMediaWindow(), signal)
+  : undefined);
 const widgetMCPBridge = createWidgetMCPBridge({
   ipcMain, assertTrustedSender, home: puddingHomePath(),
   nativeConfig: () => ({ command: resolveDaemonBinary(), args: ["mcp", "--home", puddingHomePath()] }),
@@ -454,7 +456,9 @@ async function startDesktop(signal) {
     const webAuthn = require('./browser-webauthn.cjs').configureBrowserWebAuthn(app, runtimeProfile.appId);
     console.info('[electron] browser WebAuthn', webAuthn);
     configureManagedBrowserPermissions(session.fromPartition(managedBrowserPartition), browserHost.permissions);
-    if (process.platform === "darwin") require("./live-screen.cjs").configureLiveScreen(session.defaultSession, () => mainWindow);
+    if (process.platform === "darwin" || process.platform === "win32") {
+      require("./live-screen.cjs").configureLiveScreen(session.defaultSession, getMediaWindow);
+    }
     sessionsConfigured = true;
   }
   // Wait for both starters even if one fails, before tearing down their resources.
@@ -1213,6 +1217,11 @@ async function openLogsDirectory() {
 
 function getMainWindow() {
   return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+}
+
+function getMediaWindow() {
+  const window = getMainWindow();
+  return window && !window.webContents.isDestroyed() && isTrustedRendererURL(window.webContents.getURL()) ? window : null;
 }
 
 function showMainWindow(window) {

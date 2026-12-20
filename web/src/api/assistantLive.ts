@@ -5,6 +5,7 @@ import { fetchAPI, request } from "./client";
 
 // Available offline on the first run. Model discovery is scoped to one profile.
 export const liveModels = { "gemini-live-1": "Gemini Live 1", "gemini-4-live": "Gemini 4 Live", "gpt-live-1.2": "GPT-Live 1.2" } as const;
+export const defaultLiveToolModel = "gpt-6-luna";
 export const liveProviders = ["google", "openai"] as const;
 export type LiveProvider = typeof liveProviders[number];
 export const liveProviderNames = { google: "Gemini", openai: "OpenAI" };
@@ -12,8 +13,8 @@ export function liveProvider(model: string): LiveProvider {
   return model.startsWith("gpt-live-") ? "openai" : "google";
 }
 export function liveModelName(id: string) {
-  return id.startsWith("gpt-live-") ? id.replace("gpt-live-", "GPT-Live ")
-    : id.split("-").map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+  if (id.startsWith("gpt-live-")) return id.replace("gpt-live-", "GPT-Live ");
+  return id.split("-").map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ").replace(/^Gpt /, "GPT-");
 }
 export function livePrivacy(provider: LiveProvider) {
   return provider === "openai" ? "live.privacyOpenAI" : "live.privacy";
@@ -40,10 +41,12 @@ export const callOptions = z.union([
   }),
   callProfile.extend({
     model: openAIModel,
+    toolModel: z.string().min(1).default(defaultLiveToolModel),
     delegationEffort: z.enum(liveThinkingLevels.openai).default(defaultLiveThinking.openai),
   }),
 ]).transform(o => ({
   profileID: o.profileID, voice: o.voice, model: o.model,
+  ...("toolModel" in o && { toolModel: o.toolModel }),
   thinkingLevel: "delegationEffort" in o ? o.delegationEffort : o.thinkingLevel,
 }));
 export type CallOptions = z.infer<typeof callOptions>;
@@ -80,7 +83,7 @@ export type LiveState = Omit<z.infer<typeof liveState>, "newCaptures"> & { captu
 const voiceGroup = z.object({ id: z.string(), names: z.array(z.string()) });
 export type VoiceGroup = z.infer<typeof voiceGroup>;
 
-type VoicePreviewOptions = Omit<CallOptions, "thinkingLevel"> & { language: string };
+type VoicePreviewOptions = Pick<CallOptions, "profileID" | "model" | "voice"> & { language: string };
 
 export function voicePreviewKey({ profileID, model, voice, language }: VoicePreviewOptions) {
   return JSON.stringify([profileID, model, voice, language]);
@@ -121,6 +124,10 @@ export function liveProfiles(token: string) {
   return request(token, "/assistant/live", z.object({
     voices: z.array(voiceGroup),
     openaiVoices: z.array(voiceGroup).default([]),
+    openaiToolModels: z.array(z.object({
+      id: z.string().min(1),
+      thinkingLevels: z.array(z.enum(liveThinkingLevels.openai)).min(1),
+    })).default([]),
     profiles: z.array(z.object({ id: z.string(), name: z.string(), provider: z.enum(liveProviders).default("google") })),
   }));
 }

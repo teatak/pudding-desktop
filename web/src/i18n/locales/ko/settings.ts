@@ -45,6 +45,7 @@ export default {
   "settings.general.approvalDiagnosticsDesc": "기본값은 꺼짐입니다. 명령 권한 재사용 현황을 표시하고 대화 ID, 승인 요청 출처, 유형, 사유 코드, 결과 및 대기 시간을 로컬에 기록합니다. 끄면 메모리의 집계는 지워지지만 기존 로그는 유지됩니다.",
   "settings.general.liveAudioDiagnostics": "통화 진단용 녹음 저장",
   "settings.general.liveAudioDiagnosticsDesc": "다음 통화부터 마이크 원음, 처리된 음성, 재생음과 Live에 보낸 오디오를 이 Mac에 각각 저장합니다. 주변 소리가 포함될 수 있습니다. 음소거 중에는 마이크 소리를 녹음하지 않습니다. 문제 확인 후 설정을 끄고 녹음 파일을 삭제하세요.",
+  "settings.general.liveAudioDiagnosticsWindowsDesc": "다음 통화부터 에코와 소음을 줄인 마이크 음성, 음성 감지 직전의 오디오, 재생음과 Live에 보낸 오디오를 이 PC에 각각 저장합니다. 주변 소리가 포함될 수 있습니다. 음소거 중에는 마이크 소리를 녹음하지 않습니다. 문제 확인 후 설정을 끄고 녹음 파일을 삭제하세요.",
   "settings.general.openLiveDiagnostics": "녹음 폴더 열기",
   "settings.general.display": "대화 표시",
   "settings.general.editor": "편집기",

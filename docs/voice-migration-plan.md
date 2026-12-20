@@ -1,6 +1,6 @@
 # Voice Input Architecture
 
-> macOS 和 Windows 桌面端已接入普通会话的语音转写、原音消息，以及小布的 Gemini Live 和 GPT-Live 语音通话。Windows 的验证范围和后续安排见 [小布 Live 的 Windows 接入计划](windows-live-plan.md)。
+> macOS 和 Windows 桌面端已接入普通会话的语音转写、原音消息，以及小布的 Gemini Live 和 GPT-Live 语音通话、摄像头和屏幕共享。Windows 的验证范围和后续安排见 [小布 Live 的 Windows 接入计划](windows-live-plan.md)。
 
 ## 普通语音输入
 
@@ -30,10 +30,11 @@ mic capture -> WebRTC AEC/NS -> VAD -> ASR -> engine.Submit
 
 - 通话设置按服务商配置单独缓存兼容的 Live 模型。打开时先显示上次的列表，缓存到期后在后台更新，也可以点语音模型旁的刷新按钮。首次获取失败时仍可选择内置的 `gemini-live-1`、`gemini-4-live` 或 `gpt-live-1.2`。刷新不会替换当前选择，也不会修改普通聊天的模型列表。
 - Gemini 可按性别和使用场景筛选 [AI Studio 常用分类](https://aistudio.google.com/live?model=gemini-4-live) 的声音。可选声音和思考强度取决于[模型能力](https://aistudio.google.com/docs/live-api/capabilities#model-comparison)。支持调节时默认用「中」，不支持时隐藏思考选项。
-- GPT-Live 可按性别和音色母语筛选[声音](https://developers.openai.com/api/docs/guides/live-conversations#voice-options)。通过 [Responses 委托](https://developers.openai.com/api/docs/guides/live-delegation?delegation-mode=responses)，OpenAI 在同一通话中按需调用 `gpt-6-luna` 选择工具和处理返回结果。「工具思考强度」仅调节 Luna，支持「关闭、低、中、高、极高」，默认用「中」。选「关闭」仍可调用工具。Pudding 检查权限并执行工具，复杂任务交给小布当前的文字模型。
+- GPT-Live 可按性别和音色母语筛选[声音](https://developers.openai.com/api/docs/guides/live-conversations#voice-options)。「工具模型」默认用 GPT-6 Luna，也可以单独切换。OpenAI 通过 [Responses 委托](https://developers.openai.com/api/docs/guides/live-delegation?delegation-mode=responses)让所选模型选择工具、处理返回结果。列表由 Pudding 内置，实际可用性取决于 OpenAI 账号。Pudding 检查权限并执行工具，复杂任务交给小布当前的文字模型。
+- 「工具思考强度」只影响工具模型，默认用「中」。支持「关闭」的模型关闭思考后仍可调用工具。若切换到要求思考的模型，原来选的「关闭」会改为「中」。
 - 同时配置两个服务商后，可以在形象编辑器里分别选声和试听。收藏、恢复形象时一并保留各自的声音。没有设置 OpenAI 音色的旧形象默认使用与原音色性别相符的 Tanyang 或 Bailin。
 - 通话默认跟随形象。旧形象没有绑定声音时，按推荐形象匹配，无法匹配则用默认小布的声音。通话设置里手动指定的音色优先，通话时显示随音量变化的声球。改回「跟随形象」即可恢复小布形象和配音。
-- 试听只生成固定的问候语，Gemini 试听使用模型支持的最快模式，OpenAI 试听不调用 Luna。音频按服务商配置、模型、声音和语言缓存在本机。通话、首次试听、Luna 和文字模型处理任务可能分别产生 API 费用。
+- 试听只生成固定的问候语，Gemini 试听使用模型支持的最快模式，OpenAI 试听不调用工具模型。音频按服务商配置、模型、声音和语言缓存在本机。通话、首次试听、工具模型和文字模型处理任务可能分别产生 API 费用。
 - 通话独占麦克风，复用 PortAudio 和 WebRTC 回声消除、降噪。设备上缺少 Silero VAD 时，拨号会提示下载该模型，无需安装语音转写模型。试听声音不使用麦克风。
 - 支持视频的模型接通后可点「摄像头」或「共享屏幕」，在窗口和显示器中选择。一次只共享一路画面，不采集系统声音。预览居中放在通话按钮上方。收起通话后仍在共享，可在通话条停止。静音只关麦克风，挂断或断线会停止共享，重连后需手动开启。
 - [Gemini Live](https://ai.google.dev/gemini-api/docs/live-guide#send-video) 通过现有语音连接每秒最多发送一张 JPEG。[GPT-Live](https://developers.openai.com/api/docs/guides/voice-webrtc#share-video) 接通时协商 WebRTC 音频和单向 H.264 视频，只有开始共享才启用视频源。麦克风采集、回声消除、扬声器播放、工具授权和 API 密钥由 Core 管理。无法建立 WebRTC 时回退到原来的纯语音连接。

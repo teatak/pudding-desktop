@@ -240,7 +240,12 @@ export function AssistantLivePanel({ token, appearance, previewRef }: CallProps 
       {state.audioDiagnostics === "recording" && <span className="flex items-center gap-1.5 text-destructive">
         <span className="size-2 rounded-full bg-current" />{t("live.diagnosticRecording")}
       </span>}
-      <AppTooltip content={[liveModelName(options.model), options.thinkingLevel && `${t(liveThinkingLabel(options.model))} ${t(liveThinkingKey(options.thinkingLevel))}`, call.voice, options.profileID, t(livePrivacy(liveProvider(options.model)))].filter(Boolean).join(" · ")}>
+      <AppTooltip content={[
+        liveModelName(options.model),
+        options.thinkingLevel && `${t(liveThinkingLabel(options.model))} ${t(liveThinkingKey(options.thinkingLevel))}`,
+        call.voice, options.profileID,
+        t(livePrivacy(liveProvider(options.model)), options.toolModel ? { toolModel: liveModelName(options.toolModel) } : undefined),
+      ].filter(Boolean).join(" · ")}>
         <button aria-label={t("live.settings")}><Info className="size-3.5" /></button>
       </AppTooltip>
     </div>

@@ -27,6 +27,7 @@ import { type LocalePreference, useI18n } from "@/i18n";
 import { localeNames, supportedLocales } from "@/i18n/locales";
 import { DEFAULT_GIT_COMMIT_LANGUAGE, SETTINGS_KEYS, settingsWithDefaults } from "@/lib/appSettings";
 import { useCanCall } from "@/lib/clientCapabilities";
+import { isWindowsShell } from "@/state/shell";
 import {
   desktopBridge,
   type DesktopUpdateState,
@@ -619,7 +620,7 @@ export function GeneralSettings({
             animate={settingsTransitionsReady}
             checked={liveAudioDiagnostics}
             description={<>
-              {t("settings.general.liveAudioDiagnosticsDesc")}{" "}
+              {t(isWindowsShell() ? "settings.general.liveAudioDiagnosticsWindowsDesc" : "settings.general.liveAudioDiagnosticsDesc")}{" "}
               <button type="button" className="text-foreground underline underline-offset-2 hover:text-primary"
                 onClick={async () => {
                   const opened = await desktopBridge()?.openLiveDiagnostics?.().catch(() => false);

@@ -45,6 +45,7 @@ export default {
   "settings.general.approvalDiagnosticsDesc": "Desactivado de forma predeterminada. Muestra cómo se reutilizan los permisos de comandos y registra localmente el ID de conversación, el origen, el tipo, los códigos de motivo, el resultado y el tiempo de espera de cada aprobación. Al desactivarlo se borran los recuentos en memoria y se conservan los registros existentes.",
   "settings.general.liveAudioDiagnostics": "Guardar grabaciones de llamadas para diagnóstico",
   "settings.general.liveAudioDiagnosticsDesc": "Desde la próxima llamada se guardan por separado en este Mac el audio original y procesado del micrófono, la reproducción y el audio enviado a Live. Pueden incluir sonidos ambientales. El micrófono silenciado no se graba. Desactiva la opción y elimina los archivos tras el diagnóstico.",
+  "settings.general.liveAudioDiagnosticsWindowsDesc": "Desde la próxima llamada se guardan por separado en este PC el sonido del micrófono tras reducir el eco y el ruido, el audio previo a la detección de voz, la reproducción y el audio enviado a Live. Pueden incluir sonidos ambientales. El micrófono silenciado no se graba. Desactiva la opción y elimina los archivos tras el diagnóstico.",
   "settings.general.openLiveDiagnostics": "Abrir carpeta de grabaciones",
   "settings.general.display": "Visualización de conversaciones",
   "settings.general.editor": "Editor",
