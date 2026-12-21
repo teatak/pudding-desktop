@@ -1784,8 +1784,9 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
     position: absolute;
     top: var(--pudding-browser-surface-top, 0);
     left: var(--pudding-browser-surface-left, 0);
-    width: var(--pudding-browser-surface-width, 100%);
-    height: var(--pudding-browser-surface-height, 100%);
+    /* Keep the guest viewport stable while the host moves into the smaller preview. */
+    width: var(--pudding-browser-surface-width, var(--browser-runtime-width));
+    height: var(--pudding-browser-surface-height, var(--browser-runtime-height));
 }
 
 .pudding-browser-runtime-host[data-anchored="true"][data-interactive="false"] .pudding-browser-runtime-surface {
