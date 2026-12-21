@@ -142,7 +142,8 @@ db=sqlite3.connect(sys.argv[1]);db.execute("UPDATE sessions SET loaded_plugin_id
           if (!sampling) return;
           const host = document.querySelector(${q(conversation)});
           const column = host?.querySelector('[data-transcript-viewport] > .pudding-chat-column');
-          if (column) {
+          // Studio retains the previous chat in a hidden layer until navigation.
+          if (column && !host.closest('[hidden]')) {
             const rect = column.getBoundingClientRect();
             rows.push({time:performance.now()-start, mode:host.dataset.activityRail || null,
               centerDrift:rect.left+rect.width/2-host.getBoundingClientRect().left-(host.clientWidth-parseFloat(getComputedStyle(host).getPropertyValue('--pudding-activity-rail-reserve')))/2,
@@ -163,6 +164,7 @@ db=sqlite3.connect(sys.argv[1]);db.execute("UPDATE sessions SET loaded_plugin_id
       console.info('[workspace-collapse] navigation', JSON.stringify({source,width,frames:samples.length,
         modes:[...new Set(samples.map(row => row.mode))], centerDrift:Math.max(...samples.map(row => Math.abs(row.centerDrift)))}));
       assert.ok(samples.length > 5, 'captures navigation paint frames');
+      assert.ok(samples.every(row => row.width > 0), `${source}/${width}: destination has a reading column from its first paint`);
       assert.ok(samples.every(row => row.mode === mode && Math.abs(row.centerDrift) < 1), `${source}/${width}: destination keeps text centered from its first paint`);
       for (const key of ['left', 'width']) {
         const positions = samples.map(row => row[key]);
