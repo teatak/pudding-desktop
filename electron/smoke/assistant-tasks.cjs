@@ -137,6 +137,10 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
     await verifyPreview();
     await screenshot('assistant-task-summary-rail');
     await click('.pudding-workspace-focus-control button[aria-expanded]');
+    const finishedToggle = '[data-workspace-overview] [data-finished-tasks][aria-expanded="false"]';
+    await waitFor(() => js(`!!document.querySelector('${finishedToggle}')`), 'completed assignments start collapsed');
+    assert.equal(await js("!!document.querySelector('[data-workspace-overview] [data-assistant-task-summary]')"), false);
+    await click(finishedToggle);
     await waitFor(() => js("!!document.querySelector('[data-workspace-overview] [data-assistant-task-summary]')"), 'completed summary in overview');
     await waitFor(() => js("!document.querySelector('.pudding-workspace-stage[data-transition=opening], .pudding-workspace-stage[data-transition=closing]') && !document.querySelector('[data-assistant-page] [data-assistant-task]')"), 'overview summary layout settles');
     await verifyPreview();
@@ -242,6 +246,8 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
     await click('.pudding-workspace-focus-control button[aria-expanded]');
     await waitFor(async () => matches(await readCards('[data-overview-assistant-tasks]'), 'running'), 'both running assignments in overview');
     for (const title of parallelTasks) releases.get(title)();
+    await waitFor(() => js(`!!document.querySelector('${finishedToggle}') && !document.querySelector('[data-overview-assistant-tasks] [data-task-status="running"]')`), 'both assignments move into the finished group');
+    await click(finishedToggle);
     await waitFor(async () => matches(await readCards('[data-overview-assistant-tasks]'), 'completed'), 'each card shows its own result');
     check('parallel work conversations have distinct running cards, destinations and result previews');
   } finally { provider.closeAllConnections(); await new Promise(resolve => provider.close(resolve)); }

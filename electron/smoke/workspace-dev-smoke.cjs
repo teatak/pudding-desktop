@@ -12,6 +12,9 @@ const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, webContents, dialog } = require("electron");
 const notificationRecorder = ['question-notifications', 'background-notifications', 'assistant-activity'].includes(process.env.PUDDING_SMOKE_SCENARIO)
   ? require('./question-notifications.cjs').observe() : undefined;
+// Hidden windows qualify for background delivery. Keep fixture results out of
+// the user's notification center and Dock, including during test setup.
+if (!notificationRecorder) require('../background-notifications.cjs').deliverNotification = () => {};
 
 const repo = path.resolve(__dirname, "../..");
 const widgetScenario = require("./widget-scenarios.cjs")[process.env.PUDDING_SMOKE_SCENARIO];
@@ -732,11 +735,12 @@ async function verifyEmptyWorkspace(projectID) {
   await delay(300);
   await click('[data-workspace-tab-key="project"] .pudding-workspace-tab-close');
   await waitFor(() => js(`document.querySelector('[data-workspace-library]')?.getAttribute('aria-hidden') === 'false' && !document.querySelector('.pudding-workspace-tabs-scroll [data-workspace-tab-key]')`), "closing the last content tab retains overview");
-  assert.ok(await js(`(() => { const tab=document.querySelector('[data-workspace-tab-key="library"]');return tab && !tab.closest('.pudding-workspace-tabs-scroll') && !tab.querySelector('.pudding-workspace-tab-close') && document.querySelector('.pudding-workspace-topbar [data-workspace-tab-key]')===tab; })()`), "overview stays first, outside sorting, with no close button");
+  assert.ok(await js(`(() => { const tab=document.querySelector('[data-workspace-overview-tab]');return tab && !tab.querySelector('[aria-roledescription="sortable"], .pudding-workspace-tab-close') && document.querySelector('.pudding-workspace-topbar [data-workspace-tab-key]')===tab; })()`), "overview stays first, outside sorting, with no close button");
   assert.equal(await js(`document.querySelector('[data-workspace-add]').getAttribute('aria-label')`), '新建标签页', "plus remains available without content tabs");
   assert.equal(await js(`getComputedStyle(document.querySelector('[data-workspace-library]')).backgroundColor === getComputedStyle(document.querySelector('.pudding-workspace-pane')).backgroundColor`), true, "overview uses workspace background");
   await waitFor(() => js(`document.querySelector('[data-workspace-library]').getAttribute('aria-busy') === 'false'`), "empty overview loaded");
-  assert.ok(await js(`(() => { const page=document.querySelector('[data-workspace-library]'), header=page.querySelector('header').getBoundingClientRect(), area=page.getBoundingClientRect();const top=header.top-area.top+page.scrollTop;return top>=16 && top<=32 && page.querySelector('h1')?.textContent==='总览' && !page.querySelector('button[aria-label="新建标签页"]'); })()`), "overview has a compact heading and delegates browser creation to the tab bar");
+  const overviewTitle = await js("import('/src/i18n/index.ts').then(m => m.translate('workspace.overview.session'))");
+  assert.ok(await js(`(() => { const page=document.querySelector('[data-workspace-library]'), header=page.querySelector('header').getBoundingClientRect(), area=page.getBoundingClientRect();const top=header.top-area.top+page.scrollTop;return top>=16 && top<=32 && page.querySelector('h1')?.textContent.startsWith(${JSON.stringify(overviewTitle)}) && !page.querySelector('button[aria-label="新建标签页"]'); })()`), "overview has a compact heading and delegates browser creation to the tab bar");
   await screenshot("workspace-empty");
   await click('[data-workspace-add]');
   await waitFor(() => js(`document.querySelectorAll('[data-workspace-tab-key^="browser:"]').length === 1 && Boolean(document.querySelector('[data-workspace-tab-key^="browser:"][data-selected="true"]'))`), "plus creates and selects the first browser");
@@ -3013,6 +3017,14 @@ async function run() {
     assert.deepEqual(rendererErrors, [], 'project Markdown renderer errors');
     return;
   }
+  const resizeConversation = ["conversation-resize", "conversation-markdown-resize"].includes(process.env.PUDDING_SMOKE_SCENARIO);
+  if (resizeConversation || ["computer-preview", "overview"].includes(scenario)) {
+    // Mock turns still need a wire protocol and a context budget to estimate input.
+    await api("/providers", "POST", {
+      id:"mock", displayName:"Conversation mock", protocol:"openai-compatible",
+      baseURL:"http://127.0.0.1:1/v1", apiKey:"fixture", models:[{id:"mock", contextWindow:128000, limits:{maxOutputTokens:2048}}],
+    });
+  }
   const overviewChildIDs = [];
   if (process.env.PUDDING_SMOKE_SCENARIO === "overview") {
     for (let i = 0; i < 7; i++) {
@@ -3074,14 +3086,6 @@ db.commit();db.close()`, path.join(home,'data/pudding.db'), primary.id, text]);
   }
   if (process.env.PUDDING_SMOKE_SCENARIO === "conversation-restore") {
     await Promise.all([seedConversation(primary.id), seedConversation(secondary.id)]);
-  }
-  const resizeConversation = ["conversation-resize", "conversation-markdown-resize"].includes(process.env.PUDDING_SMOKE_SCENARIO);
-  if (resizeConversation || process.env.PUDDING_SMOKE_SCENARIO === "computer-preview") {
-    // Both scenarios stream long mock turns and require an explicit context budget.
-    await api("/providers", "POST", {
-      id:"mock", displayName:"Conversation mock", protocol:"openai-compatible",
-      baseURL:"http://127.0.0.1:1/v1", apiKey:"fixture", models:[{id:"mock", contextWindow:128000, limits:{maxOutputTokens:2048}}],
-    });
   }
   if (resizeConversation) {
     await seedConversation(primary.id);

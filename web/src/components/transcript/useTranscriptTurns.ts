@@ -181,7 +181,7 @@ export function refreshLatestTurns(queryClient: QueryClient, token: string, sess
   return refresh.promise;
 }
 
-function flattenTurnPages(pages: { turns: ConversationTurn[] }[] | undefined) {
+export function flattenTurnPages(pages: { turns: ConversationTurn[] }[] | undefined) {
   const out: ConversationTurn[] = [];
   const indexByID = new Map<string, number>();
   for (const page of pages?.slice().reverse() || []) {

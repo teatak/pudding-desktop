@@ -52,7 +52,6 @@ type ChatPaneProps = {
   reserveTopLeftInset?: boolean;
   reserveWorkspaceControl?: boolean;
   workspaceClosingWidth?: number;
-  workspaceOpening?: boolean;
   // primary = 主 pane(承担会话自动跳转、rail 触发器让位);
   // split = 分屏 pane(会话失效时自动收屏,header 带关闭钮)
   role: ChatPaneRole;
@@ -71,7 +70,6 @@ export function ChatPane({
   reserveTopLeftInset = true,
   reserveWorkspaceControl = false,
   workspaceClosingWidth,
-  workspaceOpening,
   role,
 }: ChatPaneProps) {
   const capabilities = useClientCapabilities();
@@ -283,7 +281,6 @@ export function ChatPane({
             live={liveOpen ? { previewHost: selectedSession.id === liveSessionID ? livePreviewHost : null } : undefined}
             renderEmptyState={assistantMode ? renderAssistantEmptyState : undefined}
             workspaceClosingWidth={workspaceClosingWidth}
-            workspaceOpening={workspaceOpening}
             searchFocusSignal={find.focusSignal}
             searchOpen={find.isOpen}
             searchSlot={role}

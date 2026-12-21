@@ -1,12 +1,14 @@
 import { useRevealSessionWorkspace } from "@/hooks/useSessionWorkspacePresentation";
 import type { ScheduledTaskView } from "@/api/client";
 import { Clock3 } from "@/components/icons";
+import { AppTooltip } from "@/components/AppTooltip";
+import { activityRowClass } from "@/components/ActivityGroup";
 import { ShellActionButton } from "@/components/ShellActionButton";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { useI18n } from "@/i18n";
-import { scheduleLabel, scheduledTaskStatus, taskDate } from "@/lib/scheduledTasks";
+import { scheduleLabel, scheduledTaskStatus, taskDate, taskShortDate } from "@/lib/scheduledTasks";
 import { cn } from "@/lib/utils";
 import { useScheduledTaskActions } from "@/hooks/useScheduledTaskActions";
 import { openWorkspaceTab, scheduledTaskWorkspaceTabKey } from "@/state/workspaceStore";
@@ -45,21 +47,9 @@ export function ScheduledTaskActivityRow({
     ? "bg-amber-500/10 text-amber-600 dark:bg-amber-400/15 dark:text-amber-400"
     : "bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400";
   const icon = (
-    <span
-      className={cn(
-        "flex shrink-0 items-center justify-center",
-        presentation === "overview"
-          ? "size-7 rounded-md bg-muted/60 dark:bg-muted/40"
-          : cn("size-6 rounded-md", taskThemeClass),
-      )}
-    >
-      <Clock3
-        aria-hidden="true"
-        className={cn(
-          "size-4!",
-          presentation === "rail" ? "text-current" : statusClass,
-        )}
-      />
+    <span className={cn("grid shrink-0 place-items-center rounded-md", taskThemeClass,
+      presentation === "overview" ? "size-7" : "size-6")}>
+      <Clock3 aria-hidden className="size-4!" />
     </span>
   );
   const detailsButton = (
@@ -74,47 +64,41 @@ export function ScheduledTaskActivityRow({
   );
 
   if (presentation === "overview") {
+    const next = status === "enabled" && task.nextAt
+      ? t("schedule.next") + " · " + taskShortDate(task.nextAt, locale, t, task.schedule.timezone, true)
+      : statusLabel;
     return (
-      <button
-        type="button"
-        aria-label={`${t("schedule.title")}: ${task.name} · ${statusLabel}`}
-        data-scheduled-task-id={task.id}
-        onClick={openDetails}
-        className="group flex h-auto min-h-14 w-full flex-1 items-center gap-2.5 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5 text-left cursor-default transition-colors hover:border-border/80 hover:bg-(--interactive-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {icon}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium text-[13px] leading-tight">{task.name}</span>
-          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground truncate mt-0.5 leading-tight">
-            <span className="min-w-0 truncate">{schedule}</span>
-            {hasIssue ? (
-              <span className={cn("shrink-0 font-medium", statusClass)}>· {statusLabel}</span>
-            ) : task.enabled && task.nextAt ? (
-              <span className="truncate text-muted-foreground/80">· {timing}</span>
-            ) : null}
+      <AppTooltip content={[task.name, schedule, timing].join(" · ")}>
+        <button
+          type="button"
+          aria-label={`${t("schedule.title")}: ${task.name} · ${next}`}
+          data-scheduled-task-id={task.id}
+          onClick={openDetails}
+          className="flex min-h-13 w-full min-w-0 cursor-default items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {icon}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] leading-tight font-medium">{task.name}</span>
+            <span className={cn("mt-0.5 block truncate text-xs tabular-nums", statusClass)}>{next}</span>
           </span>
-        </span>
-      </button>
+        </button>
+      </AppTooltip>
     );
   }
 
   const row = (
     <ShellActionButton
       aria-label={`${t("schedule.title")}: ${task.name} · ${statusLabel}`}
-      className="no-drag-region mx-1.5 h-auto min-h-11 w-auto cursor-default self-stretch justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left"
+      className={activityRowClass}
+      title={showDetailsOnHover ? undefined : task.name + " · " + schedule}
       data-scheduled-task-id={task.id}
       size="sm"
       onClick={openDetails}
     >
       {icon}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium leading-tight text-xs">{task.name}</span>
-        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground truncate mt-0.5 leading-tight">
-          <span className="min-w-0 truncate">{schedule}</span>
-          {hasIssue ? (
-            <span className={cn("shrink-0 font-medium", statusClass)}>· {statusLabel}</span>
-          ) : null}
-        </span>
+      <span className="min-w-0 flex-1 truncate">{task.name}</span>
+      <span className={cn("max-w-[45%] truncate text-[11px] font-normal tabular-nums", hasIssue ? statusClass : "text-muted-foreground")}>
+        {hasIssue || !task.enabled ? statusLabel : schedule}
       </span>
     </ShellActionButton>
   );

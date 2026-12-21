@@ -298,9 +298,9 @@ for (const p of platforms) {
         onAddClick: noop, onCancel: noop, onModelPickerClose: noop, onReasoningChange: noop, onUIContextEnabledChange: noop }),
     ));
     try {
-      const search = ui.container.querySelector('[data-library-browser] input')!;
+      const search = ui.container.querySelector('[data-overview-search]')!;
       assert.equal(search.getAttribute("aria-keyshortcuts"), p.aria + "+K");
-      assert.equal(ui.container.querySelector('[data-library-browser] kbd')?.textContent?.trim(), p.label + "K");
+      assert.equal(ui.container.querySelector('[data-workspace-overview] kbd')?.textContent?.trim(), p.label + "K");
       const event = new dom.window.KeyboardEvent("keydown", { key: "k", bubbles: true, cancelable: true, ...p.modifier });
       await act(async () => { window.dispatchEvent(event); });
       assert.equal(event.defaultPrevented, true); assert.equal(document.activeElement, search);

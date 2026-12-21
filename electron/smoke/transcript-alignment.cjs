@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {app, BrowserWindow} = require('electron');
+require('./background-shell.cjs')();
 const repo = path.resolve(__dirname, '../..');
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'pudding-transcript-alignment-'));
 app.setPath('userData', path.join(output, 'user-data'));
@@ -41,7 +42,7 @@ function Fixture(){
     h('div',{className:'pudding-transcript-viewport h-full overflow-x-hidden overflow-y-auto overscroll-none [contain:strict] [overflow-anchor:none]','data-transcript-viewport':''},
      h(ChatColumn,null,h('div',{style:{height:long?1400:120,paddingTop:24}},h('p',null,'正文与输入框应保持同一列。'),h('p',null,'Conversation text and composer alignment.')))),
     h('div',{id:'dock',className:'absolute inset-x-0',style:{bottom:148}},h(ChatColumn,null,'↓'))),
-   rail&&h(ConversationActivity,{sessionID:'layout',token:'fixture',children:[],scheduledTasks:[],presentation:rail,exiting:false,
+   rail&&h(ConversationActivity,{sessionID:'layout',token:'fixture',children:[],scheduledTasks:[],presentation:rail,hasCards:true,outputs:[],
     artifacts:[{kind:'browser',resourceID:'layout-tab',sessionID:'layout',createdAt:'2026-01-01T00:00:00Z',title:'产物 / Artifact',url:'about:blank'}]}),
    h('div',{id:'composer',className:'pointer-events-none absolute inset-x-0 bottom-0'},
     h('form',{className:'relative pb-4'},h(ChatColumn,null,h('div',{className:'pudding-composer-shell rounded-[18px] border bg-background p-3',style:{height:124}},'消息 / Message'))))));

@@ -121,6 +121,7 @@ export function taskShortDate(
   locale: string,
   t: (key: string) => string,
   timezone?: string,
+  relativeTomorrow = false,
 ) {
   const date = new Date(value);
   const now = new Date();
@@ -130,9 +131,16 @@ export function taskShortDate(
     day: "2-digit",
     timeZone: timezone,
   });
+  // Compare calendar dates in the task's time zone, including 23/25-hour days.
+  const calendarDay = (value: Date) => {
+    const parts = Object.fromEntries(calendar.formatToParts(value).map(({ type, value }) => [type, Number(value)]));
+    return Date.UTC(parts.year, parts.month - 1, parts.day);
+  };
+  const offset = calendarDay(date) - calendarDay(now);
   const day =
-    calendar.format(date) === calendar.format(now)
+    offset === 0
       ? t("schedule.today")
+      : relativeTomorrow && offset === 86_400_000 ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(1, "day")
       : new Intl.DateTimeFormat(locale, {
           ...(calendar.formatToParts(date).find((p) => p.type === "year")
             ?.value !==

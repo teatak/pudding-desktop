@@ -8,21 +8,24 @@ import { APIError, getProjectEntry, getSessionOutputImage, listProjectBrowserRoo
 import { queryKeys } from "@/api/queryKeys";
 import { useOpenBrowserTab } from "@/browser/useOpenBrowserTab";
 import { useI18n } from "@/i18n";
-import { desktopBridge, openExternalURL } from "@/lib/desktopBridge";
+import { desktopBridge, openExternalURL, revealDesktopPath } from "@/lib/desktopBridge";
+import { fileManagerLabels } from "@/lib/fileManager";
 import { localFileBrowserURL, resolveMarkdownLink } from "@/lib/markdownLinks";
 import { requestProjectFileReveal } from "@/state/projectRevealStore";
 import { openFilePreview, openImageFilePreview } from "@/state/filePreviewStore";
 import { projectBrowserError } from "./projectErrors";
 import { resolveProjectMarkdownLink } from "./projectMarkdownLinks";
+import { projectAbsolutePath } from "./projectPaths";
 import { isProjectImagePath, isProjectPDFPath } from "./projectPreviewKinds";
 import type { ProjectSelection } from "./types";
 
-export function useMarkdownLink({ current, roots, sessionID, token, previewSessionImages = false }: {
+export function useMarkdownLink({ current, roots, sessionID, token, previewSessionImages = false, revealInFileManager = false }: {
   current?: ProjectSelection;
   roots?: ProjectBrowserRoot[];
   sessionID?: string;
   token: string;
   previewSessionImages?: boolean;
+  revealInFileManager?: boolean;
 }) {
   const capabilities = useClientCapabilities();
   const { t } = useI18n();
@@ -159,6 +162,11 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
       }
       const root = effectiveRoots.find(item => item.id === target.selection.rootID)!;
       const entry = await getProjectEntry(token, sessionID, root.id, target.selection.path);
+      if (entry.type === "file" && revealInFileManager && capabilities.nativeActions && desktopBridge()?.revealPath) {
+        const revealed = await revealDesktopPath(projectAbsolutePath(root.path, entry.path));
+        if (!revealed) toast.error(fileManagerLabels(t).revealFailed);
+        return;
+      }
       if (entry.type === "file" && /\.html?$/i.test(entry.path)) {
         if (!browser.isPending) browser.mutate({
           targetSessionID: sessionID,
@@ -178,5 +186,5 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
     };
     void open().catch(error => toast.warning(projectBrowserError(error, t)));
     return true;
-  }, [capabilities.workspace, capabilities.nativeActions, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, roots, sessionID, t, token]);
+  }, [capabilities.workspace, capabilities.nativeActions, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, revealInFileManager, roots, sessionID, t, token]);
 }

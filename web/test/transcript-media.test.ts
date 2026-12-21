@@ -1680,6 +1680,168 @@ test("empty plans and other agents' tool inputs keep their normal presentation",
   }
 });
 
+test("recent outputs omit uploads, inspection copies, stale paths and undone edits, keeping the latest review", async () => {
+  const { conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
+  const file = (path: string, kind = "added") => ({ path, kind, rootPath: "/project", binary: /\.(pdf|xlsx)$/.test(path) });
+  const attachment = (id: string) => ({ ...image(id), type: "attachment", origin: "tool" });
+  const result = conversationOutputs([
+    { id: "first", fileChanges: [file("old.ts"), file("dropped.pdf"), file("previous.xlsx")], messages: [] },
+    { id: "last", fileChanges: [file("dropped.pdf", "deleted"), { ...file("current.xlsx", "renamed"), originalPath: "previous.xlsx" }, file("main.ts")],
+      messages: [
+        { role: "user", parts: [attachment("input")] },
+        { role: "assistant", parts: [{ type: "tool_use", id: "inspect", name: "builtin_browser_screenshot" }] },
+        { role: "tool", parts: [{ type: "tool_result", id: "inspect", attachments: [image("internal"), image("shared")] }, attachment("internal")] },
+        { role: "tool", parts: [{ type: "tool_result", name: "builtin_attachment_present", attachments: [image("result")] }, attachment("result")] },
+        { role: "assistant", parts: [{ type: "text", text: "[workbook](/project/current.xlsx) [report](/project/r%201.pdf) [web](https://example.org/w.pdf) `[example](a.txt)` ![shared](/sessions/media/attachments/shared.png)" }] },
+      ] },
+    { id: "undone", messages: [], fileChangeState: "undone", fileChanges: [file("ignored.txt"), file("ignored.ts")] },
+  ]);
+  assert.deepEqual(result.map(item => item.attachment?.name || item.path || item.turnID).sort(),
+    ["/project/current.xlsx", "/project/r 1.pdf", "last", "result.png", "shared.png"]);
+  assert.deepEqual(result.find(item => item.kind === "changes").changes.map(file => file.path), ["main.ts"]);
+});
+
+test("only successful Studio writes in the latest turn count as outputs, including live commits", async () => {
+  const { conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
+  const widget = { widget: { id: "widget" }, revisionHash: "v1" };
+  const result = (name: string, data: object, ok = true) => ({ type: "tool_result", name, ok, content: JSON.stringify(data) });
+  const turn = (id: string, ...parts: object[]) => ({ id, messages: [{ role: "tool", parts }] });
+  const first = turn("first", result("widget_commit", widget));
+  const last = turn("last",
+    result("widget_open", widget),
+    result("builtin_page_edit", { itemID: "lease" }),
+    result("builtin_page_create", { itemID: "failed", revisionID: "r1" }, false),
+    result("builtin_page_edit", { itemID: "document", revisionID: "r2" }),
+    result("builtin_sheet_create", { itemID: "sheet", revisionID: "r1" }),
+    result("builtin_sheet_edit", { itemID: "sheet", revisionID: "r2" }));
+  const ids = (items: { itemID: string }[]) => items.map(item => item.itemID);
+  assert.deepEqual(ids(conversationOutputs([first])), ["widget"]);
+  assert.deepEqual(ids(conversationOutputs([first, last])), ["document", "sheet"]);
+  const live = { type: "tool", name: "widget_commit", resultContent: JSON.stringify(widget), phase: "ok" };
+  assert.deepEqual(ids(conversationOutputs([first, last], "next", [{ ...live, phase: "running" }])), []);
+  assert.deepEqual(ids(conversationOutputs([first, last], "next", [live])), ["widget"]);
+});
+
+test("activity card uses cached turns, leaves plans in the transcript and opens the selected image, file and review", async context => {
+  const { ConversationActivityCard } = await server.ssrLoadModule("/src/components/ConversationActivityCard.tsx");
+  const { useConversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
+  const { useSessionWorkspaceArtifacts } = await server.ssrLoadModule("/src/hooks/useSessionWorkspaceArtifacts.ts");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
+  const { useProjectFileReveal, consumeProjectFileReveal } = await server.ssrLoadModule("/src/state/projectRevealStore.ts");
+  const { host, root } = createImagePreviewRoot(context);
+  const sessionID = "rail-media";
+  const client = new QueryClient();
+  const change = { id: "source", sessionID, turnID: "saved", path: "main.ts", rootPath: "/project", kind: "modified", additions: 42, deletions: 7 };
+  const attachment = { type: "attachment", name: "photo.png", id: "image", mime: "image/png", url: "/sessions/rail-media/attachments/image" };
+  const saved = { id: "saved", sessionID, status: "completed", updatedAt: "2026-10-01T10:00:00Z",
+    messages: [
+      { role: "assistant", parts: [attachment, { type: "text", text: "[Slides](/project/demo.pptx)" }] },
+      { role: "tool", parts: [{ type: "tool_result", name: "builtin_page_create", ok: true, content: JSON.stringify({ itemID: "doc-item", revisionID: "r1" }) }] },
+    ],
+    fileChanges: [change, { ...change, id: "report", path: "report.pdf", binary: true }] };
+  client.setQueryData(queryKeys.turns(sessionID), { pageParams: [undefined], pages: [{ turns: [saved] }] });
+  const mount = { sessionID, createdBySessionID: sessionID, visible: true, createdAt: "2026-11-01T10:00:00Z", updatedAt: "2026-09-01T10:00:00Z" };
+  client.setQueryData(queryKeys.studioMounts(sessionID), { items: [
+    { ...mount, id: "doc", itemID: "doc-item", kind: "page", title: "notes", sourceSessionID: sessionID },
+    { ...mount, id: "mail", itemID: "mail", kind: "widget", title: "Mail board", sourceSessionID: "other" },
+    { ...mount, id: "clock", itemID: "clock", kind: "widget", title: "Clock" },
+    { ...mount, id: "old", itemID: "old", kind: "widget", title: "Reopened", sourceSessionID: sessionID },
+  ] });
+  client.setQueryData(queryKeys.browserTabs(sessionID), { tabs: [
+    { id: "tab", sessionID, title: "Docs", url: "https://example.org/", createdAt: mount.createdAt },
+  ] });
+  const revealedPaths: string[] = [];
+  mockImageDesktop(context, { revealPath: async (path: string) => { revealedPaths.push(path); return true; } });
+  const fetch = context.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input, "http://localhost");
+    if (url.pathname === "/sessions/rail-media/project/tree") {
+      return Response.json({ projectID: "project", roots: [{ id: "root", path: "/project", name: "project" }] });
+    }
+    assert.equal(url.pathname, "/sessions/rail-media/project/entry");
+    assert.equal(url.searchParams.get("path"), "demo.pptx");
+    return Response.json({ rootID: "root", path: "demo.pptx", type: "file" });
+  });
+  let preview: { id: string; url: string }, reveal: { serial: number; absolutePath: string; sessionID: string };
+  let review: { turnID: string; fileChanges: unknown[] };
+  function View() {
+    const outputs = useConversationOutputs("token", sessionID, true);
+    reveal = useProjectFileReveal(sessionID);
+    review = useFilePreviews(sessionID)[0];
+    return createElement(ConversationActivityCard, {
+      outputs, sessionID, token: "token", preview: true, onPreviewImage: (item: typeof preview) => { preview = item; },
+      artifacts: useSessionWorkspaceArtifacts(sessionID, "token"),
+    });
+  }
+  context.after(() => {
+    if (reveal) consumeProjectFileReveal(sessionID, reveal.serial);
+    useOverlayStore.getState().clearSession(sessionID);
+    clearFilePreviews();
+    discardWorkspaceSession(sessionID);
+    client.clear();
+  });
+  await act(async () => root.render(createElement(TestProviders, { client }, createElement(AppTooltipProvider, null, createElement(View)))));
+  const click = async (text: string) => {
+    const target = [...host.querySelectorAll("button")].find(button => button.textContent.includes(text));
+    assert.ok(target, text);
+    await act(async () => target.click());
+  };
+  const page = buttonWithLabel(host, translate("workspace.openArtifact", "en") + ": Docs");
+  assert.equal(page.closest("[hidden]"), null, "pages start expanded even alongside other outputs");
+  await click(translate("workspace.activity.pages", "en"));
+  assert.ok(page.closest("[hidden]"));
+  await click(translate("workspace.activity.pages", "en"));
+  assert.equal(page.closest("[hidden]"), null);
+  assert.ok(!host.textContent.includes("notes"), "reopening an older output does not promote it ahead of newer work");
+  await click(translate("session.showMore", "en").replace("{count}", "2"));
+  assert.ok(host.textContent.includes("notes"));
+  const header = [...host.querySelectorAll("button[aria-expanded]")].find(button =>
+    button.textContent.includes(translate("workspace.activity.recent", "en"))) as HTMLButtonElement;
+  const row = (title: string) => buttonWithLabel(host, translate("workspace.openArtifact", "en") + ": " + title);
+  await act(async () => header.click());
+  assert.equal(header.getAttribute("aria-expanded"), "false");
+  assert.ok(row("notes").closest("[hidden]"));
+  assert.equal(row("Mail board").closest("[hidden]"), null);
+  assert.equal(row("Clock").closest("[hidden]"), null);
+  assert.equal(row("Reopened").closest("[hidden]"), null);
+  await click(translate("workspace.activity.widgets", "en"));
+  assert.ok(row("Mail board").closest("[hidden]"));
+  assert.ok(row("Clock").closest("[hidden]"));
+  assert.ok(row("Reopened").closest("[hidden]"), "opening an old widget from this session belongs with opened widgets");
+  await act(async () => header.click());
+  await act(async () => useOverlayStore.getState().applyEvent({
+    kind: "turn.tool", sessionID, turnID: "live", callID: "plan", name: "builtin_plan_update", phase: "ok", ok: true,
+    content: JSON.stringify({ plan: [{ step: "Inspect", status: "completed" }, { step: "Build", status: "in_progress" }] }),
+  }));
+  const overlay = useOverlayStore.getState().assistants.live;
+  const plan = extractTurnPlan({ assistant: { kind: "live", overlay } });
+  assert.equal(plan.currentStep.step, "Build");
+  assert.equal(plan.completedCount, 1);
+  assert.ok(!host.textContent.includes(plan.currentStep.step));
+  assert.equal(host.querySelector('[role="progressbar"]'), null);
+  await act(async () => useOverlayStore.getState().clearSession(sessionID));
+  assert.equal(host.querySelector('[role="progressbar"]'), null);
+  assert.equal(fetch.mock.callCount(), 0, "reading the activity card must not refetch history or open local files");
+  const slides = host.querySelector('[role="link"]');
+  assert.ok(slides);
+  await act(async () => {
+    slides.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  assert.deepEqual(revealedPaths, ["/project/demo.pptx"]);
+  await click("photo.png");
+  assert.equal(preview.id, attachment.id);
+  assert.equal(new URL(preview.url).pathname, attachment.url);
+  await click("report.pdf");
+  assert.equal(reveal.absolutePath, "/project/report.pdf");
+  assert.equal(reveal.sessionID, sessionID);
+  const reviewLabel = translate("transcript.turnFilesReview", "en") + " · " + translate("transcript.turnFilesSummaryOne", "en").replace("{count}", "1");
+  const reviewButton = buttonWithLabel(host, reviewLabel);
+  assert.match(reviewButton.textContent, /\+42\s*−7/);
+  await act(async () => reviewButton.click());
+  assert.equal(review.turnID, "saved");
+  assert.deepEqual(review.fileChanges, [change]);
+});
+
 test("live plan survives a burst of tool updates and still reflects revised steps and progress", async () => {
   const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
   const sessionID = "plan-burst", turnID = "plan-burst-turn";

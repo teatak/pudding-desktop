@@ -15,6 +15,7 @@ const { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterC
 const server = await createTestViteServer();
 const { toast } = await server.ssrLoadModule("/src/lib/notifications.ts");
 const { CollaborationActivitySection } = await server.ssrLoadModule("/src/components/CollaborationActivitySection.tsx");
+const { ConversationActivityCard } = await server.ssrLoadModule("/src/components/ConversationActivityCard.tsx");
 const { useChildSessions } = await server.ssrLoadModule("/src/hooks/useChildSessions.ts");
 const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
 const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
@@ -50,6 +51,12 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) test(`${locale}: archive, discove
   };
   function View({ presentation = "overview" }: { presentation?: "overview" | "rail" | "dock" }) {
     const { data } = useQuery({ queryKey: queryKeys.children("parent"), queryFn: async () => ({ children }), initialData: { children } });
+    if (presentation !== "overview") {
+      return createElement(ConversationActivityCard, {
+        sessionID: "parent", token: "fixture", children: data.children, outputs: [],
+        preview: presentation === "dock", onPreviewImage: assert.fail,
+      });
+    }
     return createElement(CollaborationActivitySection, { children: data.children, sessionID: "parent", token: "fixture", presentation });
   }
   const container = document.createElement("div"); document.body.append(container);
@@ -73,15 +80,17 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) test(`${locale}: archive, discove
   try {
     for (const presentation of ["rail", "dock"] as const) {
       await render(presentation);
-      assert.deepEqual(visible(), ["done", "question"]);
-      assert.equal(container.querySelector("h2")?.textContent, label("title"));
+      assert.deepEqual(visible(), ["question", "done"], "pending work comes first in the rail and toolbar preview");
+      const heading = label("title") + label("count").replace("{done}", "1").replace("{total}", "2");
+      assert.equal(container.querySelector("h2")?.textContent, heading);
+      assert.equal(button(heading)?.getAttribute("aria-expanded"), "true");
       assert.ok(button(`${label("openConversation")} · done · ${label("failed")}`));
       assert.equal(button(label("archiveCompleted")), undefined);
       assert.equal(button(label("showArchived").replace("{count}", "1")), undefined);
       assert.equal(button(`${label("archive")} · done`), undefined);
     }
     await render();
-    assert.deepEqual(visible(), ["done", "question"]);
+    assert.deepEqual(visible(), ["question", "done"]);
     assert.equal(button(`${label("archive")} · question`), undefined);
     await click(`${label("archive")} · done`);
     assert.deepEqual(visible(), ["question"]);
@@ -92,10 +101,10 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) test(`${locale}: archive, discove
     await click(`${label("restore")} · done`);
     assert.deepEqual(visible(), ["old"]);
     await click(label("hideArchived"));
-    assert.deepEqual(visible(), ["done", "question"]);
+    assert.deepEqual(visible(), ["question", "done"]);
     fail = true;
     await click(label("archiveCompleted"));
-    assert.deepEqual(visible(), ["done", "question"], "failed action preserves the canonical list");
+    assert.deepEqual(visible(), ["question", "done"], "failed action preserves the canonical list");
     fail = false;
     await click(label("archiveCompleted"));
     assert.deepEqual(visible(), ["question"]);
@@ -104,7 +113,7 @@ for (const locale of ["zh-CN", "zh-TW", "en"]) test(`${locale}: archive, discove
     children = children.map(item => item.session.id === "done" ? child("done") : item);
     await act(async () => { client.setQueryData(queryKeys.children("parent"), { children }); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-    assert.deepEqual(visible(), ["done", "question"]);
+    assert.deepEqual(visible(), ["question", "done"]);
 
     // When all children are archived:
     children = [child("done", true), child("old", true)];

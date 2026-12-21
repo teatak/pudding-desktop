@@ -52,6 +52,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDesktopApplicationIdentity } from "@/hooks/useDesktopApplicationIdentity";
 import { useI18n } from "@/i18n";
+import { attachmentIdentity, isInspectionScreenshotTool, toolAttachmentsRenderInside } from "@/lib/toolAttachments";
 import { attachmentResourceURL } from "@/lib/attachmentURL";
 import { downloadImageWithToast } from "@/lib/imageDownload";
 import { extractFilePathFromHref, markdownLinkHref } from "@/lib/markdownLinks";
@@ -880,20 +881,6 @@ function mergeToolParts(parts: TurnPartVM[]): TurnPartVM[] {
   return out;
 }
 
-function toolAttachmentsRenderInside(name: string | undefined) {
-  // builtin_attachment_read_image is display-only for canonical history; the backend no longer registers it.
-  return name === "builtin_media_read"
-    || name === "builtin_attachment_read_image"
-    || isInspectionScreenshotTool(name);
-}
-
-function isInspectionScreenshotTool(name: string | undefined) {
-  return name === "builtin_browser_screenshot"
-    || name === "builtin_desktop_screenshot"
-    || name === "builtin_computer_observe"
-    || name === "widget_inspect";
-}
-
 function dedupeAttachmentParts(parts: TurnPartVM[]): TurnPartVM[] {
   const inspectionAttachments = new Set<string>();
   for (const part of parts) {
@@ -923,10 +910,6 @@ function dedupeAttachmentParts(parts: TurnPartVM[]): TurnPartVM[] {
     seen.add(key);
     return true;
   });
-}
-
-function attachmentIdentity(attachment: { attachmentKey?: string; id: string; url?: string }) {
-  return attachment.attachmentKey || attachment.url || attachment.id;
 }
 
 // Older daemons closed even a question delivered in chat with this synthetic error.

@@ -826,7 +826,6 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
             sessionID={selectedSessionID}
             token={token}
             workspaceClosingWidth={workspaceClosingWidth}
-            workspaceOpening={renderedWorkspaceTransition === "opening" && workspaceSessionID === selectedSessionID}
           />
         </ResizablePanel>
         <WorkspaceResizableHandle
@@ -846,7 +845,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
           maxSize={showSplit ? undefined : "0%"}
           minSize={showSplit ? splitMinSize : "0%"}
         >
-          {showSplit ? <ChatPane token={token} sessionID={splitSessionID} role="split" workspaceClosingWidth={workspaceClosingWidth} workspaceOpening={renderedWorkspaceTransition === "opening" && workspaceSessionID === splitSessionID} /> : null}
+          {showSplit ? <ChatPane token={token} sessionID={splitSessionID} role="split" workspaceClosingWidth={workspaceClosingWidth} /> : null}
         </ResizablePanel>
       </ResizablePanelGroup>
       </ConversationLoadState>

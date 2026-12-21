@@ -79,7 +79,7 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
       await click(toggle);
       await settle();
       await expectArtifact(' artifact returns after collapse');
-      await click(card+' button');
+      await click(card+' button[aria-label$="'+item.name+'"]');
       await waitFor(() => js(`document.querySelector('${toggle}')?.getAttribute('aria-expanded')==='true'`), 'artifact reveals workspace');
       await settle();
       assert.equal(await js(`!!document.querySelector(${q(card)})`), false);

@@ -87,7 +87,7 @@ export function LibraryResourceRow({
   layout = "row",
   starred = false,
 }: {
-  layout?: "row" | "shortcut" | "card";
+  layout?: "row" | "shortcut" | "card" | "visit";
   starred?: boolean;
   title: string;
   description: string;
@@ -111,22 +111,25 @@ export function LibraryResourceRow({
         "group relative flex min-w-0 items-center gap-2.5 transition-colors hover:bg-(--interactive-hover) has-[:focus-visible]:bg-(--interactive-hover) has-[[aria-haspopup=menu][aria-expanded=true]]:bg-(--interactive-hover)",
         layout === "row" && "min-h-14 px-3 py-2.5",
         layout === "shortcut" && "w-full gap-1 rounded-lg border border-border/50 bg-muted/20 hover:border-border/80 px-1 py-0.5",
-        layout === "card" && "h-auto min-h-14 w-full flex-1 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5 hover:border-border/80",
+        layout === "card" && "min-h-14 w-full gap-1 rounded-lg border border-border/80 py-2 pr-1.5 pl-2.5 hover:border-border",
+        layout === "visit" && "min-h-9 rounded-md px-2 py-1",
       )}
     >
       <button
         data-library-open
         type="button"
+        title={title}
         className={cn(
           "flex min-w-0 flex-1 items-center rounded-md text-left after:absolute after:inset-0 disabled:opacity-50",
           layout === "shortcut" ? "min-h-9 gap-2 px-1 py-1.5" : "min-h-10 gap-2.5 p-0",
+          layout === "visit" && "min-h-7",
         )}
         disabled={!available || disabled}
         onClick={onOpen}
       >
         {icon}
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-[13px] leading-tight font-medium">
+          <span className={cn("flex items-center gap-1.5 text-[13px] leading-tight font-medium", layout === "visit" && "font-normal")}>
             <span className="truncate">{title}</span>
             {starred ? (
               <Star
@@ -135,19 +138,22 @@ export function LibraryResourceRow({
               />
             ) : null}
           </span>
-          {layout !== "shortcut" || !available ? (
-            <span className="mt-0.5 block truncate text-[11px] leading-tight text-muted-foreground">
+          {layout !== "visit" && (layout !== "shortcut" || !available) ? (
+            <span className="mt-0.5 block truncate text-xs leading-tight text-muted-foreground">
               {available ? description : t("workspace.sourceUnavailable")}
             </span>
           ) : null}
         </span>
+        {layout === "visit" && (
+          <span className="hidden w-24 shrink-0 truncate text-xs text-muted-foreground @min-[36rem]:block">{description}</span>
+        )}
       </button>
       <div className="relative z-10 grid min-w-6 shrink-0 items-center justify-items-end">
-        {layout === "row" ? (
+        {layout === "row" || layout === "visit" ? (
           <time
             dateTime={date}
             aria-label={`${dateLabel} ${exactTime}`}
-            className="col-start-1 row-start-1 whitespace-nowrap text-right text-[11px] tabular-nums text-muted-foreground group-hover:invisible group-has-[:focus-visible]:invisible group-has-[[aria-haspopup=menu][aria-expanded=true]]:invisible"
+            className="col-start-1 row-start-1 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground group-hover:invisible group-has-[:focus-visible]:invisible group-has-[[aria-haspopup=menu][aria-expanded=true]]:invisible"
           >
             {formatRelative(date, locale)}
           </time>

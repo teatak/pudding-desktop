@@ -1088,8 +1088,11 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     initial-value: 0px;
 }
 
-[data-activity-cards][inert] > [data-conversation-activity-card] {
-    opacity: 0;
+[data-conversation-activity-card] > section + section::before {
+    content: "";
+    display: block;
+    margin: 0.375rem 0.875rem;
+    border-top: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1104,17 +1107,13 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
         transition: --pudding-activity-rail-reserve var(--workspace-transition-duration) cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    [data-activity-cards] > [data-conversation-activity-card] {
-        transition: opacity calc(var(--workspace-transition-duration) * 0.6) ease-out;
-    }
-
-    [data-activity-cards="entering"] > [data-conversation-activity-card] {
+    [data-workspace-closing] [data-conversation-activity-card] {
         transition: opacity calc(var(--workspace-transition-duration) * 0.4) linear calc(var(--workspace-transition-duration) * 0.6);
     }
 
-    /* 新挂载的卡片延后淡入；快速反转时，保留中的卡片从当前透明度继续。 */
+    /* 等会话区展开后再淡入卡片，避免遮住正文。 */
     @starting-style {
-        [data-activity-cards="entering"] > [data-conversation-activity-card] {
+        [data-workspace-closing] [data-conversation-activity-card] {
             opacity: 0;
         }
     }

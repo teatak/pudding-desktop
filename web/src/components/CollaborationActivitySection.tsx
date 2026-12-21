@@ -7,6 +7,7 @@ import { setSubtaskArchived, stopCollaboration } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { Archive, ArrowLeft, History, RotateCcw, ChevronDown, ChevronUp, Square } from "@/components/icons";
 import { ShellActionButton } from "@/components/ShellActionButton";
+import { ActivityHeading, ActivityMore, activityPreviewCount } from "@/components/ActivityGroup";
 import { Spinner } from "@/components/Spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ChildSession } from "@/contracts/api";
@@ -62,15 +63,18 @@ export function CollaborationActivitySection({
   sessionID,
   token,
   presentation,
+  searching = false,
 }: {
   children: ChildSession[];
   sessionID: string;
   token: string;
   presentation: "rail" | "overview";
+  searching?: boolean;
 }) {
   const { t } = useI18n();
   const revealWorkspace = useRevealSessionWorkspace(sessionID);
   const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
   const archivedChildren = allChildren.filter((child) => child.archivedAt);
   const children = showArchived ? archivedChildren : allChildren.filter((child) => !child.archivedAt);
@@ -120,10 +124,15 @@ export function CollaborationActivitySection({
     && !child.pendingUserInputs
     && child.session.backgroundProcessCount === 0;
   const restingCompletedCount = children.filter(restingCompleted).length;
-  const collapsible = presentation === "overview" && (showArchived ? children.length > 0 : restingCompletedCount > 3);
-  const visibleChildren = collapsible && !expanded
-    ? (showArchived ? [] : children.filter((child) => !restingCompleted(child)))
-    : children;
+  const collapsible = presentation === "overview" && !searching && (showArchived ? children.length > 0 : restingCompletedCount > 3);
+  const rank = (child: ChildSession) => child.pendingApprovals || child.pendingUserInputs || waitingInputIDs.has(child.session.id)
+    ? 0 : child.status === "running" || child.status === "queued" ? 1 : 2;
+  const ordered = [...children].sort((a, b) => rank(a) - rank(b));
+  const visibleChildren = presentation === "rail"
+    ? ordered.slice(0, expanded ? children.length : activityPreviewCount)
+    : collapsible && !expanded
+    ? (showArchived ? [] : ordered.filter((child) => !restingCompleted(child)))
+    : ordered;
 
   const listRef = useRef<HTMLOListElement>(null);
   const [canScrollUp, setCanScrollUp] = useState(false);
@@ -197,7 +206,7 @@ export function CollaborationActivitySection({
 
   const archivedLabel = t(showArchived ? "collaboration.hideArchived" : "collaboration.showArchived").replace("{count}", String(archivedChildren.length));
   const archiveControls = <>
-    {!showArchived && children.some((child) => child.canArchive) ? (
+    {!searching && !showArchived && children.some((child) => child.canArchive) ? (
       <Tooltip>
         <TooltipTrigger asChild>
           <ShellActionButton size="icon-xs" className="text-muted-foreground" disabled={archive.isPending}
@@ -260,7 +269,7 @@ export function CollaborationActivitySection({
               </span>
             ) : null}
             {archiveControls}
-            {busy ? <Tooltip>
+            {busy && !searching ? <Tooltip>
               <TooltipTrigger asChild>
                 <ShellActionButton
                   size="icon"
@@ -277,10 +286,11 @@ export function CollaborationActivitySection({
           </div>
         </div>
       ) : (
-        <div className="flex min-h-6 items-center justify-between gap-2 px-4 py-1.5">
-          <h2 className="shrink-0 text-xs font-medium">{t("collaboration.title")}</h2>
+        <div className="mx-1.5 flex items-center">
+          <h2 className="flex min-w-0 flex-1">
+            <ActivityHeading title={t("collaboration.title")} count={count} open={open} onToggle={() => setOpen(!open)} />
+          </h2>
           <div className="flex shrink-0 items-center gap-1.5">
-            <span className="text-[11px] tabular-nums text-muted-foreground">{count}</span>
             {busy ? <Tooltip>
               <TooltipTrigger asChild>
                 <ShellActionButton
@@ -302,7 +312,7 @@ export function CollaborationActivitySection({
     </div>
     {!children.length && showArchived ? <p className="px-2 pb-2 text-xs text-muted-foreground">{t("collaboration.archivesEmpty")}</p> : null}
     {visibleChildren.length > 0 ? (
-      <div className={cn(presentation === "rail" && "pt-0.5")}>
+      <div hidden={presentation === "rail" && !open} className={cn(presentation === "rail" && "pt-0.5")}>
         {visibleChildren.length > 0 ? (
           <ol
             ref={listRef}
@@ -361,7 +371,7 @@ export function CollaborationActivitySection({
               <ShellActionButton
                 aria-label={openLabel}
                 data-child-session-id={child.session.id}
-                className="mx-1.5 h-auto min-h-11 min-w-0 flex-1 cursor-default self-stretch justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left"
+                className="mx-1.5 h-auto min-h-11 min-w-0 flex-1 cursor-default self-stretch justify-start gap-2 rounded-lg px-2.5 py-1.5 text-left"
                 size="sm"
                 onClick={onOpen}
               >
@@ -376,7 +386,7 @@ export function CollaborationActivitySection({
                   <span className="block truncate font-medium leading-tight text-xs">{title}</span>
                   <span className={cn("flex items-center gap-1.5 text-[11px] mt-0.5 leading-tight", statusClass)}>
                     {child.status === "running" && !needsAttention ? <Spinner className="size-3 shrink-0" /> : null}
-                    <span className="truncate">{subtitle}</span>
+                    <span className="truncate">{subtitle !== statusLabel ? statusLabel + " · " + subtitle : statusLabel}</span>
                   </span>
                 </span>
               </ShellActionButton>
@@ -387,6 +397,7 @@ export function CollaborationActivitySection({
             })}
           </ol>
         ) : null}
+        {presentation === "rail" && <ActivityMore count={children.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />}
       </div>
     ) : null}
   </section>;

@@ -10,7 +10,6 @@ import { ScheduledTaskDetail } from "@/components/ScheduledTasksPane";
 import { useChildSessions } from "@/hooks/useChildSessions";
 import { useAssistant } from "@/hooks/useAssistant";
 import { useAssistantTasks } from "@/hooks/useAssistantTasks";
-import { AssistantTaskList } from "@/components/assistant/AssistantTaskCard";
 import { useScheduledTasks } from "@/lib/scheduledTasks";
 import { useSessionEvents } from "@/hooks/useSessionEvents";
 import { refreshLatestTurns } from "@/components/transcript/useTranscriptTurns";
@@ -153,7 +152,6 @@ export const WorkspacePane = memo(function WorkspacePane({
   const assistant = useAssistant(token);
   const assistantConversation = actorSessionID === assistant.data?.assistant?.sessionID;
   const assistantTasks = useAssistantTasks(token, actorSessionID, presented && assistantConversation);
-  const assignedTasks = assistantTasks.data?.tasks ?? [];
   const scheduledTasksQuery = useScheduledTasks(token);
   const scheduledTasks = useMemo(() => (scheduledTasksQuery.data?.tasks || []).filter(
     (task) => task.sessionID === actorSessionID && task.state !== "deleted",
@@ -217,6 +215,7 @@ export const WorkspacePane = memo(function WorkspacePane({
   const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data?.items]);
   const studioTabs = useMemo(() => resolveStudioTabs(workspaceUI, items), [workspaceUI, items]);
   const openMounts = useMemo(() => items.filter((item) => !studioTabs.closedStudioTabs?.[studioWorkspaceTabKey(item.id)]), [items, studioTabs]);
+  const openedItemIDs = useMemo(() => new Set(openMounts.map(mount => mount.itemID)), [openMounts]);
   const {
     browserTabsQuery,
     activeBrowserTabID,
@@ -543,8 +542,10 @@ export const WorkspacePane = memo(function WorkspacePane({
         <WorkspaceLibrary key={actorSessionID} searchRef={librarySearchRef}
           active={presented && activeApp === "library"} sessionID={actorSessionID} token={token} entries={libraryQuery.data?.entries || []}
           childSessions={children} childrenQuery={childrenQuery}
-          assistantTask={assistantConversation && (assignedTasks.length > 0 || assistantTasks.isError) ? <AssistantTaskList token={token} tasks={assignedTasks} error={assistantTasks.isError}
-            onRetry={() => void assistantTasks.refetch()} presentation="overview" /> : undefined}
+          sessionTitle={assistantConversation ? assistant.data?.assistant?.name || t("assistant.defaultName") : sessionQuery.data?.title}
+          openedItemIDs={openedItemIDs}
+          assistantTasks={assistantConversation ? assistantTasks.data?.tasks : undefined}
+          assistantTasksQuery={assistantConversation ? assistantTasks : undefined}
           scheduledTasks={scheduledTasks} scheduledTasksQuery={scheduledTasksQuery}
           browserTabsQuery={browserTabsQuery}
           savedQuery={libraryQuery}

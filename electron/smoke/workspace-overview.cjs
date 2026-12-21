@@ -10,6 +10,7 @@ module.exports = async function verifyWorkspaceOverview({
   const overview = '[data-workspace-overview]';
   const activity = chat + ' [data-conversation-activity-card]';
   const fixedTab = '[data-workspace-overview-tab]';
+  const contentTab = '[data-workspace-tab-key]:not([data-workspace-overview-tab], [data-workspace-fixed-tab])';
   const task = await api('/scheduled-tasks', 'POST', {
     sessionID, requestID: 'overview-primary-task', name: '每日城市天气对比',
     prompt: '整理北京、上海和广州的天气。',
@@ -19,6 +20,8 @@ module.exports = async function verifyWorkspaceOverview({
     sessionID: secondaryID, requestID: 'overview-other-task', name: '其他会话任务',
     prompt: '独立会话任务。', schedule: {kind: 'daily', timezone: 'Asia/Shanghai', time: '10:20'},
   });
+  // These fixture writes bypass the renderer's mutation and its invalidation.
+  await js("import('/src/main.tsx').then(({router}) => router.options.context.queryClient.invalidateQueries({queryKey:['scheduled-tasks']}))");
   const taskRow = `[data-scheduled-task-id="${task.id}"]`;
   const taskTab = `[data-workspace-tab-key="task:${task.id}"]`;
   const detail = `[data-workspace-task-detail="${task.id}"]`;
@@ -37,16 +40,22 @@ module.exports = async function verifyWorkspaceOverview({
   await waitFor(() => js(`!Array.from(document.querySelectorAll('.pudding-workspace-stage')).some(el=>['opening','closing'].includes(el.dataset.transition))`), 'workspace entrance settles');
   assert.equal(await js(`document.querySelector('[data-workspace-tab-key]')?.dataset.workspaceTabKey`), 'library', 'overview is the first tab');
   assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(fixedTab+' .pudding-workspace-tab-close')}))`), false, 'overview has no close control');
-  assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(fixedTab)})?.closest('.pudding-workspace-tabs-scroll'))`), false, 'overview stays outside the draggable content strip');
+  // Fixed and draggable tabs share a scroll container. Only content tabs get drag handles.
+  assert.ok(await js(`!!document.querySelector('${contentTab} [aria-roledescription="sortable"]')`), 'dynamic tabs are sortable');
+  assert.equal(await js(`!!document.querySelector('${fixedTab} [aria-roledescription="sortable"]')`), false, 'overview stays outside the sortable tabs');
   assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(activity)}))`), false, 'workspace expansion removes the original conversation task rail');
   assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(overview+' [data-scheduled-task-id="'+other.id+'"]')}))`), false, 'overview excludes another session task');
   await waitFor(() => js(`document.querySelector(${JSON.stringify(overview)})?.getAttribute('aria-busy')==='false'`), 'overview resources settle before artifact checks');
   assert.equal(await js(`Boolean(document.querySelector('[data-library-studio]'))`), true, 'open Studio content remains accessible in the overview');
+  const isOpen = () => js("import('/src/i18n/index.ts').then(m => document.querySelector('[data-library-studio] [data-library-open]')?.textContent.includes(m.translate('studio.opened')))");
+  assert.equal(await isOpen(), true, 'Studio marks an item with an open tab');
+  assert.equal(await js("!!document.querySelector('[data-overview-outputs] [data-library-open]')"), false, 'a mounted widget alone is not a recent output');
   const widgetTab = '[data-workspace-tab-key="studio:smoke-01"]';
   await click(widgetTab+' .pudding-workspace-tab-select');
   await click(widgetTab+' .pudding-workspace-tab-close');
   await goOverview();
   await waitFor(() => js(`!document.querySelector(${JSON.stringify(widgetTab)}) && Boolean(document.querySelector('[data-library-studio]'))`), 'closed Studio content stays in the overview');
+  assert.equal(await isOpen(), false, 'closing the tab clears the open indicator');
   assert.equal((await api(`/sessions/${sessionID}/studio/mounts`)).items.length, 1, 'closing the view preserves the canonical artifact');
   for (const marker of ['data-overview-collaboration','data-overview-scheduled-tasks','data-library-studio']) {
     assert.ok(await js(`Boolean(document.querySelector('[${marker}]'))`), marker);
@@ -54,6 +63,11 @@ module.exports = async function verifyWorkspaceOverview({
   await waitFor(() => js(`document.querySelector(${JSON.stringify(overview)})?.getAttribute('aria-busy')==='false'`), 'overview resources settle');
   assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(overview+' [role="alert"]')}))`), false, 'overview fixtures satisfy resource contracts');
   await screenshot('workspace-overview');
+  const search = '[data-overview-search]';
+  await input(search, task.name);
+  await waitFor(() => js(`Boolean(document.querySelector('${overview}[aria-busy=false] ${taskRow}')) && !document.querySelector('[data-library-studio], [data-overview-collaboration]')`), 'one query selects the matching task and filters unrelated sections');
+  await input(search, '');
+  await waitFor(() => js(`Boolean(document.querySelector('${overview}[aria-busy=false] [data-overview-collaboration]'))`), 'clearing the overview search restores session groups');
   check('fixed first overview tab, current-session groups, hidden conversation task rail and no hidden focus theft');
 
   if (childIDs.length > 3) {
@@ -142,13 +156,13 @@ module.exports = async function verifyWorkspaceOverview({
   check('global task management and workspace detail share one task definition and operations');
 
   const beforeClose = await taskState();
-  await rightClick('.pudding-workspace-tabs-scroll [data-workspace-tab-key]');
+  await rightClick(contentTab);
   await clickText('关闭全部标签','[role="menuitem"]');
-  await waitFor(() => js(`document.querySelectorAll('.pudding-workspace-tabs-scroll [data-workspace-tab-key]').length===0 || Boolean(document.querySelector('[role="alertdialog"]'))`), 'close all resolves content or asks to save');
+  await waitFor(() => js(`!document.querySelector('${contentTab}') || Boolean(document.querySelector('[role="alertdialog"]'))`), 'close all resolves content or asks to save');
   if (await js(`Boolean(document.querySelector('[role="alertdialog"]'))`)) {
     await clickText('保留修改并关闭','[role="alertdialog"] button');
   }
-  await waitFor(() => js(`document.querySelectorAll('.pudding-workspace-tabs-scroll [data-workspace-tab-key]').length===0`), 'all content views close');
+  await waitFor(() => js(`!document.querySelector('${contentTab}')`), 'all content views close');
   assert.deepEqual(await js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]')).map(el=>el.dataset.workspaceTabKey)`),['library','project'],'close all preserves the fixed overview and project tabs');
   assert.equal(await js(`document.querySelector(${JSON.stringify(fixedTab)})?.dataset.selected`),'true');
   assert.equal((await taskState()).enabled,beforeClose.enabled,'close all preserves task state');

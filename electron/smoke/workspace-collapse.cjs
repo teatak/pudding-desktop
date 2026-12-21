@@ -53,6 +53,8 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, reportDir,
   });
   await waitForTurn(secondarySessionID, secondaryTurn.turnID, 'secondary fixture completed');
   const settled = () => waitFor(() => js(`document.querySelector('.pudding-workspace-stage')?.dataset.transition === 'idle' && !document.documentElement.dataset.shellResizing`), 'workspace layout settled');
+  // Snowflakes animate margin-left independently of the layout under test.
+  await js(`import('/src/state/seasonalDecorStore.ts').then(m => m.useSeasonalDecorStore.getState().setEnabled(false))`);
   await setReducedMotion(false);
 
   // Seed App badges in this disposable database so toolbar movement is visible.
@@ -201,8 +203,10 @@ db=sqlite3.connect(sys.argv[1]);db.execute("UPDATE sessions SET loaded_plugin_id
         const sample = () => {
           const rect = column.getBoundingClientRect(), host = conversation.getBoundingClientRect(), input = composerColumn.getBoundingClientRect();
           const style = getComputedStyle(conversation);
+          const card = conversation.querySelector('[data-conversation-activity-card]');
           rows.push({time:performance.now()-start,
             phase:document.querySelector('.pudding-workspace-stage').dataset.transition,
+            cardVisible:!!card && card.checkVisibility({opacityProperty:true,visibilityProperty:true}),
             hostWidth:host.width,reserve:parseFloat(style.getPropertyValue('--pudding-activity-rail-reserve')),
             gap:parseFloat(getComputedStyle(column).getPropertyValue('--pudding-chat-column-gap')),
             left:rect.left, width:rect.width, right:rect.right,
@@ -221,6 +225,9 @@ db=sqlite3.connect(sys.argv[1]);db.execute("UPDATE sessions SET loaded_plugin_id
       console.info('[workspace-collapse] opening', JSON.stringify({width, frames:openingSamples.length,
         centerDrift:Math.max(...openingSamples.map(row => Math.abs(row.centerDrift)))}));
       assert.ok(openingSamples.length >= 4, 'captures intermediate opening layout changes');
+      assert.ok(openingSamples[0].cardVisible, 'wide card is visible before opening the workspace');
+      assert.ok(openingSamples.every(row => row.hostWidth >= openingSamples[0].hostWidth - 1 || !row.cardVisible),
+        'the shrinking conversation never carries a visible card over the text');
       assert.ok(openingSamples.every(row => Math.abs(row.centerDrift) < 1), 'opening keeps text centered while artifacts disappear');
       assert.equal(openingSamples.at(-1).phase, 'idle', 'opening animation completes');
       assertGeometrySettled(openingSamples, `${width}: opening`);

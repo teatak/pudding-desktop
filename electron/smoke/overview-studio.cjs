@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 
 module.exports = async ({ api, js, waitFor, click, clickText, input, check, screenshot, goOverview, sessionID, secondaryID }) => {
   const section = '[data-library-studio]';
-  const search = '[data-library-studio-search]';
+  const search = '[data-overview-search]';
   const rowCount = () => js(`document.querySelectorAll('${section} [data-library-open]').length`);
   const scrollTo = async selector => {
     await js(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);
@@ -23,12 +23,13 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   const otherMounts = (await api(`/sessions/${secondaryID}/studio/mounts`)).items;
   const beforeMessages = (await api(`/sessions/${sessionID}/messages`)).messages;
   await js("import('/src/studio/client.ts').then(async m=>{const {router}=await import('/src/main.tsx');await m.invalidateStudioItems(router.options.context.queryClient)})");
-  await waitFor(() => js(`!!document.querySelector('${search}')`), 'Studio search appears for a large library');
+  await waitFor(async () => await rowCount() === 6, 'Studio preview loads');
+  assert.equal(await js("document.querySelectorAll('[data-workspace-overview] input').length"), 1, 'one search covers the overview');
   await scrollTo(section);
   assert.equal(await rowCount(), 6, 'only the six most recently updated items are shown initially');
   assert.equal(await js("document.querySelector('[data-workspace-overview]').textContent.includes('workspace.kind.page')"), false, 'document kind has a translated label');
-  await scrollTo(`${section} > button`);
-  await click(`${section} > button`);
+  await scrollTo(`${section} button[aria-expanded="false"]`);
+  await click(`${section} button[aria-expanded="false"]`);
   await waitFor(async () => await rowCount() === 9, 'view all includes seven documents, a table and the existing widget');
   assert.equal(await js(`document.querySelector('${section}').textContent.includes('已收藏文档')`), false, 'favorites are not duplicated');
   assert.equal(await js("document.querySelector('[data-workspace-overview]').textContent.includes('已归档文档')"), false, 'archived content stays hidden');
@@ -80,8 +81,10 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   assert.equal(await js("!!document.querySelector('[role=alertdialog]')"), false, 'archive requires no confirmation');
   assert.ok((await api('/studio/items?scope=archived')).items.some(item => item.id === docs[0].id && item.archivedAt));
   await input(search, '不存在的内容');
-  await waitFor(() => js(`document.querySelector('${section}').textContent.includes('暂无匹配的内容')`), 'search empty state');
+  const emptyLabel = await js("import('/src/i18n/index.ts').then(m => m.translate('workspace.noResults'))");
+  await waitFor(() => js(`document.querySelector('[data-workspace-overview][aria-busy=false] [role=status]')?.textContent === ${JSON.stringify(emptyLabel)}`), 'search empty state');
   await input(search, '');
+  await waitFor(async () => await rowCount() > 0, 'clearing the query returns to Studio');
   await scrollTo(section);
   await screenshot('workspace-overview-studio');
   check('overview Studio supports favorite, unfavorite, archive and search empty states using the same canonical library');

@@ -79,10 +79,12 @@ export function LibraryHistoryRows({
           </h3>
         ) : null}
         <LibraryResourceRow
+          layout={groupByDate ? "row" : "visit"}
           title={entry.title || host}
           description={host}
           icon={
             <LibraryResourceIcon
+              compact={!groupByDate}
               entry={{
                 kind: "web",
                 url: entry.url,

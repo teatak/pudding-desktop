@@ -15,8 +15,7 @@ import { TranscriptSelectionAction } from "@/components/transcript/TranscriptSel
 import { useConversationPresentation } from "@/studio/ConversationFrame";
 import type { TranscriptSearchState } from "@/components/transcript/types";
 import { ConversationActivity, type ConversationActivityPresentation } from "@/components/ConversationActivity";
-import { ConversationActivityCard } from "@/components/ConversationActivityCard";
-import { WorkspaceActivityPreview } from "@/components/WorkspaceActivityPreview";
+import { useConversationOutputs } from "@/components/conversationOutputs";
 import { useSessionWorkspaceVisible } from "@/hooks/useSessionWorkspacePresentation";
 import type { WorkspaceArtifact } from "@/components/workspace/types";
 import { useSessionWorkspaceArtifacts } from "@/hooks/useSessionWorkspaceArtifacts";
@@ -42,7 +41,6 @@ export function Conversation({
   session,
   token,
   workspaceClosingWidth,
-  workspaceOpening = false,
   active = true,
   live,
   composerOptions,
@@ -56,7 +54,6 @@ export function Conversation({
   session: Session;
   token: string;
   workspaceClosingWidth?: number;
-  workspaceOpening?: boolean;
   active?: boolean;
   live?: { previewHost: HTMLDivElement | null };
   composerOptions?: Pick<ComponentProps<typeof Composer>, "autoFocus" | "assistantAppearance" | "assistantConversation" | "prepareSubmission" | "onReferenceRemoved" | "onSubmitted">;
@@ -102,7 +99,6 @@ export function Conversation({
   const composerOverlayRef = useRef<HTMLDivElement | null>(null);
   const railCollapsed = useRailCollapsed();
   const workspaceOpen = useSessionWorkspaceVisible(session.id);
-  const activityRailExiting = workspaceOpen && workspaceOpening;
   const workspaceArtifacts = useSessionWorkspaceArtifacts(session.id, token, !workspaceOpen);
   const scheduledTasksQuery = useScheduledTasks(token);
   const scheduledTasks = (scheduledTasksQuery.data?.tasks || []).filter(
@@ -114,21 +110,25 @@ export function Conversation({
     [workspaceArtifacts, workspaceTabOrder],
   );
   const activeChildren = useMemo(() => children.filter((child) => !child.archivedAt), [children]);
-  const assistantTasks = useAssistantTasks(token, session.id, Boolean(composerOptions?.assistantConversation && active && !floating && (!workspaceOpen || activityRailExiting)));
+  // Hide the card immediately so it cannot slide over the text as the chat narrows.
+  const activityVisible = !floating && !workspaceOpen;
+  const assistantTasks = useAssistantTasks(token, session.id, Boolean(composerOptions?.assistantConversation && active && activityVisible));
   const assignedTasks = assistantTasks.data?.tasks ?? [];
-  const showAssistantTask = composerOptions?.assistantConversation && (!workspaceOpen || activityRailExiting) && Boolean(assignedTasks.length || assistantTasks.isError);
-  const showTasks = (!workspaceOpen || activityRailExiting) && (scheduledTasks.length > 0 || (!parentSessionID && activeChildren.length > 0));
-  const showArtifacts = (!workspaceOpen || activityRailExiting) && orderedWorkspaceArtifacts.length > 0;
+  const showAssistantTask = composerOptions?.assistantConversation && activityVisible && (assignedTasks.length > 0 || assistantTasks.isError);
+  const showTasks = activityVisible && (scheduledTasks.length > 0 || (!parentSessionID && activeChildren.length > 0));
+  const outputs = useConversationOutputs(token, session.id, active && !live && activityVisible);
+  const showArtifacts = activityVisible && orderedWorkspaceArtifacts.length > 0;
   // The overview owns task and artifact cards while this session's workspace is open.
   // Wide cards share space with the centered reading column. At smaller widths,
   // the toolbar previews the same list without reserving space in the transcript.
   // Execution previews use the same width breakpoint without reserving a rail.
-  const showActivityRail = !floating && (showTasks || showArtifacts || showAssistantTask);
+  const showActivityRail = Boolean(showTasks || showArtifacts || showAssistantTask || outputs.some(output => output.kind !== "studio"));
   const activityCardProps = {
     sessionID: session.id,
     token,
     assistantTask: showAssistantTask ? <AssistantTaskList token={token} tasks={assignedTasks} error={assistantTasks.isError} onRetry={() => void assistantTasks.refetch()} /> : undefined,
     artifacts: showArtifacts ? orderedWorkspaceArtifacts : [],
+    outputs,
     children: showTasks && !parentSessionID ? activeChildren : [],
     scheduledTasks: showTasks ? scheduledTasks : [],
   };
@@ -160,8 +160,7 @@ export function Conversation({
 
   useLayoutEffect(() => {
     const conversation = conversationRef.current;
-    // Keep the wide cards in place while they fade out.
-    if (!conversation || activityRailExiting) {
+    if (!conversation) {
       return;
     }
     const updateActivityRailFit = (entry?: ResizeObserverEntry) => {
@@ -177,7 +176,7 @@ export function Conversation({
     const observer = new ResizeObserver(([entry]) => updateActivityRailFit(entry));
     observer.observe(conversation, { box: "border-box" });
     return () => observer.disconnect();
-  }, [session.id, railCollapsed, workspaceClosingWidth, activityRailExiting]);
+  }, [session.id, railCollapsed, workspaceClosingWidth]);
 
   const resetDragState = useCallback(() => {
     setDragMode(null);
@@ -262,7 +261,7 @@ export function Conversation({
       }
       data-file-drop-target=""
       data-assistant-appearance={assistantAppearance ? "" : undefined}
-      data-activity-rail={!workspaceOpen && showActivityRail ? activityPresentation : undefined}
+      data-activity-rail={showActivityRail ? activityPresentation : undefined}
       data-workspace-closing={workspaceClosingWidth !== undefined ? "" : undefined}
       data-pudding-drop-target="conversation"
       data-session-id={session.id}
@@ -299,18 +298,15 @@ export function Conversation({
           onQuote={quoteSelection}
         />
       )}
-      {active && !floating && <>
+      {active && !floating && (
         <ConversationActivity
-          key={session.id}
+          key={`activity:${session.id}`}
           {...activityCardProps}
           live={live}
+          hasCards={showActivityRail}
           presentation={activityPresentation}
-          transition={activityRailExiting ? "exiting" : workspaceClosingWidth !== undefined ? "entering" : undefined}
         />
-        <WorkspaceActivityPreview sessionID={session.id} enabled={Boolean(!live && showActivityRail && !workspaceOpen && activityPresentation === "toolbar")}>
-          <ConversationActivityCard {...activityCardProps} preview />
-        </WorkspaceActivityPreview>
-      </>}
+      )}
       <div
         ref={composerOverlayRef}
         data-conversation-composer

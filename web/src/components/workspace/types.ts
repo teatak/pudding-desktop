@@ -12,6 +12,8 @@ export type BrowserWorkspaceArtifact = {
 export type StudioWorkspaceArtifact = {
   itemID?: string;
   createdAt: string;
+  sourceSessionID?: string;
+  updatedAt: string;
   kind: "studio";
   resourceID: string;
   resourceKind: string;

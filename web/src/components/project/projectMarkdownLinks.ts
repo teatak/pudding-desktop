@@ -10,7 +10,7 @@ export type ProjectMarkdownLink =
   | Exclude<MarkdownLink, { kind: "file" }>
   | { kind: "invalid"; reason: "outside_project" };
 
-function chatLinkPath(raw?: string): string | undefined {
+export function chatLinkPath(raw?: string): string | undefined {
   if (!raw) return;
   const link = resolveMarkdownLink(raw);
   if (link.kind === "file") return link.absolutePath;

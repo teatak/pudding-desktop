@@ -18,9 +18,11 @@ export function LibraryRows({
   sessionID,
   onOpen,
   layout = "row",
+  openedItemIDs,
 }: {
   entries: LibraryEntry[];
   layout?: "row" | "shortcut" | "card";
+  openedItemIDs?: ReadonlySet<string>;
   token: string;
   sessionID: string;
   onOpen: (entry: LibraryEntry) => void;
@@ -32,11 +34,15 @@ export function LibraryRows({
   return <>{removal.dialog}{entries.map((entry) => {
     const item = items.data?.items.find((item) => item.id === entry.savedItemID);
     const display = libraryDescription(entry, t);
+    const opened = entry.savedItemID && openedItemIDs?.has(entry.savedItemID);
     return (
       <LibraryResourceRow
         layout={layout}
         key={entry.id}
         {...display}
+        description={layout === "card" && entry.kind === "studio"
+          ? [display.kind, opened && t("studio.opened")].filter(Boolean).join(" · ")
+          : display.description}
         icon={
           <LibraryResourceIcon entry={entry} compact={layout === "shortcut"} />
         }

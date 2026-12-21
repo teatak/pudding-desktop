@@ -45,6 +45,8 @@ export function useSessionWorkspaceArtifacts(
       })),
       ...studioMounts.filter((item) => !closedStudioTabs[studioWorkspaceTabKey(item.id)]).map((item) => ({
         createdAt: item.createdAt,
+        sourceSessionID: item.sourceSessionID,
+        updatedAt: item.updatedAt,
         kind: "studio" as const,
         itemID: item.itemID,
         resourceID: item.id,
