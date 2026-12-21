@@ -1,8 +1,16 @@
-import { listProjectTree, type ProjectBrowserRoot, type ProjectTreeEntry, type ProjectTreeResponse } from "@/api/client";
+import { listProjectBrowserRoots, listProjectTree, type ProjectBrowserRoot, type ProjectTreeEntry, type ProjectTreeResponse } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { projectParentPath } from "./projectPaths";
 
 type DirectoryListing = { data?: ProjectTreeResponse; error?: unknown };
+
+export function projectRootsQuery(token: string, sessionID: string) {
+  return {
+    queryKey: queryKeys.projectBrowserRoots(sessionID),
+    queryFn: () => listProjectBrowserRoots(token, sessionID),
+    staleTime: 10_000,
+  };
+}
 
 export function projectDirectoryQuery(token: string, sessionID: string, rootID: string, path: string) {
   return {

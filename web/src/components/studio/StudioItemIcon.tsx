@@ -30,14 +30,12 @@ const colorClasses = {
 export function StudioItemIcon({
   className,
   size = "sm",
-  roundGlyph = false,
   icon,
   iconColor,
   kind,
 }: {
   className?: string;
   size?: "xs" | "sm" | "md";
-  roundGlyph?: boolean;
   icon?: StudioIconValue;
   iconColor?: string;
   kind?: string;
@@ -69,7 +67,7 @@ export function StudioItemIcon({
       className={cn(
         "inline-flex shrink-0 items-center justify-center",
         sizeClass,
-        image || structured ? "overflow-hidden" : [resolvedColorClass, roundGlyph && "rounded-full"],
+        image || structured ? "overflow-hidden" : resolvedColorClass,
         className,
       )}
     >

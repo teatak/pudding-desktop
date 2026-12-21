@@ -155,6 +155,7 @@ export const WorkspacePane = memo(function WorkspacePane({
     staleTime: 10_000,
   });
   const projectName = useHeaderProject(token, sessionQuery.data?.projectID);
+  const hasProject = sessionQuery.data && Boolean(sessionQuery.data.projectID);
   const childrenQuery = useChildSessions(token, actorSessionID, presented, Boolean(sessionQuery.data?.running));
   const children = childrenQuery.data?.children || [];
   const assistant = useAssistant(token);
@@ -499,7 +500,7 @@ export const WorkspacePane = memo(function WorkspacePane({
       id: "library" as const, title: t("browser.newTab"), kind: "library" as const, icon: <Globe className="size-4" />,
     }] : []),
     ...(workspaceUI.tabOrder.includes("project") ? [{
-      id: "project" as const, title: projectName || t("workspace.app.project"), kind: "project" as const, icon: <FolderClosed className="size-4" />,
+      id: "project" as const, title: projectName || t(hasProject === false ? "workspace.sessionFiles" : "workspace.app.project"), kind: "project" as const, icon: <FolderClosed className="size-4" />,
     }] : []),
     ...scheduledTasks.filter((task) => workspaceUI.tabOrder.includes(scheduledTaskWorkspaceTabKey(task.id))).map((task) => ({
       id: scheduledTaskWorkspaceTabKey(task.id), title: task.name, kind: "task" as const,
@@ -589,7 +590,7 @@ export const WorkspacePane = memo(function WorkspacePane({
         {activeChildID && childrenQuery.isLoading ? <div className="flex h-full items-center justify-center"><Spinner className="size-5" /></div> : null}
         {activeChildID && childrenQuery.isError ? <div role="alert" className="p-4 text-sm">{t("collaboration.loadFailed")}<Button variant="ghost" onClick={() => void childrenQuery.refetch()}>{t("common.refresh")}</Button></div> : null}
         {startPages.map(tab => <WorkspaceLibrary key={`${actorSessionID}:${tab ? browserWorkspaceTabKey(tab.id) : "library"}`} searchRef={librarySearchRef}
-          projectName={projectName} onOpenTab={openTabFromStart}
+          hasProject={hasProject} projectName={projectName} onOpenTab={openTabFromStart}
           browserTab={tab} navigating={creatingBrowserTab || openSavedMutation.isPending || closingBrowserTabIDs.length > 0}
           active={startActive && tab?.id === activeBlank?.id} sessionID={actorSessionID} token={token} entries={libraryQuery.data?.entries || []}
           childSessions={children} childrenQuery={childrenQuery}

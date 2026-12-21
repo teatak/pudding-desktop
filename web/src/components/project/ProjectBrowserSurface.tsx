@@ -15,7 +15,6 @@ import {
   createProjectEntry,
   deleteProjectEntry,
   getProjectGitStatus,
-  listProjectBrowserRoots,
   moveProjectEntry,
   renameProjectEntry,
   type ProjectSearchMatch,
@@ -43,7 +42,7 @@ import { emptyProjectGitUIState, type ProjectGitRepositoryState, type ProjectGit
 import { ProjectSidebar, type ProjectSidebarView } from "./ProjectSidebar";
 import { ProjectSearch } from "./ProjectSearch";
 import { ProjectTree } from "./ProjectTree";
-import { hasDirectoryRows, projectDirectoryQuery } from "./projectTreeRows";
+import { hasDirectoryRows, projectDirectoryQuery, projectRootsQuery } from "./projectTreeRows";
 import { projectBrowserError } from "./projectErrors";
 import { projectAbsolutePath, projectParentPath, projectPathContains, projectSelectionKey, projectTabKey } from "./projectPaths";
 import { resolveProjectFileReveal, type ProjectEditorReveal } from "./projectReveal";
@@ -164,10 +163,8 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     !isProjectGitTab(tab) && dirtyKeys.has(projectSelectionKey(tab)) ? [tab.rootID] : []
   ))), [dirtyKeys, workspace.tabs]);
   const rootsQuery = useQuery({
+    ...projectRootsQuery(token, sessionID),
     enabled: projectStateReady && (active || Boolean(fileReveal)) && Boolean(sessionID) && hasAPIAuthentication(token),
-    queryKey: queryKeys.projectBrowserRoots(sessionID),
-    queryFn: () => listProjectBrowserRoots(token, sessionID),
-    staleTime: 10_000,
   });
   const roots = useMemo(
     () => (rootsQuery.data?.roots || []).map((root) => root.temporary ? { ...root, name: t("workspace.sessionFiles") } : root),

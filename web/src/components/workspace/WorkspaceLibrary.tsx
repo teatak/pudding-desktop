@@ -52,6 +52,7 @@ import { primaryShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcut
 import { LibraryHistoryRows, useLibraryBrowserHistory } from "./LibraryHistory";
 import { LibraryRows } from "./LibraryRows";
 import { libraryMatches } from "./libraryPresentation";
+import { useSessionFiles } from "./useLibrary";
 
 type LibraryQuery = {
   isLoading: boolean;
@@ -71,6 +72,7 @@ export function WorkspaceLibrary({
   assistantTasks = [],
   assistantTasksQuery,
   sessionTitle,
+  hasProject,
   projectName,
   browserTab,
   navigating,
@@ -94,6 +96,7 @@ export function WorkspaceLibrary({
   assistantTasks?: AssistantTask[];
   assistantTasksQuery?: LibraryQuery;
   sessionTitle?: string;
+  hasProject?: boolean;
   projectName?: string;
   browserTab?: ElectronBrowserSurfaceTab;
   navigating?: boolean;
@@ -106,6 +109,7 @@ export function WorkspaceLibrary({
 }) {
   const { t, locale } = useI18n();
   const { embeddedBrowser } = useClientCapabilities();
+  const files = useSessionFiles(token, sessionID, active && hasProject === false);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [composing, setComposing] = useState(false);
@@ -189,7 +193,8 @@ export function WorkspaceLibrary({
   const hasChildren = children.length || childrenQuery.isLoading || childrenQuery.isError;
   const hasSchedules = schedules.length || scheduledTasksQuery.isLoading || scheduledTasksQuery.isError;
   const hasActivity = assignments.length || assistantTasksQuery?.isError || hasChildren || hasSchedules || recent.length;
-  const empty = !loading && !failed && !hasActivity && !favorites.length && !studio.length && !history.length;
+  const busy = loading || files?.query.isLoading;
+  const empty = !busy && !failed && !files?.query.isError && !hasActivity && !favorites.length && !studio.length && !history.length;
   const address = embeddedBrowser ? browserStartAddress(search) : "";
   const webTarget = address || (embeddedBrowser && search.trim() ? browserAddressToURL("?" + search.trim()) : "");
   const navigateResults = (event: KeyboardEvent<HTMLElement>) => {
@@ -296,7 +301,7 @@ export function WorkspaceLibrary({
       data-workspace-overview
       aria-label={t("browser.newTab")}
       aria-hidden={!active}
-      aria-busy={Boolean(loading)}
+      aria-busy={Boolean(busy)}
       onKeyDown={navigateResults}
       className={cn(
         "@container absolute inset-0 flex flex-col overflow-hidden bg-[var(--workspace-chrome-background)]",
@@ -311,19 +316,20 @@ export function WorkspaceLibrary({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[52rem] px-3.5 pt-5 pb-10 @min-[32rem]:px-6">
-        <button type="button" data-workspace-project-open onClick={() => onOpenTab("project")} disabled={navigating}
+        {files?.query.isError && <OverviewQueryStatus query={files.query} error={t("project.browserLoadFailed")} />}
+        {(hasProject || files?.available) && <button type="button" data-workspace-project-open onClick={() => onOpenTab("project")} disabled={navigating}
           className="mb-4 flex w-full min-w-0 items-center gap-3 rounded-xl border border-border/80 bg-muted/30 px-3 py-2.5 text-left transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-info/10 text-info">
             <FolderClosed className="size-5" />
           </span>
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-            <span className="text-[15px] font-semibold">{t("workspace.overview.project")}</span>
+            <span className="text-[15px] font-semibold">{t(hasProject ? "workspace.overview.project" : "workspace.sessionFiles")}</span>
             {projectName && <span className="truncate text-sm text-muted-foreground" title={projectName}>{projectName}</span>}
           </span>
           <span className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-link">
             {t("studio.hub.open")}<ChevronRight className="size-4" />
           </span>
-        </button>
+        </button>}
         {active && embeddedBrowser && !search && !historyExpanded && (
           <BrowserRecentSites sessionID={sessionID} token={token} pending={navigating} onOpen={onOpenBrowserURL} />
         )}

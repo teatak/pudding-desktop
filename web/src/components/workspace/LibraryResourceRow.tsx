@@ -50,7 +50,6 @@ export function LibraryResourceIcon({
         kind={entry.itemKind}
         icon={entry.icon}
         iconColor={entry.iconColor}
-        roundGlyph
         className={compact ? undefined : "size-7"}
       />
     );

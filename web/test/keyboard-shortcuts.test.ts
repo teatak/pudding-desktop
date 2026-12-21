@@ -174,6 +174,47 @@ async function mount(view: ReactNode, withRouter = false) {
   return { container, cleanup: async () => { await act(async () => root.unmount()); client.clear(); container.remove(); } };
 }
 
+test("the start page offers the bound project or accessible session files, never an empty scratch folder", async t => {
+  setLocale("en");
+  const query = { isLoading: false, isError: false, refetch: noop };
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const { pathname, searchParams } = new URL(url, window.location.href);
+    const id = pathname.match(/\/sessions\/([^/]+)\/project\/tree$/)?.[1];
+    assert.ok(id);
+    const rootID = searchParams.get("rootID");
+    requests.push(rootID ? id + "/" + rootID : id);
+    if (rootID) {
+      const entries = id === "files" ? [{ name: "note.md", path: "note.md", type: "file" }] : [];
+      return Response.json({ rootID, path: ".", entries, truncated: false, totalCount: entries.length });
+    }
+    const roots = id === "empty" ? [] : [{ id: "root", name: "Folder", path: "/folder", temporary: id !== "grant" }];
+    return Response.json({ projectID: "", roots });
+  });
+  for (const id of ["project", "empty", "scratch", "files", "grant"]) {
+    const opened: string[] = [];
+    const ui = await mount(h(ClientCapabilitiesContext.Provider, { value: { ...desktopCapabilities, embeddedBrowser: false } },
+      h(WorkspaceLibrary, {
+        active: true, sessionID: id, token: "fixture", hasProject: id === "project", searchRef: { current: null },
+        entries: [], savedQuery: query, browserTabsQuery: query, scheduledTasks: [], scheduledTasksQuery: query,
+        childSessions: [], childrenQuery: query, onOpenTab: (tab: string) => opened.push(tab),
+      })), true);
+    try {
+      await waitFor(() => !!ui.container.querySelector('[data-workspace-overview][aria-busy="false"]'), id);
+      assert.equal(ui.container.querySelector('[role="alert"]'), null);
+      const card = ui.container.querySelector<HTMLButtonElement>("[data-workspace-project-open]");
+      if (id === "empty" || id === "scratch") {
+        assert.equal(card, null, id);
+      } else {
+        assert.ok(card?.textContent?.includes(translate(id === "project" ? "workspace.overview.project" : "workspace.sessionFiles")), id);
+        await act(async () => card!.click());
+        assert.deepEqual(opened, ["project"]);
+      }
+    } finally { await ui.cleanup(); }
+  }
+  assert.deepEqual(requests, ["empty", "scratch", "scratch/root", "files", "files/root", "grant"]);
+});
+
 test("overview search reveals a finished assignment and Escape returns to the pending work", async () => {
   setLocale("en");
   const searchRef = { current: null as HTMLInputElement | null };
