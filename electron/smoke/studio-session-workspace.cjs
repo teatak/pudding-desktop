@@ -57,9 +57,9 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, win
     await navigate({session:sessionID});
     await waitFor(()=>js(`document.querySelector('.pudding-workspace-stage [data-workspace-add]')?.checkVisibility()`),'ordinary workspace');
     await click('.pudding-workspace-stage [data-workspace-add]');
-    const address = '.pudding-workspace-stage .pudding-browser-workspace-surface:not(.hidden) input[aria-label="搜索或输入网址"]';
+    const address = '.pudding-workspace-stage [data-workspace-library][aria-hidden="false"] [data-overview-search]';
     await waitFor(()=>js(`!!document.querySelector(${q(address)})`),'new browser');
-    await input(address,url); await js(`document.querySelector(${q(address)}).form.requestSubmit()`);
+    await input(address,url); await click('[data-workspace-library] button[aria-label="打开 URL"]');
     let browserID, guestID;
     await waitFor(async()=>{const tabs=(await api(`/sessions/${sessionID}/browser/tabs`)).tabs;browserID=tabs.find(tab=>tab.url===url)?.id;return !!browserID;},'browser registered');
     await waitFor(async()=>{guestID=await js(`(()=>{const v=document.querySelector('.pudding-browser-runtime-host[data-presentation="visible"] webview');return v?.getWebContentsId()})()`);return !!guestID;},'browser guest');

@@ -35,7 +35,7 @@ import { AppToaster } from "@/components/AppToaster";
 import { SessionAttentionProvider } from "@/components/SessionAttentionProvider";
 import { AssistantLiveLifecycle, CompactCall } from "@/components/assistant/AssistantLive";
 import { useAssistantLive } from "@/state/assistantLiveStore";
-import { ChatPane } from "@/components/ChatPane";
+import { ChatPane, RetainedChat } from "@/components/ChatPane";
 import { ConversationLoadState } from "@/components/ConversationLoadState";
 import { EditorTypographyProvider } from "@/components/EditorTypographyProvider";
 import { ProjectCreateDialog } from "@/components/ProjectCreateDialog";
@@ -537,7 +537,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
 
   useLayoutEffect(() => {
     const group = splitGroupRef.current;
-    if (!group || focused) {
+    if (!group || focused || standaloneViewActive) {
       return;
     }
     if (!showSplit) {
@@ -899,6 +899,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
     <div
       ref={agentConsoleRef}
       key="agent-console"
+      hidden={studioActive}
       data-workspace-transition={renderedWorkspaceTransition}
       className={cn(
         "pudding-agent-console min-h-0 min-w-0",
@@ -932,7 +933,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
         transition={renderedWorkspaceTransition}>
         <FocusConversationFrame token={token} enabled={focused} activeSessionID={workspaceSessionID}
           otherSessionID={showSplit ? workspaceSessionID === selectedSessionID ? splitSessionID : selectedSessionID : undefined}>
-          {chatArea}
+          <RetainedChat active={!studioActive} retain={!!selectedSessionID}>{chatArea}</RetainedChat>
         </FocusConversationFrame>
       </ConversationLayer>
     </div>
@@ -1054,7 +1055,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
                 >
                   {standalonePane}
                   {studioPane}
-                  {standaloneViewActive ? null : sessionStage}
+                  {!standaloneViewActive || studioActive ? sessionStage : null}
                   {capabilities.workspace ? <>
                     {workspaceSurface}
                     <WorkspaceLayer target={workspaceTarget}>

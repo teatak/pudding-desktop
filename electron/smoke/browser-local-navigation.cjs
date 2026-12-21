@@ -23,11 +23,11 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, hom
     const workspace = await import('/src/state/workspaceStore.ts');
     workspace.openWorkspaceTab(${q(sessionID)}, workspace.browserWorkspaceTabKey(${q(current.id)}));
   })()`);
-  const address = 'input[aria-label="搜索或输入网址"]';
-  const toolbar = '.pudding-browser-workspace-surface[aria-hidden="false"]';
+  const startPage = '[data-workspace-library][aria-hidden="false"]';
+  const toolbar = ':is(.pudding-browser-workspace-surface, [data-workspace-library])[aria-hidden="false"]';
+  const address = toolbar + ' :is(input[aria-label="搜索或输入网址"], [data-overview-search])';
   const back = toolbar + ' button[aria-label="后退"]';
   const forward = toolbar + ' button[aria-label="前进"]';
-  const startPage = '.pudding-browser-runtime-host[aria-hidden="false"] section[aria-label="新标签页"]';
   const isStartPage = () => js(`Boolean(document.querySelector(${q(startPage)}))`);
   await waitFor(() => js(`Boolean(document.querySelector(${q(address)}))`), 'address bar mounted');
   // The address bar mounts during the workspace entrance animation.
@@ -208,7 +208,7 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, hom
     workspace.openWorkspaceTab(${q(sessionID)}, workspace.browserWorkspaceTabKey(${q(other.id)}));
   })()`);
   await waitFor(() => js(`document.querySelector('[data-workspace-tab-key=${q(`browser:${other.id}`)}]')?.dataset.selected === 'true'`), 'other blank tab selected');
-  const recentSelector = `Array.from(document.querySelectorAll('.pudding-browser-runtime-host[aria-hidden="false"] [role="group"] button')).find(button => button.textContent.trim() === 'OUTSIDE_HTML' && button.getBoundingClientRect().width > 0)`;
+  const recentSelector = `Array.from(document.querySelectorAll('[data-workspace-library][aria-hidden="false"] [role="group"] button')).find(button => button.textContent.trim() === 'OUTSIDE_HTML' && button.getBoundingClientRect().width > 0)`;
   await waitFor(() => js(`Boolean(${recentSelector})`), 'recent local file visible');
   await js(`${recentSelector}.click()`);
   await answerBrowserFileConfirmation('escape');

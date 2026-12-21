@@ -117,6 +117,7 @@ const composerSchema = z.object({
 const draftAttachmentSessionID = "draft";
 
 type ComposerProps = {
+  active?: boolean;
   // 打开或切换会话时把焦点交给输入框；只有主对话区开启，分屏与工作区里的子任务对话不抢焦点。
   autoFocus?: boolean;
   focusSignal?: number;
@@ -161,6 +162,7 @@ async function captureBrowserSelection(sessionID: string, context: UIContextPart
 }
 
 export function Composer({
+  active = true,
   autoFocus = false,
   focusSignal = 0,
   assistantAppearance,
@@ -179,7 +181,7 @@ export function Composer({
   onReferenceRemoved,
 }: ComposerProps) {
   const sessionID = session.id;
-  const queue = useQueuedInputs(token, sessionID);
+  const queue = useQueuedInputs(token, sessionID, active);
   const editingID = useSessionDraftStore((state) => state.queueEdits[sessionID]);
   const draftKey = editingID ? queuedDraftKey(sessionID, editingID) : sessionID;
   const editingInput = queue.query.data?.queuedInputs.find((input) => input.clientMessageID === editingID);
@@ -205,7 +207,7 @@ export function Composer({
   const hasActiveChild = hasActiveChildSessions(children);
   const approvalsQuery = useQuery({
     queryKey: queryKeys.approvals(sessionID), queryFn: () => listPendingApprovals(token, sessionID),
-    enabled: Boolean(hasAPIAuthentication(token) && sessionID),
+    enabled: active && Boolean(hasAPIAuthentication(token) && sessionID),
     refetchInterval: (query) =>
       session.running || overlayRunning || overlayPhaseActive || hasActiveChild || Boolean(query.state.data?.approvals.length)
         ? 3000
@@ -922,10 +924,10 @@ export function Composer({
     return () => cancelAnimationFrame(frame);
   }, [focusSignal]);
   useEffect(() => {
-    if (autoFocus && capabilities.autoFocusComposer) {
+    if (active && autoFocus && capabilities.autoFocusComposer) {
       textAreaRef.current?.focus({ preventScroll: true });
     }
-  }, [autoFocus, capabilities.autoFocusComposer, sessionID]);
+  }, [active, autoFocus, capabilities.autoFocusComposer, sessionID]);
   useComposerDrop({ droppedFiles, addFiles, addUploadedAttachments, addLocalFolderPaths, focusTextarea });
   useEffect(() => {
     if (attachmentPreviewIndex !== null && attachmentPreviewIndex >= attachmentPreviewItems.length) {

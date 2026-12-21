@@ -1,8 +1,9 @@
 export default {
   "workspace.overview.empty": "まだ何もありません",
+  "workspace.overview.project": "現在のプロジェクト",
   "workspace.overview.session": "現在の会話",
   "workspace.overview.finished": "終了したタスク",
-  "workspace.overview.search": "タスク、Studio、ウェブページを検索",
+  "workspace.overview.search": "タスク、Studio、ウェブページを検索、または URL を入力",
   "workspace.overview.searchLocal": "タスクと Studio を検索",
   "workspace.activityPreview": "タスクと成果物",
   "workspace.open": "ワークスペースを開く",

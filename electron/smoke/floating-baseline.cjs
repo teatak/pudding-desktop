@@ -21,14 +21,14 @@ module.exports = async ({api,js,waitFor,click,input,check,screenshot,window,nati
     if(!studio && process.env.PUDDING_SMOKE_NATIVE_PLUS) {
       await waitFor(()=>js(`document.querySelector('[data-workspace-add]')?.getBoundingClientRect().width>0`),'new tab button visible');
       await js('new Promise(r=>setTimeout(r,400))');
-      const count=await js(`document.querySelectorAll('[data-workspace-tab-key^="browser:"]').length`);
+      const count=await js(`document.querySelectorAll('[data-workspace-tab-key]:not([data-workspace-start-tab])').length`);
       await js(`window.__nativePlus=false;document.querySelector('[data-workspace-add]').addEventListener('pointerdown',()=>window.__nativePlus=true,{once:true})`);
       const point=screenPoint(await js(`(()=>{const r=document.querySelector('[data-workspace-add]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`));
       await nativeInput('click',point.x,point.y);
       await js('new Promise(r=>setTimeout(r,200))');
       assert.equal(await js('window.__nativePlus'),true,'native click must reach the new-tab button');
-      await waitFor(()=>js(`document.querySelectorAll('[data-workspace-tab-key^="browser:"]').length===${count+1}`),'native plus creates a browser tab');
-      check('native macOS click on the workspace plus creates a new tab');
+      await waitFor(()=>js(`!!document.querySelector('[data-workspace-start-tab][data-selected=true]') && document.querySelectorAll('[data-workspace-tab-key]').length===${count+1} && document.activeElement === document.querySelector('[data-overview-search]')`),'native plus selects one start tab and focuses search');
+      check('native macOS click on the workspace plus opens the new tab page');
       return;
     }
     const root=studio?'[data-studio-conversation-shell]':'[data-focus-conversation] [data-studio-conversation-shell]';

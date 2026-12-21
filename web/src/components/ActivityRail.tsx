@@ -104,17 +104,13 @@ export function PrimarySpaceSwitch({ className }: { className?: string }) {
   const { search, open } = useActivityNavigation();
   const currentSpace: "sessions" | "studio" = search.view === "studio" ? "studio" : "sessions";
   const [pendingSpace, setPendingSpace] = useState<{ from: "sessions" | "studio"; to: "sessions" | "studio" } | null>(null);
-  const frameRef = useRef<{ first: number | null; second: number | null }>({ first: null, second: null });
+  const frameRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
 
   function cancelScheduledOpen() {
-    if (frameRef.current.first !== null) {
-      window.cancelAnimationFrame(frameRef.current.first);
-      frameRef.current.first = null;
-    }
-    if (frameRef.current.second !== null) {
-      window.cancelAnimationFrame(frameRef.current.second);
-      frameRef.current.second = null;
-    }
+    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    frameRef.current = timerRef.current = null;
   }
 
   useEffect(() => cancelScheduledOpen, []);
@@ -159,15 +155,13 @@ export function PrimarySpaceSwitch({ className }: { className?: string }) {
       return;
     }
     setPendingSpace({ from: currentSpace, to: entry.id });
-    // 先把滑块位移提交到合成器首帧，再低优先级触发重型页面路由切换，避免拖动卡在起点。
-    frameRef.current.first = window.requestAnimationFrame(() => {
-      frameRef.current.first = null;
-      frameRef.current.second = window.requestAnimationFrame(() => {
-        frameRef.current.second = null;
-        startTransition(() => {
-          open(entry.view);
-        });
-      });
+    // 让滑块先绘制一帧，随后就切页，不必再等下一次刷新。
+    frameRef.current = window.requestAnimationFrame(() => {
+      frameRef.current = null;
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        startTransition(() => open(entry.view));
+      }, 0);
     });
   }
 

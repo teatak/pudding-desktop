@@ -13,16 +13,18 @@ import { useAssistantTasks } from "@/hooks/useAssistantTasks";
 import { useScheduledTasks } from "@/lib/scheduledTasks";
 import { useSessionEvents } from "@/hooks/useSessionEvents";
 import { refreshLatestTurns } from "@/components/transcript/useTranscriptTurns";
+import { useHeaderProject } from "@/components/SessionHeaderTitle";
 import { useLibrary } from "./useLibrary";
 import { ShellActionButton } from "@/components/ShellActionButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Clock3, Plus, Search, ShieldCheck } from "@/components/icons";
+import { ArrowLeft, Clock3, FolderClosed, Globe, Plus, Search, ShieldCheck } from "@/components/icons";
 import { ComputerAppGrantsDialog } from "@/components/session-rail/ComputerAppGrantsDialog";
 import { Button } from "@/components/ui/button";
 import { BrowserTabIcon } from "@/browser/BrowserTabIcon";
-import { browserTabFaviconURL } from "@/browser/helpers";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { browserTabFaviconURL, browserTabTitle, browserURLIsBlank } from "@/browser/helpers";
+import type { ElectronBrowserSurfaceTab } from "@/browser/useElectronRequiredBrowserTabs";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { toast } from "@/lib/notifications";
 
 import {
@@ -32,7 +34,6 @@ import {
 } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { useRetainBrowserRuntimeTabs } from "@/browser/BrowserRuntimeProvider";
-import { browserTabTitle } from "@/browser/helpers";
 import { StudioItemDetail } from "@/studio/StudioPane";
 import { invalidateStudioItems } from "@/studio/client";
 import { StudioItemIcon, titleForStudioMount } from "@/components/studio/StudioItemIcon";
@@ -53,12 +54,14 @@ import {
 } from "@/state/filePreviewStore";
 import { useVisibleProjectFileReveal } from "@/state/projectRevealStore";
 import {
+  browserWorkspaceTabKey,
   studioWorkspaceTabKey,
   scheduledTaskWorkspaceTabKey,
   fileWorkspaceTabKey,
   closeWorkspaceTab,
   closeWorkspaceTabs,
   reconcileWorkspaceTabs,
+  replaceWorkspaceStartTab,
   mergeWorkspaceTabOrder,
   useWorkspaceSessionUI,
   resolveStudioTabs,
@@ -81,6 +84,10 @@ import { WorkspaceContentTabs, type WorkspaceContentTab } from "./WorkspaceConte
 import { WorkspaceLibrary } from "./WorkspaceLibrary";
 import { AppTooltip } from "@/components/AppTooltip";
 import { useWorkspaceBrowserSurface } from "./useWorkspaceBrowserSurface";
+
+function isBrowserStartTab(tab: ElectronBrowserSurfaceTab) {
+  return browserURLIsBlank(tab.url) && !tab.loading && !tab.loadError;
+}
 
 type WorkspacePaneProps = {
   token: string;
@@ -147,6 +154,7 @@ export const WorkspacePane = memo(function WorkspacePane({
     queryFn: () => getSession(token, actorSessionID),
     staleTime: 10_000,
   });
+  const projectName = useHeaderProject(token, sessionQuery.data?.projectID);
   const childrenQuery = useChildSessions(token, actorSessionID, presented, Boolean(sessionQuery.data?.running));
   const children = childrenQuery.data?.children || [];
   const assistant = useAssistant(token);
@@ -210,7 +218,6 @@ export const WorkspacePane = memo(function WorkspacePane({
     queryFn: () => listStudioMounts(token, actorSessionID),
     staleTime: Infinity,
   });
-  const libraryQuery = useLibrary(token, actorSessionID, enabled && presented && activeApp === "library");
 
   const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data?.items]);
   const studioTabs = useMemo(() => resolveStudioTabs(workspaceUI, items), [workspaceUI, items]);
@@ -218,6 +225,7 @@ export const WorkspacePane = memo(function WorkspacePane({
   const openedItemIDs = useMemo(() => new Set(openMounts.map(mount => mount.itemID)), [openMounts]);
   const {
     browserTabsQuery,
+    activeBrowserTab,
     activeBrowserTabID,
     activeBrowserSelection,
     browserActive,
@@ -228,6 +236,7 @@ export const WorkspacePane = memo(function WorkspacePane({
     browserSurfaceError,
     retryBrowserTabs,
     closeBrowserTabs,
+    openTabFromStart,
     reopenBrowserTab,
     closingBrowserTabIDs,
     createNewBrowserTab,
@@ -247,8 +256,37 @@ export const WorkspacePane = memo(function WorkspacePane({
     });
   }, [presented, childWorkspaceOpen, capabilities.embeddedBrowser, reopenBrowserTab]);
   const browserSurfaceTabs = browserTabsReady ? browserTabs : [];
+  const blankTab = browserSurfaceTabs.find(isBrowserStartTab);
+  const activeBlank = activeBrowserTab && activeTab === browserWorkspaceTabKey(activeBrowserTab.id)
+    && isBrowserStartTab(activeBrowserTab) ? activeBrowserTab : undefined;
+  const startActive = presented && (activeApp === "library" || Boolean(activeBlank));
+  const hasStartTab = workspaceUI.tabOrder.includes("library");
+  // An already-open native blank page can serve as the initial start tab.
+  useLayoutEffect(() => {
+    if (hasStartTab && blankTab && browserTabsResolved) replaceWorkspaceStartTab(actorSessionID, "library", browserWorkspaceTabKey(blankTab.id));
+  }, [actorSessionID, hasStartTab, blankTab?.id, browserTabsResolved]);
+  const libraryQuery = useLibrary(token, actorSessionID, enabled && startActive);
+  const focusStartFor = useRef("");
+  const focusStartSearch = () => {
+    librarySearchRef.current?.focus();
+    librarySearchRef.current?.select();
+  };
+  const openStartPage = (focus: boolean) => {
+    if (startActive) {
+      if (focus) focusStartSearch();
+      return;
+    }
+    focusStartFor.current = focus ? actorSessionID : "";
+    if (hasStartTab || !capabilities.embeddedBrowser) openWorkspaceView(actorSessionID, "library");
+    else if (blankTab) openWorkspaceTab(actorSessionID, browserWorkspaceTabKey(blankTab.id));
+    else createNewBrowserTab();
+  };
+  useLayoutEffect(() => {
+    if (startActive && focusStartFor.current === actorSessionID) focusStartSearch();
+    if (startActive || !presented || !creatingBrowserTab) focusStartFor.current = "";
+  }, [actorSessionID, startActive, presented, creatingBrowserTab]);
   const availableWorkspaceTabs = useMemo<WorkspaceTabKey[]>(() => [
-    "project", ...filePreviews.map((preview) => fileWorkspaceTabKey(preview.id)),
+    ...filePreviews.map((preview) => fileWorkspaceTabKey(preview.id)),
     ...items.map((item) => studioWorkspaceTabKey(item.id)),
     ...browserTabs.map((tab) => `browser:${tab.id}` as const),
   ], [filePreviews, items, browserTabs]);
@@ -428,12 +466,14 @@ export const WorkspacePane = memo(function WorkspacePane({
   const requestCloseContentTabs=(keys:WorkspaceTabKey[])=>{if(!closingBrowserTabIDs.length) void closeContentTabsNow(actorSessionID,keys)};
 
   const openSavedMutation = useMutation({
-    mutationFn: ({ entry, targetSessionID }: { entry: { id: string }; targetSessionID: string }) => openStudioItem(token, targetSessionID, entry.id),
-    onSuccess: (item) => {
-      queryClient.setQueryData<{ items: StudioMount[] }>(queryKeys.studioMounts(item.sessionID), (current) => ({
-        items: [...(current?.items || []).filter((entry) => entry.id !== item.id), item],
-      }));
-      openWorkspaceTab(item.sessionID, studioWorkspaceTabKey(item.id));
+    mutationFn: ({ entry, targetSessionID }: { entry: { id: string }; targetSessionID: string; openTab: typeof openTabFromStart }) =>
+      openStudioItem(token, targetSessionID, entry.id),
+    onSuccess: (item, { openTab }) => {
+      openTab(studioWorkspaceTabKey(item.id), () => {
+        queryClient.setQueryData<{ items: StudioMount[] }>(queryKeys.studioMounts(item.sessionID), (current) => ({
+          items: [...(current?.items || []).filter((entry) => entry.id !== item.id), item],
+        }));
+      });
     },
     onError: () => toast.error(t("studio.openFailed")),
   });
@@ -452,6 +492,12 @@ export const WorkspacePane = memo(function WorkspacePane({
   }, [actorSessionID, enabled, scheduledTasks, scheduledTasksQuery.isSuccess, scheduledTasksQuery.isFetching]);
 
   const contentTabs: WorkspaceContentTab[] = [
+    ...(hasStartTab ? [{
+      id: "library" as const, title: t("browser.newTab"), kind: "library" as const, icon: <Globe className="size-4" />,
+    }] : []),
+    ...(workspaceUI.tabOrder.includes("project") ? [{
+      id: "project" as const, title: projectName || t("workspace.app.project"), kind: "project" as const, icon: <FolderClosed className="size-4" />,
+    }] : []),
     ...scheduledTasks.filter((task) => workspaceUI.tabOrder.includes(scheduledTaskWorkspaceTabKey(task.id))).map((task) => ({
       id: scheduledTaskWorkspaceTabKey(task.id), title: task.name, kind: "task" as const,
       icon: task.activeRun ? <Spinner className="size-3.5" /> : <Clock3 className="size-4" />,
@@ -480,7 +526,7 @@ export const WorkspacePane = memo(function WorkspacePane({
       };
     }),
     ...browserSurfaceTabs.map((tab) => ({
-        id: `browser:${tab.id}` as const, title: browserTabTitle(tab, t("browser.newTab"), t("browser.newTab")), kind: "browser" as const,
+        id: browserWorkspaceTabKey(tab.id), title: browserTabTitle(tab, t("browser.newTab"), t("browser.newTab")), kind: isBrowserStartTab(tab) ? "library" as const : "browser" as const,
         closing: closingBrowserTabIDs.includes(tab.id),
         icon: <BrowserTabIcon className="size-4" faviconURL={browserTabFaviconURL(tab)} loading={tab.loading} pageURL={tab.url} />,
       })),
@@ -503,11 +549,11 @@ export const WorkspacePane = memo(function WorkspacePane({
             ? "!pr-[calc(var(--workspace-toggle-right)+var(--workspace-control-width)+var(--rail-controls-gap))]"
             : "!pr-(--workspace-toolbar-pr)",
         )}
-        trailingAction={capabilities.embeddedBrowser ? <AppTooltip content={t("workspace.newBrowser")}>
-          <ShellActionButton data-workspace-add aria-label={t("workspace.newBrowser")} className="pudding-toolbar-icon-button shrink-0 self-center p-0" size="icon-sm" disabled={!enabled || creatingBrowserTab} onClick={createNewBrowserTab}>
+        trailingAction={<AppTooltip content={t("workspace.newBrowser")}>
+          <ShellActionButton data-workspace-add aria-label={t("workspace.newBrowser")} className="pudding-toolbar-icon-button shrink-0 self-center p-0" size="icon-sm" disabled={!enabled || creatingBrowserTab} onClick={() => openStartPage(true)}>
             <Plus className="size-4" />
           </ShellActionButton>
-        </AppTooltip> : null}
+        </AppTooltip>}
         actions={<>{toolbarActions}{activeChildID ? <>
           {capabilities.configuration && capabilities.sessionManagement ? <ShellActionButton size="icon-sm" aria-label={t("appGrant.title")} title={t("appGrant.title")} className="pudding-toolbar-icon-button" onClick={() => setAppGrantsSessionID(activeChildID)}><ShieldCheck className="size-4" /></ShellActionButton> : null}
           <ShellActionButton size="icon-sm" aria-label={t("collaboration.search")} className="pudding-toolbar-icon-button p-0 transition-colors active:not-aria-[haspopup]:translate-y-0" onClick={() => { setWorkspaceOpen(activeChildID, false); setChildSearchOpen(true); setChildSearchFocus((value) => value + 1); }}><Search className="size-4" /></ShellActionButton>
@@ -523,7 +569,7 @@ export const WorkspacePane = memo(function WorkspacePane({
           <section data-workspace-task-detail={activeTaskID} className="absolute inset-0 overflow-y-auto bg-[var(--workspace-chrome-background)]">
             <div className="mx-auto w-full max-w-4xl p-5">
               {activeTask ? <ScheduledTaskDetail key={`${actorSessionID}:${activeTask.id}`} token={token} task={activeTask}
-                backLabel={t("workspace.app.library")} onBack={() => openWorkspaceView(actorSessionID, "library")} onOpenSession={openTaskSession} />
+                backLabel={t("browser.newTab")} onBack={() => openStartPage(false)} onOpenSession={openTaskSession} />
                 : scheduledTasksQuery.isError ? <div role="alert" className="flex items-center gap-2 text-sm">
                   {t("schedule.error")}<Button variant="ghost" onClick={() => void scheduledTasksQuery.refetch()}>{t("common.refresh")}</Button>
                 </div> : scheduledTasksQuery.isLoading ? <Spinner className="mx-auto my-8 size-5" /> : null}
@@ -539,8 +585,10 @@ export const WorkspacePane = memo(function WorkspacePane({
         ))}
         {activeChildID && childrenQuery.isLoading ? <div className="flex h-full items-center justify-center"><Spinner className="size-5" /></div> : null}
         {activeChildID && childrenQuery.isError ? <div role="alert" className="p-4 text-sm">{t("collaboration.loadFailed")}<Button variant="ghost" onClick={() => void childrenQuery.refetch()}>{t("common.refresh")}</Button></div> : null}
-        <WorkspaceLibrary key={actorSessionID} searchRef={librarySearchRef}
-          active={presented && activeApp === "library"} sessionID={actorSessionID} token={token} entries={libraryQuery.data?.entries || []}
+        {(hasStartTab || blankTab || activeBlank) && <WorkspaceLibrary key={actorSessionID} searchRef={librarySearchRef}
+          projectName={projectName} onOpenTab={openTabFromStart}
+          browserTab={activeBlank} navigating={creatingBrowserTab || openSavedMutation.isPending || closingBrowserTabIDs.length > 0}
+          active={startActive} sessionID={actorSessionID} token={token} entries={libraryQuery.data?.entries || []}
           childSessions={children} childrenQuery={childrenQuery}
           sessionTitle={assistantConversation ? assistant.data?.assistant?.name || t("assistant.defaultName") : sessionQuery.data?.title}
           openedItemIDs={openedItemIDs}
@@ -549,9 +597,9 @@ export const WorkspacePane = memo(function WorkspacePane({
           scheduledTasks={scheduledTasks} scheduledTasksQuery={scheduledTasksQuery}
           browserTabsQuery={browserTabsQuery}
           savedQuery={libraryQuery}
-          onOpenSaved={(entry) => openSavedMutation.mutate({ entry, targetSessionID: actorSessionID })}
-          onOpenBrowserURL={(url) => capabilities.embeddedBrowser ? openBrowserLink(actorSessionID, url) : void openExternalURL(url)}
-        />
+          onOpenSaved={(entry) => openSavedMutation.mutate({ entry, targetSessionID: actorSessionID, openTab: openTabFromStart })}
+          onOpenBrowserURL={(url) => capabilities.embeddedBrowser ? openBrowserLink(actorSessionID, url, activeBlank?.id) : void openExternalURL(url)}
+        />}
         {activeApp === "browser" && !browserSurfaceTabs.length && !browserSurfacePending && browserSurfaceError ? (
           <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
             <p>{t("browser.loadFailed")}</p>
@@ -592,7 +640,7 @@ export const WorkspacePane = memo(function WorkspacePane({
             onVisibleContextChange={setProjectUIContext}
           />
         ) : null}
-        {actorSessionID && (browserSurfaceTabs.length > 0 || browserSurfacePending) ? (
+        {actorSessionID && !activeBlank && (browserSurfaceTabs.length > 0 || browserSurfacePending) ? (
           <BrowserWorkspaceSurface
             key={`browser:${actorSessionID}`}
             active={browserActive && presented}

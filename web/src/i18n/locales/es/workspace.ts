@@ -1,8 +1,9 @@
 export default {
   "workspace.overview.empty": "Aún no hay contenido",
+  "workspace.overview.project": "Proyecto actual",
   "workspace.overview.session": "Conversación actual",
   "workspace.overview.finished": "Tareas finalizadas",
-  "workspace.overview.search": "Buscar tareas, contenido de Studio y páginas web",
+  "workspace.overview.search": "Buscar tareas, contenido de Studio y páginas web o introducir una URL",
   "workspace.overview.searchLocal": "Buscar tareas y contenido de Studio",
   "workspace.activityPreview": "Tareas y resultados",
   "workspace.open": "Abrir espacio de trabajo",

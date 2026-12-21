@@ -8,7 +8,7 @@ import { chatImageLinkPath, chatTextLinkPath } from "@/components/project/projec
 import { isProjectImagePath, projectFileSupportsPreview } from "@/components/project/projectPreviewKinds";
 import { useMarkdownLink } from "@/components/project/useMarkdownLink";
 import { ShellActionButton } from "@/components/ShellActionButton";
-import { useRevealSessionWorkspace } from "@/hooks/useSessionWorkspacePresentation";
+import { useRevealProjectResource, useRevealSessionWorkspace } from "@/hooks/useSessionWorkspacePresentation";
 import { useI18n } from "@/i18n";
 import { isImageAttachmentLike } from "@/lib/attachmentUploads";
 import { attachmentResourceURL } from "@/lib/attachmentURL";
@@ -27,7 +27,7 @@ export function ConversationOutputRow({ item, sessionID, token, onPreviewImage }
   onPreviewImage: (image: ImageLightboxItem) => void;
 }) {
   const { t } = useI18n();
-  const reveal = useRevealSessionWorkspace(sessionID);
+  const reveal = useRevealProjectResource(sessionID);
   if (item.kind === "changes") {
     const title = t(item.changes.length === 1 ? "transcript.turnFilesSummaryOne" : "transcript.turnFilesSummary")
       .replace("{count}", String(item.changes.length));

@@ -67,7 +67,7 @@ function nearestPresent(order: string[], from: number, to: number, displayed: st
   return -1;
 }
 
-export function useQueuedInputs(token: string, sessionID: string) {
+export function useQueuedInputs(token: string, sessionID: string, active: boolean) {
   const queryClient = useQueryClient();
   const { t } = useI18n();
   const [, renderQueueOrder] = useReducer((revision: number) => revision + 1, 0);
@@ -77,7 +77,7 @@ export function useQueuedInputs(token: string, sessionID: string) {
   const query = useQuery({
     queryKey: queryKeys.queuedInputs(sessionID),
     queryFn: () => listQueuedInputs(token, sessionID),
-    enabled: Boolean(hasAPIAuthentication(token) && sessionID),
+    enabled: active && Boolean(hasAPIAuthentication(token) && sessionID),
   });
   // A queue snapshot can confirm a submission whose HTTP response was lost,
   // including one restored from disk. A queued steer still needs its turn's acknowledgement.

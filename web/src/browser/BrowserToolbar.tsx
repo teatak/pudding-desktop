@@ -3,7 +3,7 @@ import { BrowserSiteInfo } from "@/browser/BrowserSiteInfo";
 import { LibraryFavoriteButton } from "@/components/workspace/LibraryFavoriteButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, RefreshCw, X } from "@/components/icons";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "@/lib/notifications";
 
 import {
@@ -73,12 +73,14 @@ function sameToolbarURL(left: string, right: string): boolean {
 
 export function BrowserToolbar({
   active = true,
+  addressField,
   activeTab: activeTabProp,
   onOpenFind,
   sessionID,
   token,
 }: {
   active?: boolean;
+  addressField?: ReactNode;
   activeTab?: ElectronBrowserSurfaceTab;
   onOpenFind: () => void;
   sessionID: string;
@@ -98,7 +100,7 @@ export function BrowserToolbar({
     staleTime: browserQueryStaleTimeMS,
   });
   const tabs = (tabsQuery.data?.tabs || []).filter((tab) => tab.sessionID === sessionID);
-  const activeTab = activeTabProp || preferredBrowserTab(tabs, payload);
+  const activeTab = activeTabProp || (addressField ? undefined : preferredBrowserTab(tabs, payload));
   const targetURL = browserTargetURL(activeTab, payload, payload?.updatedAt);
   const refreshBrowserQueries = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.browserTabs(sessionID) });
@@ -290,7 +292,7 @@ export function BrowserToolbar({
           {pageLoading ? <X className={navIconClass} /> : <RefreshCw className={navIconClass} />}
         </ShellActionButton>
       </div>
-      <BrowserAddressField
+      {addressField ?? <BrowserAddressField
         leading={embeddedBrowser && activeTab && !browserURLIsBlank(activeTab.url) ? (
           <BrowserSiteInfo
             key={`${sessionID}:${activeTab.id}:${activeTab.url}`}
@@ -307,7 +309,7 @@ export function BrowserToolbar({
         onChange={setURLDraft}
         onSubmit={navigateToAddress}
         pending={openMutation.isPending}
-      />
+      />}
       {activeTab && /^https?:\/\//.test(activeTab.url || "") ? <LibraryFavoriteButton token={token} sessionID={sessionID} target={{kind:"web", url:activeTab.url!, title:activeTab.title}} /> : null}
       <BrowserDownloads active={active} />
       <BrowserOptionsMenu

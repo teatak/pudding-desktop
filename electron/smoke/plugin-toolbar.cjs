@@ -129,7 +129,7 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window}) =>
       const separator = rect(${q(divider)});
       const plugin = [...header.querySelectorAll(${q(trigger)})].find(element => element.getBoundingClientRect().width)?.getBoundingClientRect();
       const dock = rect('.pudding-shell-divider');
-      const tabs = rect('.pudding-workspace-topbar [data-workspace-overview-tab]');
+      const tabs = rect('.pudding-workspace-topbar [data-workspace-tab-key]');
       const center = rect => rect.left + rect.width / 2;
       const centers = leadingIcons.map(element => center(element.getBoundingClientRect()));
       return {

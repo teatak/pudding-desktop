@@ -7,8 +7,8 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   const route = `/sessions/${sessionID}/browser/tabs`;
   const chatLink = `a[href=${q(url)}]`;
   const visible = '.pudding-browser-runtime-host[aria-hidden="false"]';
-  const address = 'input[aria-label="搜索或输入网址"]';
-  const startPage = visible + ' section[aria-label="新标签页"]';
+  const startPage = '[data-workspace-library][aria-hidden="false"]';
+  const address = startPage + ' [data-overview-search], .pudding-browser-workspace-surface[aria-hidden="false"] input[aria-label="搜索或输入网址"]';
   const shortcut = startPage + ' [aria-label="最近访问"] button';
   const selectedTab = '[data-workspace-tab-key^="browser:"][data-selected="true"] .pudding-workspace-tab-select';
   const tabSpinner = selectedTab + ' [data-slot="spinner"]';
@@ -33,7 +33,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     window.linkLoadingObserver = new MutationObserver(() => {
       const host = document.querySelector(${q(visible)});
       if (host) window.linkLoadingFrames.push({
-        startPage: !!host.querySelector('section[aria-label="新标签页"]'),
+        startPage: !!document.querySelector(${q(startPage)}),
         blankTitle: document.querySelector('[data-workspace-tab-key^="browser:"][data-selected=true]')?.textContent.includes('新标签页'),
       });
     });
@@ -49,7 +49,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     await waitFor(() => js(`!!document.querySelector(${q(visible + ' [data-browser-initial-loading]')})`), 'initial loading feedback visible');
     await waitFor(tabIsLoading, 'browser tab shows a loading ring');
     assert.equal(await js(`document.querySelector(${q(address)})?.value`), url);
-    assert.equal(await js(`!!document.querySelector(${q(visible + ' section[aria-label="新标签页"]')})`), false);
+    assert.equal(await js(`!!document.querySelector(${q(startPage)})`), false);
   };
   const expectSlowLinkLoading = async label => {
     await new Promise(resolve => setTimeout(resolve, 8_300));
@@ -116,9 +116,9 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     assert.equal(await js(`document.querySelector(${q(address)})?.value`), '');
     assert.equal(await js(`!!document.querySelector(${q(visible + ' [data-browser-initial-loading]')})`), false);
     assert.equal(await tabIsLoading(), false);
+    assert.ok(await js(`document.activeElement === document.querySelector(${q(address)})`), 'plus focuses the new-tab address field');
     check('plus retains an empty address and the new-tab start page');
 
-    await js(`import('/src/state/workspaceStore.ts').then(m => m.openWorkspaceView(${q(sessionID)}, 'library'))`);
     await waitFor(() => js(`document.querySelector('[data-library-browser]')?.textContent.includes('Workspace fixture')`), 'recent visit cached before deletion');
     await click('[data-library-browser] button[aria-expanded="false"]');
     await click('button[aria-label="清空历史记录"]');

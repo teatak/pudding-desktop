@@ -1,4 +1,4 @@
-import { useRevealSessionWorkspace } from "@/hooks/useSessionWorkspacePresentation";
+import { useOpenSessionWorkspaceTab } from "@/hooks/useSessionWorkspacePresentation";
 import type { ScheduledTaskView } from "@/api/client";
 import { Clock3 } from "@/components/icons";
 import { AppTooltip } from "@/components/AppTooltip";
@@ -11,7 +11,7 @@ import { useI18n } from "@/i18n";
 import { scheduleLabel, scheduledTaskStatus, taskDate, taskShortDate } from "@/lib/scheduledTasks";
 import { cn } from "@/lib/utils";
 import { useScheduledTaskActions } from "@/hooks/useScheduledTaskActions";
-import { openWorkspaceTab, scheduledTaskWorkspaceTabKey } from "@/state/workspaceStore";
+import { scheduledTaskWorkspaceTabKey } from "@/state/workspaceStore";
 
 export function ScheduledTaskActivityRow({
   token,
@@ -26,8 +26,8 @@ export function ScheduledTaskActivityRow({
 }) {
   const { t, locale } = useI18n();
   const action = useScheduledTaskActions(token, task);
-  const revealWorkspace = useRevealSessionWorkspace(task.sessionID);
-  const openDetails = () => revealWorkspace(() => openWorkspaceTab(task.sessionID, scheduledTaskWorkspaceTabKey(task.id)));
+  const openTab = useOpenSessionWorkspaceTab(task.sessionID);
+  const openDetails = () => openTab(scheduledTaskWorkspaceTabKey(task.id));
   const status = scheduledTaskStatus(task);
   const statusLabel = t(`schedule.${status === "completed" ? "done" : status}`);
   const schedule = scheduleLabel(task.schedule, locale, t);

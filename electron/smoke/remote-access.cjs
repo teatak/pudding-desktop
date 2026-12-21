@@ -599,7 +599,8 @@ async function run() {
   await click(phone,'[data-primary-space="sessions"]');
   await waitFor(()=>js(phone,`document.querySelector('[data-chat-pane-role=primary] .pudding-conversation')?.dataset.sessionId===${JSON.stringify(sessionID)}`),"activity rail restores the exact chat");
   await click(phone, '.pudding-workspace-focus-control button[aria-expanded=false]');
-  await click(phone, '[data-workspace-fixed-tab=project] button');
+  await click(phone, '[data-workspace-add]');
+  await click(phone, '[data-workspace-project-open]');
   await waitFor(()=>js(phone,"Boolean(document.querySelector('.pudding-workspace-stage [data-project-tree]'))"),"shared authorized project file tree in workspace");
   await shot(phone,"remote-project-workspace");
   await waitFor(()=>js(phone,"[...document.querySelectorAll('[data-project-tree] button')].some(button=>button.textContent.trim()==='remote-note.txt')"),'authorized project file in shared tree');

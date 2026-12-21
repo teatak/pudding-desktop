@@ -183,7 +183,7 @@ test("overview search reveals a finished assignment and Escape returns to the pe
   });
   const ui = await mount(h(WorkspaceLibrary, {
     active: true, sessionID: "assistant", token: "", searchRef,
-    entries: [], savedQuery: query, browserTabsQuery: query, onOpenSaved: noop, onOpenBrowserURL: noop,
+    entries: [], savedQuery: query, browserTabsQuery: query, onOpenSaved: noop, onOpenBrowserURL: noop, onOpenTab: noop,
     scheduledTasks: [], scheduledTasksQuery: query, childSessions: [], childrenQuery: query,
     assistantTasks: [task("running", "running"), task("done", "completed"), task("stopped", "cancelled"),
       { ...task("approval", "completed"), pendingApprovals: 1 }],
@@ -323,7 +323,7 @@ for (const p of platforms) {
     const query = { isLoading: false, isError: false, refetch: noop };
     const ui = await mount(h("div", null,
       h(WorkspaceLibrary, { active: true, sessionID: "", token: "", entries: [], savedQuery: query, browserTabsQuery: query,
-        childSessions: [], childrenQuery: query, scheduledTasks: [], scheduledTasksQuery: query, onOpenSaved: noop, onOpenBrowserURL: noop, searchRef }),
+        childSessions: [], childrenQuery: query, scheduledTasks: [], scheduledTasksQuery: query, onOpenSaved: noop, onOpenBrowserURL: noop, onOpenTab: noop, searchRef }),
       h(RailPanel, { token: "", sessions: [], scheduledTasks: [], projects: [], isLoading: false, isError: false, draftActive: true,
         archivePending: false, onCreate: noop, onSearch: noop, onCreateProject: noop, onCreateProjectSession: noop, onSelect: noop,
         onOpenSplit: noop, onArchive: noop, onPinChange: noop, onPlacementChange: noop, onProjectChange: noop, onRename: noop, onRefetch: noop }),

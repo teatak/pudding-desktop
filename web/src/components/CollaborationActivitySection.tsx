@@ -1,4 +1,4 @@
-import { useRevealSessionWorkspace } from "@/hooks/useSessionWorkspacePresentation";
+import { useOpenSessionWorkspaceTab } from "@/hooks/useSessionWorkspacePresentation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/lib/notifications";
@@ -15,7 +15,7 @@ import { useI18n } from "@/i18n";
 import { getSessionAvatarMeta } from "@/lib/sessionAvatar";
 import { cn } from "@/lib/utils";
 import { dismissInputFlow, useInputFlowStore } from "@/state/inputFlowStore";
-import { childWorkspaceTabKey, openWorkspaceTab } from "@/state/workspaceStore";
+import { childWorkspaceTabKey } from "@/state/workspaceStore";
 
 function CollaborationAvatarStack({
   children,
@@ -72,7 +72,7 @@ export function CollaborationActivitySection({
   searching?: boolean;
 }) {
   const { t } = useI18n();
-  const revealWorkspace = useRevealSessionWorkspace(sessionID);
+  const openTab = useOpenSessionWorkspaceTab(sessionID);
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
@@ -336,7 +336,7 @@ export function CollaborationActivitySection({
               const subtitle = isCompleted
                 ? (child.summary && child.summary !== title ? child.summary : statusLabel)
                 : statusLabel;
-              const onOpen = () => revealWorkspace(() => openWorkspaceTab(sessionID, childWorkspaceTabKey(child.session.id)));
+              const onOpen = () => openTab(childWorkspaceTabKey(child.session.id));
               if (presentation === "overview") {
                 return (
                   <li key={child.session.id} className="group/subtask flex min-w-0 items-center rounded-lg border border-border/50 bg-muted/20 transition-colors hover:border-border/80 hover:bg-accent/40">

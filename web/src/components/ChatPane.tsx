@@ -6,7 +6,7 @@ import { ChatPaneHeader } from "./ChatPaneHeader";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { SquarePen, X } from "@/components/icons";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { HeaderProjectLink, SessionHeaderTitle, useHeaderProject, useOpenHeaderProject } from "./SessionHeaderTitle";
 import { AppTooltip } from "@/components/AppTooltip";
 import { AssistantActionsMenu } from "@/components/assistant/AssistantActionsMenu";
@@ -39,6 +39,16 @@ import { hasAPIAuthentication } from "@/state/apiTransport";
 import type { ReactNode } from "react";
 
 type ChatPaneRole = "primary" | "split";
+const ChatPaneActive = createContext(true);
+
+// Studio has no chat route. Hold just the last bound session and its split pane
+// while hidden, without treating them as the current navigation or read target.
+export function RetainedChat({ active, retain, children }: { active: boolean; retain: boolean; children: ReactNode }) {
+  const current = retain ? children : null;
+  const [previous, setPrevious] = useState(active ? current : null);
+  if (active && previous !== current) setPrevious(current);
+  return <ChatPaneActive value={active}>{active ? children : previous}</ChatPaneActive>;
+}
 
 type ChatPaneProps = {
   token: string;
@@ -76,8 +86,9 @@ export function ChatPane({
   const navigate = useNavigate({ from: "/" });
   const { t } = useI18n();
   const isPrimary = role === "primary";
+  const active = useContext(ChatPaneActive);
   const assistantMode = isPrimary && Boolean(assistantInitialization);
-  const liveSessionID = useAssistantLive(s => assistantMode && !s.compact ? s.call?.sessionID : undefined);
+  const liveSessionID = useAssistantLive(s => active && assistantMode && !s.compact ? s.call?.sessionID : undefined);
   const liveOpen = Boolean(liveSessionID);
   const [livePreviewHost, setLivePreviewHost] = useState<HTMLDivElement | null>(null);
   const assistantProfile = useAssistant(token);
@@ -133,7 +144,7 @@ export function ChatPane({
     : showDraft
       ? { paddingRight: "var(--workspace-toggle-right)" }
       : undefined;
-  const find = useConversationFind(role, selectedSession?.id);
+  const find = useConversationFind(role, selectedSession?.id, active);
   const openProjects = useOpenHeaderProject();
 
   const renderAssistantEmptyState = useCallback(
@@ -148,7 +159,7 @@ export function ChatPane({
   );
 
   useEffect(() => {
-    if (assistantMode) return;
+    if (!active || assistantMode) return;
     // 列表可能先于归档响应刷新；此时由归档 mutation 完成路由清理。
     if (!sessionsQuery.isSuccess || sessionArchiving || (effectiveSessionID && !selectedSession && !sessionUnavailable)) {
       return;
@@ -181,7 +192,7 @@ export function ChatPane({
       }
       return;
     }
-  }, [assistantMode, draftActive, effectiveSessionID, isPrimary, navigate, selectedSession, sessionArchiving, sessionUnavailable, sessionsQuery.isSuccess]);
+  }, [active, assistantMode, draftActive, effectiveSessionID, isPrimary, navigate, selectedSession, sessionArchiving, sessionUnavailable, sessionsQuery.isSuccess]);
 
   const assistantError = assistantInitialization?.error || unlistedSessionQuery.error;
   const loadError = assistantMode ? assistantError : (sessionsQuery.error || (sessionUnavailable ? null : unlistedSessionQuery.error));
@@ -228,8 +239,8 @@ export function ChatPane({
           )}
         </>}
         actions={<>
-          {assistantMode && assistant && !loadPending && <AssistantLiveEntry sessionID={effectiveSessionID ?? ""} token={token} appearance={assistant.appearance} />}
-          {toolbarActions}
+          {active && assistantMode && assistant && !loadPending && <AssistantLiveEntry sessionID={effectiveSessionID ?? ""} token={token} appearance={assistant.appearance} />}
+          {active && toolbarActions}
           {selectedSession && capabilities.configuration ? <SessionPluginsControl key={selectedSession.id} session={selectedSession} token={token} /> : null}
           {reserveWorkspaceControl && capabilities.configuration && Boolean(selectedSession?.loadedPluginIDs?.length) ? (
             <span
@@ -277,6 +288,7 @@ export function ChatPane({
           />
         ) : selectedSession ? (
           <Conversation
+            active={active}
             composerOptions={assistantComposerOptions}
             live={liveOpen ? { previewHost: selectedSession.id === liveSessionID ? livePreviewHost : null } : undefined}
             renderEmptyState={assistantMode ? renderAssistantEmptyState : undefined}

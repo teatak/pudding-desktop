@@ -4,6 +4,16 @@ import type { BrowserWorkspacePayload } from "./types";
 
 export const browserQueryStaleTimeMS = 1000;
 
+// A plain word on the start page searches the workspace. Only explicit
+// addresses and the browser's "?" shortcut are navigations.
+export function browserStartAddress(value: string): string {
+  const raw = value.trim();
+  if (/^(?:https?:\/\/|file:|[a-z]:[\\/]|\/(?!\/)|\?\s*\S)/i.test(raw)) return browserAddressToURL(raw);
+  const host = raw.split(/[/?#]/, 1)[0];
+  if (/\s/.test(raw) || (!isLocalBrowserHost(host) && !isLikelyBrowserHost(host))) return "";
+  return browserAddressToURL(raw);
+}
+
 export function browserAddressToURL(value: string): string {
   const raw = value.trim();
   if (!raw) {

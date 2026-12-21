@@ -7,9 +7,10 @@ export const minimumChatPaneWidth = 380;
 export type WorkspacePresentation = "hidden" | "standard" | "focused";
 
 export type WorkspaceContentTabKey = `browser:${string}` | `studio:${string}` | `child:${string}` | `task:${string}`;
-export type WorkspaceTopTabKey = "project" | WorkspaceContentTabKey;
+export type WorkspaceTopTabKey = "library" | "project" | WorkspaceContentTabKey;
+export type WorkspaceStartTarget = Exclude<WorkspaceTopTabKey, "library">;
 export type WorkspaceTabKey = WorkspaceTopTabKey | `file:${string}`;
-export type WorkspaceSelection = "project" | "library" | WorkspaceContentTabKey;
+export type WorkspaceSelection = WorkspaceTopTabKey;
 export type WorkspaceProjectUIState = { activeTab: "project" | `file:${string}`; tabOrder: WorkspaceTabKey[] };
 export type WorkspaceSessionUIState = {
   activeTab: WorkspaceSelection;
@@ -19,7 +20,7 @@ export type WorkspaceSessionUIState = {
   project: WorkspaceProjectUIState;
 };
 const DEFAULT_SESSION_STATE: WorkspaceSessionUIState = {
-  activeTab: "library", presentation: "hidden", tabOrder: ["project"], closedStudioTabs: {},
+  activeTab: "library", presentation: "hidden", tabOrder: [], closedStudioTabs: {},
   project: { activeTab: "project", tabOrder: [] },
 };
 const workspaceStore = createStore(() => ({ sessions: readSessionStates(), activeSessionID: "" }));
@@ -72,6 +73,11 @@ export function discardWorkspaceSession(sessionID: string) {
   persistSessionStates();
 }
 export function replaceWorkspaceSessionUI(sessionID: string, next: WorkspaceSessionUIState) {
+  // A new tab is created only when its page is actually shown. Hidden workspaces
+  // can have no tabs at all, including after closing the last one.
+  if (next.presentation !== "hidden" && next.activeTab === "library" && !next.tabOrder.includes("library")) {
+    next = { ...next, tabOrder: [...next.tabOrder, "library"] };
+  }
   const current = getWorkspaceSessionUI(sessionID);
   if (!sessionID || sameSessionState(current, next)) return;
   workspaceStore.setState((state) => {
@@ -95,14 +101,18 @@ export function setWorkspaceOpen(sessionID: string, open: boolean) {
 export function openWorkspaceView(sessionID: string, activeTab: "project" | "library") {
   if (!sessionID) return;
   workspaceStore.setState({ activeSessionID: sessionID });
-  updateWorkspaceSessionUI(sessionID, (current) => ({ ...current, activeTab, tabOrder: activeTab === "project" && !current.tabOrder.includes("project") ? [...current.tabOrder, "project"] : current.tabOrder, presentation: current.presentation === "hidden" ? "standard" : current.presentation }));
+  updateWorkspaceSessionUI(sessionID, (current) => ({
+    ...current, activeTab,
+    tabOrder: current.tabOrder.includes(activeTab) ? current.tabOrder : [...current.tabOrder, activeTab],
+    presentation: current.presentation === "hidden" ? "standard" : current.presentation,
+  }));
   notifyWorkspaceOpen(sessionID);
 }
 export function setWorkspaceActiveTab(sessionID: string, tab: WorkspaceTabKey) {
   if (!sessionID) return;
   workspaceStore.setState({ activeSessionID: sessionID });
   updateWorkspaceSessionUI(sessionID, (current) => {
-    if (!isContentTab(tab)) return { ...current, activeTab: "project", tabOrder: current.tabOrder.includes("project") ? current.tabOrder : [...current.tabOrder, "project"], project: { ...current.project, activeTab: tab } };
+    if (isProjectTab(tab)) return { ...current, activeTab: "project", tabOrder: current.tabOrder.includes("project") ? current.tabOrder : [...current.tabOrder, "project"], project: { ...current.project, activeTab: tab } };
     const closedStudioTabs = { ...current.closedStudioTabs };
     delete closedStudioTabs[tab];
     return { ...current, activeTab: tab, closedStudioTabs, tabOrder: current.tabOrder.includes(tab) ? current.tabOrder : [...current.tabOrder, tab] };
@@ -112,23 +122,38 @@ export function openWorkspaceTab(sessionID: string, activeTab: WorkspaceTabKey) 
   setWorkspaceActiveTab(sessionID, activeTab);
   setWorkspaceOpen(sessionID, true);
 }
+export function replaceWorkspaceStartTab(
+  sessionID: string,
+  source: "library" | `browser:${string}`,
+  target: WorkspaceStartTarget,
+  alreadyOpen?: boolean,
+) {
+  updateWorkspaceSessionUI(sessionID, (current) => {
+    if (!current.tabOrder.includes(source)) return current;
+    // Existing content keeps its position. A new browser or Studio item may
+    // have been announced by the host while the open request was in flight.
+    const reuse = alreadyOpen ?? (!target.startsWith("browser:") && current.tabOrder.includes(target));
+    const tabOrder = reuse && current.tabOrder.includes(target)
+      ? current.tabOrder.filter(key => key !== source)
+      : current.tabOrder.filter(key => key !== target).map(key => key === source ? target : key);
+    const closedStudioTabs = { ...current.closedStudioTabs };
+    delete closedStudioTabs[target];
+    return {
+      ...current, tabOrder, closedStudioTabs,
+      activeTab: current.activeTab === source ? target : current.activeTab,
+    };
+  });
+}
 export function setWorkspaceTabOrder(sessionID: string, tabOrder: WorkspaceTabKey[]) {
   updateWorkspaceSessionUI(sessionID, (current) => ({ ...current, tabOrder: uniqueTabKeys(tabOrder.filter(isTopTab)) }));
 }
 function nextSelection(current: WorkspaceSessionUIState, available: readonly WorkspaceTopTabKey[]): WorkspaceSelection {
-  if (current.activeTab === "library" || available.includes(current.activeTab)) return current.activeTab;
-  if (isContentTab(current.activeTab)) {
-    const availableContent = available.filter(isContentTab);
-    const index = current.tabOrder.indexOf(current.activeTab);
-    const neighbour = current.tabOrder.slice(index + 1).find((key) => availableContent.includes(key as WorkspaceContentTabKey))
-      || current.tabOrder.slice(0, index).reverse().find((key) => availableContent.includes(key as WorkspaceContentTabKey))
-      || availableContent[0];
-    return neighbour || "library";
-  }
+  if (available.includes(current.activeTab)) return current.activeTab;
   const index = current.tabOrder.indexOf(current.activeTab);
+  if (index < 0 && current.activeTab === "library") return "library";
   return current.tabOrder.slice(index + 1).find((key) => available.includes(key))
     || current.tabOrder.slice(0, index).reverse().find((key) => available.includes(key))
-    || available.find(isContentTab)
+    || available[0]
     || "library";
 }
 function nextProjectTab(current: WorkspaceProjectUIState, available: readonly WorkspaceTabKey[]): "project" | `file:${string}` {
@@ -179,7 +204,9 @@ export function closeWorkspaceTabs(sessionID: string, closingTabs: WorkspaceTabK
     const tabOrder = current.tabOrder.filter((key) => !closing.has(key));
     const projectTabOrder = current.project.tabOrder.filter((key) => !closing.has(key));
     const closedAt = new Date().toISOString();
+    const lastTabClosed = current.tabOrder.length > 0 && tabOrder.length === 0;
     return { ...current, tabOrder, activeTab: nextSelection(current, tabOrder),
+      presentation: lastTabClosed ? "hidden" : current.presentation,
       project: { activeTab: closing.has(current.project.activeTab) ? nextProjectTab(current.project, projectTabOrder) : current.project.activeTab, tabOrder: projectTabOrder },
       closedStudioTabs: { ...current.closedStudioTabs, ...Object.fromEntries(current.tabOrder.filter((key) => closing.has(key) && key.startsWith("studio:")).map((key) => [key, closedAt])) },
     };
@@ -211,7 +238,7 @@ export function mergeWorkspaceTabOrder<T extends WorkspaceTabKey>(saved: readonl
   const available = new Set<WorkspaceTabKey>(availableIDs);
   return uniqueTabKeys([...(saved || []).filter((id): id is T => available.has(id)), ...availableIDs]);
 }
-export function browserWorkspaceTabKey(tabID: string): WorkspaceContentTabKey { return `browser:${tabID}`; }
+export function browserWorkspaceTabKey(tabID: string): `browser:${string}` { return `browser:${tabID}`; }
 export function childWorkspaceTabKey(sessionID: string): WorkspaceContentTabKey { return `child:${sessionID}`; }
 export function scheduledTaskWorkspaceTabKey(taskID: string): WorkspaceContentTabKey { return `task:${taskID}`; }
 export function studioWorkspaceTabKey(mountID: string): WorkspaceContentTabKey { return `studio:${mountID}`; }
@@ -228,10 +255,10 @@ function sameSessionState(left: WorkspaceSessionUIState, right: WorkspaceSession
 }
 function sameOrder(left: readonly string[], right: readonly string[]) { return left.length === right.length && left.every((value, index) => value === right[index]); }
 function uniqueTabKeys<T extends WorkspaceTabKey>(values: readonly T[]): T[] { return [...new Set(values)]; }
-function isTopTab(value: unknown): value is WorkspaceTopTabKey { return value === "project" || isContentTab(value); }
+function isTopTab(value: unknown): value is WorkspaceTopTabKey { return value === "library" || value === "project" || isContentTab(value); }
 function isContentTab(value: unknown): value is WorkspaceContentTabKey { return typeof value === "string" && /^(browser|studio|child|task):.+/.test(value); }
 function isProjectTab(value: unknown): value is "project" | `file:${string}` { return value === "project" || (typeof value === "string" && /^file:.+/.test(value)); }
-function isWorkspaceTabKey(value: unknown): value is WorkspaceTabKey { return isContentTab(value) || isProjectTab(value); }
+function isWorkspaceTabKey(value: unknown): value is WorkspaceTabKey { return isTopTab(value) || isProjectTab(value); }
 function parseRecord(key: string): Record<string, unknown> {
   try { const parsed: unknown = JSON.parse(localStorage.getItem(key) || "{}"); return asRecord(parsed); } catch { return {}; }
 }
@@ -243,9 +270,9 @@ export function parseWorkspaceSession(record: Record<string, unknown>): Workspac
   const closedStudioTabs = Object.fromEntries(Object.entries(asRecord(record.closedStudioTabs)).filter(([key, date]) => key.startsWith("studio:") && typeof date === "string" && Number.isFinite(Date.parse(date)))) as Record<string, string>;
   const activeTab = record.activeTab === "library" || isContentTab(record.activeTab) ? record.activeTab : isProjectTab(record.activeTab) ? "project" : "library";
   const tabOrder = tabKeys(record.tabOrder).filter(isTopTab).filter((key) => !closedStudioTabs[key]);
-  if (isTopTab(activeTab) && !tabOrder.includes(activeTab)) { delete closedStudioTabs[activeTab]; tabOrder.push(activeTab); }
-  return { activeTab, tabOrder, closedStudioTabs,
-    presentation: record.presentation === "focused" || record.presentation === "standard" ? record.presentation : "hidden",
+  const presentation = record.presentation === "focused" || record.presentation === "standard" ? record.presentation : "hidden";
+  if ((activeTab !== "library" || presentation !== "hidden") && !tabOrder.includes(activeTab)) { delete closedStudioTabs[activeTab]; tabOrder.push(activeTab); }
+  return { activeTab, tabOrder, closedStudioTabs, presentation,
     project: { activeTab: isProjectTab(project.activeTab) ? project.activeTab : "project", tabOrder: tabKeys(project.tabOrder).filter((key) => key.startsWith("file:")) },
   };
 }

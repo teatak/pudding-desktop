@@ -14,6 +14,7 @@ import { browserURLIsBlank } from "@/browser/helpers";
 import { useOpenBrowserTab } from "@/browser/useOpenBrowserTab";
 import type { BrowserTabsData } from "@/browser/types";
 import { useI18n } from "@/i18n";
+import type { WorkspaceStartNavigation } from "@/hooks/useSessionWorkspacePresentation";
 import { consumeBrowserReveal, useBrowserReveal } from "@/state/browserRevealStore";
 import {
   browserWorkspaceTabKey,
@@ -22,6 +23,7 @@ import {
   finishBrowserTabRestore,
   lastClosedBrowserTab,
   rememberClosedBrowserTab,
+  replaceWorkspaceStartTab,
   setWorkspaceActiveTab,
   useWorkspaceActiveTab,
   useWorkspaceTabOrder,
@@ -167,8 +169,10 @@ export function useWorkspaceBrowserSurface({
     createBrowserTabMutation.mutate({ targetSessionID: sessionID });
   }, [createBrowserTabMutation.isPending, createBrowserTabMutation.mutate, sessionID]);
 
-  const openBrowserLink = useCallback((targetSessionID: string, url: string) => {
-    if (targetSessionID && !createBrowserTabMutation.isPending) createBrowserTabMutation.mutate({ targetSessionID, url });
+  const openBrowserLink = useCallback((targetSessionID: string, url: string, tabID?: string) => {
+    if (targetSessionID && !createBrowserTabMutation.isPending) createBrowserTabMutation.mutate({
+      targetSessionID, url, startTab: tabID ? `browser:${tabID}` : "library",
+    });
   }, [createBrowserTabMutation.isPending, createBrowserTabMutation.mutate]);
 
   useEffect(() => {
@@ -186,7 +190,9 @@ export function useWorkspaceBrowserSurface({
   }, [activeBrowserTab, browserReveal, browserTabs, browserTabsResolved, enabled, sessionID]);
 
   const closeBrowserTabsMutation = useMutation({
-    mutationFn: async ({ targetSessionID, tabIDs }: { targetSessionID: string; tabIDs: string[] }) => {
+    mutationFn: async ({ targetSessionID, tabIDs, replaceStart }: {
+      targetSessionID: string; tabIDs: string[]; replaceStart?: () => void;
+    }) => {
       const queryKey = queryKeys.browserTabs(targetSessionID);
       await queryClient.cancelQueries({ queryKey });
       for (const tabID of tabIDs) {
@@ -199,7 +205,8 @@ export function useWorkspaceBrowserSurface({
           throw error;
         }
         if (tab && !browserURLIsBlank(tab.url)) rememberClosedBrowserTab(targetSessionID, tabID, tab.url);
-        closeWorkspaceTab(targetSessionID, browserWorkspaceTabKey(tabID));
+        if (replaceStart) replaceStart();
+        else closeWorkspaceTab(targetSessionID, browserWorkspaceTabKey(tabID));
         queryClient.setQueryData<BrowserTabsData>(queryKey, (current) => ({
           tabs: (current?.tabs || []).filter((tab) => tab.id !== tabID),
           processMode: current?.processMode || processModeFallback,
@@ -224,6 +231,18 @@ export function useWorkspaceBrowserSurface({
     return closeBrowserTabsMutation.mutateAsync({ targetSessionID, tabIDs: [...new Set(tabIDs)] });
   }, [closeBrowserTabsMutation.isPending, closeBrowserTabsMutation.mutateAsync]);
 
+  const openTabFromStart: WorkspaceStartNavigation["openTab"] = (target, onSelected) => {
+    const source = storedBrowserTabID ? browserWorkspaceTabKey(storedBrowserTabID) : "library";
+    const replaceStart = () => {
+      replaceWorkspaceStartTab(sessionID, source, target, workspaceTabOrder.includes(target));
+      onSelected?.();
+    };
+    if (storedActiveTab === "library") replaceStart();
+    else if (storedBrowserTabID && !closeBrowserTabsMutation.isPending) {
+      closeBrowserTabsMutation.mutate({ targetSessionID: sessionID, tabIDs: [storedBrowserTabID], replaceStart });
+    }
+  };
+
   const reopenBrowserTab = useCallback(() => {
     const entry = lastClosedBrowserTab(sessionID);
     if (!entry || createBrowserTabMutation.isPending || closeBrowserTabsMutation.isPending) return;
@@ -243,8 +262,11 @@ export function useWorkspaceBrowserSurface({
     retryBrowserTabs: browserTabsQuery.refetch,
     browserTabs,
     browserTabsReady,
-    browserTabsResolved,
+    // The host release and query cache removal finish after the UI tab closes.
+    // Reconcile only with the refreshed list, never the pre-release snapshot.
+    browserTabsResolved: browserTabsResolved && !(closeBrowserTabsMutation.isPending && closeBrowserTabsMutation.variables.targetSessionID === sessionID),
     closeBrowserTabs,
+    openTabFromStart,
     reopenBrowserTab,
     closingBrowserTabIDs: closeBrowserTabsMutation.isPending && closeBrowserTabsMutation.variables?.targetSessionID === sessionID
       ? closeBrowserTabsMutation.variables.tabIDs

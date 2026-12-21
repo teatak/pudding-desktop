@@ -116,15 +116,12 @@ export function MascotSceneV1Adapter({
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const updateSize = () => {
-      // Measure layout before the dialog's opening scale is applied to the artwork.
-      const nextSize = Math.max(root.clientWidth, root.clientHeight);
-      if (nextSize > 0) setSize((current) => current === nextSize ? current : nextSize);
-    };
-    updateSize();
-    // ResizeObserver runs before paint; commit the measured scale in that same
-    // frame when a hidden conversation becomes visible or changes size.
-    const observer = new ResizeObserver(() => flushSync(updateSize));
+    // The observer also delivers the initial, untransformed size before paint.
+    // Reading clientWidth here forces layout of the entire returning chat.
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      const nextSize = Math.round(Math.max(contentRect.width, contentRect.height));
+      if (nextSize > 0) flushSync(() => setSize(nextSize));
+    });
     observer.observe(root);
     return () => observer.disconnect();
   }, []);

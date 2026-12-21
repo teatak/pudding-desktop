@@ -1,7 +1,6 @@
 import { browserConnectionError } from "@/browser/browserConnectionError";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { FileX, MousePointer2, RefreshCw } from "@/components/icons";
-import { toast } from "@/lib/notifications";
 import {
   createElement,
   forwardRef,
@@ -14,7 +13,6 @@ import {
   type HTMLAttributes,
 } from "react";
 
-import { BrowserStartPage } from "@/browser/BrowserStartPage";
 import {
   captureHostFocusSnapshot,
   restoreHostFocusSnapshot,
@@ -22,7 +20,6 @@ import {
   type HostFocusSnapshot,
 } from "@/browser/browserAutomationFocus";
 import { openLocalBrowserFile } from "@/browser/openLocalFile";
-import { browserNavigationErrorHasPage, browserOpenErrorDescription } from "@/browser/browserErrors";
 import {
   allowElectronBrowserTab,
   cacheElectronBrowserSnapshot,
@@ -81,17 +78,16 @@ export const ElectronWebviewBrowser = forwardRef<ElectronWebviewRuntimeHandle, {
   activeTab: ElectronBrowserSurfaceTab;
   onReadyChange?: (ready: boolean) => void;
   sessionID: string;
-  token: string;
 }>(function ElectronWebviewBrowser({
   activeTab: activeTabProp,
   onReadyChange,
   sessionID,
-  token,
 }, ref) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const webviewRef = useRef<WebviewElement | null>(null);
   const webviewReadyRef = useRef(false);
+  const initialLoadingRef = useRef<HTMLDivElement>(null);
   const webviewReadyCleanupRef = useRef<(() => void) | null>(null);
   const targetURLRef = useRef("");
   const cursorEffectTimerRef = useRef<number | undefined>(undefined);
@@ -168,9 +164,9 @@ export const ElectronWebviewBrowser = forwardRef<ElectronWebviewRuntimeHandle, {
     prepareForPresentation: async () => {
       const node = webviewRef.current;
       if (!node?.isConnected) return false;
-      // A new guest has no previous page frame to flash. Its loading/start UI
-      // can be shown while the guest attaches and navigates.
-      if (!webviewReadyRef.current) return true;
+      // The opaque first-load indicator covers the guest. Waiting for a paint
+      // from about:blank would block that indicator until navigation commits.
+      if (!webviewReadyRef.current || initialLoadingRef.current) return true;
       const bridge = electronBrowserBridge();
       if (!bridge) throw new Error("browser bridge unavailable");
       const webContentsID = webviewContentsID(node);
@@ -187,37 +183,6 @@ export const ElectronWebviewBrowser = forwardRef<ElectronWebviewRuntimeHandle, {
     releaseAutomationFocus,
   }), [focusForAutomation, releaseAutomationFocus]);
 
-  const openRecentMutation = useMutation({
-    mutationFn: async (url: string) => {
-      const bridge = electronBrowserBridge();
-      if (!bridge) {
-        throw new Error("browser bridge unavailable");
-      }
-      if (/^file:/i.test(url)) {
-        return openLocalBrowserFile({ sessionID: ownerSessionID, tabID, url }, t);
-      }
-      return bridge.loadURL({ sessionID: ownerSessionID, tabID, url });
-    },
-    onSuccess: (result) => {
-      if (!result) return;
-      if ("tabID" in result) {
-        cacheElectronBrowserSnapshot(queryClient, result, ownerSessionID);
-      } else {
-        allowElectronBrowserTab(ownerSessionID, result.id);
-        queryClient.setQueryData<BrowserTabsData>(queryKeys.browserTabs(ownerSessionID), (current) => ({
-          tabs: upsertBrowserTab(current?.tabs || [], result),
-          processMode: result.mode || current?.processMode,
-        }));
-      }
-    },
-    onError: async (error, url) => {
-      if (!isWebviewNavigationAbortError(error)
-        && !await browserNavigationErrorHasPage(error, { sessionID: ownerSessionID, tabID })) {
-        toast.error(t("browser.openFailed"), { description: browserOpenErrorDescription({ url }, error) });
-      }
-    },
-  });
-
   const setWebviewRef = useCallback((node: WebviewElement | null) => {
     webviewReadyCleanupRef.current?.();
     webviewReadyCleanupRef.current = null;
@@ -229,9 +194,7 @@ export const ElectronWebviewBrowser = forwardRef<ElectronWebviewRuntimeHandle, {
     }
     const handleReady = () => {
       webviewReadyRef.current = true;
-      if (!browserURLIsBlank(webviewCurrentURL(node))) {
-        setHasPageContent(true);
-      }
+      setHasPageContent(!browserURLIsBlank(webviewCurrentURL(node)));
       if (browserURLIsBlank(targetURLRef.current)) {
         onReadyChange?.(true);
       }
@@ -456,18 +419,10 @@ export const ElectronWebviewBrowser = forwardRef<ElectronWebviewRuntimeHandle, {
         webpreferences: "contextIsolation=yes,sandbox=yes",
       } satisfies WebviewProps)}
       {!browserURLIsBlank(targetURL) && activeTab.loading && !hasPageContent && !loadError ? (
-        <div role="status" data-browser-initial-loading className="absolute inset-0 flex items-center justify-center gap-2 bg-[var(--workspace-chrome-background)] text-sm text-muted-foreground">
+        <div ref={initialLoadingRef} role="status" data-browser-initial-loading className="absolute inset-0 flex items-center justify-center gap-2 bg-[var(--workspace-chrome-background)] text-sm text-muted-foreground">
           <Spinner />
           {t("common.loading")}
         </div>
-      ) : null}
-      {browserURLIsBlank(targetURL) && !activeTab.loading && !loadError && !isReloading ? (
-        <BrowserStartPage
-          token={token}
-          sessionID={ownerSessionID}
-          pending={openRecentMutation.isPending}
-          onOpen={(url) => openRecentMutation.mutate(url)}
-        />
       ) : null}
       {loadError ? <BrowserLoadErrorPage error={loadError} onReload={reloadAfterError} reloading={isReloading} /> : null}
       {automationCursor ? <BrowserAutomationCursor cursor={automationCursor} /> : null}

@@ -4,24 +4,40 @@ import { toast } from "@/lib/notifications";
 import { adoptBrowserTab, createBrowserTab, listBrowserTabs, openBrowserTab } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { useI18n } from "@/i18n";
-import { browserWorkspaceTabKey, openWorkspaceTab } from "@/state/workspaceStore";
-import { allowElectronBrowserTab, clearElectronBrowserSessionGate, electronBrowserBridge, electronBrowserSnapshotToTab } from "./electronBridge";
+import { browserWorkspaceTabKey, openWorkspaceTab, replaceWorkspaceStartTab } from "@/state/workspaceStore";
+import { browserNavigationErrorHasPage, browserOpenErrorDescription } from "./browserErrors";
+import { allowElectronBrowserTab, cacheElectronBrowserSnapshot, clearElectronBrowserSessionGate, electronBrowserBridge, electronBrowserSnapshotToTab } from "./electronBridge";
 import { upsertBrowserTab } from "./helpers";
 import { openLocalBrowserFile } from "./openLocalFile";
 import type { BrowserTabsData } from "./types";
 
 // User navigation shares the same session-scoped browser tabs in every surface.
+type OpenTabRequest = {
+  targetSessionID: string;
+  url?: string;
+  newTab?: boolean;
+  startTab?: "library" | `browser:${string}`;
+};
+
 export function useOpenBrowserTab(token: string) {
   const queryClient = useQueryClient();
   const { t } = useI18n();
   return useMutation({
-    mutationFn: async ({ targetSessionID, url, newTab }: { targetSessionID: string; url?: string; newTab?: boolean }) => {
+    mutationFn: async ({ targetSessionID, url, newTab, startTab }: OpenTabRequest) => {
       if (!targetSessionID) throw new Error("browser session id missing");
-      const localFile = url && /^file:/i.test(url) ? url : undefined;
-      const localTab = localFile ? await openLocalBrowserFile({ sessionID: targetSessionID, url: localFile }, t) : undefined;
-      if (localFile && !localTab) return;
-      const existing = localTab || (url && !newTab ? (await listBrowserTabs(token, targetSessionID)).tabs.find(tab => tab.url === url) : undefined);
       const bridge = electronBrowserBridge();
+      const tabID = startTab?.startsWith("browser:") ? startTab.slice("browser:".length) : undefined;
+      const localFile = url && /^file:/i.test(url) ? url : undefined;
+      const localTab = localFile ? await openLocalBrowserFile({ sessionID: targetSessionID, tabID, url: localFile }, t) : undefined;
+      if (localFile && !localTab) return;
+      if (tabID && url && !localFile && bridge) {
+        const snapshot = await bridge.loadURL({ sessionID: targetSessionID, tabID, url });
+        cacheElectronBrowserSnapshot(queryClient, snapshot, targetSessionID);
+        return tabID;
+      }
+      const existing = localTab || (tabID && url
+        ? await openBrowserTab(token, targetSessionID, tabID, { url })
+        : url && !newTab && !startTab ? (await listBrowserTabs(token, targetSessionID)).tabs.find(tab => tab.url === url) : undefined);
       // A native tab carries its initial destination before it is ever visible.
       // Webview registration starts navigation; no blank-tab REST round trip.
       const nativeTab = !existing && url && bridge?.createTab
@@ -35,7 +51,8 @@ export function useOpenBrowserTab(token: string) {
           tabs: upsertBrowserTab(current?.tabs || [], tab),
           processMode: tab.mode || current?.processMode || (electronBrowserBridge() ? "webview" : "headless"),
         }));
-        openWorkspaceTab(targetSessionID, browserWorkspaceTabKey(tab.id));
+        if (startTab === "library") replaceWorkspaceStartTab(targetSessionID, startTab, browserWorkspaceTabKey(tab.id));
+        else openWorkspaceTab(targetSessionID, browserWorkspaceTabKey(tab.id));
       };
       reveal();
       if (nativeTab) {
@@ -47,6 +64,13 @@ export function useOpenBrowserTab(token: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.browserTabs(targetSessionID) });
       return tab.id;
     },
-    onError: () => toast.error(t("browser.createFailed")),
+    onError: async (error, { targetSessionID, url, startTab }) => {
+      if (url && startTab && startTab !== "library") {
+        const tabID = startTab.slice("browser:".length);
+        if (!/ERR_ABORTED|\(-3\)/.test(String(error)) && !await browserNavigationErrorHasPage(error, { sessionID: targetSessionID, tabID })) {
+          toast.error(t("browser.openFailed"), { description: browserOpenErrorDescription({ url }, error) });
+        }
+      } else toast.error(t("browser.createFailed"));
+    },
   });
 }

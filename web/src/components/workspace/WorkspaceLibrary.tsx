@@ -1,4 +1,10 @@
+import { BrowserRecentSites } from "@/browser/BrowserRecentSites";
+import { BrowserStartIllustration } from "@/browser/BrowserStartIllustration";
+import { BrowserToolbar } from "@/browser/BrowserToolbar";
+import { browserAddressToURL, browserStartAddress } from "@/browser/helpers";
+import type { ElectronBrowserSurfaceTab } from "@/browser/useElectronRequiredBrowserTabs";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
+import { WorkspaceStartContext, type WorkspaceStartNavigation } from "@/hooks/useSessionWorkspacePresentation";
 import {
   useEffect,
   useMemo,
@@ -29,6 +35,9 @@ import {
 } from "@/components/ConfirmationDialog";
 import {
   ArrowLeft,
+  ArrowRight,
+  FolderClosed,
+  Globe,
   ChevronRight,
   Search,
   Trash2,
@@ -62,11 +71,15 @@ export function WorkspaceLibrary({
   assistantTasks = [],
   assistantTasksQuery,
   sessionTitle,
+  projectName,
+  browserTab,
+  navigating,
   openedItemIDs,
   scheduledTasks,
   scheduledTasksQuery,
   onOpenSaved,
   onOpenBrowserURL,
+  onOpenTab,
   searchRef,
 }: {
   searchRef: RefObject<HTMLInputElement | null>;
@@ -81,11 +94,15 @@ export function WorkspaceLibrary({
   assistantTasks?: AssistantTask[];
   assistantTasksQuery?: LibraryQuery;
   sessionTitle?: string;
+  projectName?: string;
+  browserTab?: ElectronBrowserSurfaceTab;
+  navigating?: boolean;
   openedItemIDs?: ReadonlySet<string>;
   scheduledTasks: ScheduledTaskView[];
   scheduledTasksQuery: LibraryQuery;
   onOpenSaved: (item: { id: string; title?: string }) => void;
   onOpenBrowserURL: (url: string) => void;
+  onOpenTab: WorkspaceStartNavigation["openTab"];
 }) {
   const { t, locale } = useI18n();
   const { embeddedBrowser } = useClientCapabilities();
@@ -108,7 +125,8 @@ export function WorkspaceLibrary({
   useEffect(() => {
     if (!active) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (!event.isComposing && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (!event.isComposing && (event.metaKey || event.ctrlKey) &&
+        (event.key.toLowerCase() === "k" || (embeddedBrowser && event.key.toLowerCase() === "l"))) {
         event.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -116,7 +134,7 @@ export function WorkspaceLibrary({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [active, searchRef]);
+  }, [active, embeddedBrowser, searchRef]);
   const browser = useLibraryBrowserHistory(
     active && embeddedBrowser,
     token,
@@ -172,18 +190,18 @@ export function WorkspaceLibrary({
   const hasSchedules = schedules.length || scheduledTasksQuery.isLoading || scheduledTasksQuery.isError;
   const hasActivity = assignments.length || assistantTasksQuery?.isError || hasChildren || hasSchedules || recent.length;
   const empty = !loading && !failed && !hasActivity && !favorites.length && !studio.length && !history.length;
+  const address = embeddedBrowser ? browserStartAddress(search) : "";
+  const webTarget = address || (embeddedBrowser && search.trim() ? browserAddressToURL("?" + search.trim()) : "");
   const navigateResults = (event: KeyboardEvent<HTMLElement>) => {
-    if (
-      composing ||
-      event.nativeEvent.isComposing ||
-      event.nativeEvent.keyCode === 229 ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey
-    )
-      return;
-    if (!["Escape", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+    if (composing || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.altKey) return;
     const fromSearch = event.target === searchRef.current;
+    const modified = event.ctrlKey || event.metaKey;
+    if (fromSearch && event.key === "Enter" && webTarget && (address || modified)) {
+      event.preventDefault();
+      if (!navigating) onOpenBrowserURL(webTarget);
+      return;
+    }
+    if (modified || !["Escape", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
     const buttons = Array.from(
       resultsRef.current?.querySelectorAll<HTMLElement>(
         ":is([data-library-open],[data-assistant-task-open],[data-scheduled-task-id],[data-child-session-id],[data-overview-output] > :is(a,button)):not(:disabled)",
@@ -223,21 +241,101 @@ export function WorkspaceLibrary({
       }
     }
   };
+  const searchField = (
+    <div className="relative min-w-0 flex-1">
+      <span className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground">
+        {loading ? (
+          <Spinner className="size-4" />
+        ) : (
+          <Search className="size-4" />
+        )}
+      </span>
+      <Input
+        ref={searchRef}
+        aria-keyshortcuts={primaryShortcut("K").aria}
+        data-overview-search
+        aria-label={searchLabel}
+        placeholder={searchLabel}
+        autoComplete="off"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={(event) => {
+          setComposing(false);
+          setSearch(event.currentTarget.value);
+        }}
+        className={cn("h-8 rounded-full border-transparent bg-muted pl-9 text-[13px] shadow-none hover:border-border/80 focus-visible:border-foreground/30 focus-visible:ring-0 md:text-[13px]",
+          webTarget ? "pr-20" : "pr-14")}
+      />
+      <div className="absolute inset-y-0 right-2 my-auto flex items-center gap-1">
+        {webTarget && (
+          <AppTooltip content={address ? t("browser.openURL") : t("transcript.toolWebSearch")}>
+            <Button size="icon-xs" variant="ghost" disabled={navigating || composing}
+              aria-label={address ? t("browser.openURL") : t("transcript.toolWebSearch")}
+              onClick={() => onOpenBrowserURL(webTarget)}>
+              {address ? <ArrowRight className="size-4" /> : <Globe className="size-4" />}
+            </Button>
+          </AppTooltip>
+        )}
+        {search ? (
+          <AppTooltip content={t("workspace.clearSearch")}>
+            <Button
+              aria-label={t("workspace.clearSearch")}
+              size="icon-xs"
+              variant="ghost"
+              className="text-muted-foreground"
+              onClick={clearSearch}
+            >
+              <X className="size-3.5" />
+            </Button>
+          </AppTooltip>
+        ) : (
+          <kbd className={shortcutKeycapClassName}>
+            {primaryShortcut("K").label}
+          </kbd>
+        )}
+      </div>
+    </div>
+  );
   return (
+    <WorkspaceStartContext.Provider value={{ openTab: onOpenTab, openURL: onOpenBrowserURL }}>
     <section
       data-workspace-library
       data-workspace-overview
-      aria-label={t("workspace.app.library")}
+      aria-label={t("browser.newTab")}
       aria-hidden={!active}
       aria-busy={Boolean(loading)}
       onKeyDown={navigateResults}
       className={cn(
-        "@container absolute inset-0 overflow-y-auto bg-[var(--workspace-chrome-background)]",
+        "@container absolute inset-0 flex flex-col overflow-hidden bg-[var(--workspace-chrome-background)]",
         !active && "hidden",
       )}
     >
+      <div className="flex h-11 shrink-0 items-center border-b border-[var(--workspace-border)] bg-[var(--workspace-content-toolbar-background)] px-3">
+        {embeddedBrowser && active ? (
+          <BrowserToolbar activeTab={browserTab} sessionID={sessionID} token={token} addressField={searchField}
+            onOpenFind={() => searchRef.current?.focus()} />
+        ) : searchField}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[52rem] px-3.5 pt-5 pb-10 @min-[32rem]:px-6">
-        <header className="mb-3 flex flex-col-reverse gap-3 @min-[34rem]:flex-row @min-[34rem]:items-center">
+        <button type="button" data-workspace-project-open onClick={() => onOpenTab("project")} disabled={navigating}
+          className="mb-4 flex w-full min-w-0 items-center gap-3 rounded-xl border border-border/80 bg-muted/30 px-3 py-2.5 text-left transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-info/10 text-info">
+            <FolderClosed className="size-5" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+            <span className="text-[15px] font-semibold">{t("workspace.overview.project")}</span>
+            {projectName && <span className="truncate text-sm text-muted-foreground" title={projectName}>{projectName}</span>}
+          </span>
+          <span className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-link">
+            {t("studio.hub.open")}<ChevronRight className="size-4" />
+          </span>
+        </button>
+        {active && embeddedBrowser && !search && !historyExpanded && (
+          <BrowserRecentSites sessionID={sessionID} token={token} pending={navigating} onOpen={onOpenBrowserURL} />
+        )}
+        <header className="mb-3 flex items-center gap-3">
           <h1 className="flex min-w-0 flex-1 items-center gap-2 text-[15px] font-semibold">
             <span className="shrink-0">{t("workspace.overview.session")}</span>
             {sessionTitle && <>
@@ -245,50 +343,6 @@ export function WorkspaceLibrary({
               <span className="truncate text-[13px] font-normal text-muted-foreground" title={sessionTitle}>{sessionTitle}</span>
             </>}
           </h1>
-          <div className="relative w-full min-w-0 @min-[34rem]:w-72">
-            <span className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground">
-              {loading ? (
-                <Spinner className="size-4" />
-              ) : (
-                <Search className="size-4" />
-              )}
-            </span>
-            <Input
-              ref={searchRef}
-              aria-keyshortcuts={primaryShortcut("K").aria}
-              data-overview-search
-              aria-label={searchLabel}
-              placeholder={searchLabel}
-              autoComplete="off"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onCompositionStart={() => setComposing(true)}
-              onCompositionEnd={(event) => {
-                setComposing(false);
-                setSearch(event.currentTarget.value);
-              }}
-              className="h-8.5 rounded-lg border-border/80 bg-muted/40 pr-14 pl-9 text-[13px] shadow-none transition-colors hover:border-border/80 focus-visible:border-foreground/30 focus-visible:ring-0 md:text-[13px]"
-            />
-            <div className="absolute inset-y-0 right-2 my-auto flex items-center gap-1">
-              {search ? (
-                <AppTooltip content={t("workspace.clearSearch")}>
-                  <Button
-                    aria-label={t("workspace.clearSearch")}
-                    size="icon-xs"
-                    variant="ghost"
-                    className="text-muted-foreground"
-                    onClick={clearSearch}
-                  >
-                    <X className="size-3.5" />
-                  </Button>
-                </AppTooltip>
-              ) : (
-                <kbd className={shortcutKeycapClassName}>
-                  {primaryShortcut("K").label}
-                </kbd>
-              )}
-            </div>
-          </div>
         </header>
         <div ref={resultsRef} inert={pendingSearch || undefined} className="flex min-w-0 flex-col gap-5">
           {active && Boolean(hasActivity) && (
@@ -396,10 +450,12 @@ export function WorkspaceLibrary({
               </Button>
             )}
           </section>}
+          {empty && !term && embeddedBrowser && !historyExpanded && <div className="mt-8 flex justify-center"><BrowserStartIllustration /></div>}
           {empty && (term || !historyExpanded) && <p role="status" className="py-6 text-center text-sm text-muted-foreground">
             {t(term ? "workspace.noResults" : "workspace.overview.empty")}
           </p>}
         </div>
+      </div>
       </div>
       {active && image && <ImageLightbox images={[image]} openIndex={0} onOpenIndexChange={index => { if (index === null) setImage(undefined); }} />}
       <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
@@ -429,6 +485,7 @@ export function WorkspaceLibrary({
         </AlertDialogContent>
       </AlertDialog>
     </section>
+    </WorkspaceStartContext.Provider>
   );
 }
 

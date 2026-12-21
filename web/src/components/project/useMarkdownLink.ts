@@ -1,18 +1,19 @@
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { useCallback, useContext } from "react";
 import { toast } from "@/lib/notifications";
 
 import { APIError, getProjectEntry, getSessionOutputImage, listProjectBrowserRoots, type ProjectBrowserRoot } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { useOpenBrowserTab } from "@/browser/useOpenBrowserTab";
+import { WorkspaceStartContext } from "@/hooks/useSessionWorkspacePresentation";
 import { useI18n } from "@/i18n";
 import { desktopBridge, openExternalURL, revealDesktopPath } from "@/lib/desktopBridge";
 import { fileManagerLabels } from "@/lib/fileManager";
 import { localFileBrowserURL, resolveMarkdownLink } from "@/lib/markdownLinks";
 import { requestProjectFileReveal } from "@/state/projectRevealStore";
-import { openFilePreview, openImageFilePreview } from "@/state/filePreviewStore";
+import { openFilePreview, openImageFilePreview, type FilePreviewInput } from "@/state/filePreviewStore";
 import { projectBrowserError } from "./projectErrors";
 import { resolveProjectMarkdownLink } from "./projectMarkdownLinks";
 import { projectAbsolutePath } from "./projectPaths";
@@ -32,7 +33,14 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const browser = useOpenBrowserTab(token);
+  const start = useContext(WorkspaceStartContext);
   return useCallback((href: string) => {
+    const openURL = (url: string) => {
+      if (start) start.openURL(url);
+      else if (sessionID && !browser.isPending) browser.mutate({ targetSessionID: sessionID, url });
+    };
+    const showProject = (show: () => void) => start ? start.openTab("project", show) : show();
+    const showPreview = (preview: FilePreviewInput) => showProject(() => openFilePreview(preview));
     const open = async () => {
       const initial = resolveMarkdownLink(href);
       if (initial.kind === "session") {
@@ -62,7 +70,7 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
           else toast.warning(t("project.browserLinkMissingSource"));
           return;
         }
-        if (!browser.isPending) browser.mutate({ targetSessionID: sessionID, url: effectiveInitial.url });
+        openURL(effectiveInitial.url);
         return;
       }
       // Relative paths need session roots before their base can be determined.
@@ -110,7 +118,7 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
             too_large: "project.browserFileTooLarge",
             unsupported: "project.browserUnsupportedFile",
           }[result.reason]));
-        });
+        }, showPreview);
         return;
       }
       if (target.kind !== "file") {
@@ -126,7 +134,7 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
             const result = await readClickedText(resolved.absolutePath);
             if (result.ok) {
               const rangeMatch = resolved.anchor?.match(/^L([1-9]\d*)(?:-L([1-9]\d*))?$/);
-              openFilePreview({
+              showPreview({
                 sessionID,
                 path: resolved.absolutePath,
                 source: "read",
@@ -151,7 +159,7 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
           }
         }
         if (initial.kind === "browser-file") {
-          if (!browser.isPending) browser.mutate({ targetSessionID: sessionID, url: initial.url });
+          openURL(initial.url);
           return;
         }
         const message = target.kind === "invalid" && target.reason === "outside_project" ? "project.browserLinkOutsideProject"
@@ -168,23 +176,20 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
         return;
       }
       if (entry.type === "file" && /\.html?$/i.test(entry.path)) {
-        if (!browser.isPending) browser.mutate({
-          targetSessionID: sessionID,
-          url: localFileBrowserURL(`${root.path.replace(/[\\/]+$/, "")}/${entry.path}`, target.anchor),
-        });
+        openURL(localFileBrowserURL(`${root.path.replace(/[\\/]+$/, "")}/${entry.path}`, target.anchor));
         return;
       }
       const rangeMatch = target.anchor?.match(/^L([1-9]\d*)(?:-L([1-9]\d*))?$/);
       const line = rangeMatch ? Number(rangeMatch[1]) : undefined;
       const endLine = rangeMatch?.[2] ? Number(rangeMatch[2]) : undefined;
-      requestProjectFileReveal({
+      showProject(() => requestProjectFileReveal({
         sessionID, rootPath: root.path, relativePath: entry.path, kind: entry.type,
         line,
         endLine,
         anchor: rangeMatch ? undefined : target.anchor,
-      });
+      }));
     };
     void open().catch(error => toast.warning(projectBrowserError(error, t)));
     return true;
-  }, [capabilities.workspace, capabilities.nativeActions, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, revealInFileManager, roots, sessionID, t, token]);
+  }, [capabilities.workspace, capabilities.nativeActions, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, revealInFileManager, roots, sessionID, start, t, token]);
 }

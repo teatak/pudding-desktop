@@ -26,14 +26,14 @@ test("recent browser tabs stay in memory per session, restore their positions an
   assert.ok(!values.get("pudding.workspace.ui.v7")!.includes(entry.url));
   workspace.openWorkspaceTab(session, "browser:replacement");
   workspace.finishBrowserTabRestore(session, entry, "replacement");
-  assert.deepEqual(workspace.getWorkspaceSessionUI(session).tabOrder, ["project", "browser:left", "browser:replacement", "browser:right"]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI(session).tabOrder, ["browser:left", "browser:replacement", "browser:right"]);
   assert.equal(workspace.lastClosedBrowserTab(session), undefined);
   workspace.rememberClosedBrowserTab(session, "left", "https://example.org/left");
   workspace.discardWorkspaceSession(session);
   assert.equal(workspace.lastClosedBrowserTab(session), undefined);
 });
 
-test("a workspace without a remembered selection opens on overview and keeps it selected as resources arrive", () => {
+test("a workspace without a remembered selection opens on a new tab and keeps it selected as resources arrive", () => {
   const sessionID = "new-overview";
   assert.equal(workspace.getWorkspaceSessionUI(sessionID).activeTab, "library");
   workspace.setWorkspaceOpen(sessionID, true);
@@ -43,14 +43,14 @@ test("a workspace without a remembered selection opens on overview and keeps it 
   const state = workspace.getWorkspaceSessionUI(sessionID);
   assert.equal(state.activeTab, "library");
   assert.equal(state.presentation, "standard");
-  assert.deepEqual(state.tabOrder, ["project", "browser:page", "studio:result"]);
+  assert.deepEqual(state.tabOrder, ["library", "browser:page", "studio:result"]);
 });
 
-test("restoring missing or invalid selections uses overview without replacing explicit project or content selections", () => {
+test("restoring missing or invalid selections uses the start page without replacing explicit project or content selections", () => {
   for (const activeTab of [undefined, null, "invalid", "task:"]) {
     const state = workspace.parseWorkspaceSession({ activeTab, tabOrder: ["library", "task:", "browser:page"] });
     assert.equal(state.activeTab, "library");
-    assert.deepEqual(state.tabOrder, ["browser:page"]);
+    assert.deepEqual(state.tabOrder, ["library", "browser:page"]);
   }
   assert.equal(workspace.parseWorkspaceSession({ activeTab: "file:diff" }).activeTab, "project");
   assert.equal(workspace.parseWorkspaceSession({ activeTab: "browser:page" }).activeTab, "browser:page");
@@ -69,7 +69,7 @@ test("focus presentation keeps each conversation's workspace selection and order
 
 test("a saved session restores its known tabs and drops anything invalid", () => {
   assert.deepEqual(workspace.getWorkspaceSessionUI("restored"), {
-    presentation: "focused", activeTab: "studio:table", tabOrder: ["project", "browser:two", "studio:table"],
+    presentation: "focused", activeTab: "studio:table", tabOrder: ["project", "browser:two", "library", "studio:table"],
     project: { activeTab: "file:diff", tabOrder: ["file:diff"] }, closedStudioTabs: { "studio:closed": "2026-09-05T12:00:00Z" },
   });
 });
@@ -84,11 +84,11 @@ test("project and library preserve the common content order and project preview 
   const state = workspace.getWorkspaceSessionUI("switch");
   assert.equal(state.activeTab, "project");
   assert.equal(state.project.activeTab, "file:diff");
-  assert.deepEqual(state.tabOrder, ["project", "browser:one", "studio:table", "browser:two"]);
-  assert.deepEqual(workspace.getWorkspaceSessionUI("unrelated").tabOrder, ["project"]);
+  assert.deepEqual(state.tabOrder, ["browser:one", "studio:table", "browser:two", "project", "library"]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI("unrelated").tabOrder, []);
 });
 
-test("closing the selected tab chooses its mixed neighbour, then the library after the last tab", () => {
+test("closing the selected tab chooses its mixed neighbour, then hides the workspace after the last tab", () => {
   for (const id of ["browser:left", "studio:middle", "browser:right"] as const) workspace.openWorkspaceTab("close", id);
   workspace.setWorkspaceActiveTab("close", "studio:middle");
   workspace.closeWorkspaceTab("close", "studio:middle");
@@ -97,7 +97,7 @@ test("closing the selected tab chooses its mixed neighbour, then the library aft
   assert.equal(workspace.getWorkspaceSessionUI("close").activeTab, "browser:left");
   workspace.closeWorkspaceTab("close", "browser:left");
   assert.equal(workspace.getWorkspaceSessionUI("close").activeTab, "library");
-  assert.equal(workspace.getWorkspaceSessionUI("close").presentation, "standard");
+  assert.equal(workspace.getWorkspaceSessionUI("close").presentation, "hidden");
 });
 
 test("reconcile one resource type keeps the other type and mixed ordering", () => {
@@ -121,11 +121,11 @@ test("mixed bulk close preserves project files, scopes to its session and keeps 
   reconcileWidget("batch-owner", ["a", "b"]);
   const state = workspace.getWorkspaceSessionUI("batch-owner");
   assert.equal(state.activeTab, "browser:right");
-  assert.deepEqual(state.tabOrder, ["project", "browser:left", "browser:right"]);
+  assert.deepEqual(state.tabOrder, ["browser:left", "browser:right", "project"]);
   assert.equal(state.project.activeTab, "file:diff");
   assert.equal(Object.keys(state.closedStudioTabs).length, 2);
   assert.equal(new Set(Object.values(state.closedStudioTabs)).size, 1);
-  assert.deepEqual(workspace.getWorkspaceSessionUI("batch-other").tabOrder, ["project", ...ids]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI("batch-other").tabOrder, [...ids, "project"]);
 });
 
 test("closing an inactive resource while the library is shown does not change the view", () => {
@@ -135,7 +135,7 @@ test("closing an inactive resource while the library is shown does not change th
   assert.equal(workspace.getWorkspaceSessionUI("library").activeTab, "library");
 });
 
-test("overview stays outside persisted content order and remains selected after closing all content", () => {
+test("the start page has a single place in the tab order and can remain open on its own", () => {
   const id = "resource-page";
   const restored = workspace.parseWorkspaceSession({
     activeTab: "library", tabOrder: ["project", "library", "browser:one"],
@@ -145,27 +145,109 @@ test("overview stays outside persisted content order and remains selected after 
   workspace.openWorkspaceView(id, "library");
   workspace.openWorkspaceView(id, "library");
   assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "library");
-  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, ["project", "browser:one"]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, ["project", "library", "browser:one"]);
   workspace.openWorkspaceView(id, "project");
   assert.equal(workspace.getWorkspaceSessionUI(id).project.activeTab, "file:draft");
   workspace.closeWorkspaceTabs(id, ["project", "browser:one"]);
   assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "library");
   workspace.openWorkspaceView(id, "library");
   assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "library");
-  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, []);
+  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, ["library"]);
+  assert.equal(workspace.getWorkspaceSessionUI(id).presentation, "standard");
+});
+
+test("closing the last top-level tab exits focus and manual reopen starts fresh", () => {
+  for (const key of ["library", "project", "browser:one", "studio:doc", "task:daily", "child:agent"] as const) {
+    const id = "last-" + key;
+    workspace.openWorkspaceTab(id, key);
+    workspace.setWorkspacePresentation(id, "focused");
+    workspace.closeWorkspaceTab(id, key);
+    const closed = workspace.getWorkspaceSessionUI(id);
+    assert.deepEqual(closed.tabOrder, []);
+    assert.equal(closed.presentation, "hidden");
+    assert.deepEqual(workspace.parseWorkspaceSession(closed), closed);
+    workspace.setWorkspaceOpen(id, true);
+    const reopened = workspace.getWorkspaceSessionUI(id);
+    assert.equal(reopened.presentation, "standard");
+    assert.equal(reopened.activeTab, "library");
+    assert.deepEqual(reopened.tabOrder, ["library"]);
+  }
+});
+
+test("manual collapse preserves tabs, navigation replaces the start page in place and close all hides only the owner", () => {
+  const id = "mixed-home";
+  const keys = ["child:agent", "library", "project"] as const;
+  for (const key of keys) workspace.openWorkspaceTab(id, key);
+  workspace.openWorkspaceView(id, "library");
+  workspace.setWorkspaceOpen(id, false);
+  workspace.setWorkspaceOpen(id, true);
+  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, keys);
+  workspace.replaceWorkspaceStartTab(id, "library", "browser:page");
+  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, ["child:agent", "browser:page", "project"]);
+  assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "browser:page");
+  workspace.closeWorkspaceTab(id, "browser:page");
+  assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "project");
+  workspace.openWorkspaceView(id, "library");
+  workspace.setWorkspaceActiveTab(id, "browser:announced");
+  workspace.replaceWorkspaceStartTab(id, "library", "browser:announced");
+  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, ["child:agent", "project", "browser:announced"]);
+  workspace.openWorkspaceView("other-owner", "project");
+  workspace.closeWorkspaceTabs(id, ["child:agent", "project", "browser:announced"]);
+  assert.equal(workspace.getWorkspaceSessionUI(id).presentation, "hidden");
+  assert.equal(workspace.getWorkspaceSessionUI("other-owner").presentation, "standard");
+});
+
+test("opening the project replaces the start page or returns to the existing project and its selected file", () => {
+  const id = "start-project";
+  workspace.setWorkspacePresentation(id, "focused");
+  workspace.replaceWorkspaceStartTab(id, "library", "project");
+  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, ["project"]);
+  assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "project");
+  assert.equal(workspace.getWorkspaceSessionUI(id).presentation, "focused");
+
+  workspace.openWorkspaceTab(id, "file:draft");
+  workspace.openWorkspaceTab(id, "child:agent");
+  workspace.openWorkspaceTab(id, "browser:blank");
+  workspace.replaceWorkspaceStartTab(id, "browser:blank", "project");
+  const state = workspace.getWorkspaceSessionUI(id);
+  assert.deepEqual(state.tabOrder, ["project", "child:agent"]);
+  assert.equal(state.activeTab, "project");
+  assert.equal(state.project.activeTab, "file:draft");
+  assert.equal(state.presentation, "focused");
+});
+
+test("a resource takes the start page position and reopens a previously closed Studio view", () => {
+  for (const target of ["child:one", "task:daily", "studio:doc", "project"] as const) {
+    const id = "replace-middle-" + target;
+    workspace.openWorkspaceTab(id, "browser:left");
+    workspace.openWorkspaceTab(id, "studio:doc");
+    workspace.closeWorkspaceTab(id, "studio:doc");
+    workspace.openWorkspaceView(id, "library");
+    workspace.openWorkspaceTab(id, "browser:right");
+    workspace.openWorkspaceView(id, "library");
+    workspace.replaceWorkspaceStartTab(id, "library", target);
+    const state = workspace.getWorkspaceSessionUI(id);
+    assert.equal(state.activeTab, target);
+    assert.deepEqual(state.tabOrder, ["browser:left", target, "browser:right"]);
+    assert.equal(state.closedStudioTabs[target], undefined);
+    workspace.openWorkspaceTab(id, "browser:blank");
+    workspace.replaceWorkspaceStartTab(id, "browser:blank", target);
+    assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, target);
+    assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, state.tabOrder);
+  }
 });
 
 test("legacy invisible canvas seeds closed state once; explicit reveal reopens the same item", () => {
   const items = [{ id: "legacy", visible: false, updatedAt: "2026-09-05T12:00:00Z" }];
   const reconcile = () => workspace.updateWorkspaceSessionUI("legacy-canvas", current => workspace.resolveStudioTabs(current, items));
   reconcile();
-  assert.deepEqual(workspace.getWorkspaceSessionUI("legacy-canvas").tabOrder, ["project"]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI("legacy-canvas").tabOrder, []);
   workspace.openWorkspaceTab("legacy-canvas", "studio:legacy");
   reconcile();
-  assert.deepEqual(workspace.getWorkspaceSessionUI("legacy-canvas").tabOrder, ["project", "studio:legacy"]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI("legacy-canvas").tabOrder, ["studio:legacy"]);
   workspace.closeWorkspaceTab("legacy-canvas", "studio:legacy");
   reconcile();
-  assert.deepEqual(workspace.getWorkspaceSessionUI("legacy-canvas").tabOrder, ["project"]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI("legacy-canvas").tabOrder, []);
 });
 
 test("project preview reconciliation and close stay inside the project", () => {
@@ -286,7 +368,7 @@ test("scheduled task details close and reopen as session-owned views while other
   workspace.reconcileWorkspaceTabs("task-owner", "task", [key, "task:new-task"]);
   state = workspace.getWorkspaceSessionUI("task-owner");
   assert.equal(state.activeTab, "child:weather-agent");
-  assert.deepEqual(state.tabOrder, ["project", "child:weather-agent", "browser:weather", "studio:weather-report"]);
+  assert.deepEqual(state.tabOrder, ["child:weather-agent", "browser:weather", "studio:weather-report"]);
   assert.deepEqual(state.closedStudioTabs, {});
   assert.equal(workspace.getWorkspaceSessionUI("task-other").activeTab, key);
   workspace.openWorkspaceTab("task-owner", key);
@@ -319,12 +401,12 @@ test("removing a task definition only prunes its open detail and keeps the selec
   workspace.setWorkspaceActiveTab("task-deleted", "task:deleted");
   workspace.reconcileWorkspaceTabs("task-deleted", "task", ["task:remaining"]);
   assert.equal(workspace.getWorkspaceSessionUI("task-deleted").activeTab, "studio:report");
-  assert.deepEqual(workspace.getWorkspaceSessionUI("task-deleted").tabOrder, ["project", "studio:report", "task:remaining"]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI("task-deleted").tabOrder, ["studio:report", "task:remaining"]);
   assert.ok(workspace.getWorkspaceSessionUI("task-unaffected").tabOrder.includes("task:deleted"));
   workspace.openWorkspaceView("task-deleted", "library");
   workspace.reconcileWorkspaceTabs("task-deleted", "task", []);
   assert.equal(workspace.getWorkspaceSessionUI("task-deleted").activeTab, "library");
-  assert.deepEqual(workspace.getWorkspaceSessionUI("task-deleted").tabOrder, ["project", "studio:report"]);
+  assert.deepEqual(workspace.getWorkspaceSessionUI("task-deleted").tabOrder, ["studio:report", "library"]);
 });
 
 test("explicit resource opens notify their owner, including reopens; background updates remain silent", () => {
@@ -370,4 +452,6 @@ test("closing an active project preview tab selects its remaining neighbour befo
   state = workspace.getWorkspaceSessionUI(id);
   assert.equal(state.project.activeTab, "project");
   assert.deepEqual(state.project.tabOrder, []);
+  assert.deepEqual(state.tabOrder, ["project"]);
+  assert.equal(state.presentation, "standard");
 });

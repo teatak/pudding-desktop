@@ -112,17 +112,17 @@ export function openFilePreview(preview: FilePreviewInput) {
 
 const loadingImages = new Map<string, Promise<void>>();
 
-export function openImageFilePreview(sessionID: string, path: string, load: () => Promise<File | undefined>) {
+export function openImageFilePreview(sessionID: string, path: string, load: () => Promise<File | undefined>, show = openFilePreview) {
   const existing = useFilePreviewStore.getState().previews[sessionID]?.find(entry => entry.source === "image" && entry.path === path);
   if (existing) {
-    openFilePreview(existing);
+    show(existing);
     return Promise.resolve();
   }
   const key = JSON.stringify([sessionID, path]);
   const pending = loadingImages.get(key);
   if (pending) return pending;
   const request: Promise<void> = load().then(image => {
-    if (image && loadingImages.get(key) === request) openFilePreview({ source: "image", sessionID, path, image });
+    if (image && loadingImages.get(key) === request) show({ source: "image", sessionID, path, image });
   }).finally(() => {
     if (loadingImages.get(key) === request) loadingImages.delete(key);
   });

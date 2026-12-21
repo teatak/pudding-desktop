@@ -4,6 +4,12 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   const section = '[data-library-studio]';
   const search = '[data-overview-search]';
   const rowCount = () => js(`document.querySelectorAll('${section} [data-library-open]').length`);
+  const openStudioEntry = async (group = section, alreadyOpen = false) => {
+    const count = await js(`document.querySelectorAll('[data-workspace-tab-key]').length`);
+    await click(`${group} [data-library-open]`);
+    await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key^="studio:"][data-selected=true]') && !document.querySelector('[data-workspace-start-tab]')`), 'Studio replaces the start page');
+    assert.equal(await js(`document.querySelectorAll('[data-workspace-tab-key]').length`), count - Number(alreadyOpen), 'opening Studio leaves no unused start tab');
+  };
   const findItem = async title => {
     await input(search, title);
     await waitFor(() => js(`(() => {
@@ -44,14 +50,15 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
 
   await scrollTo(search);
   await findItem(docs[0].name);
-  await click(`${section} [data-library-open]`);
+  await openStudioEntry();
   await waitFor(() => js(`!!document.querySelector('[data-page="${docs[0].id}"]')`), 'unfavorited document opens in the workspace');
   assert.equal(await js("new URLSearchParams(location.search).get('session')"), sessionID);
   for (let i = 0; i < 2; i++) {
     await goOverview();
+    await findItem(docs[0].name);
     await scrollTo(section);
     assert.equal(await rowCount(), 1, 'already open content remains in Studio');
-    await click(`${section} [data-library-open]`);
+    await openStudioEntry(section, true);
     await waitFor(() => js("document.querySelector('[data-workspace-tab-key^=\"studio:\"][data-selected=true]')!==null"), 'document tab selected');
   }
   assert.equal((await api(`/sessions/${sessionID}/studio/mounts`)).items.filter(item => item.itemID === docs[0].id).length, 1, 'reopening reuses the current conversation mount');
@@ -59,7 +66,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   await goOverview();
   await scrollTo(search);
   await findItem(table.name);
-  await click(`${section} [data-library-open]`);
+  await openStudioEntry();
   await waitFor(() => js(`!!document.querySelector('[data-native-sheet="${table.id}"]')`), 'unfavorited table opens directly');
   assert.deepEqual((await api(`/sessions/${sessionID}/messages`)).messages, beforeMessages, 'opening Studio content sends no messages');
   const entries = (await api(`/sessions/${sessionID}/library`)).entries;
@@ -94,21 +101,25 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   await screenshot('workspace-overview-studio');
   check('overview Studio supports favorite, unfavorite, archive and search empty states using the same canonical library');
 
-  // New tabs are browser-only; Studio stays accessible from overview.
-  const browserCount = (await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length;
+  const browserIDs = async () => (await api(`/sessions/${sessionID}/browser/tabs`)).tabs.map(tab => tab.id);
+  const initialBrowsers = await browserIDs();
+  const startKey = await js(`document.querySelector('[data-workspace-start-tab]').dataset.workspaceTabKey`);
   await click('[data-workspace-add]');
-  await waitFor(() => js("!!document.querySelector('[data-workspace-tab-key^=\"browser:\"][data-selected=true]')"), 'plus selects a browser tab');
+  await waitFor(() => js("document.activeElement === document.querySelector('[data-overview-search]')"), 'plus selects the new tab search field');
   await waitFor(() => js("!!document.querySelector('section[aria-label=\"新标签页\"]')"), 'browser start page appears');
   assert.equal(await js("document.querySelector('[data-workspace-add]').getAttribute('aria-label')"), '新建标签页');
-  assert.equal(await js("document.querySelector('section[aria-label=\"新标签页\"]').textContent.includes('共享资料')"), false, 'new tab does not list Studio documents');
-  assert.equal(await js("!!document.querySelector('[data-new-tab-studio]')"), false, 'new tab has no Studio picker');
-  await goOverview();
+  assert.ok(await rowCount() > 0, 'the new tab includes Studio documents');
+  assert.equal(await js("document.querySelectorAll('[data-library-studio]').length"), 1, 'one shared Studio picker');
+  assert.deepEqual(await browserIDs(), initialBrowsers, 'plus reuses the visible start page');
+  await scrollTo('[data-library-favorites] [data-library-open]');
+  await openStudioEntry('[data-library-favorites]');
+  await waitFor(() => js(`!!document.querySelector('[data-page="${favorite.id}"]')`), 'a favorite replaces the start page');
   for (const entry of [docs[1], docs[2]]) {
+    await goOverview();
     await scrollTo(search);
     await findItem(entry.name);
-    await click(`${section} [data-library-open]`);
+    await openStudioEntry();
     await waitFor(() => js(`!!document.querySelector('[data-page="${entry.id}"]')`), 'document opens from overview');
-    await goOverview();
   }
   const mounts = (await api(`/sessions/${sessionID}/studio/mounts`)).items;
   for (const entry of [docs[1], docs[2]]) {
@@ -116,7 +127,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     assert.ok(mount);
     assert.ok(await js(`!!document.querySelector('[data-workspace-tab-key="studio:${mount.id}"]')`), 'both documents retain their own tabs');
   }
-  assert.equal((await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length, browserCount + 1, 'opening documents leaves the browser tab alone');
+  assert.deepEqual(await browserIDs(), initialBrowsers.filter(id => `browser:${id}` !== startKey), 'no blank browser remains after opening documents');
   assert.deepEqual((await api(`/sessions/${sessionID}/messages`)).messages, beforeMessages, 'opening content sends no messages');
-  check('new tabs stay browser-only; overview opens two documents in separate tabs without replacing the browser');
+  check('new tab opens two documents in separate tabs without creating a browser');
 };

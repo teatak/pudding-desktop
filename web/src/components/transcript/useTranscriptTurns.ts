@@ -44,22 +44,24 @@ export function useTranscriptTurnsQuery(token: string, sessionID: string, enable
   });
 }
 
-export function useTranscriptTurns(token: string, sessionID: string) {
+export function useTranscriptTurns(token: string, sessionID: string, active = true) {
   const queryClient = useQueryClient();
   const latestRefreshRef = useRef({
     cachePresent: false,
     key: "",
     started: false,
   });
-  const latestRefreshKey = `${token}\u0000${sessionID}`;
+  // Refresh cached turns on return just as on mount. An idle event stream
+  // may not open until its next heartbeat.
+  const latestRefreshKey = active ? `${token}\u0000${sessionID}` : "";
   if (latestRefreshRef.current.key !== latestRefreshKey) {
     latestRefreshRef.current = {
-      cachePresent: Boolean(queryClient.getQueryData<TurnsInfiniteData>(queryKeys.turns(sessionID))?.pages.length),
+      cachePresent: active && Boolean(queryClient.getQueryData<TurnsInfiniteData>(queryKeys.turns(sessionID))?.pages.length),
       key: latestRefreshKey,
       started: false,
     };
   }
-  const query = useTranscriptTurnsQuery(token, sessionID);
+  const query = useTranscriptTurnsQuery(token, sessionID, active);
   const queryDataRef = useRef(query.data);
   const fetchNextPageRef = useRef(query.fetchNextPage);
   const revealRequestsRef = useRef(new Map<string, Promise<boolean>>());

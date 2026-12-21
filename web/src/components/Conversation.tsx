@@ -60,7 +60,7 @@ export function Conversation({
   renderEmptyState?: (onChoosePrompt: (text: string) => void) => ReactNode;
   onSearchOpenChange: (open: boolean) => void;
 }) {
-  const childrenQuery = useChildSessions(token, session.id, !parentSessionID, session.running);
+  const childrenQuery = useChildSessions(token, session.id, active && !parentSessionID, session.running);
   const children = childrenQuery.data?.children || [];
   const { error: submitError, report: handleSubmitError } = useConversationSubmitError(token, session.id);
   const [submitSignal, setSubmitSignal] = useState(0);
@@ -85,21 +85,23 @@ export function Conversation({
     if (searchOpen) revealHistory?.(session.id);
   }, [searchOpen, searchFocusSignal, session.id, revealHistory]);
   const fullHistory = !floating || floating.mode === "full";
-  const [historyRendered, setHistoryRendered] = useState(fullHistory);
+  const [keepFloatingHistory, setKeepFloatingHistory] = useState(false);
   useEffect(() => {
-    if (fullHistory) setHistoryRendered(true);
-    else {
-      const timer = setTimeout(() => setHistoryRendered(false), 260);
+    // Only an expanded floating panel fades out. Entering compact focus mode
+    // from the main chat must not reflow its hidden transcript at panel width.
+    if (floating?.mode === "compact" && keepFloatingHistory) {
+      const timer = setTimeout(() => setKeepFloatingHistory(false), 260);
       return () => clearTimeout(timer);
     }
-  }, [fullHistory]);
+    setKeepFloatingHistory(floating?.mode === "full");
+  }, [floating?.mode, keepFloatingHistory]);
   const [searchState, setSearchState] = useState<TranscriptSearchState>({ terms: [] });
   const droppedFilesNonceRef = useRef(0);
   const conversationRef = useRef<HTMLDivElement | null>(null);
   const composerOverlayRef = useRef<HTMLDivElement | null>(null);
   const railCollapsed = useRailCollapsed();
   const workspaceOpen = useSessionWorkspaceVisible(session.id);
-  const workspaceArtifacts = useSessionWorkspaceArtifacts(session.id, token, !workspaceOpen);
+  const workspaceArtifacts = useSessionWorkspaceArtifacts(session.id, token, active && !workspaceOpen);
   const scheduledTasksQuery = useScheduledTasks(token);
   const scheduledTasks = (scheduledTasksQuery.data?.tasks || []).filter(
     (task) => task.sessionID === session.id && task.state !== "deleted",
@@ -146,7 +148,8 @@ export function Conversation({
       const nextHeight = Math.ceil(
         entry?.borderBoxSize[0]?.blockSize ?? composerOverlay.offsetHeight,
       );
-      if (currentHeight === nextHeight) {
+      // A hidden chat reports zero. Keep its last visible inset for the return.
+      if (nextHeight === 0 || currentHeight === nextHeight) {
         return;
       }
       currentHeight = nextHeight;
@@ -166,9 +169,10 @@ export function Conversation({
     const updateActivityRailFit = (entry?: ResizeObserverEntry) => {
       // Studio moves the portal into its column after child layout effects.
       // Read inherited tokens when measuring, once the element is connected.
+      const activityWidth = workspaceClosingWidth ?? entry?.borderBoxSize[0]?.inlineSize ?? conversation.clientWidth;
+      if (activityWidth === 0) return;
       const style = getComputedStyle(conversation);
       const minimumWidth = Number.parseFloat(style.getPropertyValue("--pudding-activity-rail-min-width"));
-      const activityWidth = workspaceClosingWidth ?? entry?.borderBoxSize[0]?.inlineSize ?? conversation.clientWidth;
       setActivityPresentation(activityWidth >= minimumWidth ? "wide" : "toolbar");
     };
     // 切换会话及父布局恢复侧栏后，在绘制前同步选择形态，避免沿用旧宽度。
@@ -276,10 +280,11 @@ export function Conversation({
           </ChatColumn>
       </div>
       <div data-studio-conversation-history={floating ? "" : undefined}
-        hidden={!!floating && !historyRendered}
+        hidden={!fullHistory && !keepFloatingHistory}
         className={floating ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "contents"}>
         <TranscriptErrorBoundary key={`${searchSlot}:${session.id}`} sessionID={session.id}>
           <Transcript
+            active={active}
             searchSlot={searchSlot}
             searchState={searchState}
             sessionID={session.id}
@@ -314,6 +319,7 @@ export function Conversation({
       >
           <Composer
             {...composerOptions}
+            active={active}
             focusSignal={composerFocusSignal}
             autoFocus={composerOptions?.autoFocus ?? searchSlot === "primary"}
             assistantAppearance={assistantAppearance}

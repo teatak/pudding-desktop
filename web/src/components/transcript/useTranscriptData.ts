@@ -14,10 +14,12 @@ import { useTranscriptViewModel } from "./useTranscriptViewModel";
 const EMPTY_PENDING: PendingUserMessage[] = [];
 
 export function useTranscriptData({
+  active = true,
   sessionID,
   sessionRunning,
   token,
 }: {
+  active?: boolean;
   sessionID: string;
   sessionRunning: boolean;
   token: string;
@@ -40,7 +42,7 @@ export function useTranscriptData({
     query: turnsQuery,
     revealTurn,
     turns,
-  } = useTranscriptTurns(token, sessionID);
+  } = useTranscriptTurns(token, sessionID, active);
 
   const windowsShell = typeof document !== "undefined" && isWindowsShell();
   const canonicalShellFailure = useMemo(

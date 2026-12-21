@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { browserAddressToURL } from "../src/browser/helpers.ts";
+import { browserAddressToURL, browserStartAddress } from "../src/browser/helpers.ts";
+
+test("the workspace only navigates for explicit addresses or a requested web search", () => {
+  for (const value of ["report", "项目周报", "find example.org", "src/web/index.ts", "javascript:alert(1)", ""]) {
+    assert.equal(browserStartAddress(value), "");
+  }
+  for (const value of ["localhost:9000/a", "127.0.0.1:8000", "example.org/a", "https://example.org/中文", "/tmp/test file", "?find me"]) {
+    assert.equal(browserStartAddress(value), browserAddressToURL(value));
+  }
+});
 
 test("address bar treats native absolute paths as local files, not hosts or searches", () => {
   for (const path of [

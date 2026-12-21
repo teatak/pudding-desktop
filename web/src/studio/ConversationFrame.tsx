@@ -118,7 +118,7 @@ export function ConversationFrame({ layout, update, summary, sessionKey, title, 
   }, [layout.mode, enabled, inline, headerVisible]);
 
   useLayoutEffect(() => {
-    if (enabled && !inline && geometry.panel.current) {
+    if (visible && enabled && !inline && geometry.panel.current) {
       prevHeightRef.current = geometry.panel.current.offsetHeight;
     }
   });

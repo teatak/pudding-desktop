@@ -511,13 +511,16 @@ export const TranscriptList = memo(function TranscriptList({
     const observer = new ResizeObserver(() => {
       const nextHeight = scrollElement.clientHeight;
       const nextWidth = scrollElement.clientWidth;
-      // A retained conversation can be display:none. That is not a reflow:
-      // keep its row measurements, reading anchor and last visible viewport.
-      if (!nextHeight || !nextWidth) return;
+      // Keep the last visible width and row measurements while hidden.
+      if (!nextHeight || !nextWidth) {
+        previousHeight = 0;
+        return;
+      }
       if (nextHeight === previousHeight && nextWidth === anchoredWidthRef.current) {
         return;
       }
       const widthChanged = nextWidth !== anchoredWidthRef.current;
+      const resumed = previousHeight === 0;
       previousHeight = nextHeight;
       anchoredWidthRef.current = nextWidth;
       if (widthChanged) {
@@ -552,6 +555,10 @@ export const TranscriptList = memo(function TranscriptList({
             scrollElement.scrollTop = target;
           }
         }
+      } else if (resumed && !followLatestRef.current && virtualizer.scrollOffset !== null) {
+        // Moving a hidden portal can reset the native scroll position even
+        // when the transcript returns at exactly the same width.
+        scrollElement.scrollTop = virtualizer.scrollOffset;
       }
       if (followLatestRef.current) {
         virtualizer.scrollToEnd({ behavior: "auto" });

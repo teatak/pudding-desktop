@@ -1,8 +1,9 @@
 export default {
   "workspace.overview.empty": "暫無內容",
+  "workspace.overview.project": "目前專案",
   "workspace.overview.session": "目前對話",
   "workspace.overview.finished": "已結束的任務",
-  "workspace.overview.search": "搜尋任務、Studio 和網頁",
+  "workspace.overview.search": "搜尋任務、Studio 和網頁，或輸入網址",
   "workspace.overview.searchLocal": "搜尋任務和 Studio",
   "workspace.activityPreview": "任務與產物",
   "workspace.open": "開啟工作區",

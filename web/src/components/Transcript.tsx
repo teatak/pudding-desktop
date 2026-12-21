@@ -20,6 +20,7 @@ import {
 import { useTranscriptViewportStore } from "@/state/transcriptViewportStore";
 
 type TranscriptProps = {
+  active: boolean;
   token: string;
   sessionID: string;
   sessionRunning?: boolean;
@@ -30,6 +31,7 @@ type TranscriptProps = {
 };
 
 export function Transcript({
+  active,
   searchSlot,
   searchState,
   sessionID,
@@ -57,13 +59,14 @@ export function Transcript({
     setIsAtLatest(useTranscriptViewportStore.getState().viewports[viewportKey]?.atLatest ?? true);
     setJumpLatestSignal(0);
   }
-  const externalTurnReveal = useTranscriptTurnReveal(sessionID);
+  const externalTurnReveal = useTranscriptTurnReveal(active ? sessionID : "");
   const [navigationReveal, setNavigationReveal] = useState<TranscriptTurnReveal>();
   const [preparedRevealSerial, setPreparedRevealSerial] = useState<number>();
   const navigationSerial = useRef(0);
   const turnReveal = navigationReveal?.sessionID === sessionID ? navigationReveal : externalTurnReveal;
   const { hasMoreHistory, isLoadingHistory, loadHistory, markAssistantRevealed, revealTurn, transcript, turnsQuery } =
     useTranscriptData({
+      active,
       sessionID,
       sessionRunning,
       token,

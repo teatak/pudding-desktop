@@ -559,7 +559,6 @@ export function BrowserRuntimeProvider({
                 setRuntimeReady={setRuntimeReady}
                 sessionID={sessionID}
                 tab={tab}
-                token={token}
               />
             )),
           )}
@@ -804,13 +803,11 @@ const BrowserRuntimeHost = memo(function BrowserRuntimeHost({
   setRuntimeReady,
   sessionID,
   tab,
-  token,
 }: {
   registerRuntime: BrowserRuntimeContextValue["registerRuntime"];
   setRuntimeReady: (key: string, ready: boolean) => void;
   sessionID: string;
   tab: ElectronBrowserSurfaceTab;
-  token: string;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const runtimeRef = useRef<ElectronWebviewRuntimeHandle | null>(null);
@@ -840,7 +837,6 @@ const BrowserRuntimeHost = memo(function BrowserRuntimeHost({
           ref={runtimeRef}
           activeTab={tab}
           sessionID={sessionID}
-          token={token}
           onReadyChange={handleReadyChange}
         />
       </div>

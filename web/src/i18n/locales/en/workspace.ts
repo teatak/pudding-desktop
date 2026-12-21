@@ -1,8 +1,9 @@
 export default {
   "workspace.overview.empty": "Nothing here yet",
+  "workspace.overview.project": "Current project",
   "workspace.overview.session": "Current conversation",
   "workspace.overview.finished": "Finished tasks",
-  "workspace.overview.search": "Search tasks, Studio and web pages",
+  "workspace.overview.search": "Search tasks, Studio and pages or enter a URL",
   "workspace.overview.searchLocal": "Search tasks and Studio",
   "workspace.activityPreview": "Tasks and artifacts",
   "workspace.open": "Open workspace",

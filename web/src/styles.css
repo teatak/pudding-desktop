@@ -542,12 +542,6 @@ html[data-workspace-resizing] .workspace-split-pane {
     transition: background-color 120ms, color 120ms;
 }
 
-.pudding-workspace-content-tab[data-workspace-overview-tab],
-.pudding-workspace-content-tab[data-workspace-fixed-tab] {
-    min-width: 0;
-    padding-inline: 8px;
-}
-
 .pudding-workspace-content-tab:hover {
     background: var(--interactive-hover);
     color: var(--foreground);
@@ -3277,10 +3271,6 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
   gap: 6px;
   padding-inline: 0;
   font-weight: 500;
-}
-.pudding-workspace-topbar .pudding-workspace-content-tab[data-workspace-overview-tab],
-.pudding-workspace-topbar .pudding-workspace-content-tab[data-workspace-fixed-tab] {
-  min-width: 0;
 }
 /* 把留白放进按钮，让整块标签都能点击，同时保持原来的标签宽度和内容位置。 */
 .pudding-workspace-topbar .pudding-workspace-tab-select {
