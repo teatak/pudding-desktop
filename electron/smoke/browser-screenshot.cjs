@@ -125,18 +125,25 @@ module.exports = async ({api, js, waitFor, click, check, window, sessionID, repo
   await capture('immediately-after-submit', [255, 0, 255]);
   check('the first screenshot after submitting a form contains the updated pixels');
 
-  // A background tab can retain a viewport larger than the current shell.
+  // Let the fixture's ResizeObserver and animation frames finish while visible.
+  // A standby guest may pause both. Only the retained size applies in the background.
+  await window.webContents.insertCSS(`
+    .pudding-browser-runtime-host { --browser-runtime-width: 1920px !important; --browser-runtime-height: 1080px !important; }
+    .pudding-browser-runtime-host[data-anchored="true"] {
+      --pudding-browser-surface-width: var(--browser-runtime-width) !important;
+      --pudding-browser-surface-height: var(--browser-runtime-height) !important;
+    }
+  `);
+  const wideContentReady = async () => {
+    const {width, height, expected, chart, table} = await guest.executeJavaScript('contentGeometry()');
+    return width === 1920 && height === 1080 && Math.abs(chart-expected) < 1 && Math.abs(table-expected) < 1;
+  };
+  await waitFor(wideContentReady, 'visible 1920×1080 viewport and resized content');
   await js(`import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{view:'projects'}}))`);
   window.setContentSize(900, 700);
   const hostElement = `Array.from(document.querySelectorAll('webview')).find(view => view.getWebContentsId() === ${guest.id})?.closest('.pudding-browser-runtime-host')`;
   await waitFor(() => js(`(${hostElement})?.dataset.anchored === 'false'`), 'browser tab in background');
-  await window.webContents.insertCSS('.pudding-browser-runtime-host { --browser-runtime-width: 1920px !important; --browser-runtime-height: 1080px !important; }');
-  // The fixture rewrites its chart and table after resize. Capture once those
-  // DOM writes have finished so the screenshot still describes the click target.
-  await waitFor(async () => {
-    const {width, height, expected, chart, table} = await guest.executeJavaScript('contentGeometry()');
-    return width === 1920 && height === 1080 && Math.abs(chart-expected) < 1 && Math.abs(table-expected) < 1;
-  }, 'retained 1920×1080 viewport and resized content');
+  await waitFor(wideContentReady, 'retained 1920×1080 viewport and resized content');
   await guest.executeJavaScript(`document.getElementById('edge').onclick = e => { window.edgeClick = {x:e.clientX, y:e.clientY, trusted:e.isTrusted}; }; void 0`);
   const wide = await capture('oversized-background', [255, 0, 255]);
   assert.deepEqual([wide.viewportWidth, wide.viewportHeight], [1920,1080]);
