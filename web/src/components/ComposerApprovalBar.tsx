@@ -359,7 +359,7 @@ export function ComposerApprovalBar({
           <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 py-0.5 text-sm font-medium leading-5 text-foreground">{title}</span>
           {agentPermission?.source ? (
-            <span data-approval-source className="shrink-0 rounded border border-border/70 bg-background/60 px-1.5 py-0.5 text-[11px] font-normal leading-none text-muted-foreground">
+            <span data-approval-source className="shrink-0 rounded-full border border-border/70 bg-background/60 px-1.5 py-0.5 text-[11px] font-normal leading-none text-muted-foreground">
               {agentPermission.source}
             </span>
           ) : null}

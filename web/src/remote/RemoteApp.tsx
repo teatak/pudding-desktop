@@ -31,7 +31,7 @@ function BrowserOptions({ onSignOut, signingOut }: { onSignOut?: () => void; sig
   const { t, locale } = useI18n();
   const { theme } = useTheme();
   return <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button data-remote-menu className="size-11" variant="ghost" size="icon" aria-label={t("remote.browserOptions")}><Ellipsis className="size-5" /></Button></DropdownMenuTrigger>
+    <DropdownMenuTrigger asChild><Button data-remote-menu className="pudding-round-action size-11" variant="ghost" size="icon" aria-label={t("remote.browserOptions")}><Ellipsis className="size-5" /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-48">
       <DropdownMenuLabel>{t("language.label")}</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={locale} onValueChange={value => setLocale(value as Locale)}>

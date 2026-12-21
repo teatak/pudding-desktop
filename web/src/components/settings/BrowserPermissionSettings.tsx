@@ -45,7 +45,7 @@ export function BrowserPermissionSettings() {
   </div>;
   if (!permissions.data.length && !selected) return <p className="text-sm text-muted-foreground">{t("browser.permissionsEmpty")}</p>;
   return <>
-    <ul className="divide-y rounded-lg border bg-card">
+    <ul className="divide-y rounded-xl border bg-card">
       {Array.from(groupByPage(permissions.data), ([key, records]) => {
         const page = records[0];
         return <li key={key} className="flex items-start justify-between gap-3 px-4 py-3">

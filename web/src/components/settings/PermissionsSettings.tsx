@@ -135,7 +135,7 @@ function PermissionGroup({ children, title }: { children: ReactNode; title: stri
 	return (
 		<section className="grid gap-2">
 			<h3 className="text-sm font-medium text-muted-foreground">{title}</h3>
-			<div className="divide-y divide-border/70 rounded-lg border border-border/70">{children}</div>
+			<div className="divide-y divide-border/70 rounded-xl border border-border/70">{children}</div>
 		</section>
 	);
 }

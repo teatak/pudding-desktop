@@ -29,6 +29,6 @@ export function AssistantComposerAvatar({ appearance, mood = "idle" }: {
 
 export function AssistantIcon({ appearance }: { appearance?: AssistantAppearance }) {
   return <span aria-hidden="true" className="relative flex size-4 shrink-0 items-center justify-center">
-    <AssistantAvatar appearance={appearance} className="pointer-events-none absolute size-[22px] -translate-y-0.5" />
+    <AssistantAvatar appearance={appearance} className="pointer-events-none absolute size-[22px]" />
   </span>;
 }

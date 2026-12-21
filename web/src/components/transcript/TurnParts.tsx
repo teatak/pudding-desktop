@@ -1025,7 +1025,7 @@ function AttachmentPart({ attachment, token }: { attachment: Extract<TurnPartVM,
 
   return (
     <a
-      className="pudding-transcript-card inline-flex max-w-full items-center gap-1 px-2 py-1 text-xs leading-5 text-muted-foreground no-underline hover:bg-muted hover:text-foreground"
+      className="pudding-transcript-card pudding-round-action inline-flex max-w-full items-center gap-1 px-2 py-1 text-xs leading-5 text-muted-foreground no-underline hover:bg-interactive-hover hover:text-foreground"
       href={url}
       rel="noreferrer"
       target="_blank"
@@ -1040,10 +1040,10 @@ function AudioAttachmentPreview({ label, src }: { label: string; src: string }) 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   return (
-    <div className="pudding-transcript-card inline-flex h-10 min-w-44 max-w-full items-center gap-2 px-2 text-xs text-muted-foreground">
+    <div className="pudding-transcript-card inline-flex h-10 min-w-44 max-w-full items-center gap-2 rounded-full px-2 text-xs text-muted-foreground">
       <button
         aria-label={label}
-        className="grid size-7 shrink-0 place-items-center rounded bg-muted/70 hover:bg-muted hover:text-foreground"
+        className="pudding-round-action grid size-7 shrink-0 place-items-center bg-muted/70 hover:bg-interactive-selected hover:text-foreground"
         disabled={!src}
         type="button"
         onClick={() => {
@@ -1854,7 +1854,7 @@ function MarkdownImageCard({
       </button>
       <button
         aria-label={t("imageLightbox.download")}
-        className="absolute top-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded-md bg-black/55 text-white opacity-0 shadow-sm backdrop-blur-xs transition-opacity hover:bg-black/75 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 group-hover/image:opacity-100"
+        className="pudding-round-action absolute top-1.5 right-1.5 inline-flex size-6 items-center justify-center bg-black/55 text-white opacity-0 shadow-sm backdrop-blur-xs transition-opacity hover:bg-black/75 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 group-hover/image:opacity-100"
         disabled={downloading}
         title={t("imageLightbox.download")}
         type="button"
@@ -2156,7 +2156,7 @@ const CodeBlock = memo(function CodeBlock({
           {preview ? (
             <Button
               aria-label={viewActionLabel}
-              className="code-block-action"
+              className="pudding-round-action code-block-action"
               size="icon-xs"
               title={viewActionLabel}
               type="button"
@@ -2169,7 +2169,7 @@ const CodeBlock = memo(function CodeBlock({
             <Button
               aria-label={wrapActionLabel}
               aria-pressed={wrapLines}
-              className="code-block-action"
+              className="pudding-round-action code-block-action"
               size="icon-xs"
               tabIndex={actionTabIndex}
               title={wrapActionLabel}
@@ -2182,7 +2182,7 @@ const CodeBlock = memo(function CodeBlock({
           )}
           <Button
             aria-label={t(copied ? "common.copied" : "common.copy")}
-            className="code-block-action"
+            className="pudding-round-action code-block-action"
             data-copied={copied ? "1" : undefined}
             size="icon-xs"
             tabIndex={actionTabIndex}
@@ -2649,7 +2649,7 @@ function RawToolDataButton({
         aria-label={actionLabel}
         aria-haspopup="dialog"
         className={cn(
-          "size-5 rounded-md text-muted-foreground/70 opacity-0 transition-opacity group-hover/disclosure:opacity-100 hover:bg-interactive-hover hover:text-foreground focus-visible:opacity-100",
+          "pudding-round-action size-5 text-muted-foreground/70 opacity-0 transition-opacity group-hover/disclosure:opacity-100 hover:bg-interactive-hover hover:text-foreground focus-visible:opacity-100",
           open && "bg-interactive-selected text-foreground opacity-100",
         )}
         size="icon-xs"
@@ -2674,7 +2674,7 @@ function RawToolDataButton({
           <DialogHeader className="shrink-0 pr-8">
             <DialogTitle className="flex items-center gap-2 text-sm">
               <span className="truncate">{title}</span>
-              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
+              <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
                 {actionLabel}
               </span>
             </DialogTitle>

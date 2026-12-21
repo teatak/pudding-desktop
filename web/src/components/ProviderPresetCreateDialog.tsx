@@ -310,7 +310,7 @@ export function ProviderPresetCreateDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="pudding-settings-control-surface sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{presetTitle}</DialogTitle>
           <DialogDescription>{presetDescription}</DialogDescription>
@@ -389,7 +389,7 @@ export function ProviderPresetCreateDialog({
           </Field>
 
           {variant?.dynamicModels ? (
-            <div className="grid gap-2 rounded-lg border bg-muted/20 p-3">
+            <div className="grid gap-2 rounded-xl border bg-muted/20 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="grid gap-0.5">
                   <Label>{t("provider.models")}</Label>
@@ -446,7 +446,7 @@ export function ProviderPresetCreateDialog({
               {candidates.length > 0 ? (
                 <div className="max-h-48 overflow-y-auto rounded-md border bg-background p-1">
                   {filteredCandidates.map(({ id, displayName }) => (
-                    <label key={id} className="flex min-w-0 items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent">
+                    <label key={id} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-interactive-hover">
                       <Checkbox
                         checked={selectedCandidateIDs.includes(id)}
                         onCheckedChange={(checked) => toggleCandidate(id, checked)}

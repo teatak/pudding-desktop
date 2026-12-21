@@ -100,11 +100,11 @@ export function PasswordSettings() {
       </div>
 
       {!list.available && !loading ? (
-        <div className="rounded-lg border border-border/70 bg-card px-5 py-10 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl border border-border/70 bg-card px-5 py-10 text-center text-sm text-muted-foreground">
           {t("browser.passwordStorageUnavailable")}
         </div>
       ) : (
-        <section className="overflow-hidden rounded-lg border border-border/70 bg-card">
+        <section className="overflow-hidden rounded-xl border border-border/70 bg-card">
           <div className="flex h-10 items-center justify-between border-b border-border/70 bg-muted/20 px-3">
             <h3 className="text-sm font-normal">{t("browser.passwordSavedAccounts")}</h3>
             <span className="text-xs tabular-nums text-muted-foreground">{filteredCredentials.length}</span>
@@ -129,7 +129,7 @@ export function PasswordSettings() {
       )}
 
       {list.neverSaveOrigins.length > 0 ? (
-        <section className="overflow-hidden rounded-lg border border-border/70 bg-card">
+        <section className="overflow-hidden rounded-xl border border-border/70 bg-card">
           <div className="flex h-10 items-center border-b border-border/70 bg-muted/20 px-3">
             <h3 className="text-sm font-normal">{t("browser.passwordNeverSites")}</h3>
           </div>
@@ -192,7 +192,7 @@ function CredentialRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_minmax(9rem,0.8fr)_2rem] items-center gap-4 border-b border-border/60 px-3 last:border-b-0 hover:bg-muted/30">
+    <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_minmax(9rem,0.8fr)_2rem] items-center gap-4 border-b border-border/60 px-3 last:border-b-0 hover:bg-interactive-hover focus-within:bg-interactive-hover">
       <div className="min-w-0 truncate text-sm font-medium">{credential.username || originLabel(credential.origin)}</div>
       <div className="min-w-0 truncate text-sm text-muted-foreground">{originLabel(credential.origin)}</div>
       <Button aria-label={deleteLabel} disabled={deleting} size="icon-sm" type="button" variant="ghost" onClick={onDelete}>

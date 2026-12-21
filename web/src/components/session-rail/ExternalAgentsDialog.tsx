@@ -184,7 +184,7 @@ function AgentInvitation({ getSessionID, token, replacing, busy }: {
       </Button>
     </div>
     {message && !busy ? (
-      <div className="rounded-lg border border-border/70 bg-background/70 px-3 py-2">
+      <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-2">
         <p className="selectable-text whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">{message}</p>
       </div>
     ) : (error || unavailable) ? (
@@ -317,7 +317,7 @@ export function ExternalAgentsDialog({ token, sessionID: initialID, createSessio
 
       {ready && !firstTimeMode && agents.length > 0 && <section className="min-w-0 space-y-2 border-t border-border/70 pt-3">
         <h3 className="text-xs font-medium text-muted-foreground">{t("agent.bound")}</h3>
-        <ul className="divide-y divide-border/60 rounded-lg border border-border/70 bg-muted/20">
+        <ul className="divide-y divide-border/60 rounded-xl border border-border/70 bg-muted/20">
           {agents.map(agent => {
             const duplicate = agents.some(other => other.id !== agent.id && other.label === agent.label);
             const label = duplicate ? `${agent.label} · ${agent.id.slice(-6)}` : agent.label;

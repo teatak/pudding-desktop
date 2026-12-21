@@ -1402,7 +1402,7 @@ export function WidgetDetail({
           {actions.data?.actions.length ? (
             <div>
               {actions.data.actions.map((a) => (
-                <div key={a.id} className="mt-2 rounded border p-2">
+                <div key={a.id} className="mt-2 rounded-lg border p-2">
                   <p>
                     {a.spec.description || a.spec.operationID} ·{" "}
                     {t(`studio.actionState.${a.state}`)}

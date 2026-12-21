@@ -22,7 +22,7 @@ export function AgentConfigBlock({ value, label }: { value: string; label: strin
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border/70 bg-muted/40">
       <pre className="selectable-text max-h-44 flex-1 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] py-2.5 pl-3 pr-10 font-mono text-xs leading-relaxed"><code>{value}</code></pre>
-      <Button type="button" variant="ghost" size="icon-xs" className="absolute top-1.5 right-1.5 text-muted-foreground"
+      <Button type="button" variant="ghost" size="icon-xs" className="pudding-round-action absolute top-1.5 right-1.5 text-muted-foreground"
         title={label} aria-label={copy.isSuccess ? t("common.copied") : label} onClick={() => copy.mutate(value)}>
         {copy.isSuccess ? <Check className="text-success" /> : <Copy />}
       </Button>

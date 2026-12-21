@@ -118,10 +118,12 @@ export function StudioConversationPanel({ token, item, visible, presented = visi
 
   const removeReference = (id: string) => { transferred.current.forget(id); onRemove(id); };
   const isFull = layout.mode === "full";
+  const iconOnlyPicker = inline && !!destination && !assistantConversation;
   const picker = <AIRequestSessionPicker request={request} open={presented && !docked}
-    iconOnly={inline && !!destination && !assistantConversation}
+    iconOnly={iconOnlyPicker}
     showAssistantAvatar={!inline}
-    className={cn(inline ? "no-drag-region relative z-30 h-8 w-auto max-w-64 flex-none justify-start gap-1 rounded px-1.5 text-sm font-medium" : "h-7 w-auto max-w-44 flex-none justify-start gap-1 rounded px-1.5 text-xs font-normal text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+    className={cn(inline ? "no-drag-region relative z-30 h-8 w-auto max-w-64 flex-none justify-start gap-1 px-1.5 text-sm font-medium" : "h-7 w-auto max-w-44 flex-none justify-start gap-1 px-1.5 text-xs font-normal text-muted-foreground hover:bg-interactive-hover hover:text-foreground",
+      iconOnlyPicker && "size-8 justify-center p-0",
       inline && assistantConversation && "border-0 pl-(--toolbar-icon-inset)")}
     onAfterClose={focus} />;
   return <ConversationFrame layout={layout} update={update} summary={summary} sessionKey={targetID || ""}
@@ -129,7 +131,7 @@ export function StudioConversationPanel({ token, item, visible, presented = visi
     title={inline && destination && !assistantConversation ? <SessionHeaderTitle session={destination} token={token} onSearch={find.open} sessionPicker={picker} /> : picker}
     actions={inline && destination && capabilities.configuration ? <SessionPluginsControl key={destination.id} session={destination} token={token} /> : null}
     trailingActions={isFull && destination && (inline
-      ? <AppTooltip content={t("studio.openSession")}><ShellActionButton size="icon-sm" aria-label={t("studio.openSession")}
+      ? <AppTooltip content={t("studio.openSession")}><ShellActionButton size="icon-sm" className="pudding-round-action" aria-label={t("studio.openSession")}
           data-studio-conversation-action="open" onClick={openConversation}><ArrowUpRight /></ShellActionButton></AppTooltip>
       : <ConversationIconButton label={t("studio.openSession")} icon={<ArrowUpRight className="size-3.5" />}
           onClick={openConversation} action="open" />)}>

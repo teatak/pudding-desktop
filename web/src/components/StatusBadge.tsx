@@ -22,7 +22,7 @@ export function StatusBadge({ children, className, icon, busy, tone = "neutral",
   tone?: StatusTone;
 }) {
   return (
-    <Badge variant="outline" data-status-tone={tone} className={cn("h-auto min-h-5 gap-1 rounded-md px-2 py-0.5 text-xs leading-4 font-medium", tones[tone], className)} {...props}>
+    <Badge variant="outline" data-status-tone={tone} className={cn("h-auto min-h-5 gap-1 rounded-full px-2 py-0.5 text-xs leading-4 font-medium", tones[tone], className)} {...props}>
       {busy ? <Spinner className="size-3" /> : icon ? <span aria-hidden="true" className="inline-flex shrink-0 [&>svg]:size-3">{icon}</span> : null}
       {children}
     </Badge>

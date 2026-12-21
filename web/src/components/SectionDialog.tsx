@@ -5,7 +5,7 @@ import { AlertDialogContent } from "@/components/ConfirmationDialog";
 import { cn } from "@/lib/utils";
 import "./SectionDialog.css";
 
-const contentClassName = "section-dialog max-h-[calc(100svh-2rem)] gap-5 overflow-y-auto rounded-xl p-6";
+const contentClassName = "section-dialog max-h-[calc(100svh-2rem)] gap-5 overflow-y-auto p-6";
 
 // Presentation only; the existing dialog primitives still own focus and dismissal.
 export function SectionDialogContent({ className, ...props }: ComponentProps<typeof DialogContent>) {

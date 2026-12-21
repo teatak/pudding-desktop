@@ -188,7 +188,7 @@ function BackgroundProcessRow({
         {process.running && onStop ? (
           <Button
             aria-label={t("composer.backgroundProcessStop")}
-            className="mr-1 size-6 shrink-0"
+            className="pudding-round-action mr-1 size-6 shrink-0"
             disabled={stopping}
             size="icon"
             type="button"

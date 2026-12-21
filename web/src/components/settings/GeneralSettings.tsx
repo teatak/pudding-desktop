@@ -360,7 +360,7 @@ export function GeneralSettings({
           >
             <ToggleGroup
               aria-label={t("settings.general.theme")}
-              className="rounded-lg bg-interactive-hover p-0.5"
+              className="rounded-full bg-interactive-hover p-0.5"
               id="pudding-interface-theme"
               spacing={1}
               type="single"
@@ -380,7 +380,7 @@ export function GeneralSettings({
                   <TooltipTrigger asChild>
                     <ToggleGroupItem
                       aria-label={label}
-                      className="size-7 rounded-md px-0 text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm aria-checked:hover:bg-background"
+                      className="pudding-round-action size-7 min-w-7 px-0 text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm aria-checked:hover:bg-background dark:aria-checked:bg-interactive-pressed dark:aria-checked:hover:bg-interactive-pressed"
                       value={value}
                     >
                       <Icon className="size-[18px]" />

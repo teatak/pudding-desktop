@@ -170,14 +170,14 @@ export function PrimarySpaceSwitch({ className }: { className?: string }) {
       aria-label={t("rail.navigation")}
       data-activity-entries
       className={cn(
-        "pudding-space-switch no-drag-region relative z-30 grid h-8 min-w-0 flex-1 grid-cols-2 items-center rounded-(--rail-radius) bg-foreground/[0.065] p-[3px] dark:bg-white/[0.09]",
+        "pudding-space-switch no-drag-region relative z-30 grid h-8 min-w-0 flex-1 grid-cols-2 items-center rounded-full bg-foreground/[0.065] p-[3px] dark:bg-white/[0.09]",
         className,
       )}
     >
       <span
         aria-hidden="true"
         data-space-switch-indicator
-        className="pointer-events-none absolute inset-y-[3px] left-[3px] rounded-[calc(var(--rail-radius)-3px)] bg-background shadow-[0_1px_2px_oklch(0_0_0/10%)] transition-transform duration-150 ease-out will-change-transform dark:bg-white/[0.17] dark:shadow-[0_1px_2px_oklch(0_0_0/28%)]"
+        className="pointer-events-none absolute inset-y-[3px] left-[3px] rounded-full bg-background shadow-[0_1px_2px_oklch(0_0_0/10%)] transition-transform duration-150 ease-out will-change-transform dark:bg-white/[0.17] dark:shadow-[0_1px_2px_oklch(0_0_0/28%)]"
         style={{
           transform: `translateX(${activeIndex * 100}%)`,
           width: `calc((100% - 6px) / ${entries.length})`,
@@ -188,7 +188,7 @@ export function PrimarySpaceSwitch({ className }: { className?: string }) {
           key={entry.id}
           aria-current={entry.active ? "page" : undefined}
           className={cn(
-            "no-drag-region relative z-10 inline-flex h-full min-w-0 items-center justify-center gap-1.5 rounded-[calc(var(--rail-radius)-3px)] px-1.5 text-[13px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "pudding-round-action no-drag-region relative z-10 inline-flex h-full min-w-0 items-center justify-center gap-1.5 px-1.5 text-[13px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
             entry.active
               ? "text-foreground dark:text-white"
               : "text-muted-foreground hover:text-foreground/80 dark:text-white/70 dark:hover:text-white",
@@ -228,7 +228,7 @@ export function SidebarUtilityFooter() {
           aria-haspopup="dialog"
           aria-label={t("settings.title")}
           className={cn(
-            "h-8 gap-2 rounded-md px-2 text-sm font-medium text-(--rail-item-foreground) hover:bg-(--sidebar-hover-background) hover:text-foreground",
+            "pudding-round-action h-8 gap-2 px-2 text-sm font-medium text-(--rail-item-foreground) hover:bg-(--sidebar-hover-background) hover:text-foreground",
             settingsActive && "bg-(--sidebar-selected-background) text-foreground hover:bg-(--sidebar-selected-background)",
           )}
           data-active={settingsActive ? "true" : undefined}

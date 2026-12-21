@@ -106,8 +106,8 @@ const PROVIDER_PROTOCOL_OPTIONS: ProviderPresetProtocol[] = ["openai-compatible"
 const MODEL_REASONING_EFFORT_OPTIONS = ["auto", ...STANDARD_REASONING_EFFORT_OPTIONS];
 const MODEL_ID_REQUIRED = "provider.modelIDRequired";
 const PROVIDER_NAME_REQUIRED = "provider.nameRequired";
-const optionSelectedClass = "border-foreground/20 bg-accent text-foreground";
-const optionIdleClass = "bg-transparent text-muted-foreground hover:bg-transparent";
+const optionSelectedClass = "border-foreground/20 bg-interactive-selected text-foreground";
+const optionIdleClass = "bg-transparent text-muted-foreground hover:bg-interactive-hover";
 
 const modelFormSchema = z.object({
   id: z.string(),
@@ -643,7 +643,7 @@ function ProviderProfileEditor({
                   {showAPIKeyToggle ? (
                     <button
                       aria-label={apiKeyVisible ? t("provider.hideAPIKey") : t("provider.showAPIKey")}
-                      className="absolute inset-y-0 right-1 my-auto flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                      className="absolute inset-y-0 right-1 my-auto flex size-6 items-center justify-center pudding-round-action text-muted-foreground hover:bg-interactive-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                       type="button"
                       onClick={() => setAPIKeyVisible((visible) => !visible)}
                     >
@@ -823,7 +823,7 @@ function ProviderProfileEditor({
                     sensors={modelSortSensors}
                     onDragEnd={handleModelDragEnd}
                   >
-                    <div className="overflow-hidden rounded-lg border bg-card">
+                    <div className="overflow-hidden rounded-xl border bg-card">
                       <SortableContext
                         items={fields.fields.map((field) => field.id)}
                         strategy={verticalListSortingStrategy}
@@ -855,7 +855,7 @@ function ProviderProfileEditor({
                     </div>
                   </DndContext>
                 ) : (
-                  <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                  <div className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
                     {t("picker.noModels")}
                   </div>
                 )}
@@ -1022,7 +1022,7 @@ function SortableModelRow({
         {model.unavailable ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none tracking-wide select-none bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive cursor-default">
+              <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none tracking-wide select-none bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive cursor-default">
                 {t("models.unavailable")}
               </span>
             </TooltipTrigger>

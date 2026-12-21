@@ -34,7 +34,7 @@ export function ConversationOutputRow({ item, sessionID, token, onPreviewImage }
     return (
       <ShellActionButton className={activityRowClass} size="sm" aria-label={t("transcript.turnFilesReview") + " · " + title}
         onClick={() => reveal(() => openTurnFileChanges(sessionID, item.turnID, item.changes))}>
-        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><FileDiff className="size-4" /></span>
+        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground in-data-[overview-output]:rounded-full"><FileDiff className="size-4" /></span>
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <DiffLineCounts additions={item.changes.reduce((sum, change) => sum + change.additions, 0)}
           deletions={item.changes.reduce((sum, change) => sum + change.deletions, 0)} className="gap-1 text-[11px]" />
@@ -50,7 +50,7 @@ export function ConversationOutputRow({ item, sessionID, token, onPreviewImage }
   const content = <>
     {image && url
       ? <img src={url} alt="" loading="lazy" className="size-6 shrink-0 rounded-md object-cover" />
-      : <span className={cn("grid size-6 shrink-0 place-items-center rounded-md", image
+      : <span className={cn("grid size-6 shrink-0 place-items-center rounded-md in-data-[overview-output]:rounded-full", image
         ? "bg-violet-500/10 text-violet-600 dark:text-violet-400" : "bg-muted")}>
           {image ? <Image className="size-4" /> : <ProjectFileTypeIcon path={path} />}
         </span>}

@@ -71,7 +71,7 @@ export function MessageMeta({
                 <TooltipTrigger asChild>
                   <Button
                     aria-label={t(copied ? "common.copied" : "common.copy")}
-                    className="size-6 bg-transparent active:translate-y-0"
+                    className="pudding-round-action size-6 bg-transparent active:translate-y-0"
                     size="icon-xs"
                     tabIndex={-1}
                     type="button"

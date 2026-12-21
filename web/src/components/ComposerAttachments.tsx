@@ -8,6 +8,9 @@ import { isImageAttachmentLike } from "@/lib/attachmentUploads";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/Spinner";
 import {
+  composerAttachmentChipClassName,
+  composerAttachmentChipRemoveClassName,
+  composerAttachmentRevealClassName,
   composerAttachmentRemoveStateClassName,
   composerImageAttachmentRemoveClassName,
 } from "@/components/composerControlStyles";
@@ -78,7 +81,6 @@ export function ComposerAttachments({
         ) : orderedItem.type === "local_folder" ? (
           <LocalFolderChip
             key={`folder:${orderedItem.item.id}`}
-            className="transition-colors hover:bg-item-hover focus-within:bg-item-hover"
             folder={orderedItem.item}
             label={t("composer.folderLabel")}
             removeLabel={t("composer.removeFolder")}
@@ -102,14 +104,12 @@ export function ComposerAttachments({
 }
 
 export function LocalFolderChip({
-  className,
   folder,
   label,
   removeLabel,
   onReveal,
   onRemove,
 }: {
-  className?: string;
   folder: LocalFolderPath;
   label: string;
   removeLabel: string;
@@ -117,9 +117,7 @@ export function LocalFolderChip({
   onRemove: () => void;
 }) {
   return (
-    <div
-      className={cn("relative inline-flex h-10 max-w-full items-center gap-1.5 rounded-lg border border-border/70 bg-card pr-7 pl-2.5 text-sm whitespace-nowrap shadow-sm", className)}
-    >
+    <div className={cn(composerAttachmentChipClassName, composerAttachmentRevealClassName)}>
       <button className="inline-flex min-w-0 items-center gap-1.5 text-left whitespace-nowrap" type="button" onClick={onReveal}>
         <FolderOpen className="size-4 shrink-0 text-muted-foreground" data-icon-weight="subtle" />
         <span className="min-w-0 truncate font-medium leading-5 text-foreground">{folder.name}</span>
@@ -127,10 +125,7 @@ export function LocalFolderChip({
       </button>
       <button
         aria-label={removeLabel}
-        className={cn(
-          "absolute top-3 right-2 grid size-4 place-items-center rounded-full bg-foreground text-background shadow-sm after:absolute after:-inset-1 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
-          composerAttachmentRemoveStateClassName,
-        )}
+        className={composerAttachmentChipRemoveClassName}
         type="button"
         onClick={onRemove}
       >
@@ -156,10 +151,7 @@ function ProjectReferenceChip({
   const Icon = reference.kind === "dir" ? FolderOpen : FileText;
   const range = projectReferenceRangeLabel(reference);
   return (
-    <div
-      className="relative inline-flex h-10 max-w-full items-center gap-1.5 rounded-lg border border-border/70 bg-card pr-7 pl-2.5 text-sm whitespace-nowrap shadow-sm"
-
-    >
+    <div className={composerAttachmentChipClassName}>
       <Icon className="size-4 shrink-0 text-muted-foreground" data-icon-weight="subtle" />
       <span className="min-w-0 truncate font-medium leading-5 text-foreground">{reference.name}</span>
       <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
@@ -167,10 +159,7 @@ function ProjectReferenceChip({
       </span>
       <button
         aria-label={removeLabel}
-        className={cn(
-          "absolute top-3 right-2 grid size-4 place-items-center rounded-full bg-foreground text-background shadow-sm after:absolute after:-inset-1 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
-          composerAttachmentRemoveStateClassName,
-        )}
+        className={composerAttachmentChipRemoveClassName}
         type="button"
         onClick={onRemove}
       >
@@ -208,18 +197,18 @@ export function ComposerAttachmentChip({
   const busy = item.status === "uploading";
   if (item.status === "error") {
     return (
-      <div className="flex max-w-full items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-sm"
+      <div className="flex max-w-full items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-2 text-sm"
         data-attachment-id={item.id} data-attachment-status={item.status} role="group" aria-label={item.name}>
         {image ? <img alt={item.name} src={src} className="size-10 shrink-0 rounded object-cover" /> : <FileText className="mt-1 size-4 shrink-0 text-destructive" />}
         <div className="min-w-0 max-w-64">
           <div className="truncate font-medium" title={item.name}>{item.name}</div>
           <div className="text-xs text-destructive" role="status">{t(item.errorKey || "composer.uploadFailed")}</div>
-          <Button className="mt-1 h-6 px-2 text-xs" size="sm" variant="outline" type="button"
+          <Button className="pudding-round-action mt-1 h-6 px-2 text-xs" size="sm" variant="outline" type="button"
             aria-label={`${t("composer.retryUpload")}: ${item.name}`} disabled={locked || !item.file || !item.upload} onClick={onRetry}>
             {t("common.retry")}
           </Button>
         </div>
-        <Button aria-label={removeLabel} className="size-6 shrink-0" size="icon" type="button" variant="ghost" disabled={locked} onClick={onRemove}>
+        <Button aria-label={removeLabel} className="pudding-round-action size-6 shrink-0" size="icon" type="button" variant="ghost" disabled={locked} onClick={onRemove}>
           <X className="size-3" />
         </Button>
       </div>
@@ -231,7 +220,7 @@ export function ComposerAttachmentChip({
         data-attachment-id={item.id}
         data-attachment-status={item.status}
         className={cn(
-          "group relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border bg-muted/40 shadow-sm",
+          "group relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border bg-muted/40 shadow-sm",
           "border-border/70",
         )}
       >
@@ -273,10 +262,9 @@ export function ComposerAttachmentChip({
       data-attachment-id={item.id}
       data-attachment-status={item.status}
       className={cn(
-        "relative inline-flex h-10 max-w-full items-center gap-1.5 rounded-lg border bg-card pr-7 pl-2.5 text-sm whitespace-nowrap shadow-sm",
-        item.attachment?.sourcePath &&
-          "transition-colors hover:bg-item-hover focus-within:bg-item-hover",
-        "border-border/70 text-muted-foreground",
+        composerAttachmentChipClassName,
+        item.attachment?.sourcePath && composerAttachmentRevealClassName,
+        "text-muted-foreground",
       )}
 
       onClick={() => {
@@ -301,10 +289,7 @@ export function ComposerAttachmentChip({
       <button
         aria-label={removeLabel}
         disabled={locked}
-        className={cn(
-          "absolute top-3 right-2 grid size-4 place-items-center rounded-full bg-foreground text-background shadow-sm after:absolute after:-inset-1 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
-          composerAttachmentRemoveStateClassName,
-        )}
+        className={composerAttachmentChipRemoveClassName}
         type="button"
         onClick={(event) => {
           event.stopPropagation();
@@ -324,7 +309,7 @@ function AudioPreviewButton({ label, src }: { label: string; src: string }) {
     <>
       <button
         aria-label={label}
-        className="grid size-full place-items-center rounded-sm hover:text-foreground"
+        className="pudding-round-action grid size-full place-items-center hover:bg-interactive-hover hover:text-foreground"
         disabled={!src}
         type="button"
         onClick={(event) => {

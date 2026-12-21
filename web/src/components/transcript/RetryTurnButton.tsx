@@ -35,7 +35,7 @@ export function RetryTurnButton({ sessionID, turnID, token }: { sessionID: strin
       type="button"
       disabled={busy}
       aria-label={t("transcript.retryTurn")}
-      className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+      className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap pudding-round-action px-1.5 text-xs text-muted-foreground hover:bg-interactive-hover hover:text-foreground disabled:opacity-50"
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();

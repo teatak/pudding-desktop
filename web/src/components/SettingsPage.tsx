@@ -218,7 +218,7 @@ export function SettingsDialog({ token }: { token: string }) {
                   key={group.labelKey}
                   className="flex shrink-0 items-center gap-0.5 sm:flex-col sm:items-stretch sm:pt-3 sm:first:pt-1"
                 >
-                  <div className="hidden px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/80 sm:block">
+                  <div className="hidden px-2.5 pb-1 text-[11px] font-medium text-muted-foreground sm:block">
                     {t(group.labelKey)}
                   </div>
                   {group.sections.map((item) => {
@@ -229,7 +229,7 @@ export function SettingsDialog({ token }: { token: string }) {
                         key={item.id}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] font-normal transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "flex h-8 shrink-0 items-center gap-2 pudding-round-action px-2.5 text-[13px] font-normal transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           active
                             ? "bg-(--sidebar-selected-background) text-foreground"
                             : "text-(--rail-item-foreground) hover:bg-(--sidebar-hover-background) hover:text-foreground",

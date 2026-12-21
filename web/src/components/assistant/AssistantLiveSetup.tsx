@@ -10,6 +10,7 @@ import { queryKeys } from "@/api/queryKeys";
 import { Dialog, DialogCancelButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/AppDialog";
 import { AppSelectContent, AppSelectItem } from "@/components/AppSelectContent";
 import { AudioRuntimeInstallDialog } from "@/components/SessionAudioControls";
+import { ShellActionButton } from "@/components/ShellActionButton";
 import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/Spinner";
@@ -60,9 +61,9 @@ export function AssistantAppearanceVoice({ token, sessionID, appearance, onChang
   const supported = profile && cachedLiveModels(provider, profile.id)?.find(m => m.id === model)?.voices;
   const voice = appearanceVoice(appearance, provider);
   return <div className="mb-3 w-full space-y-1.5">
-    {providers.length > 1 && <div role="group" aria-label={t("live.profile")} className="flex rounded-lg bg-muted p-0.5">
+    {providers.length > 1 && <div role="group" aria-label={t("live.profile")} className="flex rounded-full bg-interactive-hover p-0.5">
       {providers.map(id => <Button type="button" key={id} size="sm" variant="ghost" aria-pressed={id === provider}
-        className="h-6 flex-1 px-1 text-xs aria-pressed:bg-background aria-pressed:shadow-sm"
+        className="h-6 flex-1 px-1 text-xs hover:bg-interactive-hover aria-pressed:bg-background aria-pressed:shadow-sm dark:hover:bg-interactive-hover dark:aria-pressed:bg-interactive-pressed"
         onClick={() => setChoice(id)}>{liveProviderNames[id]}</Button>)}
     </div>}
     <AssistantLiveVoice key={provider} token={token} model={model} profileID={profile?.id ?? ""}
@@ -82,9 +83,14 @@ export function AssistantLiveEntry({ token, sessionID, appearance }: { token: st
   if (!enabled || active) return null;
   const dial = () => useAssistantLive.setState({ setup: { mode: "dial" } });
   return <>
-    <Button className="no-drag-region gap-1.5 px-2 text-xs" size="sm" variant="ghost" aria-label={t("live.call")} onClick={dial}>
+    <ShellActionButton
+      className="pudding-round-action gap-1.5 text-xs @[480px]:w-auto @[480px]:px-2"
+      size="icon"
+      aria-label={t("live.call")}
+      onClick={dial}
+    >
       <Phone className="size-4" /><span className="hidden @[480px]:inline">{t("live.call")}</span>
-    </Button>
+    </ShellActionButton>
     {setup && <CallSetup key={sessionID} token={token} sessionID={sessionID} direct={setup.mode === "dial"} options={setup.options} appearance={appearance} />}
   </>;
 }
@@ -180,7 +186,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
             <div className="flex items-center justify-between gap-3 text-sm">
               <span>{t("live.model")}</span>
               <div className="flex min-w-0 items-center gap-1">
-                <Button type="button" variant="ghost" size="icon-sm" title={t("live.refreshModels")} aria-label={t("live.refreshModels")}
+                <Button type="button" variant="ghost" size="icon-sm" className="pudding-round-action" title={t("live.refreshModels")} aria-label={t("live.refreshModels")}
                   disabled={catalog.isFetching} onClick={() => void catalog.refetch()}>
                   <RefreshCw className={catalog.isFetching ? "animate-spin" : undefined} />
                 </Button>

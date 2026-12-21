@@ -12,7 +12,7 @@ export function BoundAgentIcons({ sessionID, token, onOpen }: { sessionID: strin
   return agents.map(agent => {
     const name = formatExternalAgentDisplayName(agent.name, agent.title);
     return <AppTooltip key={agent.id} content={name}>
-      <ShellActionButton size="sm" className="h-7 shrink-0 px-1 text-muted-foreground" aria-label={t("agent.linkedNames", { names: name })} aria-haspopup="dialog" onClick={onOpen}>
+      <ShellActionButton size="sm" className="pudding-round-action h-7 shrink-0 px-1 text-muted-foreground" aria-label={t("agent.linkedNames", { names: name })} aria-haspopup="dialog" onClick={onOpen}>
         <ExternalAgentIcon pngBase64={agent.iconPNGBase64} />
       </ShellActionButton>
     </AppTooltip>;

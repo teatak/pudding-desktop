@@ -7,7 +7,7 @@ export function ComposerFloatingPanel({ className, ...props }: HTMLAttributes<HT
   return (
     <div
       className={cn(
-        "pudding-composer-floating-panel absolute left-1/2 z-20 max-h-[min(20rem,calc(100vh-12rem))] w-[min(34rem,calc(100%-2rem))] -translate-x-1/2 rounded-lg border border-border bg-popover/95 p-3 text-popover-foreground backdrop-blur dark:shadow-[0_2px_8px_oklch(0_0_0/34%),0_16px_38px_-8px_oklch(0_0_0/58%)]",
+        "pudding-composer-floating-panel absolute left-1/2 z-20 max-h-[min(20rem,calc(100vh-12rem))] w-[min(34rem,calc(100%-2rem))] -translate-x-1/2 rounded-xl border border-border bg-popover/95 p-3 text-popover-foreground backdrop-blur dark:shadow-[0_2px_8px_oklch(0_0_0/34%),0_16px_38px_-8px_oklch(0_0_0/58%)]",
         composerMenuShadowClassName,
         className,
       )}

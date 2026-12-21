@@ -166,7 +166,7 @@ export function ProjectGitBranchPicker({
       }}>
         <PopoverTrigger asChild>
           <ShellActionButton
-            className="h-5 max-w-36 cursor-default gap-1 rounded-[4px] border-0 px-1.5 text-[11px] leading-none font-normal text-muted-foreground hover:bg-foreground/8 hover:text-foreground aria-expanded:bg-foreground/10 aria-expanded:text-foreground dark:hover:bg-foreground/12 dark:aria-expanded:bg-foreground/15"
+            className="pudding-round-action h-5 max-w-36 cursor-default gap-1 border-0 px-1.5 text-[11px] leading-none font-normal text-muted-foreground hover:bg-foreground/8 hover:text-foreground aria-expanded:bg-foreground/10 aria-expanded:text-foreground dark:hover:bg-foreground/12 dark:aria-expanded:bg-foreground/15"
             disabled={disabled || mutation.isPending}
             size="xs"
           >

@@ -142,7 +142,7 @@ export const UserInput = memo(function UserInput({
       </>
     );
     const className =
-      "pudding-transcript-card inline-flex max-w-full items-center gap-1 px-2 py-1 text-xs leading-5 no-underline hover:bg-muted";
+      "pudding-transcript-card pudding-round-action inline-flex max-w-full items-center gap-1 px-2 py-1 text-xs leading-5 no-underline hover:bg-interactive-hover";
     if (attachment.sourcePath && capabilities.nativeActions) {
       return (
         <button
@@ -194,7 +194,7 @@ export const UserInput = memo(function UserInput({
           <div className={cn("flex w-full min-w-0 items-start justify-end gap-1", userInputItemCards.length > 0 && "mt-2")}>
             <div
               className={cn(
-                "pudding-user-message selectable-text min-w-0 overflow-hidden rounded-2xl rounded-br-sm border border-border/60 px-3.5 py-2 text-left text-sm leading-6 break-words whitespace-pre-wrap shadow-xs dark:shadow-none [overflow-wrap:anywhere]",
+                "pudding-user-message selectable-text min-w-0 overflow-hidden border border-border/60 px-3.5 text-left text-sm leading-6 break-words whitespace-pre-wrap shadow-xs dark:shadow-none [overflow-wrap:anywhere]",
                 formResult ? "w-[min(82%,42rem)]" : "max-w-[min(82%,42rem)]",
               )}
             >
@@ -266,7 +266,8 @@ function CollapsibleUserText({
     top: number;
     scrollElement: HTMLElement;
   } | null>(null);
-  const [collapsible, setCollapsible] = useState(false);
+  const [textLayout, setTextLayout] = useState<"single" | "multiple" | "collapsible">("multiple");
+  const collapsible = textLayout === "collapsible";
   const [expanded, setExpanded] = useState(() => disclosure?.isOpen(disclosureKey) || false);
   const previousExpandedRef = useRef(expanded);
 
@@ -275,7 +276,13 @@ function CollapsibleUserText({
     if (!content) {
       return;
     }
-    const update = () => setCollapsible(content.getBoundingClientRect().height > COLLAPSED_USER_TEXT_HEIGHT + 1);
+    const update = () => {
+      const height = content.getBoundingClientRect().height;
+      const lineHeight = Number.parseFloat(getComputedStyle(content).lineHeight);
+      if (height > COLLAPSED_USER_TEXT_HEIGHT + 1) setTextLayout("collapsible");
+      else if (height > 0 && height <= lineHeight + 1) setTextLayout("single");
+      else setTextLayout("multiple");
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(content);
@@ -347,6 +354,7 @@ function CollapsibleUserText({
       ref={rootRef}
       className="relative min-w-0 max-w-full [overflow-wrap:anywhere]"
       data-transcript-message-id={messageID}
+      data-user-text-single-line={textLayout === "single" || undefined}
     >
       <div
         className={cn(
@@ -376,7 +384,7 @@ function CollapsibleUserText({
         <button
           aria-expanded="true"
           aria-label={t("transcript.userMessageCollapse")}
-          className="ml-auto flex size-5 items-center justify-center rounded text-muted-foreground/70 outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/70"
+          className="pudding-round-action ml-auto flex size-5 items-center justify-center text-muted-foreground/70 outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/70"
           data-transcript-disclosure-toggle
           type="button"
           onClick={() => setOpen(false)}
@@ -486,10 +494,7 @@ function ProjectReferenceCard({
   const Icon = reference.kind === "dir" ? FolderOpen : FileText;
   const range = projectReferenceRangeLabel(reference);
   return (
-    <div
-      className="pudding-transcript-card inline-flex h-8 max-w-full items-center gap-1.5 px-2 text-xs leading-5 whitespace-nowrap"
-
-    >
+    <div className="pudding-transcript-card inline-flex h-8 max-w-full items-center gap-1.5 rounded-full px-2 text-xs leading-5 whitespace-nowrap">
       <Icon className="size-3 shrink-0 text-muted-foreground" data-icon-weight="subtle" />
       <span className="min-w-0 truncate whitespace-nowrap">{reference.name}</span>
       <span className="shrink-0 whitespace-nowrap text-muted-foreground/70">
@@ -502,8 +507,7 @@ function ProjectReferenceCard({
 function LocalFolderCard({ label, name, onReveal }: { label: string; name: string; onReveal?: () => void }) {
   return (
     <button
-      className="pudding-transcript-card inline-flex h-8 max-w-full items-center gap-1.5 px-2 text-xs leading-5 whitespace-nowrap hover:bg-muted"
-
+      className="pudding-transcript-card pudding-round-action inline-flex h-8 max-w-full items-center gap-1.5 px-2 text-xs leading-5 whitespace-nowrap hover:bg-interactive-hover"
       type="button"
       disabled={!onReveal}
       onClick={onReveal}
@@ -525,7 +529,7 @@ function AudioAttachmentCard({ attachment, token }: { attachment: UserAttachment
     >
       <button
         aria-label={attachment.name}
-        className="grid size-10 shrink-0 place-items-center rounded-md bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="pudding-round-action grid size-10 shrink-0 place-items-center bg-muted/70 text-muted-foreground hover:bg-interactive-selected hover:text-foreground"
         disabled={!src}
         type="button"
         onClick={(event) => {
@@ -676,7 +680,7 @@ function MetaIconButton({
       <TooltipTrigger asChild>
         <Button
           aria-label={label}
-          className="size-6 bg-transparent active:translate-y-0 [&>[data-slot=spinner]]:size-3"
+          className="pudding-round-action size-6 bg-transparent active:translate-y-0 [&>[data-slot=spinner]]:size-3"
           disabled={disabled}
           size="icon-xs"
           type="button"

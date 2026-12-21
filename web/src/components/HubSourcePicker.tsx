@@ -15,7 +15,7 @@ export function HubSourcePicker({type,existingURLs,onAdd,pending,enabled=true}:{
     <h3 className="text-sm font-medium">{t('hub.sourcesTitle')}</h3>
     {index.isLoading ? <Spinner className="size-4" /> : null}
     {index.error ? <p role="alert" className="text-xs text-destructive">{t('hub.indexFailed')} <Button size="sm" variant="ghost" onClick={()=>void index.refetch()}>{t('common.retry')}</Button></p> : null}
-    <div className="max-h-56 divide-y overflow-y-auto rounded-lg border">
+    <div className="max-h-56 divide-y overflow-y-auto rounded-xl border">
       {sources.map(source=>{
         const reference=hubSourceReference(HUB_INDEX_URL,source.id);
         const present=existingURLs.some(url=>catalogSourceIdentity(type,url)===catalogSourceIdentity(type,reference));

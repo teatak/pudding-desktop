@@ -274,7 +274,7 @@ export function RemoteAccessSettings({ onDirtyChange }: { onDirtyChange: (dirty:
     </SettingsSection>
     {status.error || (action.error && !pairingMode) ? <p role="alert" className="text-sm text-destructive">{status.error?.message || action.error?.message}</p> : null}
     <Dialog open={pairingMode !== null} onOpenChange={open => { if (!open) setPairingMode(null); }}>
-      <DialogContent data-remote-pair-dialog className="sm:max-w-sm">
+      <DialogContent data-remote-pair-dialog className="pudding-settings-control-surface sm:max-w-sm">
         <DialogHeader><DialogTitle>{t("remote.pairDevice")}</DialogTitle><DialogDescription>{pairingMode ? t(`remote.${pairingMode}`) : ""} · {t("remote.scanHint")}</DialogDescription></DialogHeader>
         {action.error && <p role="alert" className="text-sm text-destructive">{action.error.message}</p>}
         {creatingLink && action.isPending ? <div className="grid place-items-center py-8"><Spinner /></div> : activeLink ? <div className="grid justify-items-center gap-4">

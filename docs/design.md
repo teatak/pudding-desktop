@@ -11,11 +11,14 @@
 | `--background` | `oklch(1 0 0)` | `oklch(0.155 0 0)` |
 | `--primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` |
 | `--sidebar` | `oklch(0.985 0 0)` | `oklch(0.215 0 0)` |
-| `--radius` | `0.5rem` | 继承基础值 |
+| `--radius` | `0.75rem` | 继承基础值 |
 
 当前是中性主题，不能再将旧稿的 indigo primary、Inter 字体、固定 sidebar 提亮方向视为实现要求。字体使用 `--font-sans` 的系统字体栈。主题修改以 CSS 为准，并覆盖亮暗两套。
 
 - 官方 shadcn 组件通过 CLI 引入；业务扩展写在包裹组件中。
+- 独立图标按钮用圆形，单行操作按钮和附件用胶囊形。原生按钮可复用 `pudding-round-action`。用 `Button` 实现卡片、列表行或输入控件时，加 `pudding-custom-radius` 保留自身圆角。连体按钮只圆外侧，标签页、品牌图标和麦克风组合保留各自的圆角。
+- 菜单选项和常规侧栏列表用 `rounded-md`（10px），输入框用 `rounded-lg`（12px），卡片和菜单外框用 `rounded-xl`（16px），对话框用 `rounded-2xl`（18px）。多行用户气泡为 20px，右下角保留 6px，消息输入框为 24px。
+- 悬停和选中态优先用 `interactive-hover` 和 `interactive-selected`，不透明卡片悬停用 `item-hover`，深色模式下高亮应比底色亮。
 - Tooltip 统一使用 `AppTooltipProvider`，不显示箭头：鼠标离开触发器即关闭，内容和定位外框都不拦截鼠标，避免遮挡相邻按钮；键盘聚焦仍显示提示，Esc 关闭。需要点击操作的浮层使用 Popover。
 - 跟随触发器定位的浮层启用 `hideWhenDetached`，触发器隐藏时浮层同步隐藏；进出场时长使用 `animation-duration-*`，避免 `duration-*` 隐式过渡 `visibility`，导致菜单在退出时闪到窗口左上角。右键主菜单按点击坐标定位，不套用触发器隐藏规则。
 - 切换会话、Studio 内容或隐藏工作区时，由 `FloatingLayerScope` 同步关闭所属浮层并立即隐藏退出残影；恢复区域不恢复旧浮层，也不把焦点拉回旧触发器。Scope 只管理浮层，不重挂载会话或编辑器。Tooltip 参与关闭但不遮挡原生小组件；模态对话框随所属区域切换关闭，失焦到其他应用时保留。

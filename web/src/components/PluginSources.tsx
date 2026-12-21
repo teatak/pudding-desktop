@@ -130,7 +130,7 @@ export function PluginSources({
           return (
             <div
               key={source.id}
-              className="flex items-center justify-between gap-3 px-4 py-3.5 min-w-0 transition-colors hover:bg-muted/30"
+              className="flex items-center justify-between gap-3 px-4 py-3.5 min-w-0 transition-colors hover:bg-interactive-hover"
               data-plugin-source={source.id}
             >
               <div className="min-w-0 flex-1">

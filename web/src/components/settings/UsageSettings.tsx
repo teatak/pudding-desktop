@@ -270,7 +270,7 @@ function UsageOverview({
                 {metric.value}
               </div>
               <div className="mt-0.5 text-xs text-muted-foreground">{metric.label}</div>
-              {metric.detail ? <div className="mt-1 truncate text-[11px] text-muted-foreground/75">{metric.detail}</div> : null}
+              {metric.detail ? <div className="mt-1 truncate text-[11px] text-muted-foreground">{metric.detail}</div> : null}
             </CardContent>
           </Card>
         ))}
@@ -566,8 +566,8 @@ function UsageModelBreakdownCard({
                   key={item.model || "__unspecified__"}
                   aria-pressed={selected}
                   className={cn(
-                    "grid w-full gap-1.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted/60",
-                    selected && "bg-accent/70 ring-1 ring-inset ring-border",
+                    "grid w-full gap-1.5 rounded-lg px-2.5 py-2 text-left transition-colors",
+                    selected ? "bg-interactive-selected ring-1 ring-inset ring-border" : "hover:bg-interactive-hover",
                     dimmed && "opacity-55 hover:opacity-100",
                   )}
                   type="button"

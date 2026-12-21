@@ -2998,7 +2998,7 @@ function LabeledSecretInput({
         />
         {value.length > 0 ? <button
           aria-label={visible ? t("plugins.hideSecret") : t("plugins.showSecret")}
-          className="absolute inset-y-0 right-1 my-auto flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+          className="absolute inset-y-0 right-1 my-auto flex size-6 items-center justify-center pudding-round-action text-muted-foreground hover:bg-interactive-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
           disabled={disabled}
           type="button"
           onClick={() => onVisibleChange(!visible)}

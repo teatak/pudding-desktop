@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/notifications";
-import { Archive, RotateCcw, Search, Trash2 } from "@/components/icons";
+import { RotateCcw, Search, Trash2 } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { StudioItemIcon } from "@/components/studio/StudioItemIcon";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import type { StudioItem } from "@/contracts/studio";
 import { useI18n } from "@/i18n";
 import { deleteStudioItem, invalidateStudioItems, listArchivedStudioItems, restoreStudioItem, studioKeys } from "@/studio/client";
 import { ArchivedSessionsSettings } from "./ArchivedSessionsSettings";
-import { SETTINGS_CARD_CLASS, SETTINGS_CONTENT_CLASS } from "./shared";
+import { ArchiveEmptyState, SETTINGS_CARD_CLASS, SETTINGS_CONTENT_CLASS } from "./shared";
 import { cn } from "@/lib/utils";
 
 export function ArchivesSettings({ token }: { token: string }) {
@@ -73,9 +73,11 @@ function ArchivedStudioSettings({ token }: { token: string }) {
     </div>
     {archives.isError ? <p role="alert" className="text-sm text-destructive">{archives.error.message}</p> : null}
     {archives.isPending ? <div className="grid place-items-center py-12"><Spinner /></div> : null}
-    {archives.isSuccess && !filtered.length ? <div className={cn(SETTINGS_CARD_CLASS, "grid justify-items-center gap-2 px-4 py-12 text-sm text-muted-foreground")}>
-      <Archive /><span>{t(query.trim() ? "rail.searchEmpty" : "studio.archivesEmpty")}</span>
-    </div> : null}
+    {archives.isSuccess && !filtered.length ? (
+      <ArchiveEmptyState>
+        <span>{t(query.trim() ? "rail.searchEmpty" : "studio.archivesEmpty")}</span>
+      </ArchiveEmptyState>
+    ) : null}
     {filtered.length ? <div className={cn(SETTINGS_CARD_CLASS, "divide-y divide-border/50")}>
       {filtered.map((item) => <div key={item.id} data-studio-archived-item={item.id} className="flex items-center gap-3 px-4 py-3">
         <StudioItemIcon kind={item.kind} icon={item.icon} iconColor={item.iconColor} size="md" />

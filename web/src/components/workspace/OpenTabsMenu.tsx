@@ -19,7 +19,7 @@ export function OpenTabsMenu({ tabs, activeID, onSelect }: { tabs: OpenTabEntry[
   return (
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) { setSearch(""); } }}>
       <AppTooltip content={label} open={open ? false : undefined}><PopoverTrigger asChild>
-        <Button aria-label={label} className="no-drag-region h-7 shrink-0 gap-1 rounded-md px-1.5 text-xs text-muted-foreground" size="sm" variant="ghost">
+        <Button aria-label={label} className="no-drag-region h-7 shrink-0 gap-1 px-1.5 text-xs text-muted-foreground" size="sm" variant="ghost">
           <span aria-hidden="true" className="min-w-3 text-center tabular-nums">{tabs.length}</span><ChevronDown className="size-3" />
         </Button>
       </PopoverTrigger></AppTooltip>

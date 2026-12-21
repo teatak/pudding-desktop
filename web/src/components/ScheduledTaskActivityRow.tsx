@@ -47,8 +47,8 @@ export function ScheduledTaskActivityRow({
     ? "bg-amber-500/10 text-amber-600 dark:bg-amber-400/15 dark:text-amber-400"
     : "bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400";
   const icon = (
-    <span className={cn("grid shrink-0 place-items-center rounded-md", taskThemeClass,
-      presentation === "overview" ? "size-7" : "size-6")}>
+    <span className={cn("grid shrink-0 place-items-center", taskThemeClass,
+      "rounded-full", presentation === "overview" ? "size-7" : "size-6")}>
       <Clock3 aria-hidden className="size-4!" />
     </span>
   );

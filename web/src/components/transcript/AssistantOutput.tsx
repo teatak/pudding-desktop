@@ -124,7 +124,7 @@ export function AssistantOutputMeta({
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("transcript.cloneToNewChat")}
-                className="size-6 bg-transparent active:translate-y-0"
+                className="pudding-round-action size-6 bg-transparent active:translate-y-0"
                 data-slot="button"
                 disabled={Boolean(cloningMessageID)}
                 size="icon-xs"

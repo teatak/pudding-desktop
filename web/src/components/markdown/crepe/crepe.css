@@ -104,6 +104,15 @@
 .pudding-crepe-root .milkdown .milkdown-code-block .cm-selectionBackground { background: var(--crepe-color-selected); }
 .pudding-crepe-root .milkdown .milkdown-code-block .tools .language-button,
 .pudding-crepe-root .milkdown .milkdown-code-block .tools .tools-button-group > button { opacity: 1; }
+.pudding-crepe-root .milkdown .milkdown-code-block .search-box .clear-icon {
+  position: relative;
+  border-radius: 50%;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}
 .pudding-crepe-root .milkdown :is(.milkdown-slash-menu,.milkdown-link-preview,.milkdown-link-edit) { z-index: 40; }
 .pudding-crepe-root .milkdown .milkdown-slash-menu { max-height: min(420px, 60vh); max-width: calc(100vw - 24px); overflow: hidden; }
 .pudding-crepe-root .milkdown .milkdown-slash-menu[data-show="true"] { display: flex; flex-direction: column; }
@@ -133,6 +142,7 @@
   z-index: 50;
   max-width: calc(100vw - 16px);
   padding: 3px;
+  border-radius: 9999px;
   color: var(--foreground);
 }
 .pudding-crepe-editor .pudding-crepe-selection-toolbar[data-show="false"] { display: none; }
@@ -158,7 +168,6 @@
   height: 28px;
   padding: 5px 6px;
   border: 0;
-  border-radius: 6px;
   color: var(--muted-foreground);
   background: transparent;
 }
@@ -205,17 +214,26 @@
   gap: 2px;
   z-index: 20;
 }
-.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item {
+.pudding-crepe-root .milkdown .milkdown-block-handle .operation-item,
+.pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview :is(.link-icon, .button),
+.pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit .button,
+.pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 22px;
   height: 22px;
   padding: 0;
-  border-radius: 5px;
+  border-radius: 50%;
   color: var(--muted-foreground);
   background: transparent;
   transition: background 0.15s ease, color 0.15s ease;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
 }
 .pudding-crepe-root .milkdown .milkdown-block-handle .operation-item:last-child {
   cursor: grab;
@@ -313,19 +331,6 @@
   padding: 0 4px;
   text-underline-offset: 3px;
 }
-.pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview :is(.link-icon, .button),
-.pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit :is(.button) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border-radius: 5px;
-  color: var(--muted-foreground);
-  background: transparent;
-  transition: background 0.15s ease, color 0.15s ease;
-}
 .pudding-crepe-root .milkdown .milkdown-link-preview > .link-preview :is(.link-icon, .button):hover,
 .pudding-crepe-root .milkdown .milkdown-link-edit > .link-edit :is(.button):hover {
   background: var(--interactive-hover);
@@ -375,7 +380,7 @@
   background-color: var(--popover);
   color: var(--popover-foreground);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 9999px;
   box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
   z-index: 60;
 }
@@ -387,20 +392,10 @@
   height: 6px;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group button {
-  width: 22px;
-  height: 22px;
   min-width: 22px;
   min-height: 22px;
   margin: 0;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  color: var(--muted-foreground);
-  background: transparent;
   border: none;
-  transition: background 0.15s ease, color 0.15s ease;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .cell-handle .button-group button:hover {
   background-color: var(--interactive-hover);
@@ -418,6 +413,7 @@
   flex-shrink: 0;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .cell-handle {
+  border-radius: 9999px;
   background-color: var(--muted);
   color: var(--muted-foreground);
   border: 1px solid var(--border);
@@ -434,13 +430,11 @@
 .pudding-crepe-root .milkdown .milkdown-table-block .cell-handle[data-role='col-drag-handle'] {
   width: 24px;
   height: 14px;
-  border-radius: 4px;
   padding: 0;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .cell-handle[data-role='row-drag-handle'] {
   width: 14px;
   height: 24px;
-  border-radius: 4px;
   padding: 0;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .cell-handle svg {
@@ -454,6 +448,7 @@
   opacity: 1;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .line-handle .add-button {
+  border-radius: 9999px;
   background-color: var(--popover);
   color: var(--muted-foreground);
   border: 1px solid var(--border);
@@ -470,13 +465,11 @@
 .pudding-crepe-root .milkdown .milkdown-table-block .line-handle[data-role='x-line-drag-handle'] .add-button {
   width: 14px;
   height: 22px;
-  border-radius: 4px;
   padding: 0;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .line-handle[data-role='y-line-drag-handle'] .add-button {
   width: 22px;
   height: 14px;
-  border-radius: 4px;
   padding: 0;
 }
 .pudding-crepe-root .milkdown .milkdown-table-block .line-handle .add-button svg {

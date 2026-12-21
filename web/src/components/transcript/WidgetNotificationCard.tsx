@@ -77,7 +77,7 @@ export function WidgetNotificationCard({
           data-widget-notification-open
           disabled={open.isPending}
           aria-label={`${t("studio.hub.open")} ${notice.title}`}
-          className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+          className="pudding-round-action h-6 px-2 text-xs text-muted-foreground hover:bg-interactive-hover hover:text-foreground disabled:opacity-50"
           onClick={(event) => { event.preventDefault(); open.mutate(); }}
         >{t("studio.hub.open")}</button>}
       >

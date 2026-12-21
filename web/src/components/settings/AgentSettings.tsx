@@ -163,7 +163,7 @@ export function AgentDialog({ token, agents, existing, initial, onClose, onCreat
     : error?.message;
   return (
     <Dialog open onOpenChange={open => { if (!open && !save.isPending) onClose(); }}>
-      <DialogContent className="flex max-h-[calc(100dvh-3rem)] flex-col gap-3 overflow-hidden sm:max-w-xl" data-agent-dialog="">
+      <DialogContent className="pudding-settings-control-surface flex max-h-[calc(100dvh-3rem)] flex-col gap-3 overflow-hidden sm:max-w-xl" data-agent-dialog="">
         <DialogHeader className="shrink-0">
           <DialogTitle>{t(existing ? "agents.edit" : "agents.add")}</DialogTitle>
           <DialogDescription>{t(input ? "agents.trust" : "agents.hint")}</DialogDescription>
@@ -298,7 +298,7 @@ function ACPSettings({ token }: { token: string }) {
         ) : agents.length === 0 ? <AgentPresets agents={agents} onSelect={initial => setEditor({ initial })} /> : (
           <ul className="grid gap-2">
             {agents.map(profile => (
-              <li key={profile.id} data-agent-id={profile.id} className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-4 py-3">
+              <li key={profile.id} data-agent-id={profile.id} className="flex min-w-0 items-center gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-item-hover has-[:focus-visible]:bg-item-hover">
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" data-agent-action="edit"
                   onClick={() => setEditor({ existing: profile })}>
                   <BrandIcon name={agentPreset(profile.command)?.brand ?? profile.displayName} />
@@ -309,7 +309,7 @@ function ACPSettings({ token }: { token: string }) {
                 </button>
                 <Switch aria-label={profile.displayName} checked={profile.enabled} disabled={change.isPending}
                   onCheckedChange={() => change.mutate({ profile })} />
-                <Button size="icon-sm" variant="ghost" type="button" disabled={change.isPending} aria-label={t("common.delete")}
+                <Button size="icon" variant="ghost" type="button" disabled={change.isPending} aria-label={t("common.delete")}
                   data-agent-action="delete" onClick={() => setDeleting(profile)}><Trash /></Button>
               </li>
             ))}

@@ -469,7 +469,7 @@ function DraftAgentCard({ action, icon: Icon, label, hint, disabled, onClick }: 
   return (
     <Button type="button" variant="outline" data-draft-action={action} aria-haspopup="dialog"
       aria-label={label} aria-description={hint} disabled={disabled} onClick={onClick}
-      className="h-auto min-w-0 justify-start gap-3 rounded-xl px-3 py-2.5 text-left whitespace-normal only:col-span-full">
+      className="pudding-custom-radius h-auto min-w-0 justify-start gap-3 rounded-xl px-3 py-2.5 text-left whitespace-normal only:col-span-full">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"><Icon className="size-4.5" /></span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch">
         <span>{label}</span>
@@ -1411,7 +1411,7 @@ function DraftComposer({
               {/* A failed start can leave a hidden session without an active microphone to stop. */}
               {draftVoiceSession && !draftVoiceInputActive && !draftVoiceInputMutation.isPending && (
                 <AppTooltip content={t("voice.stopInput")} side="top">
-                  <Button type="button" size="icon-sm" variant="ghost" aria-label={t("voice.stopInput")}
+                  <Button type="button" size="icon-sm" className="pudding-round-action" variant="ghost" aria-label={t("voice.stopInput")}
                     disabled={draftVoiceRuntimeChecking}
                     onClick={() => draftVoiceInputMutation.mutate({ enabled: false, mode: draftVoiceSelectedMode })}>
                     <X />

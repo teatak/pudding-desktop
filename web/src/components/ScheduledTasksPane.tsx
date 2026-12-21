@@ -462,7 +462,7 @@ function ScheduledTaskToday({ token, tasks, onOpenTask }: { token: string; tasks
               <AppPopoverContent className="w-80 p-1" side="top">
                 <div className="max-h-72 overflow-y-auto">
                   {group.points.map(item => <button key={item.key} type="button" data-scheduled-task-point={item.key}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-xs hover:bg-interactive-hover focus-visible:bg-interactive-hover focus-visible:outline-none"
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-interactive-hover focus-visible:bg-interactive-hover focus-visible:outline-none"
                     onClick={() => onOpenTask(item.task.id)}>
                     <span aria-hidden className={cn("size-2 shrink-0 rounded-full", item.status ? runDotClassName(item.status) : "border-2 border-sky-500")} />
                     <span className="min-w-0 break-words">{pointLabel(item)}</span>

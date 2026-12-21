@@ -66,7 +66,7 @@ function ActivityList({ activities, sessionID }: { activities: LiveActivity[]; s
         </li>;
       })}
     </ul>
-    {sorted.length > 1 && <Button variant="ghost" size="xs" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+    {sorted.length > 1 && <Button variant="ghost" size="xs" className="pudding-round-action" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
       aria-label={expanded ? t("session.showLess") : t("session.showMore").replace("{count}", String(sorted.length - 1))}>
       {expanded ? <ChevronUp /> : `+${sorted.length - 1}`}
     </Button>}

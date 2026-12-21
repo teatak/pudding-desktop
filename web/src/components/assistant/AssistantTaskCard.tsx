@@ -97,7 +97,7 @@ function AssistantTaskCard({ token, task, presentation }: { token: string; task:
   }[unavailable ? "unavailable" : status];
   const content = (
     <div className={cn("flex min-w-0 items-center gap-2 text-xs", presentation !== "rail" && "gap-2.5 text-[13px]")} title={[task.title, showSessionTitle && sessionTitle, summary].filter(Boolean).join("\n")}>
-      <span className={cn("grid size-6 shrink-0 place-items-center rounded-md", {
+      <span className={cn("grid size-6 shrink-0 place-items-center", presentation === "rail" ? "rounded-md" : "rounded-full", {
         completed: "bg-success/10 text-success", running: "bg-info/10 text-info", failed: "bg-destructive/10 text-destructive",
         pendingApproval: "bg-warning/10 text-warning", pendingInput: "bg-warning/10 text-warning",
         queued: "bg-muted text-muted-foreground", cancelled: "bg-muted text-muted-foreground", unavailable: "bg-muted text-muted-foreground",

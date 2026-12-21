@@ -99,7 +99,7 @@ export function ScheduledTaskDateTimePicker({
             id={id}
             type="button"
             variant="outline"
-            className="h-9 min-w-44 flex-1 justify-start rounded-lg bg-background px-3 font-normal shadow-none"
+            className="pudding-custom-radius h-9 min-w-44 flex-1 justify-start rounded-lg bg-background px-3 font-normal shadow-none"
             aria-label={`${t("schedule.date")} · ${formattedDate}`}
           >
             <CalendarDays className="text-muted-foreground" />

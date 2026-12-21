@@ -17,7 +17,7 @@ import { requestProjectFileReveal } from "@/state/projectRevealStore";
 
 // 窄卡片下操作按钮只留图标:三个按钮都有 aria-label,横挤时先让文件名保住位置。
 const NARROW_ACTION_CLASS =
-  "@max-[28rem]:size-7 @max-[28rem]:justify-center @max-[28rem]:gap-0 @max-[28rem]:px-0";
+  "pudding-round-action @max-[28rem]:size-7 @max-[28rem]:justify-center @max-[28rem]:gap-0 @max-[28rem]:px-0";
 const FILE_PREVIEW_COUNT = 3;
 
 export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, sessionID, token, turnID }: {
@@ -94,7 +94,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
         </button>
         <div className="flex shrink-0 items-center gap-1.5">
           <button
-            className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40", NARROW_ACTION_CLASS)}
+            className={cn("inline-flex h-7 items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:bg-interactive-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40", NARROW_ACTION_CLASS)}
             aria-label={actionLabel}
             disabled={!reversible || requestStatus === "pending" || actionMutation.isPending}
             title={t(!reversible ? "transcript.turnFilesActionUnavailable" : "transcript.turnFilesReplayScope")}
@@ -105,7 +105,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
             <span className="@max-[28rem]:hidden">{actionLabel}</span>
           </button>
           {reviewable ? <button
-            className={cn("inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-2.5 text-xs font-medium text-foreground hover:bg-foreground/[0.08]", NARROW_ACTION_CLASS)}
+            className={cn("inline-flex h-7 items-center gap-1.5 border border-border/80 bg-background/70 px-2.5 text-xs font-medium text-foreground hover:bg-interactive-hover", NARROW_ACTION_CLASS)}
             aria-label={t("transcript.turnFilesReview")}
             type="button"
             onClick={openReview}
@@ -139,7 +139,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
             return (
               <div
                 key={change.id}
-                className="group/change-row flex min-h-8 w-full min-w-0 items-center text-foreground/70 transition-colors hover:bg-interactive-hover hover:text-foreground/90 dark:hover:bg-white/[0.04]"
+                className="group/change-row flex min-h-8 w-full min-w-0 items-center text-foreground/70 transition-colors hover:bg-interactive-hover hover:text-foreground/90"
                 onClick={canOpen ? openRow : undefined}
               >
                 <button
@@ -160,7 +160,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
                   {capabilities.workspace && relativePath ? (
                     <button
                       aria-label={`${t("transcript.turnFilesPreview")} ${label}`}
-                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75 opacity-0 hover:bg-foreground/[0.08] hover:text-foreground group-hover/change-row:opacity-100 focus-visible:opacity-100"
+                      className="pudding-round-action inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground/75 opacity-0 hover:bg-foreground/[0.08] hover:text-foreground group-hover/change-row:opacity-100 focus-visible:opacity-100"
                       type="button"
                       onClick={(event) => {
                         event.stopPropagation();

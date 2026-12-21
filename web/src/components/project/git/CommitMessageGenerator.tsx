@@ -69,7 +69,7 @@ export function CommitMessageGenerator({ token, scope, disabled, generating, onG
       role="group"
       aria-label={t("project.gitCommitMessage")}
       className={cn(
-        "group/commit-gen absolute top-1.5 right-1.5 inline-flex items-center rounded-[6px] border border-transparent bg-muted/45 text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted/75",
+        "pudding-round-group group/commit-gen absolute top-1.5 right-1.5 inline-flex items-center border border-transparent bg-muted/45 text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted/75",
         menu && "border-border/60 bg-muted/75",
       )}
     >
@@ -89,7 +89,7 @@ export function CommitMessageGenerator({ token, scope, disabled, generating, onG
           <PopoverTrigger asChild>
             <button
               type="button"
-              className={cn(buttonClass, "rounded-l-[5px]")}
+              className={cn(buttonClass, "rounded-l-full")}
               disabled={disabled}
               aria-label={t("project.gitGenerateCommitMessage")}
               aria-haspopup={pencilOpensPicker ? "dialog" : undefined}
@@ -106,7 +106,7 @@ export function CommitMessageGenerator({ token, scope, disabled, generating, onG
           <PopoverTrigger asChild>
             <button
               type="button"
-              className={cn(buttonClass, "rounded-r-[5px]")}
+              className={cn(buttonClass, "rounded-r-full")}
               disabled={disabled}
               aria-label={t("picker.selectModel")}
               onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setMenu("choose"); } }}

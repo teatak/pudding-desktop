@@ -16,7 +16,7 @@ import "./studioConversation.css";
 const ConversationPresentation = createContext<{ mode: ConversationMode; revealHistory: (sessionID: string) => void } | null>(null);
 export const useConversationPresentation = () => useContext(ConversationPresentation);
 export function ConversationIconButton({ label, icon, onClick, action }: { label: string; icon: ReactNode; onClick: () => void; action?: string }) {
-  return <AppTooltip content={label}><Button type="button" variant="ghost" size="icon-xs" className="size-7 shrink-0 text-muted-foreground"
+  return <AppTooltip content={label}><Button type="button" variant="ghost" size="icon-xs" className="pudding-round-action size-7 shrink-0 text-muted-foreground"
     aria-label={label} data-studio-conversation-action={action} onClick={onClick}>{icon}</Button></AppTooltip>;
 }
 
@@ -137,7 +137,7 @@ export function ConversationFrame({ layout, update, summary, sessionKey, title, 
           {actions}
           {trailingActions}
           {!inline && <button type="button" data-studio-drag-handle aria-label={t("studio.conversation.move")}
-            className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center pudding-round-action hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring"
             onKeyDown={(event) => {
               if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
               event.preventDefault();
@@ -180,10 +180,10 @@ export function ConversationFrame({ layout, update, summary, sessionKey, title, 
       </AppTooltip>}
       {enabled && showNotice && <div data-studio-notice className="studio-conversation-notice relative mb-2 shrink-0 rounded-xl border bg-popover shadow-sm">
         <button type="button" data-studio-notice-dismiss aria-label={t("common.close")}
-          className="absolute -left-1.5 -top-1.5 z-10 flex size-4 items-center justify-center rounded-full border bg-popover text-muted-foreground hover:bg-muted"
+          className="absolute -left-1.5 -top-1.5 z-10 flex size-4 items-center justify-center rounded-full border bg-popover text-muted-foreground hover:bg-[color-mix(in_oklch,var(--popover),var(--foreground)_12%)] hover:text-foreground"
           onClick={() => setNoticeOpen(false)}><X className="size-2.5" /></button>
         <button type="button" data-studio-summary data-studio-request-status={summary.status}
-          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setMode("full")}>
           {summary.attention || summary.failed ? <CircleAlert className="size-3.5 shrink-0 text-destructive" /> : summary.running
             ? <Spinner className="size-3.5 shrink-0" />  : summary.status === "completed" ? <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
@@ -205,7 +205,7 @@ export function ConversationFrame({ layout, update, summary, sessionKey, title, 
         aria-label={t("studio.conversation.title")} className={enabled ? "studio-conversation-surface flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-popover shadow-lg outline-none" : "h-full w-full"}>
         {enabled && (inline && headerTarget ? createPortal(header, headerTarget) : header)}
         {enabled && layout.mode === "compact" && summary.attention && <button type="button" data-studio-attention-open
-          className="flex w-full shrink-0 items-center gap-2 px-3 py-2 text-left text-xs text-destructive hover:bg-muted"
+          className="flex w-full shrink-0 items-center gap-2 px-3 py-2 text-left text-xs text-destructive hover:bg-interactive-hover"
           onClick={() => setMode("full")}><CircleAlert className="size-3.5 shrink-0" />{t("studio.conversation.attention")}</button>}
         {children}
       </section>

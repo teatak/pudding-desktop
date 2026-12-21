@@ -108,7 +108,7 @@ export function NativeHistoryPopover({ token, id, kind, revisionID, disabled, vi
         {error && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
         {readError ? <p role="alert" className="text-xs text-destructive">{readError.message}</p>
           : loading ? <div className="flex justify-center p-6"><Spinner /></div>
-          : selected.data && <div data-native-history-diff className="h-72 min-h-0 overflow-hidden rounded border">
+          : selected.data && <div data-native-history-diff className="h-72 min-h-0 overflow-hidden rounded-lg border">
               <DiffPanel path={kind === "sheet" ? "history.csv" : "history.md"} oldValue={diffText(parent.data?.revision.body)} newValue={diffText(selected.data.revision.body)} />
             </div>}
         <div className="flex shrink-0 flex-wrap justify-end gap-2">

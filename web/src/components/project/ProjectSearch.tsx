@@ -97,7 +97,7 @@ export function ProjectSearch({
             <AppTooltip content={t("common.clear")}>
               <button
                 aria-label={t("common.clear")}
-                className="absolute right-0.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-interactive-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="pudding-round-action absolute right-0.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center text-muted-foreground hover:bg-interactive-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 type="button"
                 onClick={clearSearch}
               >

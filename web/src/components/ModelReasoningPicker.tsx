@@ -482,7 +482,7 @@ export function ModelReasoningPicker({
                     title={showCodexAccount ? t("picker.sources") : catalogProfile.displayName}
                     aria-label={showCodexAccount ? t("picker.sources") : undefined}
                     className={cn(
-                      "flex h-6 min-w-0 items-center gap-1 rounded px-2 font-medium text-left cursor-default hover:text-foreground sm:hidden",
+                      "flex h-6 min-w-0 items-center gap-1 pudding-round-action px-2 font-medium text-left cursor-default hover:text-foreground sm:hidden",
                       showCodexAccount && "shrink-0 px-1",
                       appPopoverItemStateClassName,
                     )}
@@ -530,7 +530,7 @@ export function ModelReasoningPicker({
                     type="button"
                     aria-label={t("picker.syncModels")}
                     disabled={localSync.isFetching}
-                    className="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground cursor-default"
+                    className="pudding-round-action flex size-5 items-center justify-center text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground cursor-default"
                     onClick={() => void localSync.refetch({ cancelRefetch: false })}
                   >
                     {localSync.isFetching ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
@@ -548,7 +548,7 @@ export function ModelReasoningPicker({
                     type="button"
                     aria-label={t("provider.pruneUnavailableTip")}
                     disabled={modelSettingsPending || pruningProfileID === profile.id}
-                    className="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive cursor-default"
+                    className="pudding-round-action flex size-5 items-center justify-center text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive cursor-default"
                     onClick={() => void handlePruneProfile(profile)}
                   >
                     {pruningProfileID === profile.id ? (
@@ -570,7 +570,7 @@ export function ModelReasoningPicker({
                     type="button"
                     aria-label={t("picker.syncModels")}
                     disabled={modelSettingsPending || syncingIDs.includes(profile.id)}
-                    className="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground cursor-default"
+                    className="pudding-round-action flex size-5 items-center justify-center text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground cursor-default"
                     onClick={() => handleSyncProfile(profile.id)}
                   >
                     {syncingIDs.includes(profile.id) ? (
@@ -669,7 +669,7 @@ export function ModelReasoningPicker({
           ) : visibleModel ? (
             activeBrand
               ? <PickerBrandIcon name={activeBrand} sizeClassName="size-4" />
-              : <span className="grid size-4 shrink-0 place-items-center rounded-[5px] bg-background/60 text-[10px] text-foreground">{(activeProfile?.displayName || selectedProvider).slice(0, 1).toUpperCase()}</span>
+              : <span className="grid size-4 shrink-0 place-items-center rounded-full bg-background/60 text-[10px] text-foreground">{(activeProfile?.displayName || selectedProvider).slice(0, 1).toUpperCase()}</span>
           ) : null}
           {iconOnly ? null : (
             <span className={cn("flex h-5 min-w-0 flex-1 items-center gap-0.5 overflow-hidden", executor && "pudding-composer-pair-detail", !visibleModel && "text-warning")}>
@@ -682,7 +682,7 @@ export function ModelReasoningPicker({
                   data-effort-level={activeReasoning}
                   title={t("provider.reasoningEffort")}
                   className={cn(
-                    "pudding-composer-reasoning-detail shrink-0 rounded px-1 py-0.5 text-muted-foreground/70 transition-colors hover:bg-foreground/10 hover:text-foreground",
+                    "pudding-composer-reasoning-detail shrink-0 rounded-full px-1 py-0.5 text-muted-foreground/70 transition-colors hover:bg-foreground/10 hover:text-foreground",
                     open && popoverMode === "effort" && "bg-foreground/10 text-foreground",
                   )}
                   onPointerDown={(event) => {
@@ -792,7 +792,7 @@ export function ModelReasoningPicker({
                     aria-label={t("provider.reasoningEffort.reset")}
                     disabled={modelSettingsPending || sliderValue === recommendedReasoning}
                     className={cn(
-                      "flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors cursor-default",
+                      "pudding-round-action flex size-6 shrink-0 items-center justify-center text-muted-foreground transition-colors cursor-default",
                       sliderValue !== recommendedReasoning
                         ? "hover:bg-interactive-hover hover:text-foreground"
                         : "opacity-35",
@@ -843,7 +843,7 @@ export function ModelReasoningPicker({
                         aria-pressed={viewedProfile.id === profile.id}
                         data-model-source={profile.id}
                         className={cn(
-                          "relative flex h-7 w-full items-center justify-center rounded-md transition-opacity",
+                          "pudding-round-action mx-auto flex size-7 items-center justify-center transition-opacity after:-inset-x-0.5",
                           appPopoverItemStateClassName,
                           viewedProfile.id === profile.id ? cn(appPopoverSelectedItemStateClassName, "opacity-100") : "opacity-70 hover:opacity-100",
                         )}
@@ -885,7 +885,7 @@ export function ModelReasoningPicker({
                           {!setupAgent && <p>{t("picker.agentSetup", { command: agyPreset.login })}</p>}
                           <button
                             type="button"
-                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                            className="inline-flex items-center gap-1 pudding-round-action px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             onClick={() => void openExternalURL(installURL)}
                           >
                             <span>{setupAgent ? t("picker.acpInstall", { agent: setupAgent.displayName }) : t("picker.agentInstall")}</span>
@@ -972,7 +972,7 @@ export function ModelReasoningPicker({
                           <span aria-hidden className="absolute inset-0" />
                         </button>
                         {executionLabel && <button type="button" data-execution-effort aria-label={`${t("picker.executor")} · ${t("provider.reasoningEffort")} · ${executionLabel}`}
-                          disabled={modelSettingsPending} className="relative shrink-0 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                          disabled={modelSettingsPending} className="relative shrink-0 pudding-round-action px-1.5 py-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                           onClick={() => { closeFlyoutNow(); setPopoverMode("executionEffort"); }}>
                           {executionLabel}
                         </button>}
@@ -1343,13 +1343,13 @@ function ProfileModels({
                 {label}
               </span>
               {unavailable ? (
-                <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none tracking-wide select-none bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+                <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none tracking-wide select-none bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
                   {t("models.unavailable")}
                 </span>
               ) : costBadge ? (
                 <span
                   className={cn(
-                    "shrink-0 rounded py-0.5 text-[10px] font-medium leading-none tabular-nums select-none",
+                    "shrink-0 rounded-full py-0.5 text-[10px] font-medium leading-none tabular-nums select-none",
                     configuration?.costMultiplier === 0
                       ? "bg-emerald-500/15 px-1.5 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
                       : "text-muted-foreground/75",

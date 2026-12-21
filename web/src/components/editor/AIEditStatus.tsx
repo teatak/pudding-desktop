@@ -18,14 +18,14 @@ export function AIEditStatus({ active, completed, busy, undoDisabled, onCancel, 
   if (!active && !completed) return null;
   const label = t(active ? "editor.aiEditing" : "editor.editCompleted");
   const actions = <>
-    {active ? onCancel && <Button data-ai-edit-cancel variant="ghost" size="sm" disabled={busy} onClick={onCancel}>{t("editor.cancelEdit")}</Button> : <>
-      <Button data-ai-edit-undo variant="ghost" size="sm" disabled={busy || undoDisabled} onClick={onUndo}>{t("editor.undoAIEdit")}</Button>
-      <AppTooltip content={t("common.close")}><Button data-ai-edit-dismiss variant="ghost" size="icon-sm" disabled={busy} aria-label={t("common.close")} onClick={onDismiss}><X /></Button></AppTooltip>
+    {active ? onCancel && <Button data-ai-edit-cancel className="pudding-round-action" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>{t("editor.cancelEdit")}</Button> : <>
+      <Button data-ai-edit-undo className="pudding-round-action" variant="ghost" size="sm" disabled={busy || undoDisabled} onClick={onUndo}>{t("editor.undoAIEdit")}</Button>
+      <AppTooltip content={t("common.close")}><Button data-ai-edit-dismiss className="pudding-round-action" variant="ghost" size="icon-sm" disabled={busy} aria-label={t("common.close")} onClick={onDismiss}><X /></Button></AppTooltip>
     </>}
   </>;
   return <div data-page-edit-status className="pudding-ai-edit-status">
     <Popover>
-      <AppTooltip content={label}><PopoverTrigger asChild><button type="button" className="pudding-ai-edit-trigger pudding-toolbar-dropdown" aria-label={label}>
+      <AppTooltip content={label}><PopoverTrigger asChild><button type="button" className="pudding-round-action pudding-ai-edit-trigger pudding-toolbar-dropdown" aria-label={label}>
         {active ? <Spinner className="size-4" /> : <Check className="size-4" />}<span className="pudding-ai-edit-label" role="status">{label}</span>
       </button></PopoverTrigger></AppTooltip>
       <PopoverContent data-ai-edit-menu align="end" className="w-auto max-w-[calc(100vw-2rem)] gap-2 p-2">

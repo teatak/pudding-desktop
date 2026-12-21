@@ -7,7 +7,7 @@ import { memo, useLayoutEffect, useState } from "react";
 
 import { useI18n } from "@/i18n";
 import { ExternalAgentIcon } from "@/components/ExternalAgentIcon";
-import { Info, RotateCcw } from "@/components/icons";
+import { ChevronRight, Info, RotateCcw } from "@/components/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatExternalAgentDisplayName, isExternalAgentTurn, readExternalAgentTask } from "@/mcp/externalAgent";
 import { RetryTurnButton } from "./RetryTurnButton";
@@ -42,7 +42,7 @@ function PendingCallLabel({ sessionID, callID }: { sessionID: string; callID?: s
   if (current?.phase !== "connected" && current?.phase !== "reconnecting") {
     return <><Phone className="size-3.5" />{t("live.call")}</>;
   }
-  return <Button type="button" variant="ghost" size="sm" className="-mx-2 gap-2" aria-label={t("live.expand")}
+  return <Button type="button" variant="ghost" size="sm" className="pudding-round-action -mx-2 gap-2" aria-label={t("live.expand")}
     onClick={() => useAssistantLive.setState({ compact: false })}>
     <Phone className="size-3.5 text-success" />
     {current.phase === "reconnecting" ? t("live.reconnecting") : t("live.call")} · {callDuration(current.seconds)}
@@ -57,14 +57,15 @@ function AssistantCallRecord({ call, token, sessionID, turn }: {
   const captures = turn.assistant?.kind === "canonical" ? turn.assistant.messages.flatMap(message =>
     message.parts.flatMap(part => part.type === "tool_result" && part.ok &&
       (part.name === "builtin_camera_capture" || part.name === "builtin_desktop_screenshot") ? part.attachments ?? [] : [])) : [];
+  const digest = call.summary || call.excerpt;
+  const hasDetails = Boolean(digest || call.requests?.length || call.transcript?.length || call.turnIDs?.length);
   const label = <span className="inline-flex items-center gap-2 py-1 text-sm tabular-nums text-muted-foreground">
     {call.pending ? <PendingCallLabel sessionID={sessionID} callID={turn.user?.clientMessageID} />
       : <><Phone className="size-3.5" />{t("live.call")} · {callDuration(call.seconds)}</>}
+    {hasDetails && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 transition-transform duration-200 ease-out group-open/call:rotate-90" />}
   </span>;
-  const digest = call.summary || call.excerpt;
-  const hasDetails = digest || call.requests?.length || call.transcript?.length || call.turnIDs?.length;
-  const header = !hasDetails ? label : <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-muted-foreground">
+  const header = !hasDetails ? label : <details className="group/call" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer list-none text-muted-foreground [&::-webkit-details-marker]:hidden">
       {label}
       {digest && <span data-transcript-message-text className="selectable-text block cursor-text pb-2 text-sm whitespace-pre-line text-foreground wrap-anywhere"
         onClick={event => {
@@ -124,7 +125,7 @@ function ModelSwitchNotice({ change, contextDetail }: {
         <span className="min-w-0 text-center [overflow-wrap:anywhere]">{t("transcript.modelSwitched", change)}</span>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={detail} className="shrink-0 text-muted-foreground">
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={detail} className="pudding-round-action shrink-0 text-muted-foreground">
               <Info aria-hidden="true" className="size-3.5" />
             </Button>
           </TooltipTrigger>

@@ -32,7 +32,7 @@ export function WidgetClipboardPermissionHint({ itemID, visible, onManage }: {
     <div className="widget-error-header">
       <LockKeyhole aria-hidden className="size-3.5 shrink-0" />
       <span role="status" className="min-w-0 flex-1 truncate text-xs">{t(shown.permission === "notifications.show" ? "studio.permissions.notificationsRequired" : "studio.permissions.copyRequired")}</span>
-      <Button data-widget-clipboard-manage variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => { setShown(undefined); onManage(); }}>
+      <Button data-widget-clipboard-manage variant="ghost" size="sm" className="pudding-round-action h-6 px-2 text-xs" onClick={() => { setShown(undefined); onManage(); }}>
         {t("studio.permissions.manage")}
       </Button>
       <ShellActionButton data-widget-clipboard-hint-dismiss size="icon-xs" aria-label={t("common.close")} onClick={() => setShown(undefined)}><X /></ShellActionButton>

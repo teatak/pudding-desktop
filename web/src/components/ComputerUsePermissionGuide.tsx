@@ -65,7 +65,7 @@ export function ComputerUsePermissionGuide() {
             {guide.restartRequired ? t("computerPermission.restartDesc") : t("computerPermission.desc")}
           </DialogDescription>
         </DialogHeader>
-        <div className="divide-y divide-border/70 rounded-lg border border-border/70">
+        <div className="divide-y divide-border/70 rounded-xl border border-border/70">
           {guide.permissions.map((item) => (
             <PermissionItem
               key={item.permission}

@@ -59,7 +59,7 @@ export function ProjectGitDiffViewer({ active, selection, sessionID, token }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[var(--workspace-file-editor-background)]">
       <ProjectFileToolbar path={selection.path} actions={<>
-        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+        <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
           {selection.staged ? t("project.gitStaged") : t("project.gitWorkingTree")}
         </span>
         {diff && !diff.binary && !diff.tooLarge && Boolean(diff.oldContent && diff.newContent) ? (

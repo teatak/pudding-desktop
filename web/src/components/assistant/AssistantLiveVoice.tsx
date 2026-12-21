@@ -142,7 +142,7 @@ export function AssistantLiveVoice({ token, profileID, model, groups, voice, fol
       <span className={editor ? "text-xs font-medium text-muted-foreground" : undefined}>{t("live.voice")}</span>
       <div className="flex min-w-0 items-center gap-1">
         <Button type="button" variant="ghost" size={editor ? "icon-sm" : "default"} disabled={!profileID || unsupported} onClick={() => void listen()}
-          className={editor ? undefined : "bg-clip-border font-normal"}
+          className={editor ? "pudding-round-action" : "bg-clip-border font-normal"}
           title={editor ? t(active ? "live.stop" : "live.preview") : undefined}
           aria-label={t(active ? "live.stop" : "live.preview")}>
           {preview === "loading" ? <Spinner /> : active ? <Square className="size-3 fill-current"/> : <Play className="size-3 fill-current" />}

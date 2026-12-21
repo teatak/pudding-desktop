@@ -102,7 +102,7 @@ export function AssistantSeasonalNotice({ token, sessionID }: { token: string; s
       <Button type="button" variant="ghost" size="xs" data-seasonal-dress
         disabled={mutation.isPending} onClick={() => mutation.mutate(activeEvent)}>{t("assistant.seasonal.dress")}</Button>
     </div>
-    <Button type="button" variant="ghost" size="icon-xs" data-seasonal-dismiss
+    <Button type="button" variant="ghost" size="icon-xs" className="pudding-round-action" data-seasonal-dismiss
       aria-label={t("common.close")} onClick={() => dismiss(activeEvent.holiday, sessionID, activeEvent.year)}><X className="size-3" /></Button>
   </aside>;
 }

@@ -133,7 +133,7 @@ export function ProjectFileViewer({
         leadingAction={onShowFiles ? (
           <button
             aria-label={t("project.browserFiles")}
-            className="inline-flex h-full w-8 items-center justify-center text-muted-foreground hover:bg-(--interactive-hover) hover:text-foreground"
+            className="pudding-round-action mx-0.5 inline-flex size-7 items-center justify-center text-muted-foreground after:-inset-x-0.5 hover:bg-(--interactive-hover) hover:text-foreground"
             type="button"
             onClick={onShowFiles}
           >

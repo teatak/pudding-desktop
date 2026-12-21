@@ -28,7 +28,7 @@ export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
           type="button"
           variant="ghost"
           size="icon-xs"
-          className="size-5 rounded-md hover:bg-interactive-hover data-[state=open]:bg-interactive-selected"
+          className="pudding-round-action size-5 hover:bg-interactive-hover data-[state=open]:bg-interactive-selected"
           aria-label={label}
           aria-description={[review && t(`transcript.audit.${review.decision}`), outcome, policyReason].filter(Boolean).join(" · ")}
         >

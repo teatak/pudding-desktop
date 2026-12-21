@@ -138,7 +138,7 @@ function ResultField({
         {sensitive ? (
           <Button
             aria-label={revealed ? t("inputFlow.hideValue") : t("inputFlow.showValue")}
-            className="-mr-1 size-6 shrink-0 text-muted-foreground"
+            className="pudding-round-action -mr-1 size-6 shrink-0 text-muted-foreground"
             size="icon-sm"
             type="button"
             variant="ghost"

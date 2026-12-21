@@ -5,7 +5,7 @@ import { ShellActionButton } from "@/components/ShellActionButton";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-export const activityRowClass = "mx-1.5 h-9 min-w-0 justify-start gap-2 rounded-lg px-2.5 text-left text-xs";
+export const activityRowClass = "pudding-custom-radius mx-1.5 h-9 min-w-0 justify-start gap-2 rounded-lg px-2.5 text-left text-xs";
 export const activityPreviewCount = 3;
 
 export function ActivityMore({ count, expanded, onToggle }: { count: number; expanded: boolean; onToggle: () => void }) {
@@ -26,7 +26,7 @@ export function ActivityHeading({ title, count, open, onToggle }: {
 }) {
   return (
     <button type="button" aria-expanded={open} onClick={onToggle}
-      className="no-drag-region flex h-7 min-w-0 flex-1 cursor-default items-center gap-1 rounded-lg px-2.5 text-xs hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+      className="no-drag-region flex h-7 min-w-0 flex-1 cursor-default items-center gap-1 pudding-round-action px-2.5 text-xs hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
       <span className="mr-auto truncate font-medium">{title}</span>
       <span className="text-[11px] tabular-nums text-muted-foreground">{count}</span>
       <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground", !open && "-rotate-90")} />

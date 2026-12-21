@@ -63,7 +63,7 @@ function WindowsTitleBarContent() {
               aria-haspopup="menu"
               aria-expanded={activeMenu === id}
               data-application-menu={id}
-              className="rounded px-2.5 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none aria-expanded:bg-accent"
+              className="pudding-round-action px-2.5 py-1 text-sm text-muted-foreground hover:bg-interactive-hover hover:text-accent-foreground focus-visible:bg-interactive-hover focus-visible:outline-none aria-expanded:bg-interactive-selected"
               onClick={event => void popup(id, event.currentTarget)}
               onKeyDown={event => {
                 if (event.key === "ArrowLeft" || event.key === "ArrowRight") {

@@ -104,12 +104,12 @@ export function ProjectSidebar({
           </AppTooltip>
         )}
         <div
-          className="relative grid h-8 min-w-0 flex-1 items-center rounded-(--rail-radius) bg-foreground/[0.065] p-[3px] dark:bg-white/[0.09]"
+          className="relative grid h-8 min-w-0 flex-1 items-center rounded-full bg-foreground/[0.065] p-[3px] dark:bg-white/[0.09]"
           style={{ gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))` }}
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-[3px] left-[3px] rounded-[calc(var(--rail-radius)-3px)] bg-background shadow-[0_1px_2px_oklch(0_0_0/10%)] transition-transform duration-150 ease-out will-change-transform dark:bg-white/[0.17] dark:shadow-[0_1px_2px_oklch(0_0_0/28%)]"
+            className="pointer-events-none absolute inset-y-[3px] left-[3px] rounded-full bg-background shadow-[0_1px_2px_oklch(0_0_0/10%)] transition-transform duration-150 ease-out will-change-transform dark:bg-white/[0.17] dark:shadow-[0_1px_2px_oklch(0_0_0/28%)]"
             style={{
               transform: `translateX(${activeIndex * 100}%)`,
               width: `calc((100% - 6px) / ${views.length})`,
@@ -155,7 +155,7 @@ function ProjectActivityButton({
       aria-label={label}
       aria-pressed={active}
       className={cn(
-        "relative z-10 inline-flex h-full min-w-0 items-center justify-center gap-1 rounded-[calc(var(--rail-radius)-3px)] px-1 text-[11px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-3.5 [&>svg]:shrink-0",
+        "pudding-round-action relative z-10 inline-flex h-full min-w-0 items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-3.5 [&>svg]:shrink-0",
         // 只有滑动的指示块有底色；未选中段悬停只提亮文字，不另起一块底色抢指示块的滑动效果。
         active
           ? "text-foreground dark:text-white"

@@ -15,7 +15,7 @@ import {
 import { queryKeys } from "@/api/queryKeys";
 import { PluginIdentityIcon, pluginDisplayName } from "@/components/PluginIdentity";
 import { AppIcon } from "@/components/AppIcon";
-import { AppPopoverContent } from "@/components/AppPopover";
+import { AppPopoverContent, appPopoverControlItemStateClassName } from "@/components/AppPopover";
 import { AppTooltip } from "@/components/AppTooltip";
 import { ShellActionButton } from "@/components/ShellActionButton";
 import { Spinner } from "@/components/Spinner";
@@ -169,12 +169,12 @@ export function SessionPluginsControl({ session, token }: { session: Session; to
             const name = plugin ? pluginDisplayName(plugin, t, locale, catalogByID.get(pluginID)) : pluginID;
             const pending = unloadMutation.isPending && unloadMutation.variables === pluginID;
             return (
-              <div key={pluginID} className="flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-sm hover:bg-muted">
+              <div key={pluginID} className={cn("flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-sm", appPopoverControlItemStateClassName)}>
                 <SessionPluginIcon plugin={plugin} token={token} />
                 <span className="min-w-0 flex-1 truncate" title={name}>{name}</span>
                 <button
                   aria-label={t("plugins.sessionUnload").replace("{name}", name)}
-                  className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  className="pudding-round-action grid size-6 shrink-0 place-items-center text-muted-foreground hover:bg-interactive-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                   disabled={pending}
                   type="button"
                   onClick={() => unloadMutation.mutate(pluginID)}

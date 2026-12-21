@@ -27,7 +27,7 @@ export function CodexAccountMenu({ catalog: { account, active }, action, manageA
       <DropdownMenuTrigger asChild>
         <button type="button" data-codex-account-trigger disabled={state.pending || action.isPending}
           aria-label={[t("codex.account"), activeLabel].filter(Boolean).join(" · ")}
-          className="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-interactive-hover hover:text-foreground focus-visible:bg-interactive-hover data-[state=open]:bg-interactive-hover">
+          className="flex h-6 min-w-0 flex-1 items-center gap-1.5 pudding-round-action px-1.5 text-left hover:bg-interactive-hover hover:text-foreground focus-visible:bg-interactive-hover data-[state=open]:bg-interactive-hover">
           <Users aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">{activeLabel || t("codex.account")}</span>
           <ChevronDown aria-hidden className="size-3 shrink-0" />
@@ -71,7 +71,7 @@ export function CodexAccountStatus({ catalog: { account, active, models }, actio
   const installLink = (
     <button
       type="button"
-      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="inline-flex items-center gap-1 pudding-round-action px-1.5 py-1 -ml-1.5 text-xs font-medium text-foreground/85 transition-colors hover:bg-interactive-hover hover:text-foreground hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       onClick={() => void openExternalURL(codexInstallURL)}
     >
       <span>{t("codex.install")}</span>

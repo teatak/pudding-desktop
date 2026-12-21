@@ -91,7 +91,7 @@ export function WidgetAskPudding({ token, item, revision, identity, sessionID, v
     {visible && selection && createPortal(
       <Button data-widget-selection-ask variant="secondary" size="sm"
         aria-keyshortcuts={referenceShortcut.aria}
-        className="no-drag-region fixed z-30 shadow-md"
+        className="pudding-round-action no-drag-region fixed z-30 shadow-md"
         style={{ left: selection.anchor.x, top: selection.anchor.y }}
         onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
         onClick={() => submitSelection(selection)}>

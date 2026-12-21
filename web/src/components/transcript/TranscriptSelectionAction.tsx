@@ -151,7 +151,7 @@ export function TranscriptSelectionAction({ conversationRef, composerRef, onQuot
       <ChatColumn innerRef={columnRef} className="relative h-full">
         <div
           ref={actionRef}
-          className="pointer-events-auto absolute inline-flex w-max max-w-full rounded-md border border-border bg-popover text-xs font-medium text-popover-foreground shadow-lg"
+          className="pointer-events-auto absolute inline-flex w-max max-w-full rounded-full border border-border bg-popover text-xs font-medium text-popover-foreground shadow-lg"
           onPointerDown={(event) => event.preventDefault()}
         >
           <button
@@ -159,7 +159,7 @@ export function TranscriptSelectionAction({ conversationRef, composerRef, onQuot
             type="button"
             aria-keyshortcuts={shortcut.aria}
             aria-label={t("project.browserReferenceSelection")}
-            className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-md px-3 hover:bg-interactive-hover"
+            className="pudding-round-action inline-flex h-8 max-w-full items-center gap-1.5 px-3 hover:bg-interactive-hover"
             onClick={add}
           >
             <span className="truncate">{t("project.browserReferenceSelectionShort")}</span>

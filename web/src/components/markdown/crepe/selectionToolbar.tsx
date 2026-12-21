@@ -139,7 +139,7 @@ export class SelectionToolbarView implements PluginView {
     this.react.render(<div className="pudding-crepe-toolbar-items" role="toolbar" aria-label={t("editor.formatting")}>
       {this.options.hasReference() && <>
         <button type="button" data-toolbar-item="reference" data-project-selection-action
-          className="pudding-crepe-reference" aria-keyshortcuts={referenceSelectionShortcut().aria} aria-label={t("project.browserReferenceSelectionShort")}
+          className="pudding-round-action pudding-crepe-reference" aria-keyshortcuts={referenceSelectionShortcut().aria} aria-label={t("project.browserReferenceSelectionShort")}
           disabled={!this.options.canReference()} onMouseDown={(event) => event.preventDefault()}
           onClick={() => this.options.reference()}>
           <MessageSquarePlus aria-hidden="true" className="size-4" />
@@ -150,7 +150,7 @@ export class SelectionToolbarView implements PluginView {
       </>}
       <DropdownMenu modal={false} open={this.open} onOpenChange={this.setOpen}>
         <DropdownMenuTrigger asChild>
-          <button type="button" data-toolbar-item="block-type" className="pudding-crepe-block-type" aria-label={t("editor.blockType")}>
+          <button type="button" data-toolbar-item="block-type" className="pudding-round-action pudding-crepe-block-type" aria-label={t("editor.blockType")}>
             <span>{blockFormatLabel(current, t)}</span><ChevronDown aria-hidden="true" className="size-3.5" />
           </button>
         </DropdownMenuTrigger>
@@ -172,7 +172,7 @@ export class SelectionToolbarView implements PluginView {
         </AppDropdownMenuContent>
       </DropdownMenu>
       <span className="divider" role="separator" aria-orientation="vertical" />
-      {inlineActions.map(({ key, Icon, run, schema }) => <button key={key} type="button" data-toolbar-item={key === "strike" ? "strikethrough" : key}
+      {inlineActions.map(({ key, Icon, run, schema }) => <button key={key} type="button" className="pudding-round-action" data-toolbar-item={key === "strike" ? "strikethrough" : key}
         aria-label={t(`editor.${key}`)} aria-pressed={commands.call(isMarkSelectedCommand.key, schema.type(this.ctx))}
         onMouseDown={(event) => event.preventDefault()} onClick={() => {
           if (!this.options.visible() || !this.view.editable) return;

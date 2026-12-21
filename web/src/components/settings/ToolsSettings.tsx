@@ -61,7 +61,7 @@ function BuiltinToolsPanel({
         <span>{`${t("settings.tools.builtin.title")} (${tools.length})`}</span>
         {loading ? <Spinner className="mr-2 size-4 text-muted-foreground" /> : null}
       </h2>
-      <div className="mt-2 rounded-lg border bg-card">
+      <div className="mt-2 rounded-xl border bg-card">
         {error ? (
           <div className="p-3">
             <Alert variant="destructive">
@@ -140,7 +140,7 @@ function ToolInfoRow({ tool }: { tool: ToolInfo }) {
       <div className="flex min-w-0 items-center gap-2">
         <div className="min-w-0 break-all text-xs text-foreground">{tool.id}</div>
         {capabilityLabel ? (
-          <span className="shrink-0 rounded border border-border/70 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+          <span className="shrink-0 rounded-full border border-border/70 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
             {capabilityLabel}
           </span>
         ) : null}

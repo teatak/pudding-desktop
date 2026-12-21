@@ -566,7 +566,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
               <div className="space-y-2 px-3 py-3">
                 <p className="text-[11px] text-muted-foreground">{t("project.gitUnavailable")}</p>
                 <Button
-                  className="h-7 w-full bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] text-xs hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_9%)]"
+                  className="pudding-round-action h-7 w-full bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] text-xs hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_9%)]"
                   disabled={repositoryPending || !gitWrite}
                   size="sm"
                   type="button"
@@ -633,7 +633,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                     <Button
                       aria-label={t("project.gitPull")}
                       className={cn(
-                        "h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
+                        "pudding-round-action h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
                         remoteCountsKnown && status.behind > 0 && "border-border/80 bg-background font-medium text-foreground shadow-2xs hover:bg-muted/60 dark:border-input dark:bg-input/35 dark:hover:bg-input/55",
                       )}
                       variant="secondary"
@@ -646,13 +646,13 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       {pulling ? <Spinner className="size-3.5" /> : <ArrowDown className={cn("size-3.5", remoteCountsKnown && status.behind > 0 ? "text-foreground" : "text-muted-foreground")} />}
                       <span className="truncate">{t("project.gitPull")}</span>
                       {remoteCountsKnown && status.behind > 0 ? (
-                        <span className="rounded bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.behind}</span>
+                        <span className="rounded-full bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.behind}</span>
                       ) : null}
                     </Button>
                     <Button
                       aria-label={remoteLabel}
                       className={cn(
-                        "h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
+                        "pudding-round-action h-7 min-w-0 flex-1 gap-1 px-2 text-xs font-normal",
                         remoteCountsKnown && status.ahead > 0 && "border-border/80 bg-background font-medium text-foreground shadow-2xs hover:bg-muted/60 dark:border-input dark:bg-input/35 dark:hover:bg-input/55",
                       )}
                       variant="secondary"
@@ -666,7 +666,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                       )}
                       <span className="truncate">{pushing ? t(status.upstream ? "project.gitPushing" : "project.gitPublishing") : remoteLabel}</span>
                       {remoteCountsKnown && status.ahead > 0 ? (
-                        <span className="rounded bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.ahead}</span>
+                        <span className="rounded-full bg-foreground/10 px-1 font-mono text-[10px] tabular-nums">{status.ahead}</span>
                       ) : null}
                     </Button>
                     <AppTooltip content={checkedLabel ? `${t("project.gitFetch")} · ${checkedLabel}` : t("project.gitFetch")}>
@@ -703,7 +703,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                     </span>
                     {gitWrite ? (
                       <Button
-                        className="h-6 shrink-0 px-2 text-[11px]"
+                        className="pudding-round-action h-6 shrink-0 px-2 text-[11px]"
                         disabled={repositoryPending}
                         size="sm"
                         type="button"
@@ -732,7 +732,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                             type="button"
                             aria-label={t("project.gitCancelAmend")}
                             title={t("project.gitCancelAmend")}
-                            className="inline-flex size-5 items-center justify-center rounded hover:bg-interactive-hover hover:text-foreground"
+                            className="pudding-round-action inline-flex size-5 items-center justify-center hover:bg-interactive-hover hover:text-foreground"
                             onClick={() => {
                               setAmendRootIDs((current) => {
                                 const next = { ...current };
@@ -781,7 +781,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                         />
                       </div>
                       <div className="@container flex flex-wrap gap-(--action-gap) [--action-gap:--spacing(1.5)] *:basis-[calc((100%-var(--action-gap))/2)]">
-                        <ButtonGroup className="max-w-full grow">
+                        <ButtonGroup className="pudding-round-group max-w-full grow">
                           <AppTooltip content={<><span>{effectiveCommitLabel}</span><kbd>{primaryShortcut("Enter").label}</kbd></>}>
                             <Button
                               className="h-7 min-w-0 flex-auto border-r-0 px-1 text-xs"
@@ -824,7 +824,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                         {pushTarget ? (
                           <AppTooltip content={pushHint}>
                             <Button
-                              className="h-7 max-w-full grow px-1 text-xs"
+                              className="pudding-round-action h-7 max-w-full grow px-1 text-xs"
                               disabled={!canCommit || !gitWrite}
                               size="sm"
                               type="button"
@@ -1261,7 +1261,7 @@ function ProjectGitFileRow({
                   <button
                     type="button"
                     disabled={pending || !gitWrite}
-                    className="mr-0.5 rounded px-1 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                    className="pudding-round-action mr-0.5 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-interactive-hover hover:text-foreground disabled:opacity-40"
                     onClick={() => onResolveConflict([file.path], "ours")}
                   >
                     Ours
@@ -1271,7 +1271,7 @@ function ProjectGitFileRow({
                   <button
                     type="button"
                     disabled={pending || !gitWrite}
-                    className="mr-0.5 rounded px-1 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                    className="pudding-round-action mr-0.5 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-interactive-hover hover:text-foreground disabled:opacity-40"
                     onClick={() => onResolveConflict([file.path], "theirs")}
                   >
                     Theirs
@@ -1488,7 +1488,7 @@ function ProjectGitRecentCommits({
                               type="button"
                               aria-label={t("project.gitAmendCommit")}
                               disabled={pending}
-                              className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                              className="pudding-round-action inline-flex size-5 items-center justify-center text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
                               onClick={() => onAmend(commit)}
                             >
                               <Pencil className="size-3" />
@@ -1499,7 +1499,7 @@ function ProjectGitRecentCommits({
                               type="button"
                               aria-label={t("project.gitUndoCommit")}
                               disabled={pending}
-                              className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
+                              className="pudding-round-action inline-flex size-5 items-center justify-center text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:opacity-40"
                               onClick={() => onUndo(commit)}
                             >
                               <Undo2 className="size-3" />

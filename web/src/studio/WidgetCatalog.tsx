@@ -262,7 +262,7 @@ export function WidgetCatalog({
       data-hub-open
       variant="secondary"
       size="sm"
-      className="h-8 rounded-lg px-3 text-xs font-medium"
+      className="h-8 pudding-round-action px-3 text-xs font-medium"
       disabled={removal.isPendingFor(item.id)}
       onClick={() => onOpen(item.id)}
     >
@@ -279,7 +279,7 @@ export function WidgetCatalog({
         <Button
           variant="outline"
           size="sm"
-          className="h-8 gap-1.5 rounded-lg px-3 text-xs"
+          className="h-8 gap-1.5 pudding-round-action px-3 text-xs"
           disabled={itemPending(item) || modified}
           data-hub-update
           aria-busy={!!pending}
@@ -372,7 +372,7 @@ export function WidgetCatalog({
         <Button
           variant="outline"
           size="sm"
-          className="h-8 gap-1.5 rounded-lg px-3 text-xs"
+          className="h-8 gap-1.5 pudding-round-action px-3 text-xs"
           disabled={itemPending(item) || modified}
           data-hub-update
           aria-busy={!!pending}
@@ -626,7 +626,7 @@ export function WidgetCatalog({
                             <Button
                               variant="secondary"
                               size="sm"
-                              className="h-8 rounded-lg px-3 text-xs"
+                              className="h-8 pudding-round-action px-3 text-xs"
                               disabled={itemPending(previous)}
                               onClick={() => restore.mutate(previous)}
                             >
@@ -637,7 +637,7 @@ export function WidgetCatalog({
                             release ? (
                               <Button
                                 size="sm"
-                                className="h-8 gap-1.5 rounded-lg px-3 text-xs font-medium"
+                                className="h-8 gap-1.5 pudding-round-action px-3 text-xs font-medium"
                                 data-hub-install
                                 disabled={!!pending || !archives.isSuccess}
                                 onClick={() =>
@@ -696,7 +696,7 @@ export function WidgetCatalog({
                     <article
                       key={item.id}
                       data-hub-installed={item.id}
-                      className="flex flex-wrap items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/25"
+                      className="flex flex-wrap items-center gap-3 px-5 py-4 transition-colors hover:bg-interactive-hover"
                     >
                       <div className="relative flex shrink-0 items-center justify-center"><StudioItemIcon
                         icon={item.icon}
@@ -851,7 +851,7 @@ export function WidgetCatalog({
                 <div
                   key={entry.id}
                   data-widget-source={entry.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 min-w-0 transition-colors hover:bg-muted/30"
+                  className="flex items-center justify-between gap-3 px-4 py-3.5 min-w-0 transition-colors hover:bg-interactive-hover"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-2">

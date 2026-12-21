@@ -118,7 +118,7 @@ function SkillList({
 }) {
   const { t } = useI18n();
   if (skills.length === 0) {
-    return <div className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{t("settings.skills.empty")}</div>;
+    return <div className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{t("settings.skills.empty")}</div>;
   }
   return (
     <ItemGroup className="min-w-0 gap-2">
@@ -154,10 +154,10 @@ function SkillRow({ deleting, onDelete, skill, token }: { deleting?: boolean; on
             <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">
               {skillDisplayPath(skill)}
             </span>
-            <span className="shrink-0 rounded border border-border/70 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+            <span className="shrink-0 rounded-full border border-border/70 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
               {t(`settings.skills.source.${skill.source}`)}
             </span>
-            <span className="shrink-0 rounded border border-border/70 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+            <span className="shrink-0 rounded-full border border-border/70 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
               {t("settings.skills.scope.global")}
             </span>
           </ItemTitle>
@@ -171,7 +171,7 @@ function SkillRow({ deleting, onDelete, skill, token }: { deleting?: boolean; on
           <Button
             aria-label={t("common.delete")}
             disabled={deleting}
-            size="icon-sm"
+            size="icon"
             type="button"
             variant="ghost"
             onClick={onDelete}

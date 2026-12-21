@@ -18,7 +18,7 @@
 .studio-conversation [hidden] { display: none !important; }
 .studio-conversation-composer { flex-shrink: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .studio-conversation-composer::-webkit-scrollbar { display: none; }
-.studio-conversation:not([data-inline]) .pudding-composer-shell { box-shadow: none; border: 0; border-radius: var(--radius-lg); }
+.studio-conversation:not([data-inline]) .pudding-composer-shell { box-shadow: none; border: 0; }
 .studio-conversation:not([data-inline]) .pudding-composer-shell > div:last-child { flex-wrap: wrap; }
 .studio-conversation:not([data-inline]) .pudding-composer-floating-panel {
   position: relative;

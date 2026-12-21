@@ -62,6 +62,7 @@ export function AIRequestSessionPicker({ request, open = true, iconOnly = false,
           disabled={busy}
           aria-label={iconOnly ? t("studio.selectSession") : undefined}
           className={cn(
+            "pudding-round-action",
             iconOnly ? "size-6 shrink-0 p-0 text-muted-foreground" : "h-7 min-w-0 flex-1 justify-start gap-1 px-1 text-xs font-normal",
             className,
           )}

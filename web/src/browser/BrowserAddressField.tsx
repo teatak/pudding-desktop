@@ -8,11 +8,11 @@ import { Spinner } from "@/components/Spinner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ConfirmationDialog";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { BrowserFavicon } from "./BrowserFavicon";
+import { BrowserToolbarInput } from "./BrowserToolbarInput";
 import { browserOpenErrorDescription } from "./browserErrors";
 import { browserCompactURL, browserHistorySuggestions } from "./helpers";
 
@@ -136,21 +136,14 @@ export function BrowserAddressField({ active = true, sessionID, token, value, on
         onOpenChange={(open) => setHistoryOpen(open && Boolean(historySearch.trim()))}
       >
         <PopoverAnchor asChild>
-          <div className={cn(
-            "group relative flex min-w-0 items-center rounded-full border transition-colors focus-within:border-ring",
-            "h-8 border-transparent bg-muted/70 hover:bg-muted focus-within:bg-muted",
-          )}>
-            {leading}
-            <Input
+          <div>
+            <BrowserToolbarInput
+              leading={leading}
               ref={addressInputRef}
               aria-label={t("browser.urlPlaceholder")}
               aria-autocomplete="list"
               aria-expanded={historyVisible}
-              className={cn(
-                "min-w-0 flex-1 border-0 bg-transparent shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent",
-                "h-7 pr-8",
-                leading && "pl-1",
-              )}
+              className="pr-8"
               placeholder={t("browser.urlPlaceholder")}
               value={value}
               onBlur={() => {
@@ -208,20 +201,18 @@ export function BrowserAddressField({ active = true, sessionID, token, value, on
                   }
                 }
               }}
-            />
-            <Button
-              aria-label={t("browser.openURL")}
-              className={cn(
-                "shrink-0 text-muted-foreground",
-                "absolute top-0.5 right-0.5 size-7 rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-0 group-focus-within:opacity-100",
-              )}
-              disabled={pending || !value.trim()}
-              size="icon-sm"
-              type="submit"
-              variant="ghost"
             >
-              {pending ? <Spinner className="size-4" /> : <CornerDownLeft className="size-3.5" />}
-            </Button>
+              <Button
+                aria-label={t("browser.openURL")}
+                className="absolute inset-y-0 right-px my-auto size-7 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-0 group-focus-within:opacity-100"
+                disabled={pending || !value.trim()}
+                size="icon-sm"
+                type="submit"
+                variant="ghost"
+              >
+                {pending ? <Spinner className="size-4" /> : <CornerDownLeft className="size-3.5" />}
+              </Button>
+            </BrowserToolbarInput>
           </div>
         </PopoverAnchor>
         <PopoverContent
@@ -259,7 +250,7 @@ export function BrowserAddressField({ active = true, sessionID, token, value, on
                     onMouseEnter={() => setSelectedHistoryIndex(index)}
                     onSelect={() => selectHistoryEntry(entry)}
                   >
-                    <div className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-sm text-muted-foreground">
+                    <div className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full text-muted-foreground">
                       <HistoryFavicon pageURL={entry.url} url={entry.faviconURL} />
                     </div>
                     <div className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden text-sm">
@@ -269,7 +260,7 @@ export function BrowserAddressField({ active = true, sessionID, token, value, on
                     </div>
                     <Button
                       aria-label={t("browser.historyDelete")}
-                      className="size-7 shrink-0 text-muted-foreground opacity-0 group-data-selected/command-item:opacity-100 hover:text-destructive group-hover/command-item:opacity-100"
+                      className="pudding-round-action size-7 shrink-0 text-muted-foreground opacity-0 group-data-selected/command-item:opacity-100 hover:text-destructive group-hover/command-item:opacity-100"
                       disabled={deleteHistoryMutation.isPending && deleteHistoryMutation.variables === entry.id}
                       size="icon-sm"
                       type="button"

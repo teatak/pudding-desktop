@@ -36,7 +36,7 @@ export function AssistantAppearanceLibrary({ value, history, favorites, favorite
       <AppearanceStrip id={collection.id} contentKey={JSON.stringify(collection.looks.map(look => look.id))}>
         {!collection.looks.length && <p className="flex h-22 items-center text-xs text-muted-foreground">{collection.empty}</p>}
         {collection.looks.map((look, index) => <div key={look.id} className="group/look relative min-w-0 shrink-0 basis-[calc((100%-1.125rem)/3.5)]">
-          <Button type="button" variant="ghost" className={`${appearanceCardClassName} h-22 w-full`}
+          <Button type="button" variant="ghost" className={`${appearanceCardClassName} pudding-custom-radius h-22 w-full`}
             data-assistant-recommendation={collection.id === "recommended" ? look.id : undefined}
             data-assistant-restore={collection.id === "history" ? index : undefined}
             data-assistant-use-favorite={look.favoriteID}
@@ -46,7 +46,7 @@ export function AssistantAppearanceLibrary({ value, history, favorites, favorite
             <span className="max-w-full truncate">{look.label}</span>
           </Button>
           {look.favoriteID && <AppTooltip content={t("assistant.removeFavoriteLook")}>
-            <Button type="button" variant="secondary" size="icon" className="absolute right-1 top-1 size-5 rounded-md opacity-0 group-hover/look:opacity-100 group-focus-within/look:opacity-100"
+            <Button type="button" variant="secondary" size="icon" className="pudding-round-action absolute right-1 top-1 size-5 opacity-0 group-hover/look:opacity-100 group-focus-within/look:opacity-100"
               data-assistant-remove-favorite={look.favoriteID} aria-label={t("assistant.removeFavoriteLook")} aria-disabled={favoritesBusy}
               onClick={() => { if (!favoritesBusy) onUnfavorite(look.favoriteID!); }}><X className="size-3" /></Button>
           </AppTooltip>}

@@ -217,7 +217,7 @@ export function ConversationSearchBar({
       ) : null}
       <Button
         aria-label={t("conversationSearch.previous")}
-        className="size-7 shrink-0"
+        className="pudding-round-action size-7 shrink-0"
         disabled={resultCount === 0}
         size="icon-sm"
         type="button"
@@ -228,7 +228,7 @@ export function ConversationSearchBar({
       </Button>
       <Button
         aria-label={t("conversationSearch.next")}
-        className="size-7 shrink-0"
+        className="pudding-round-action size-7 shrink-0"
         disabled={resultCount === 0}
         size="icon-sm"
         type="button"
@@ -239,7 +239,7 @@ export function ConversationSearchBar({
       </Button>
       <Button
         aria-label={t("conversationSearch.close")}
-        className="size-7 shrink-0"
+        className="pudding-round-action size-7 shrink-0"
         size="icon-sm"
         type="button"
         variant="ghost"

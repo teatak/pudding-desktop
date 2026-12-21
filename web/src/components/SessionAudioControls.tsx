@@ -438,7 +438,7 @@ export function AudioControlButtons({
   );
   return (
     <div className="relative flex shrink-0 items-center gap-1" aria-label={controlsLabel}>
-      {recovery ? <div className="absolute right-0 bottom-full z-50 mb-2 w-72 max-w-[80vw] rounded-lg border border-destructive/40 bg-popover p-3 text-popover-foreground shadow-md" role="alert" data-audio-input-recovery>
+      {recovery ? <div className="absolute right-0 bottom-full z-50 mb-2 w-72 max-w-[80vw] rounded-xl border border-destructive/40 bg-popover p-3 text-popover-foreground shadow-md" role="alert" data-audio-input-recovery>
         <p className="text-sm">{t("voice.autoTranscribeFailed")}</p>
         <div className="mt-2 flex gap-2">
           <Button type="button" variant="outline" size="sm" disabled={inputDisabled} onClick={recovery.onRetry}>{t("voice.retryTranscribe")}</Button>
@@ -446,7 +446,7 @@ export function AudioControlButtons({
         </div>
       </div> : null}
       {rawInputSupported ? (
-        <ButtonGroup aria-label={controlsLabel}>
+        <ButtonGroup aria-label={controlsLabel} className="[--radius-lg:0.625rem]">
           {asrButton}
           <AudioInputButton
             active={inputActive && inputMode === "raw"}

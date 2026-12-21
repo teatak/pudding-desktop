@@ -250,7 +250,7 @@ export function CollaborationActivitySection({
                 aria-label={t(showArchived
                   ? (expanded ? "collaboration.collapseArchived" : "collaboration.expandArchived")
                   : (expanded ? "collaboration.hideCompleted" : "collaboration.showCompleted"))}
-                className="group/collab-toggle flex min-w-0 cursor-default select-none items-center gap-1 overflow-hidden rounded-full py-0.5 pl-0.5 pr-2 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-1 focus-visible:ring-ring dark:hover:bg-muted/40"
+                className="group/collab-toggle flex min-w-0 cursor-default select-none items-center gap-1 overflow-hidden rounded-full py-0.5 pl-0.5 pr-2 outline-none transition-colors hover:bg-interactive-hover focus-visible:ring-1 focus-visible:ring-ring"
                 onClick={() => setExpanded((value) => !value)}
               >
                 <div className="hidden @min-[24rem]:block">
@@ -339,16 +339,16 @@ export function CollaborationActivitySection({
               const onOpen = () => openTab(childWorkspaceTabKey(child.session.id));
               if (presentation === "overview") {
                 return (
-                  <li key={child.session.id} className="group/subtask flex min-w-0 items-center rounded-lg border border-border/50 bg-muted/20 transition-colors hover:border-border/80 hover:bg-accent/40">
+                  <li key={child.session.id} className="group/subtask flex min-w-0 items-center rounded-xl border border-border/50 bg-muted/20 transition-colors hover:border-border/80 hover:bg-accent/40">
                     <button
                       type="button"
                       aria-label={openLabel}
                       data-child-session-id={child.session.id}
                       onClick={onOpen}
-                      className="flex h-auto min-h-14 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 py-2.5 text-left cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex h-auto min-h-14 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className={cn(
-                        "relative flex shrink-0 items-center justify-center size-7 rounded-md",
+                        "relative flex shrink-0 items-center justify-center size-7 rounded-full",
                         childTheme.bgClass,
                         childTheme.textClass,
                       )}>
@@ -371,7 +371,7 @@ export function CollaborationActivitySection({
               <ShellActionButton
                 aria-label={openLabel}
                 data-child-session-id={child.session.id}
-                className="mx-1.5 h-auto min-h-11 min-w-0 flex-1 cursor-default self-stretch justify-start gap-2 rounded-lg px-2.5 py-1.5 text-left"
+                className="pudding-custom-radius mx-1.5 h-auto min-h-11 min-w-0 flex-1 cursor-default self-stretch justify-start gap-2 rounded-lg px-2.5 py-1.5 text-left"
                 size="sm"
                 onClick={onOpen}
               >

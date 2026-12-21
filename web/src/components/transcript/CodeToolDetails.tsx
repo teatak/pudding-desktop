@@ -390,7 +390,7 @@ function LanguageCodeLocationList({ callID, items, sessionID, symbols, t }: { ca
           <button
             key={`${path}:${line}:${column}:${index}`}
             aria-label={`${t("transcript.codeOpenInWorkspace")} ${locationLabel}`}
-            className="group/code-location grid min-h-9 w-full grid-cols-[minmax(0,1fr)_minmax(0,40%)_1rem] items-center gap-2 rounded-sm px-1 text-left transition-colors hover:bg-interactive-hover dark:hover:bg-white/[0.04]"
+            className="group/code-location grid min-h-9 w-full grid-cols-[minmax(0,1fr)_minmax(0,40%)_1rem] items-center gap-2 rounded-md px-1 text-left transition-colors hover:bg-interactive-hover"
             type="button"
             onClick={() => requestProjectFileReveal({
               absolutePath: path,
@@ -498,8 +498,8 @@ function DiffFileList({
         const directory = dir.replace(/\/$/, "");
         const noLineChanges = additions === 0 && deletions === 0;
         const rowClass = cn(
-          "group/change-row flex min-h-8 w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1 text-left transition-colors",
-          clickable && "hover:bg-interactive-hover dark:hover:bg-white/[0.04]",
+          "group/change-row flex min-h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md px-1 text-left transition-colors",
+          clickable && "hover:bg-interactive-hover",
           selected && "bg-interactive-selected text-foreground dark:bg-white/[0.06]",
         );
         const content = (
@@ -727,7 +727,7 @@ function CommandDiagnosticList({ callID, diagnostics, hideTitle = false, session
                 </code> : null}
                 <span className="block whitespace-pre-wrap break-words text-left text-[11px] leading-4 text-foreground/85">
                   {readString(diagnostic, "message")}
-                  {badge ? <code className="ml-1.5 inline-block rounded bg-muted px-1 py-px text-[10px] text-muted-foreground">{badge}</code> : null}
+                  {badge ? <code className="ml-1.5 inline-block rounded-full bg-muted px-1.5 py-px text-[10px] text-muted-foreground">{badge}</code> : null}
                 </span>
               </span>
             </>
@@ -736,7 +736,7 @@ function CommandDiagnosticList({ callID, diagnostics, hideTitle = false, session
             <button
               key={`${path}:${line}:${column ?? 0}:${index}`}
               aria-label={`${t("transcript.codeOpenInWorkspace")} ${relativePath}:${line}:${column ?? 1}`}
-              className="group/code-diagnostic grid w-full grid-cols-[1rem_minmax(0,1fr)_1rem] gap-1.5 rounded-sm px-1 py-1.5 text-left transition-colors hover:bg-interactive-hover dark:hover:bg-white/[0.04]"
+              className="group/code-diagnostic grid w-full grid-cols-[1rem_minmax(0,1fr)_1rem] gap-1.5 rounded-md px-1 py-1.5 text-left transition-colors hover:bg-interactive-hover"
               type="button"
               onClick={() => requestProjectFileReveal({
                 absolutePath: path,
@@ -784,7 +784,7 @@ export function ToolHoverCopyButton({ className, text }: { className?: string; t
   return (
     <Button
       aria-label={copied ? t("common.copied") : t("common.copy")}
-      className={cn("size-6 bg-transparent opacity-0 transition-opacity hover:opacity-100", className)}
+      className={cn("pudding-round-action size-6 bg-transparent opacity-0 transition-opacity hover:opacity-100", className)}
       size="icon-xs"
       tabIndex={-1}
       type="button"
@@ -1191,7 +1191,7 @@ function FileMatchList({ callID, matches, rootPath, sessionID, t }: { callID?: s
         return previewable ? (
           <button
             key={`${path}:${line}:${index}`}
-            className="grid w-full grid-cols-[minmax(0,1fr)] rounded-sm px-1 py-1 text-left text-[11px] transition-colors hover:bg-interactive-hover dark:hover:bg-white/[0.04]"
+            className="grid w-full grid-cols-[minmax(0,1fr)] rounded-md px-1 py-1 text-left text-[11px] transition-colors hover:bg-interactive-hover"
             type="button"
             onClick={() => requestProjectFileReveal({
               absolutePath: resolvedAbsolutePath || path,

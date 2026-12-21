@@ -190,7 +190,7 @@ export function ProviderSettings({
               return (
                 <Item
                   key={profile.id}
-                  className="group min-h-16 flex-nowrap rounded-xl bg-card px-4 py-3 hover:bg-muted/20"
+                  className="group min-h-16 flex-nowrap rounded-xl bg-card px-4 py-3 hover:bg-item-hover has-[:focus-visible]:bg-item-hover"
                   role="listitem"
                   variant="outline"
                 >
@@ -214,18 +214,18 @@ export function ProviderSettings({
                       </ItemTitle>
                       <ItemDescription className="grid min-w-0 gap-0 text-xs">
                         <span>{providerProtocolDisplayName(profile.protocol)}</span>
-                        <span className="truncate text-muted-foreground/70" title={profile.baseURL}>{profile.baseURL}</span>
+                        <span className="truncate text-muted-foreground" title={profile.baseURL}>{profile.baseURL}</span>
                       </ItemDescription>
                     </ItemContent>
                   </button>
                   <ItemActions className="ml-auto shrink-0 gap-1">
-                    <Button aria-label={t("common.copy")} size="icon-sm" type="button" variant="ghost" onClick={() => cloneProfile(profile)}>
+                    <Button aria-label={t("common.copy")} size="icon" type="button" variant="ghost" onClick={() => cloneProfile(profile)}>
                       <Copy />
                     </Button>
                     <Button
                       aria-label={t("common.delete")}
                       disabled={deleteMutation.isPending}
-                      size="icon-sm"
+                      size="icon"
                       type="button"
                       variant="ghost"
                       onClick={() => {

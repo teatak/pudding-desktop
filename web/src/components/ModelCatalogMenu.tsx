@@ -76,7 +76,7 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
       <Command shouldFilter={false} label={t("picker.selectModel")} className="h-auto min-h-0"
         defaultValue={selected ? JSON.stringify([selected.provider, selected.model]) : undefined}>
         {label && (
-          <div className="mx-1 mt-1 mb-0.5 flex items-center gap-1.5 rounded-md bg-muted/45 px-2 py-1 text-xs">
+          <div className="mx-1 mt-1 mb-0.5 flex items-center gap-1.5 rounded-full bg-interactive-selected px-2 py-1 text-xs">
             {selected ? (
               <BrandIcon
                 className="size-3.5 shrink-0"
@@ -101,7 +101,7 @@ export function ModelCatalogMenu({ token, selected, onSelect, onClear, clearLabe
                 type="button"
                 aria-label={clearLabel}
                 disabled={disabled}
-                className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
+                className="pudding-round-action flex size-5 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground focus-visible:bg-interactive-hover focus-visible:text-foreground"
                 onKeyDown={event => {
                   // Enter on this button must not select the highlighted model in Command.
                   if (event.key === "Enter") event.stopPropagation();

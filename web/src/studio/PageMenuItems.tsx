@@ -20,10 +20,10 @@ export function PageMenuItems({ onFind, onPrint, zoomPercent, onZoom, disabled =
     <AppDropdownMenuSeparator />
     <div className="flex h-9 items-center gap-1 px-1.5 text-sm">
       <ZoomIn className="size-4 text-muted-foreground" /><span className="min-w-0 flex-1">{t("browser.zoom")}</span>
-      <div className="flex items-center rounded-md border bg-muted/35">
-        <Button disabled={disabled || zoomPercent <= 25} aria-label={t("browser.zoomOut")} className="size-7 rounded-r-none" size="icon-sm" type="button" variant="ghost" onClick={() => onZoom("out")}><Minus className="size-3.5" /></Button>
+      <div className="pudding-round-group flex items-center border bg-muted/35">
+        <Button disabled={disabled || zoomPercent <= 25} aria-label={t("browser.zoomOut")} className="size-7 rounded-l-full rounded-r-none" size="icon-sm" type="button" variant="ghost" onClick={() => onZoom("out")}><Minus className="size-3.5" /></Button>
         <Button disabled={disabled} aria-label={t("browser.zoomReset")} className="h-7 w-14 rounded-none border-x px-1 text-xs tabular-nums" size="sm" type="button" variant="ghost" onClick={() => onZoom("reset")}>{zoomPercent}%</Button>
-        <Button disabled={disabled || zoomPercent >= 500} aria-label={t("browser.zoomIn")} className="size-7 rounded-l-none" size="icon-sm" type="button" variant="ghost" onClick={() => onZoom("in")}><Plus className="size-3.5" /></Button>
+        <Button disabled={disabled || zoomPercent >= 500} aria-label={t("browser.zoomIn")} className="size-7 rounded-l-none rounded-r-full" size="icon-sm" type="button" variant="ghost" onClick={() => onZoom("in")}><Plus className="size-3.5" /></Button>
       </div>
     </div>
     {trailingSeparator && <AppDropdownMenuSeparator />}

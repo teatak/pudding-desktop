@@ -231,7 +231,7 @@ export function ChatPane({
                 <HeaderProjectLink name={headerProjectName} onClick={openProjects} />
               ) : null}
               {headerTitle && headerProjectName ? (
-                <span className="inline-flex h-8 min-w-0 items-center truncate rounded-md border border-transparent px-1 leading-6 -ml-[calc(0.25rem+1px)]">
+                <span className="inline-flex h-8 min-w-0 items-center truncate rounded-full border border-transparent px-2 leading-6 -ml-[calc(0.5rem+1px)]">
                   {headerTitle}
                 </span>
               ) : null}

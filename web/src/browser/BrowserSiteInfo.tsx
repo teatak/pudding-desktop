@@ -48,7 +48,7 @@ export function BrowserSiteInfo({sessionID, tabID, url, active}: {sessionID: str
   return <>
     <Popover open={open && active} onOpenChange={value => {setOpen(value);if(value) void info.refetch();}}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" className="ml-1 size-6 shrink-0 rounded-full text-muted-foreground" aria-label={t("browser.siteInfoTitle")} data-browser-site-info-trigger><Info className="size-3.5" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" className="pointer-events-auto size-6 shrink-0 rounded-full text-muted-foreground" aria-label={t("browser.siteInfoTitle")} data-browser-site-info-trigger><Info className="size-3.5" /></Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 max-w-[var(--radix-popover-content-available-width)] max-h-[70vh] overflow-y-auto" aria-label={t("browser.siteInfoTitle")}>
         <div className="grid w-full min-w-0 gap-2 text-xs" data-browser-site-info>
@@ -59,7 +59,7 @@ export function BrowserSiteInfo({sessionID, tabID, url, active}: {sessionID: str
                 type="button"
                 variant="outline"
                 size="xs"
-                className="shrink-0"
+                className="pudding-round-action shrink-0"
                 disabled={pending || !data.canClear}
                 data-site-info-action="clear"
                 onClick={() => {

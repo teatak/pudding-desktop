@@ -129,8 +129,8 @@ export function ProjectEditorFindBar({
               aria-label={t("project.editorFindMatchCase")}
               aria-pressed={matchCase}
               className={cn(
-                "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                matchCase && "bg-secondary text-foreground",
+                "pudding-round-action flex size-5 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground",
+                matchCase && "bg-interactive-selected text-foreground hover:bg-interactive-selected",
               )}
               type="button"
               onClick={onToggleMatchCase}
@@ -143,8 +143,8 @@ export function ProjectEditorFindBar({
               aria-label={t("project.editorFindWholeWord")}
               aria-pressed={wholeWord}
               className={cn(
-                "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                wholeWord && "bg-secondary text-foreground",
+                "pudding-round-action flex size-5 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground",
+                wholeWord && "bg-interactive-selected text-foreground hover:bg-interactive-selected",
               )}
               type="button"
               onClick={onToggleWholeWord}
@@ -157,8 +157,8 @@ export function ProjectEditorFindBar({
               aria-label={t("project.editorFindRegex")}
               aria-pressed={isRegex}
               className={cn(
-                "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                isRegex && "bg-secondary text-foreground",
+                "pudding-round-action flex size-5 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground",
+                isRegex && "bg-interactive-selected text-foreground hover:bg-interactive-selected",
               )}
               type="button"
               onClick={onToggleRegex}

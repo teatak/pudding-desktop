@@ -16,7 +16,7 @@ export function DiffViewer(props: ComponentProps<typeof MonacoDiffEditor>) {
 export function DiffViewToggle({ splitView, onToggle }: { splitView: boolean; onToggle: () => void }) {
   const { t } = useI18n();
   const label = t(splitView ? "project.gitDiffInline" : "project.gitDiffSplit");
-  return <Button aria-label={label} aria-pressed={splitView} title={label} size="icon-sm" type="button" variant="ghost" onClick={onToggle}><Columns2 /></Button>;
+  return <Button className="pudding-round-action" aria-label={label} aria-pressed={splitView} title={label} size="icon-sm" type="button" variant="ghost" onClick={onToggle}><Columns2 /></Button>;
 }
 
 export function DiffPanel(props: Omit<ComponentProps<typeof DiffViewer>, "splitView">) {

@@ -457,7 +457,7 @@ export function ProjectEditor({
       {selectionAction ? (
         <div
           data-project-selection-actions
-          className="absolute z-30 inline-flex rounded-md border border-border bg-popover text-xs font-medium text-popover-foreground shadow-lg"
+          className="absolute z-30 inline-flex rounded-full border border-border bg-popover text-xs font-medium text-popover-foreground shadow-lg"
           style={{ left: selectionAction.x, top: selectionAction.y }}
           onMouseDown={(event) => event.preventDefault()}
         >
@@ -465,7 +465,7 @@ export function ProjectEditor({
             data-project-selection-action
             aria-keyshortcuts={referenceSelectionShortcut().aria}
             aria-label={t("project.browserReferenceSelection")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 hover:bg-interactive-hover"
+            className="pudding-round-action inline-flex h-8 items-center gap-1.5 px-3 hover:bg-interactive-hover"
             type="button"
             onClick={() => {
               onReferenceSelectionRef.current?.(selectionAction.range);

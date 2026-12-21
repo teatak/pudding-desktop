@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Ellipsis, RotateCcw, Search, Trash2 } from "@/components/icons";
+import { Ellipsis, RotateCcw, Search, Trash2 } from "@/components/icons";
 import { useMemo, useState } from "react";
 import { toast } from "@/lib/notifications";
 
@@ -38,7 +38,7 @@ import { cn } from "@/lib/utils";
 import { deleteSessionAndDrafts } from "@/lib/deleteSessionAndDrafts";
 import { useModelDisplayNameStore } from "@/state/modelDisplayNameStore";
 
-import { SETTINGS_CARD_CLASS, SETTINGS_CONTENT_CLASS } from "./shared";
+import { ArchiveEmptyState, SETTINGS_CARD_CLASS, SETTINGS_CONTENT_CLASS } from "./shared";
 
 type ArchiveGroup = {
   id: string;
@@ -202,12 +202,11 @@ export function ArchivedSessionsSettings({ token }: { token: string }) {
             <Spinner className="size-5" />
           </div>
         ) : (
-          <div className={cn(SETTINGS_CARD_CLASS, "grid justify-items-center gap-2 px-4 py-12 text-sm text-muted-foreground")}>
-            <Archive className="size-5" />
+          <ArchiveEmptyState>
             <span role={searchNotice ? "status" : undefined}>
               {t(searchNotice ?? (messageSearch.normalizedQuery ? "rail.searchEmpty" : "archivedSessions.empty"))}
             </span>
-          </div>
+          </ArchiveEmptyState>
         )
       ) : null}
       {groups.map((group) => (

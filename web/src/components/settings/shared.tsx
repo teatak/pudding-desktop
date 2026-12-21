@@ -1,14 +1,24 @@
 import type { ReactNode } from "react";
 
+import { Archive } from "@/components/icons";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 export const SETTINGS_CONTENT_CLASS = "@container mx-auto grid min-w-0 w-full max-w-4xl gap-5";
 export const SETTINGS_COMPACT_SELECT_CLASS = "w-36 max-w-full";
-export const SETTINGS_CARD_CLASS = "overflow-hidden rounded-lg border border-border/70 bg-card";
+export const SETTINGS_CARD_CLASS = "overflow-hidden rounded-xl border border-border/70 bg-card";
 export const SETTINGS_GROUP_CLASS = `pudding-settings-group ${SETTINGS_CARD_CLASS}`;
 export const SETTINGS_SECTION_HEADING_CLASS = "text-[15px] font-semibold tracking-tight";
+
+export function ArchiveEmptyState({ children }: { children: ReactNode }) {
+  return (
+    <div className={cn(SETTINGS_CARD_CLASS, "grid justify-items-center gap-2 px-4 py-12 text-sm text-muted-foreground")}>
+      <Archive className="size-5" />
+      {children}
+    </div>
+  );
+}
 
 export function SettingsControlRow({
   children,

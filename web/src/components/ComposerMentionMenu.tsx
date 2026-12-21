@@ -76,7 +76,7 @@ export function ComposerMentionMenu({
           <div className="flex h-8 items-center gap-1">
             <button
               type="button"
-              className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
+              className="pudding-round-action flex size-7 shrink-0 items-center justify-center text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
               aria-label={t("composer.mentionBack")}
               onClick={navigation.back}
             >
@@ -226,6 +226,6 @@ function ColoredMentionIcon({ icon, tone }: { icon: ReactNode; tone: "amber" | "
     info: "bg-blue-600 text-white",
     sky: "bg-sky-600 text-white",
   }[tone];
-  return <span className={cn("grid size-5 shrink-0 place-items-center rounded", toneClass)}>{icon}</span>;
+  return <span className={cn("grid size-5 shrink-0 place-items-center rounded-full", toneClass)}>{icon}</span>;
 }
 

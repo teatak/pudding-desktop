@@ -54,7 +54,7 @@ export function BrowserSiteDataSettings() {
       {invalid && <p role="alert" className="text-sm text-destructive">{t("browser.siteDataInvalid")}</p>}
     </form>}
     {sites.isPending ? <Spinner /> : sites.isError ? <p role="alert" className="text-sm text-destructive">{t("browser.siteDataLoadFailed")}</p> : !sites.data.length ? <p className="text-sm text-muted-foreground">{t("browser.siteDataEmpty")}</p> :
-      <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border bg-card">
+      <ul className="max-h-72 divide-y overflow-y-auto rounded-xl border bg-card">
         {sites.data.map(origin => <li key={origin} data-site-origin={origin} className="flex items-center justify-between gap-3 px-4 py-3">
           <bdi className="min-w-0 break-all text-sm">{origin}</bdi>
           <Button size="sm" variant="outline" disabled={clear.isPending} onClick={() => select(origin)}>{t("browser.siteDataClear")}</Button>

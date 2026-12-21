@@ -246,7 +246,7 @@ export function AssistantLivePanel({ token, appearance, previewRef }: CallProps 
         call.voice, options.profileID,
         t(livePrivacy(liveProvider(options.model)), options.toolModel ? { toolModel: liveModelName(options.toolModel) } : undefined),
       ].filter(Boolean).join(" · ")}>
-        <button aria-label={t("live.settings")}><Info className="size-3.5" /></button>
+        <button className="pudding-round-action grid size-6 place-items-center hover:bg-interactive-hover hover:text-foreground" aria-label={t("live.settings")}><Info className="size-3.5" /></button>
       </AppTooltip>
     </div>
     <div className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto text-center">

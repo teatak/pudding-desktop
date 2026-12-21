@@ -99,9 +99,9 @@ function QueueRow({ input, sortable, ...props }: Props & { input: PendingUserMes
   const studioInput = readStudioReferenceMessage(collaboration?.prompt ?? input.text);
   const title = [studioInput.text, ...studioInput.references.map(studioReferenceLabel)].filter(Boolean).join(" · ") || attachments.map((part) => part.name).join(", ") || (input.parts || []).flatMap((part) => part.type === "local_folder" || part.type === "project_reference" ? [part.path] : []).join(", ");
   return (
-    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("relative flex min-w-0 items-center gap-1 rounded-lg px-1 transition-colors hover:bg-muted/50", isDragging && "z-10 bg-muted shadow-md", props.editingID === id && "bg-accent")} data-queued-input={id}>
+    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("relative flex min-w-0 items-center gap-1 rounded-lg px-1 transition-colors hover:bg-interactive-hover", isDragging && "z-10 bg-popover shadow-md", props.editingID === id && "bg-interactive-selected hover:bg-interactive-selected")} data-queued-input={id}>
       {/* Queue acknowledgements briefly lock sorting, but must not flash every grip. */}
-      <button ref={setActivatorNodeRef} type="button" {...attributes} {...listeners} disabled={!sortable} aria-label={t("composer.queueDrag")} className="flex size-7 shrink-0 touch-none items-center justify-center rounded-md text-muted-foreground outline-none enabled:cursor-grab focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing">
+      <button ref={setActivatorNodeRef} type="button" {...attributes} {...listeners} disabled={!sortable} aria-label={t("composer.queueDrag")} className="pudding-round-action flex size-7 shrink-0 touch-none items-center justify-center text-muted-foreground outline-none enabled:cursor-grab focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing">
         <GripVertical className="size-3.5" />
       </button>
       {attachments.slice(0, 2).map((part) => part.mime.startsWith("image/") ? <img key={part.id} alt={part.name} src={attachmentResourceURL(part, props.token)} className="size-6 shrink-0 rounded border border-border object-cover" /> : <FileText key={part.id} aria-label={part.name} className="size-4 shrink-0 text-muted-foreground" />)}
@@ -134,7 +134,7 @@ function QueueAction({ buttonRef, label, shortcut, disabled, onClick, children }
 }) {
   return <Tooltip>
     <TooltipTrigger asChild>
-      <Button ref={buttonRef} type="button" variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground [&_svg]:size-3.5" aria-label={label} aria-keyshortcuts={shortcut?.aria} disabled={disabled} onClick={onClick}>{children}</Button>
+      <Button ref={buttonRef} type="button" variant="ghost" size="icon" className="pudding-round-action size-7 shrink-0 text-muted-foreground [&_svg]:size-3.5" aria-label={label} aria-keyshortcuts={shortcut?.aria} disabled={disabled} onClick={onClick}>{children}</Button>
     </TooltipTrigger>
     <TooltipContent className="flex items-center gap-2">
       {label}{shortcut && <kbd>{shortcut.label}</kbd>}

@@ -50,14 +50,15 @@ export function LibraryResourceIcon({
         kind={entry.itemKind}
         icon={entry.icon}
         iconColor={entry.iconColor}
-        className={cn(compact ? "" : "size-7 rounded-md")}
+        roundGlyph
+        className={compact ? undefined : "size-7"}
       />
     );
   }
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-md bg-muted/60 dark:bg-muted/40 text-muted-foreground",
+        "flex shrink-0 items-center justify-center rounded-full bg-muted/60 dark:bg-muted/40 text-muted-foreground",
         compact ? "size-5" : "size-7",
       )}
     >
@@ -111,7 +112,7 @@ export function LibraryResourceRow({
         "group relative flex min-w-0 items-center gap-2.5 transition-colors hover:bg-(--interactive-hover) has-[:focus-visible]:bg-(--interactive-hover) has-[[aria-haspopup=menu][aria-expanded=true]]:bg-(--interactive-hover)",
         layout === "row" && "min-h-14 px-3 py-2.5",
         layout === "shortcut" && "w-full gap-1 rounded-lg border border-border/50 bg-muted/20 hover:border-border/80 px-1 py-0.5",
-        layout === "card" && "min-h-14 w-full gap-1 rounded-lg border border-border/80 py-2 pr-1.5 pl-2.5 hover:border-border",
+        layout === "card" && "min-h-14 w-full gap-1 rounded-xl border border-border/80 py-2 pr-1.5 pl-2.5 hover:border-border",
         layout === "visit" && "min-h-9 rounded-md px-2 py-1",
       )}
     >

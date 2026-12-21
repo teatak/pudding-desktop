@@ -1,6 +1,7 @@
 import { BrowserRecentSites } from "@/browser/BrowserRecentSites";
 import { BrowserStartIllustration } from "@/browser/BrowserStartIllustration";
 import { BrowserToolbar } from "@/browser/BrowserToolbar";
+import { BrowserToolbarInput } from "@/browser/BrowserToolbarInput";
 import { browserAddressToURL, browserStartAddress } from "@/browser/helpers";
 import type { ElectronBrowserSurfaceTab } from "@/browser/useElectronRequiredBrowserTabs";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
@@ -45,7 +46,6 @@ import {
 } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { primaryShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
@@ -242,32 +242,24 @@ export function WorkspaceLibrary({
     }
   };
   const searchField = (
-    <div className="relative min-w-0 flex-1">
-      <span className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground">
-        {loading ? (
-          <Spinner className="size-4" />
-        ) : (
-          <Search className="size-4" />
-        )}
-      </span>
-      <Input
-        ref={active ? searchRef : null}
-        aria-keyshortcuts={primaryShortcut("K").aria}
-        data-overview-search
-        aria-label={searchLabel}
-        placeholder={searchLabel}
-        autoComplete="off"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        onCompositionStart={() => setComposing(true)}
-        onCompositionEnd={(event) => {
-          setComposing(false);
-          setSearch(event.currentTarget.value);
-        }}
-        className={cn("h-8 rounded-full border-transparent bg-muted pl-9 text-[13px] shadow-none hover:border-border/80 focus-visible:border-foreground/30 focus-visible:ring-0 md:text-[13px]",
-          webTarget ? "pr-20" : "pr-14")}
-      />
-      <div className="absolute inset-y-0 right-2 my-auto flex items-center gap-1">
+    <BrowserToolbarInput
+      ref={active ? searchRef : null}
+      leading={loading ? <Spinner className="size-3.5" /> : <Search className="size-3.5" />}
+      aria-keyshortcuts={primaryShortcut("K").aria}
+      data-overview-search
+      aria-label={searchLabel}
+      placeholder={searchLabel}
+      autoComplete="off"
+      value={search}
+      onChange={(event) => setSearch(event.target.value)}
+      onCompositionStart={() => setComposing(true)}
+      onCompositionEnd={(event) => {
+        setComposing(false);
+        setSearch(event.currentTarget.value);
+      }}
+      className={webTarget ? "pr-20" : "pr-14"}
+    >
+      <div className={cn("absolute inset-y-0 my-auto flex items-center gap-1", search ? "right-[3px]" : "right-2")}>
         {webTarget && (
           <AppTooltip content={address ? t("browser.openURL") : t("transcript.toolWebSearch")}>
             <Button size="icon-xs" variant="ghost" disabled={navigating || composing}
@@ -295,7 +287,7 @@ export function WorkspaceLibrary({
           </kbd>
         )}
       </div>
-    </div>
+    </BrowserToolbarInput>
   );
   return (
     <WorkspaceStartContext.Provider value={{ openTab: onOpenTab, openURL: onOpenBrowserURL }}>
@@ -321,7 +313,7 @@ export function WorkspaceLibrary({
       <div className="mx-auto w-full max-w-[52rem] px-3.5 pt-5 pb-10 @min-[32rem]:px-6">
         <button type="button" data-workspace-project-open onClick={() => onOpenTab("project")} disabled={navigating}
           className="mb-4 flex w-full min-w-0 items-center gap-3 rounded-xl border border-border/80 bg-muted/30 px-3 py-2.5 text-left transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-info/10 text-info">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-info/10 text-info">
             <FolderClosed className="size-5" />
           </span>
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">

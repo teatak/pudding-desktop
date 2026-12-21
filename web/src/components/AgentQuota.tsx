@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { remoteMetadataURL } from "@/state/apiBase";
 
 const actionClass = cn(
-  "flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:text-foreground",
+  "pudding-round-action flex size-5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:text-foreground",
   appPopoverItemStateClassName,
 );
 
@@ -92,7 +92,7 @@ function QuotaPanel({ token, provider, remote }: AgentQuotaProps) {
     <div className="px-3 py-1.5 text-xs leading-4.5">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <h3 className="font-medium text-muted-foreground">{t("picker.quotaAccount")}</h3>
-        <Button type="button" size="icon-sm" variant="ghost" aria-label={t("picker.quotaRefresh")}
+        <Button type="button" size="icon-sm" variant="ghost" className="pudding-round-action" aria-label={t("picker.quotaRefresh")}
           title={t("picker.quotaRefresh")} disabled={loading} onClick={() => refresh.mutate()}>
           {loading ? <Spinner /> : <RefreshCw />}
         </Button>

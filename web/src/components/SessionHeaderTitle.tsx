@@ -116,7 +116,7 @@ function HeaderSessionTitle({
   });
   const rawTitle = localTitle ?? session.title;
   const displayTitle = rawTitle || t("session.untitled");
-  const titleControlClassName = "h-8 min-w-0 rounded-md border px-1 py-0 text-sm font-medium leading-6";
+  const titleControlClassName = "h-8 min-w-0 rounded-full border px-2 py-0 text-sm font-medium leading-6";
 
   useEffect(() => {
     if (!editing) {
@@ -204,7 +204,7 @@ function HeaderSessionTitle({
           <SessionModeIcon mode={session.activeMode} />
         </HeaderLeadingIcon>
       )}
-      <div className="relative grid -ml-[calc(0.25rem+1px)] min-w-0 max-w-full shrink">
+      <div className="relative grid -ml-[calc(0.5rem+1px)] min-w-0 max-w-full shrink">
         {/* 同一份文本尺寸决定两种状态的边界，避免切换时重新测量、偏移或改变字重。 */}
         <span aria-hidden="true" className={cn(titleControlClassName, "invisible overflow-hidden whitespace-pre border-transparent")}>
           {editing ? draft || t("session.untitled") : displayTitle}
@@ -237,7 +237,7 @@ function HeaderSessionTitle({
         ) : (
           <ShellActionButton
             aria-label={t("session.rename")}
-            className={cn(titleControlClassName, "absolute inset-0 w-full cursor-default justify-start border-transparent text-left active:not-aria-[haspopup]:translate-y-0")}
+            className={cn(titleControlClassName, "pudding-round-action absolute inset-0 w-full cursor-default justify-start border-transparent text-left active:not-aria-[haspopup]:translate-y-0")}
             size="sm"
             onDoubleClick={startEditing}
           >
@@ -296,13 +296,13 @@ export function HeaderProjectLink({ name, onClick }: { name: string; onClick: ()
         <FolderClosed aria-hidden="true" />
       </HeaderLeadingIcon>
       {capabilities.configuration ? <ShellActionButton
-        className="pudding-chat-project-detail no-drag-region pointer-events-auto -ml-[calc(0.25rem+1px)] h-(--toolbar-icon-button-size) min-w-0 max-w-full shrink truncate rounded-md px-1 text-sm"
+        className="pudding-chat-project-detail pudding-round-action pointer-events-auto -ml-[calc(0.5rem+1px)] h-(--toolbar-icon-button-size) min-w-0 max-w-full shrink px-2 text-sm"
         size="sm"
         onClick={onClick}
       >
-        {name}
+        <span className="min-w-0 truncate">{name}</span>
       </ShellActionButton> : <span className="pudding-chat-project-detail min-w-0 truncate">{name}</span>}
-      <span className="pudding-chat-project-detail mr-[calc(0.25rem+1px)] shrink-0 text-muted-foreground">/</span>
+      <span className="pudding-chat-project-detail mr-[calc(0.5rem+1px)] shrink-0 text-muted-foreground">/</span>
     </span>
   );
 }

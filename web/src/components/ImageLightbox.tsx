@@ -128,7 +128,7 @@ export function ImageLightbox({
   return (
     <Dialog open={open} onOpenChange={(next) => onOpenIndexChange(next ? currentIndex : null)}>
       <DialogContent
-        className="h-[min(92dvh,54rem)] w-[min(96vw,86rem)] max-w-none gap-0 overflow-hidden rounded-xl border-0 bg-black/90 p-0 text-white ring-1 ring-white/15 sm:max-w-none"
+        className="h-[min(92dvh,54rem)] w-[min(96vw,86rem)] max-w-none gap-0 overflow-hidden border-0 bg-black/90 p-0 text-white ring-1 ring-white/15 sm:max-w-none"
         showCloseButton={false}
       >
         <DialogTitle className="sr-only">{t("imageLightbox.title")}</DialogTitle>

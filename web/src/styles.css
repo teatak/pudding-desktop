@@ -157,13 +157,25 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
+}
+
+/* Keep radius utilities variable-based so fixed-size controls can opt out locally. */
+@theme {
+    --radius-sm: 0.375rem;
+    --radius-md: 0.625rem;
     --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --radius-xl: 1rem;
+    --radius-2xl: 1.125rem;
+    --radius-3xl: 1.5rem;
+    --radius-4xl: 1.75rem;
+}
+
+[data-slot="identity-icon"],
+[data-slot="studio-item-icon"],
+[data-slot="tabs-list"] {
+    --radius-md: 0.5rem;
+    --radius-lg: 0.625rem;
+    --radius-xl: 0.875rem;
 }
 
 :root {
@@ -173,7 +185,7 @@ textarea:not([aria-invalid="true"]):focus-visible,
        on each side, enough for turn navigation without widening the gutters. */
     --pudding-activity-rail-min-width: 1184px;
     --pudding-activity-rail-wide-width: 16rem;
-    --pudding-composer-radius: 22px;
+    --pudding-composer-radius: var(--radius-3xl);
     --background: oklch(1 0 0);
     --foreground: oklch(0.18 0 0);
     --composer-control-foreground: color-mix(in oklch, var(--foreground) 70%, transparent);
@@ -213,7 +225,7 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --chart-3: oklch(0.546 0.245 262.881);
     --chart-4: oklch(0.488 0.243 264.376);
     --chart-5: oklch(0.424 0.199 265.638);
-    --radius: 0.625rem;
+    --radius: 0.75rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.18 0 0);
     --sidebar-primary: var(--primary);
@@ -536,7 +548,7 @@ html[data-workspace-resizing] .workspace-split-pane {
     align-items: center;
     gap: 4px;
     padding-inline: 10px 4px;
-    border-radius: var(--radius-md);
+    border-radius: 0.5rem;
     color: var(--workspace-tab-foreground);
     font-size: 12px;
     transition: background-color 120ms, color 120ms;
@@ -573,7 +585,6 @@ html[data-workspace-resizing] .workspace-split-pane {
     height: 20px;
     flex-shrink: 0;
     place-items: center;
-    border-radius: 4px;
     opacity: 0;
 }
 
@@ -1947,6 +1958,58 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
     height: var(--toolbar-icon-button-size) !important;
 }
 
+/* 独立按钮两端全圆。复用 Button 的卡片、列表行和日期输入保留各自的圆角。
+   点击范围保留原来的矩形，避免四角漏点。 */
+.pudding-round-action,
+.pudding-round-group > button,
+button[class~="group/button"]:not(
+    .pudding-custom-radius, .rounded-none, [data-variant="link"], [data-day], [data-slot="button-group"] > *
+),
+.pudding-editor-toolbar button[data-editor-file-menu],
+.pudding-editor-toolbar .pudding-editor-toolbar-group button,
+.pudding-workspace-tab-close,
+.pudding-toolbar-icon-button,
+[data-sidebar-toggle],
+[data-app-history] {
+    &:not(.pudding-round-group > button) {
+        border-radius: 9999px;
+    }
+
+    /* 允许 absolute 等定位工具类覆盖默认定位。 */
+    @layer components {
+        position: relative;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+        }
+
+        &.border::after {
+            inset: -1px;
+        }
+    }
+}
+
+/* ButtonGroup 通过 --radius-lg 设置外侧圆角，中间的拼接边保持直角。 */
+.pudding-round-group {
+    --radius-lg: 9999px;
+    border-radius: var(--radius-lg);
+
+    /* 交界处的点击区域不能伸进相邻按钮。 */
+    & > button:not(:last-of-type)::after { right: 0; }
+    & > button:not(:first-of-type)::after { left: 0; }
+}
+
+/* 深色消息区的小按钮需要比默认 ghost 按钮更明显的悬停反馈。 */
+.dark .pudding-transcript-viewport .pudding-round-action[data-variant="ghost"]:is(:hover, :focus-visible):not(:disabled) {
+    background-color: var(--interactive-selected);
+}
+
+.dark .pudding-transcript-viewport .pudding-round-action[data-variant="ghost"]:active:not(:disabled) {
+    background-color: var(--interactive-pressed);
+}
+
 .pudding-rail-toggle [class~="group/button"] svg,
 .pudding-workspace-focus-control [class~="group/button"] svg,
 .pudding-toolbar-icon-button svg,
@@ -2064,7 +2127,18 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 }
 
 .pudding-user-message {
+    --bubble-padding-y: 0.5rem;
+    --bubble-radius: 1.25rem;
+    padding-block: var(--bubble-padding-y);
+    border-radius: var(--bubble-radius) var(--bubble-radius) var(--radius-sm) var(--bubble-radius);
     background-color: var(--message-user-background);
+}
+
+/* 单行文字（含语音标记）取气泡半高。超大圆角会把右下角也按比例缩小。 */
+.pudding-user-message:has([data-user-text-single-line]:only-child) {
+    --bubble-radius: calc(0.5lh + var(--bubble-padding-y) + 1px);
+    min-width: calc(2 * var(--bubble-radius));
+    text-align: center;
 }
 
 .pudding-conversation {
@@ -2158,8 +2232,24 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 }
 
 .dark [data-settings-dialog] {
-    --border: oklch(1 0 0 / 8%);
-    --input: oklch(1 0 0 / 10%);
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 16%);
+    --card: var(--muted);
+    --surface-subtle: var(--interactive-hover);
+    --item-hover-background: color-mix(in oklch, var(--card) 90%, var(--foreground));
+}
+
+/* 设置操作常位于卡片或弹窗上，叠加高亮，避免悬停时盖回更暗的底色。 */
+:is(.pudding-settings-surface, .pudding-settings-control-surface) [class~="group/button"]:is([data-variant="ghost"], [data-variant="outline"]):not(:disabled, .text-destructive, .rounded-none) {
+    &:is(:hover, :focus-visible) {
+        background-color: var(--interactive-hover);
+    }
+    &:is([aria-expanded="true"], [aria-pressed="true"]) {
+        background-color: var(--interactive-selected);
+    }
+    &:active {
+        background-color: var(--interactive-pressed);
+    }
 }
 
 .pudding-settings-panel-header {
@@ -2291,15 +2381,15 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 }
 
 .pudding-provider-preset-card {
-    @apply flex min-h-10 items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-left hover:bg-accent;
+    @apply flex min-h-10 items-center gap-2 rounded-xl border bg-card px-3 py-1.5 text-left;
 }
 
 .pudding-provider-preset-surface-dark .pudding-provider-preset-card {
     @apply bg-background;
 }
 
-.pudding-provider-preset-surface-dark .pudding-provider-preset-card:hover {
-    @apply bg-accent;
+.pudding-provider-preset-card:is(:hover, :focus-visible):not(:disabled) {
+    @apply bg-item-hover;
 }
 
 .pudding-provider-preset-icon,
@@ -2691,13 +2781,18 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 [data-page], [data-native-sheet], [data-studio-toolbar] { container: edit-toolbar / inline-size; }
 .pudding-ai-edit-status, .pudding-ai-edit-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .pudding-ai-edit-status { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
-.pudding-ai-edit-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: var(--toolbar-icon-button-size); padding: 0 7px; border: 0; border-radius: var(--radius-md); background: transparent; font: inherit; }
+.pudding-ai-edit-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: var(--toolbar-icon-button-size); padding: 0 7px; border: 0; background: transparent; font: inherit; }
 .pudding-ai-edit-trigger:hover, .pudding-ai-edit-trigger[aria-expanded=true] { background: var(--interactive-hover); color: var(--foreground); }
 .pudding-ai-edit-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .pudding-editor-toolbar .pudding-ai-edit-actions button { width: auto; padding-inline: 7px; }
 .pudding-editor-toolbar .pudding-ai-edit-actions button[data-ai-edit-dismiss] { width: var(--toolbar-icon-button-size); padding: 0; }
 @container edit-toolbar (max-width: 640px) {
   .pudding-ai-edit-label, .pudding-ai-edit-actions { display: none; }
+  .pudding-ai-edit-status button.pudding-ai-edit-trigger {
+    width: var(--toolbar-icon-button-size);
+    padding: 0;
+    border-radius: 50%;
+  }
 }
 
 .pudding-markdown > * {
@@ -2953,7 +3048,7 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 
 @layer components {
   .pudding-transcript-card {
-    @apply rounded-lg border;
+    @apply rounded-xl border;
     background-color: var(--transcript-card-background);
     border-color: var(--transcript-card-border);
   }
@@ -3051,7 +3146,7 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 }
 
 .pudding-markdown .code-block-action {
-  @apply size-5 rounded-md text-muted-foreground/80 hover:bg-interactive-hover hover:text-foreground;
+  @apply size-5 text-muted-foreground/80 hover:bg-interactive-hover hover:text-foreground;
 }
 
 .pudding-markdown .code-block-action[aria-pressed="true"] {
@@ -3290,8 +3385,10 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
   height: 24px;
   /* 透明边框也能点击；悬停底色仍是居中的 16px，不贴住标签边缘。 */
   border: 4px solid transparent;
-  border-radius: 8px;
   background-clip: padding-box;
+}
+.pudding-workspace-topbar .pudding-workspace-tab-close::after {
+  inset: -4px;
 }
 .pudding-workspace-topbar .pudding-workspace-content-tab[data-closing="true"] .pudding-workspace-tab-close {
   opacity: 1;
