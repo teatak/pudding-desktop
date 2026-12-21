@@ -1,4 +1,5 @@
 export default {
+  "workspace.overview.empty": "暂无内容",
   "workspace.overview.session": "当前会话",
   "workspace.overview.finished": "已结束的任务",
   "workspace.overview.search": "搜索任务、Studio 和网页",

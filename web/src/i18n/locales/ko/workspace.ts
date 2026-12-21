@@ -1,4 +1,5 @@
 export default {
+  "workspace.overview.empty": "아직 표시할 내용이 없습니다",
   "workspace.overview.session": "현재 대화",
   "workspace.overview.finished": "종료된 작업",
   "workspace.overview.search": "작업, Studio 및 웹페이지 검색",

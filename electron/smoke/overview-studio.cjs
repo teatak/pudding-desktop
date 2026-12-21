@@ -4,20 +4,27 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   const section = '[data-library-studio]';
   const search = '[data-overview-search]';
   const rowCount = () => js(`document.querySelectorAll('${section} [data-library-open]').length`);
+  const findItem = async title => {
+    await input(search, title);
+    await waitFor(() => js(`(() => {
+      const matches = document.querySelectorAll('[data-workspace-overview][aria-busy=false] ${section} [data-library-open]');
+      return matches.length === 1 && matches[0].title === ${JSON.stringify(title)};
+    })()`), 'single matching Studio item ' + title);
+  };
   const scrollTo = async selector => {
     await js(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);
     await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
   };
   const docs = [];
   for (let i = 1; i <= 7; i++) docs.push(await api('/studio/items', 'POST', {
-    kind: 'page', name: `共享资料 ${i}`, body: `Content ${i}`, sourceSessionID: secondaryID,
+    kind: 'page', nameMode: 'manual', name: `共享资料 ${i}`, body: `Content ${i}`, sourceSessionID: secondaryID,
   }));
   const table = await api('/studio/items', 'POST', {
     kind: 'sheet', name: '共享表格', body: {columns:[{id:'name',name:'名称',type:'text'}],rows:[]},
   });
-  const favorite = await api('/studio/items', 'POST', {kind:'page',name:'已收藏文档',body:'Favorite'});
+  const favorite = await api('/studio/items', 'POST', {kind:'page',nameMode:'manual',name:'已收藏文档',body:'Favorite'});
   await api(`/sessions/${sessionID}/library/favorites`, 'POST', {kind:'studio',savedItemID:favorite.id});
-  const archived = await api('/studio/items', 'POST', {kind:'page',name:'已归档文档',body:'Archived'});
+  const archived = await api('/studio/items', 'POST', {kind:'page',nameMode:'manual',name:'已归档文档',body:'Archived'});
   await api(`/studio/items/${archived.id}/archive`, 'POST', {expectedRevision:archived.revision});
   await api(`/sessions/${secondaryID}/studio/items/${docs[0].id}/open`, 'POST', {});
   const otherMounts = (await api(`/sessions/${secondaryID}/studio/mounts`)).items;
@@ -36,8 +43,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   check('overview Studio lists global documents, tables and widgets with six-item preview; favorites and archived content are excluded');
 
   await scrollTo(search);
-  await input(search, '共享资料 1');
-  await waitFor(async () => await rowCount() === 1, 'search finds content from another conversation');
+  await findItem(docs[0].name);
   await click(`${section} [data-library-open]`);
   await waitFor(() => js(`!!document.querySelector('[data-page="${docs[0].id}"]')`), 'unfavorited document opens in the workspace');
   assert.equal(await js("new URLSearchParams(location.search).get('session')"), sessionID);
@@ -52,8 +58,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   assert.deepEqual((await api(`/sessions/${secondaryID}/studio/mounts`)).items, otherMounts, 'opening does not change the source conversation mounts');
   await goOverview();
   await scrollTo(search);
-  await input(search, '共享表格');
-  await waitFor(async () => await rowCount() === 1, 'table search result');
+  await findItem(table.name);
   await click(`${section} [data-library-open]`);
   await waitFor(() => js(`!!document.querySelector('[data-native-sheet="${table.id}"]')`), 'unfavorited table opens directly');
   assert.deepEqual((await api(`/sessions/${sessionID}/messages`)).messages, beforeMessages, 'opening Studio content sends no messages');
@@ -63,13 +68,13 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
 
   await goOverview();
   await scrollTo(search);
-  await input(search, '共享资料 1');
-  await waitFor(async () => await rowCount() === 1, 'document search result restored');
-  const menu = 'button[aria-label="更多操作 共享资料 1"]';
+  await findItem(docs[0].name);
+  const menu = `[data-library-row]:has([data-library-open][title="${docs[0].name}"]) button[aria-haspopup="menu"]`;
+  await scrollTo(`${section} ${menu}`);
   await click(`${section} ${menu}`);
   await clickText('收藏', '[role="menuitem"]');
   await waitFor(async () => await rowCount() === 0, 'favorited content leaves the Studio section');
-  await waitFor(() => js("document.querySelector('[data-library-favorites]').textContent.includes('共享资料 1')"), 'content appears under favorites');
+  await waitFor(() => js(`!!document.querySelector('[data-library-favorites] ${menu}')`), 'content appears under favorites');
   await scrollTo(`[data-library-favorites] ${menu}`);
   await click(`[data-library-favorites] ${menu}`);
   await clickText('取消收藏', '[role="menuitem"]');
@@ -100,8 +105,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   await goOverview();
   for (const entry of [docs[1], docs[2]]) {
     await scrollTo(search);
-    await input(search, entry.name);
-    await waitFor(async () => await rowCount() === 1, 'overview finds the document');
+    await findItem(entry.name);
     await click(`${section} [data-library-open]`);
     await waitFor(() => js(`!!document.querySelector('[data-page="${entry.id}"]')`), 'document opens from overview');
     await goOverview();

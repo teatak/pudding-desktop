@@ -733,8 +733,11 @@ async function verifyEmptyWorkspace(projectID) {
   await click('button[aria-label="打开工作区"]');
   await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key="library"][data-selected="true"]'))`), "new workspace opens overview");
   await delay(300);
-  await click('[data-workspace-tab-key="project"] .pudding-workspace-tab-close');
-  await waitFor(() => js(`document.querySelector('[data-workspace-library]')?.getAttribute('aria-hidden') === 'false' && !document.querySelector('.pudding-workspace-tabs-scroll [data-workspace-tab-key]')`), "closing the last content tab retains overview");
+  await click('[data-workspace-add]');
+  const onlyBrowser = '[data-workspace-tab-key^="browser:"][data-selected="true"]';
+  await waitFor(() => js(`!!document.querySelector('${onlyBrowser}')`), 'a closable content tab opens');
+  await click(onlyBrowser + ' .pudding-workspace-tab-close');
+  await waitFor(() => js(`document.querySelector('[data-workspace-library]')?.getAttribute('aria-hidden') === 'false' && !document.querySelector('[data-workspace-tab-key]:not([data-workspace-overview-tab], [data-workspace-fixed-tab])')`), "closing the last content tab retains overview");
   assert.ok(await js(`(() => { const tab=document.querySelector('[data-workspace-overview-tab]');return tab && !tab.querySelector('[aria-roledescription="sortable"], .pudding-workspace-tab-close') && document.querySelector('.pudding-workspace-topbar [data-workspace-tab-key]')===tab; })()`), "overview stays first, outside sorting, with no close button");
   assert.equal(await js(`document.querySelector('[data-workspace-add]').getAttribute('aria-label')`), '新建标签页', "plus remains available without content tabs");
   assert.equal(await js(`getComputedStyle(document.querySelector('[data-workspace-library]')).backgroundColor === getComputedStyle(document.querySelector('.pudding-workspace-pane')).backgroundColor`), true, "overview uses workspace background");
@@ -758,10 +761,10 @@ async function verifyEmptyWorkspace(projectID) {
   await selectSurface('浏览器');
   await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key^="browser:"][data-selected="true"]'))`), "browser selection leaves overview");
   await selectSurface('总览');
-  await click('[data-workspace-library] button[aria-label="打开项目"]');
+  await selectSurface('项目');
   await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key="project"][data-selected="true"]'))`), "overview reopens project");
   await selectSurface('总览');
-  await click('[data-workspace-library] button[aria-label="打开项目"]');
+  await selectSurface('项目');
   assert.equal(await js(`document.querySelectorAll('[data-workspace-tab-key="project"]').length`), 1, "existing project is reused");
   assert.equal(await js(`document.querySelectorAll('[data-workspace-tab-key="library"]').length`), 1, "opening project retains overview");
   check("fixed overview remains available with no content tabs; plus creates browsers and overview reuses project");

@@ -174,6 +174,39 @@ async function mount(view: ReactNode, withRouter = false) {
   return { container, cleanup: async () => { await act(async () => root.unmount()); client.clear(); container.remove(); } };
 }
 
+test("overview search reveals a finished assignment and Escape returns to the pending work", async () => {
+  setLocale("en");
+  const searchRef = { current: null as HTMLInputElement | null };
+  const query = { isLoading: false, isError: false, refetch: noop };
+  const task = (id: string, status: string) => ({
+    taskID: id, title: id, sessionID: id + "-conversation", status, createdAt: "2026-01-01T00:00:00Z",
+  });
+  const ui = await mount(h(WorkspaceLibrary, {
+    active: true, sessionID: "assistant", token: "", searchRef,
+    entries: [], savedQuery: query, browserTabsQuery: query, onOpenSaved: noop, onOpenBrowserURL: noop,
+    scheduledTasks: [], scheduledTasksQuery: query, childSessions: [], childrenQuery: query,
+    assistantTasks: [task("running", "running"), task("done", "completed"), task("stopped", "cancelled"),
+      { ...task("approval", "completed"), pendingApprovals: 1 }],
+  }), true);
+  const visibleIDs = () => Array.from(ui.container.querySelectorAll<HTMLElement>("[data-assistant-task]"), el => el.dataset.assistantTask);
+  try {
+    const input = searchRef.current!;
+    assert.deepEqual(visibleIDs(), ["approval", "running"]);
+    await act(async () => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(input, "done");
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    await waitFor(() => visibleIDs()[0] === "done", "search opens the matching finished task");
+    assert.deepEqual(visibleIDs(), ["done"]);
+    const result = ui.container.querySelector<HTMLAnchorElement>("[data-assistant-task-open]")!;
+    assert.equal(new URL(result.href).searchParams.get("session"), "done-conversation");
+    await act(async () => { input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    assert.equal(input.value, "");
+    assert.deepEqual(visibleIDs(), ["approval", "running"]);
+  } finally { await ui.cleanup(); }
+});
+
 test("shortcut labels, accessibility and modifier matching follow the local shell at call time", () => {
   for (const p of platforms) {
     platform(p.shell, p.browser);
@@ -296,7 +329,7 @@ for (const p of platforms) {
         onOpenSplit: noop, onArchive: noop, onPinChange: noop, onPlacementChange: noop, onProjectChange: noop, onRename: noop, onRefetch: noop }),
       h(ComposerToolbar, { session: { id: "", model: "fixture" }, token: "", steering: true, showSendButton: true, sendEnabled: true,
         onAddClick: noop, onCancel: noop, onModelPickerClose: noop, onReasoningChange: noop, onUIContextEnabledChange: noop }),
-    ));
+    ), true);
     try {
       const search = ui.container.querySelector('[data-overview-search]')!;
       assert.equal(search.getAttribute("aria-keyshortcuts"), p.aria + "+K");

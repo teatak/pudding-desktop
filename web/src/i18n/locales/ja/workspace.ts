@@ -1,4 +1,5 @@
 export default {
+  "workspace.overview.empty": "まだ何もありません",
   "workspace.overview.session": "現在の会話",
   "workspace.overview.finished": "終了したタスク",
   "workspace.overview.search": "タスク、Studio、ウェブページを検索",

@@ -1,4 +1,5 @@
 export default {
+  "workspace.overview.empty": "Aucun contenu pour le moment",
   "workspace.overview.session": "Conversation en cours",
   "workspace.overview.finished": "Tâches terminées",
   "workspace.overview.search": "Rechercher dans les tâches, Studio et les pages web",

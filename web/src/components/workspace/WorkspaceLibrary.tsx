@@ -134,7 +134,8 @@ export function WorkspaceLibrary({
     searchRef.current?.focus();
   };
   const sorted = useMemo(() => [...entries].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), [entries]);
-  const results = term ? sorted.filter(entry => libraryMatches(entry, term, t)) : sorted;
+  const results = term ? sorted.filter(entry => libraryMatches(entry, term, t) ||
+    (entry.kind === "studio" && matches(t("studio.title"), entry.savedItemID && openedItemIDs?.has(entry.savedItemID) ? t("studio.opened") : undefined))) : sorted;
   const favorites = results.filter(entry => entry.favoriteID);
   const studio = results.filter(entry => entry.kind === "studio" && !entry.favoriteID);
   const openEntry = (entry: LibraryEntry) => {
@@ -142,8 +143,9 @@ export function WorkspaceLibrary({
     else if (entry.url) onOpenBrowserURL(entry.url);
   };
   const savedProps = { token, sessionID, openedItemIDs, onOpen: openEntry };
-  const assignments = assistantTasks.filter(task =>
-    matches(task.title, task.summary, t(`collaboration.${assistantTaskStatus(task)}`)));
+  const assignments = term ? assistantTasks.filter(task =>
+    matches(task.title, task.summary, t(`collaboration.${assistantTaskStatus(task)}`),
+      assistantTaskFinished(task) ? t("workspace.overview.finished") : t("assistant.tasks"))) : assistantTasks;
   const current = assignments.filter(task => !assistantTaskFinished(task));
   const finished = assignments.filter(assistantTaskFinished);
   const children = !term ? childSessions : childSessions.filter(child =>
@@ -299,7 +301,7 @@ export function WorkspaceLibrary({
                 <OverviewQueryStatus query={childrenQuery} error={t("collaboration.loadFailed")} />
               </div>}
               {Boolean(hasSchedules) && <section data-overview-scheduled-tasks aria-label={t("schedule.title")} className="p-1.5">
-                <div className="grid grid-cols-1 gap-1 @min-[34rem]:grid-cols-2 @min-[34rem]:gap-x-2">
+                <div className="grid grid-cols-1 gap-1 @min-[34rem]:grid-cols-2 @min-[34rem]:gap-x-2.5">
                   {schedules.map(task => (
                     <ScheduledTaskActivityRow key={task.id} token={token} task={task} presentation="overview" />
                   ))}
@@ -307,7 +309,7 @@ export function WorkspaceLibrary({
                 <OverviewQueryStatus query={scheduledTasksQuery} error={t("workspace.overview.activityLoadFailed")} />
               </section>}
               <AssistantTaskList token={token} tasks={finished} presentation="finished" searching={Boolean(term)} onRetry={() => void assistantTasksQuery?.refetch()} />
-              {recent.length > 0 && <RecentOutputs outputs={recent} {...savedProps} entries={entries} onPreviewImage={setImage} />}
+              {recent.length > 0 && <RecentOutputs outputs={recent} searching={Boolean(term)} {...savedProps} entries={entries} onPreviewImage={setImage} />}
             </div>
           )}
           {failed ? (
@@ -331,7 +333,7 @@ export function WorkspaceLibrary({
           ) : null}
           {favorites.length > 0 && <SavedGroup entries={favorites} favorites searching={Boolean(term)} {...savedProps} />}
           {studio.length > 0 && <SavedGroup entries={studio} searching={Boolean(term)} {...savedProps} />}
-          {embeddedBrowser && (!term || history.length > 0 || historyExpanded) && <section data-library-browser>
+          {embeddedBrowser && (history.length > 0 || historyExpanded) && <section data-library-browser>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-[15px] font-semibold">
                 {t(
@@ -386,7 +388,7 @@ export function WorkspaceLibrary({
               />
             </div>
             {!term && !history.length && !loading && !failed &&
-              <p className="py-2 text-xs text-muted-foreground">{t("browser.historyEmpty")}</p>}
+              <p className="py-2 text-xs text-muted-foreground">{t("workspace.overview.empty")}</p>}
             {(historyExpanded || query) && history.length > historyLimit && (
               <Button size="xs" variant="ghost" className="mt-2 font-normal text-muted-foreground"
                 onClick={() => setHistoryLimit(value => value + 20)}>
@@ -394,7 +396,9 @@ export function WorkspaceLibrary({
               </Button>
             )}
           </section>}
-          {term && empty && <p role="status" className="py-6 text-center text-sm text-muted-foreground">{t("workspace.noResults")}</p>}
+          {empty && (term || !historyExpanded) && <p role="status" className="py-6 text-center text-sm text-muted-foreground">
+            {t(term ? "workspace.noResults" : "workspace.overview.empty")}
+          </p>}
         </div>
       </div>
       {active && image && <ImageLightbox images={[image]} openIndex={0} onOpenIndexChange={index => { if (index === null) setImage(undefined); }} />}
@@ -468,15 +472,16 @@ function SavedGroup({ entries, favorites = false, searching, ...props }: SavedGr
         )}
       </div>
       <div data-library-shortcuts={favorites || undefined}
-        className="grid grid-cols-1 gap-2 @min-[18rem]:grid-cols-2 @min-[42rem]:grid-cols-3">
+        className="grid grid-cols-1 gap-2 @min-[24rem]:grid-cols-2 @min-[42.5rem]:grid-cols-3">
         <LibraryRows {...props} entries={expanded || searching ? entries : entries.slice(0, 6)} layout="card" />
       </div>
     </section>
   );
 }
 
-function RecentOutputs({ outputs, entries, onPreviewImage, ...props }: SavedGroupProps & {
+function RecentOutputs({ outputs, entries, searching, onPreviewImage, ...props }: SavedGroupProps & {
   outputs: ConversationOutput[];
+  searching: boolean;
   onPreviewImage: (image: ImageLightboxItem) => void;
 }) {
   const { t } = useI18n();
@@ -484,13 +489,13 @@ function RecentOutputs({ outputs, entries, onPreviewImage, ...props }: SavedGrou
   return <section data-overview-outputs className="p-1.5">
     <div className="flex min-h-7 items-center justify-between px-2">
       <h2 className="text-xs font-medium text-muted-foreground">{t("workspace.activity.recent")}</h2>
-      {outputs.length > 3 && <Button size="xs" variant="ghost" aria-expanded={expanded} className="text-xs text-muted-foreground"
+      {!searching && outputs.length > 3 && <Button size="xs" variant="ghost" aria-expanded={expanded} className="text-xs text-muted-foreground"
         onClick={() => setExpanded(value => !value)}>
         {expanded ? t("session.showLess") : t("session.showMore", { count: outputs.length - 3 })}
       </Button>}
     </div>
     <div className="grid grid-cols-1 gap-1 @min-[34rem]:grid-cols-2">
-      {outputs.slice(0, expanded ? outputs.length : 3).map(item =>
+      {(expanded || searching ? outputs : outputs.slice(0, 3)).map(item =>
         <div key={item.key} data-overview-output className="flex min-w-0 flex-col">
           {item.kind === "studio"
             ? <LibraryRows {...props} entries={entries.filter(entry => entry.savedItemID === item.itemID)} layout="shortcut" />

@@ -100,11 +100,10 @@ module.exports = async function verifyWorkspaceOverview({
   await clickText('保存任务','[role="dialog"] button');
   await waitFor(async () => (await taskState()).name.endsWith('已编辑'), 'shared task editor persists name');
   await waitFor(() => js(`!document.querySelector('[role="dialog"]')`), 'editor closes after saving');
-  await click(detail+' button[aria-label="更多操作"]');
-  await clickText('暂停','[role="menuitem"]');
+  const [pause, resume] = await js("import('/src/i18n/index.ts').then(({translate}) => [translate('schedule.pause'), translate('schedule.resume')])");
+  await clickText(pause, detail+' button');
   await waitFor(async () => !(await taskState()).enabled, 'pause uses shared task mutation');
-  await click(detail+' button[aria-label="更多操作"]');
-  await clickText('恢复','[role="menuitem"]');
+  await clickText(resume, detail+' button');
   await waitFor(async () => (await taskState()).enabled, 'resume uses shared task mutation');
   await click(taskTab+' .pudding-workspace-tab-select');
   await click(taskTab+' .pudding-workspace-tab-close');
@@ -147,7 +146,7 @@ module.exports = async function verifyWorkspaceOverview({
   await click('[data-section-back]');
   await waitFor(() => js(`Boolean(document.querySelector('[data-scheduled-task-item="${task.id}"]'))`),'global task list restored');
   await click(`[data-scheduled-task-item="${task.id}"] ~ div button[aria-label="更多操作"]`);
-  await clickText('暂停','[role="menuitem"]');
+  await clickText(pause,'[role="menuitem"]');
   await waitFor(async () => !(await taskState()).enabled,'global task pause updates same definition');
   await navigate({session:sessionID});
   await waitFor(() => js(`document.querySelector(${JSON.stringify(detail)})?.textContent.includes('已暂停')`),'workspace reflects global pause');
@@ -157,7 +156,8 @@ module.exports = async function verifyWorkspaceOverview({
 
   const beforeClose = await taskState();
   await rightClick(contentTab);
-  await clickText('关闭全部标签','[role="menuitem"]');
+  const closeAll = await js("import('/src/i18n/index.ts').then(m => m.translate('workspace.closeAllTabs'))");
+  await clickText(closeAll,'[role="menuitem"]');
   await waitFor(() => js(`!document.querySelector('${contentTab}') || Boolean(document.querySelector('[role="alertdialog"]'))`), 'close all resolves content or asks to save');
   if (await js(`Boolean(document.querySelector('[role="alertdialog"]'))`)) {
     await clickText('保留修改并关闭','[role="alertdialog"] button');

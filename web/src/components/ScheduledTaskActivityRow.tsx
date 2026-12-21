@@ -74,7 +74,7 @@ export function ScheduledTaskActivityRow({
           aria-label={`${t("schedule.title")}: ${task.name} · ${next}`}
           data-scheduled-task-id={task.id}
           onClick={openDetails}
-          className="flex min-h-13 w-full min-w-0 cursor-default items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring"
+          className="relative flex min-h-13 w-full min-w-0 cursor-default items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors only:col-span-full hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring @min-[34rem]:even:before:absolute @min-[34rem]:even:before:inset-y-2 @min-[34rem]:even:before:-left-1.5 @min-[34rem]:even:before:border-l @min-[34rem]:even:before:border-border/60"
         >
           {icon}
           <span className="min-w-0 flex-1">
