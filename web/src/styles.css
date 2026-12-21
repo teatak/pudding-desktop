@@ -1978,11 +1978,14 @@ button[class~="group/button"]:not(
     /* 允许 absolute 等定位工具类覆盖默认定位。 */
     @layer components {
         position: relative;
+        isolation: isolate;
 
+        /* 补齐四角的点击区位于内容下方，避免挡住推理强度等内部控件。 */
         &::after {
             content: "";
             position: absolute;
             inset: 0;
+            z-index: -1;
         }
 
         &.border::after {

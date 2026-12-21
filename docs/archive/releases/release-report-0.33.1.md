@@ -18,4 +18,5 @@ This patch follows 0.33.0 and keeps Core at `619a4649`. The database schema is u
 
 - All 108 targeted Web tests passed, including coverage for the session files shortcut, browser address field, workspace state and transcript.
 - On Apple Silicon, Electron passed 11 workspace checks, 13 browser navigation checks and 6 conversation selection checks.
+- The model picker passed all 39 interaction checks after moving the rounded button's hit area behind its inner controls.
 - The release build records the full test results and package checks for each platform. Windows ARM64 is cross-compiled on x64.
