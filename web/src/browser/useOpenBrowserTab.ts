@@ -4,7 +4,7 @@ import { toast } from "@/lib/notifications";
 import { adoptBrowserTab, createBrowserTab, listBrowserTabs, openBrowserTab } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { useI18n } from "@/i18n";
-import { browserWorkspaceTabKey, openWorkspaceTab, replaceWorkspaceStartTab } from "@/state/workspaceStore";
+import { browserWorkspaceTabKey, getWorkspaceSessionUI, openWorkspaceTab, replaceWorkspaceStartTab } from "@/state/workspaceStore";
 import { browserNavigationErrorHasPage, browserOpenErrorDescription } from "./browserErrors";
 import { allowElectronBrowserTab, cacheElectronBrowserSnapshot, clearElectronBrowserSessionGate, electronBrowserBridge, electronBrowserSnapshotToTab } from "./electronBridge";
 import { upsertBrowserTab } from "./helpers";
@@ -27,8 +27,13 @@ export function useOpenBrowserTab(token: string) {
       if (!targetSessionID) throw new Error("browser session id missing");
       const bridge = electronBrowserBridge();
       const tabID = startTab?.startsWith("browser:") ? startTab.slice("browser:".length) : undefined;
+      // A resolved file may reuse a tab, while a newly created guest can be
+      // announced before its open request returns. Compare with the original tabs.
+      const previousTabs = startTab === "library" ? getWorkspaceSessionUI(targetSessionID).tabOrder : undefined;
       const localFile = url && /^file:/i.test(url) ? url : undefined;
-      const localTab = localFile ? await openLocalBrowserFile({ sessionID: targetSessionID, tabID, url: localFile }, t) : undefined;
+      const localTab = localFile ? await openLocalBrowserFile({
+        sessionID: targetSessionID, tabID, url: localFile, fromStartPage: Boolean(startTab),
+      }, t) : undefined;
       if (localFile && !localTab) return;
       if (tabID && url && !localFile && bridge) {
         const snapshot = await bridge.loadURL({ sessionID: targetSessionID, tabID, url });
@@ -51,8 +56,9 @@ export function useOpenBrowserTab(token: string) {
           tabs: upsertBrowserTab(current?.tabs || [], tab),
           processMode: tab.mode || current?.processMode || (electronBrowserBridge() ? "webview" : "headless"),
         }));
-        if (startTab === "library") replaceWorkspaceStartTab(targetSessionID, startTab, browserWorkspaceTabKey(tab.id));
-        else openWorkspaceTab(targetSessionID, browserWorkspaceTabKey(tab.id));
+        const key = browserWorkspaceTabKey(tab.id);
+        if (previousTabs) replaceWorkspaceStartTab(targetSessionID, "library", key, previousTabs.includes(key));
+        else openWorkspaceTab(targetSessionID, key);
       };
       reveal();
       if (nativeTab) {

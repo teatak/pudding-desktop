@@ -744,6 +744,25 @@ async function verifyEmptyWorkspace(projectID) {
   await click('button[aria-label="打开工作区"]');
   const start = '[data-workspace-start-tab][data-selected=true]';
   const search = '[data-workspace-library][aria-hidden=false] [data-overview-search]';
+  const browserTabs = async () => (await api(`/sessions/${emptySession.id}/browser/tabs`)).tabs.map(({ id, url }) => ({ id, url }));
+  const submitStart = async value => {
+    if (value !== undefined) await input(search, value);
+    await js(`document.querySelector('${search}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  };
+  const [back, forward] = await js(`import('/src/i18n/index.ts').then(({translate}) =>
+    ['browser.back', 'browser.forward'].map(key => 'aside:has([data-workspace-add]) button[aria-label="' + translate(key) + '"]'))`);
+  const expectHistory = async (tabID, destination) => {
+    const blank = destination === 'about:blank';
+    await waitFor(() => js(`(async () => {
+      const tabs = (await window.puddingElectronBrowser.listTabs({sessionID: ${JSON.stringify(emptySession.id)}})).tabs;
+      const tab = tabs.find(tab => tab.tabID === ${JSON.stringify(tabID)});
+      return tab?.url === ${JSON.stringify(destination)} && !tab.loading && !tab.loadError
+        && !!document.querySelector('[data-workspace-tab-key="browser:${tabID}"][data-selected=true]')
+        && !!document.querySelector('${search}') === ${blank}
+        && document.querySelector('${blank ? forward : back}')?.disabled === false;
+    })()`), 'history reaches ' + destination + ' in ' + tabID);
+    assert.equal(await js(`document.querySelector('${blank ? back : forward}').disabled`), true, 'no history beyond this entry');
+  };
   const newTab = () => waitFor(() => js(`!!document.querySelector('${start}') && !!document.querySelector('${search}') && !document.querySelector('.pudding-workspace-stage[data-transition=opening]')`), 'new tab and project entry');
   await newTab();
   await click(start + ' .pudding-workspace-tab-close');
@@ -771,13 +790,21 @@ async function verifyEmptyWorkspace(projectID) {
   assert.equal(await js(`document.querySelectorAll('[data-workspace-tab-key]').length`), 1, 'plus reuses an existing new tab');
   assert.ok(await js(`document.activeElement === document.querySelector('${search}')`), 'plus focuses the address field');
   assert.equal((await api(`/sessions/${emptySession.id}/browser/tabs`)).tabs.length, 0, "no idle guest is needed on a fresh start page");
+  assert.ok(await js(`document.querySelector('${back}').disabled && document.querySelector('${forward}').disabled`), 'a fresh start page has no history');
   const url = process.env.PUDDING_DEV_URL + '/__workspace_smoke?start=1';
   await input(search, url);
   await js(`document.querySelector('${search}').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,isComposing:true}))`);
   assert.ok(await js(`!!document.querySelector('${start}')`), 'IME confirmation leaves the start page in place');
-  await js(`document.querySelector('${search}').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
-  await waitFor(async () => (await api(`/sessions/${emptySession.id}/browser/tabs`)).tabs.some(tab => tab.url === url), 'deliberate Return loads the requested address');
+  await submitStart();
+  await waitFor(async () => (await browserTabs()).some(tab => tab.url === url), 'deliberate Return loads the requested address');
   await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key^="browser:"][data-selected=true]') && document.querySelectorAll('[data-workspace-tab-key]').length === 1`), 'the website replaces the start tab');
+  const firstID = (await browserTabs()).find(tab => tab.url === url).id;
+  await expectHistory(firstID, url);
+  await click(back);
+  await expectHistory(firstID, 'about:blank');
+  await click(forward);
+  await expectHistory(firstID, url);
+  check('the first website can go back to the start page and forward in the same tab');
   await click('[data-workspace-add]');
   await newTab();
   await click('[data-workspace-add]');
@@ -791,11 +818,54 @@ async function verifyEmptyWorkspace(projectID) {
   await selectSurface('项目');
   await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key="project"][data-selected=true]')`), "the new tab opens the project");
   await selectSurface('总览');
+  const tabKeys = () => js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]'), el => el.dataset.workspaceTabKey)`);
+  const beforeReuse = await tabKeys();
+  const beforeBrowsers = await browserTabs();
+  assert.deepEqual(beforeBrowsers.map(tab => tab.url).sort(), ['about:blank', url].sort(), 'one website and one blank page are open');
   await click('[data-workspace-project-open]');
-  await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key="project"][data-selected=true]') && !document.querySelector('[data-workspace-start-tab]')`), 'returning to the project consumes the new tab');
+  await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key="project"][data-selected=true]')`), 'returning to the project selects its tab');
   assert.equal(await js(`document.querySelectorAll('[data-workspace-tab-key="project"]').length`), 1, "existing project is reused");
-  assert.deepEqual((await api(`/sessions/${emptySession.id}/browser/tabs`)).tabs.map(tab => tab.url), [url], "only the original website remains open");
+  assert.deepEqual(await tabKeys(), beforeReuse, 'the new tab keeps its position');
+  assert.deepEqual(await browserTabs(), beforeBrowsers, "the original website and blank browser are unchanged");
   check("closing the last tab collapses the workspace; the new tab navigates in place and reuses the project");
+
+  await waitFor(async () => (await api(`/sessions/${emptySession.id}/browser/history`)).history.some(entry => entry.url === url), 'website visit recorded');
+  await api(`/sessions/${emptySession.id}/library/favorites`, 'POST', { kind: 'web', url });
+  await js("import('/src/main.tsx').then(({router}) => router.options.context.queryClient.invalidateQueries({queryKey:['library']}))");
+  await selectSurface('总览');
+  await input(search, url);
+  for (const source of ['[data-library-favorites]', '[data-library-browser]', 'Enter']) {
+    if (source === 'Enter') {
+      await submitStart();
+    } else {
+      await click(`[data-workspace-overview][aria-busy=false] ${source} [data-library-open]`);
+    }
+    await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key="browser:${firstID}"][data-selected=true]')`), `${source} selects the original website`);
+    assert.deepEqual(await tabKeys(), beforeReuse, `${source} preserves the new tab and tab order`);
+    await selectSurface('总览');
+    assert.equal(await js(`document.querySelector('${search}').value`), url);
+  }
+  assert.deepEqual(await browserTabs(), beforeBrowsers, 'all website entry points preserve the native blank tab');
+  check('a web favorite, history result and address submission all return to the original website');
+
+  const otherID = beforeBrowsers.find(tab => tab.url === 'about:blank').id;
+  const otherURL = url + '&second=1';
+  await submitStart(otherURL);
+  await expectHistory(otherID, otherURL);
+  await click(back);
+  await expectHistory(otherID, 'about:blank');
+  await submitStart(url);
+  await expectHistory(firstID, url);
+  await click(`[data-workspace-tab-key="browser:${otherID}"] button[aria-pressed]`);
+  await expectHistory(otherID, 'about:blank');
+  await click(forward);
+  await expectHistory(otherID, otherURL);
+  await click(back);
+  await expectHistory(otherID, 'about:blank');
+  await submitStart(url + '&third=1');
+  await expectHistory(otherID, url + '&third=1');
+  assert.deepEqual(await tabKeys(), beforeReuse);
+  check('selecting an existing website preserves forward history, loading a different website replaces it');
 }
 
 async function verifyProjectGitScroll() {

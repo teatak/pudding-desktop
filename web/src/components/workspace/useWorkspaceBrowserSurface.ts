@@ -169,11 +169,18 @@ export function useWorkspaceBrowserSurface({
     createBrowserTabMutation.mutate({ targetSessionID: sessionID });
   }, [createBrowserTabMutation.isPending, createBrowserTabMutation.mutate, sessionID]);
 
-  const openBrowserLink = useCallback((targetSessionID: string, url: string, tabID?: string) => {
-    if (targetSessionID && !createBrowserTabMutation.isPending) createBrowserTabMutation.mutate({
-      targetSessionID, url, startTab: tabID ? `browser:${tabID}` : "library",
+  const openBrowserLink = useCallback((url: string, tabID?: string) => {
+    if (!sessionID || createBrowserTabMutation.isPending) return;
+    const href = URL.parse(url)?.href ?? url;
+    const existing = visualBrowserTabs.find(tab => tab.url === href);
+    if (existing) {
+      setWorkspaceActiveTab(sessionID, browserWorkspaceTabKey(existing.id));
+      return;
+    }
+    createBrowserTabMutation.mutate({
+      targetSessionID: sessionID, url, startTab: tabID ? browserWorkspaceTabKey(tabID) : "library",
     });
-  }, [createBrowserTabMutation.isPending, createBrowserTabMutation.mutate]);
+  }, [createBrowserTabMutation.isPending, createBrowserTabMutation.mutate, sessionID, visualBrowserTabs]);
 
   useEffect(() => {
     if (!enabled || !sessionID || !browserReveal) return;
@@ -233,11 +240,12 @@ export function useWorkspaceBrowserSurface({
 
   const openTabFromStart: WorkspaceStartNavigation["openTab"] = (target, onSelected) => {
     const source = storedBrowserTabID ? browserWorkspaceTabKey(storedBrowserTabID) : "library";
+    const alreadyOpen = workspaceTabOrder.includes(target);
     const replaceStart = () => {
-      replaceWorkspaceStartTab(sessionID, source, target, workspaceTabOrder.includes(target));
+      replaceWorkspaceStartTab(sessionID, source, target, alreadyOpen);
       onSelected?.();
     };
-    if (storedActiveTab === "library") replaceStart();
+    if (alreadyOpen || storedActiveTab === "library") replaceStart();
     else if (storedBrowserTabID && !closeBrowserTabsMutation.isPending) {
       closeBrowserTabsMutation.mutate({ targetSessionID: sessionID, tabIDs: [storedBrowserTabID], replaceStart });
     }

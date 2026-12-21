@@ -152,11 +152,12 @@ export type ElectronBrowserCredentialImportResult = {
 };
 
 export type BrowserFileConfirmation = { id: string; filename: string };
+export type OpenLocalFileRequest = { sessionID: string; tabID?: string; url: string; fromStartPage?: boolean };
 
 export type ElectronBrowserBridge = {
   onFileConfirmation: (listener: (prompt: BrowserFileConfirmation | null) => void) => () => void;
   respondToFileConfirmation: (request: { id: string; approved: boolean }) => Promise<boolean>;
-  openLocalFile: (request: { sessionID: string; tabID?: string; url: string }) => Promise<
+  openLocalFile: (request: OpenLocalFileRequest) => Promise<
     { ok: true; tab: ElectronBrowserSnapshot } | { ok: false; cancelled?: boolean; reason?: string; tab?: ElectronBrowserSnapshot }
   >;
   ensure: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;

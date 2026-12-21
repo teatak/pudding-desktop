@@ -3229,6 +3229,10 @@ function snapshot(slot, options = {}) {
     }
   }
   const awaitingCommit = userNavigationPending && !sameNormalizedURL(url, slot.committedURL, slot.fileRoots);
+  // The start page and website swap toolbars as soon as the address changes.
+  // Chromium can still be reporting the previous page's history at that point.
+  const historyReady = !pending && !destroyed && (!userNavigationPending
+    || browserURLIsBlank(slot.historyEntries[slot.historyIndex]?.url) === browserURLIsBlank(url));
   const defaultTitle = browserURLIsBlank(url) ? "" : url;
   const title = destroyed ? "" : errorPage || slot.navigationError || awaitingCommit ? defaultTitle : slot.committedTitle || slot.displayTitle || defaultTitle;
   return {
@@ -3238,8 +3242,8 @@ function snapshot(slot, options = {}) {
     url,
     title,
     faviconURL: destroyed || (awaitingCommit && !sameNormalizedOrigin(url, slot.committedURL, slot.fileRoots)) ? "" : slot.faviconURL || "",
-    canGoBack: pending || destroyed ? false : slot.historyIndex > 0,
-    canGoForward: pending || destroyed ? false : slot.historyIndex + 1 < slot.historyEntries.length,
+    canGoBack: historyReady && slot.historyIndex > 0,
+    canGoForward: historyReady && slot.historyIndex + 1 < slot.historyEntries.length,
     profileID: "default",
     runtimeID: pending || destroyed ? "" : `webContents:${webContents.id}`,
     version: slot.version,

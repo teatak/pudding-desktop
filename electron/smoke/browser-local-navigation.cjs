@@ -7,7 +7,7 @@ const { webContents } = require('electron');
 
 module.exports = async ({ api, js, waitFor, click, input, check, screenshot, home, projectRoot, sessionID, browserFileWarnings, answerBrowserFileConfirmation }) => {
   const q = JSON.stringify;
-  const inside = path.join(projectRoot, 'preview.html');
+  const inside = path.join(projectRoot, 'preview+test.html');
   const special = path.join(projectRoot, '中文 #?% 页面.html');
   const outside = path.join(home, 'outside-preview.html');
   for (const [file, text] of [[inside, 'PROJECT_HTML'], [special, 'SPECIAL_FILENAME'], [outside, 'OUTSIDE_HTML']]) {
@@ -105,6 +105,26 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, hom
   assert.equal(browserFileWarnings.length, 0);
   check('raw project HTML path renders without approval despite an earlier missing project root');
   const runtime = guest(pathToFileURL(inside).href).id;
+
+  // The start page encodes "+" as %2B. Only native path resolution matches
+  // that address to the live tab's canonical file URL.
+  const tabKeys = () => js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]'), el => el.dataset.workspaceTabKey)`);
+  const beforeReuse = await tabKeys();
+  await click('[data-workspace-add]');
+  await waitFor(isStartPage, 'second start page selected');
+  assert.ok(await js(`!!document.querySelector('[data-workspace-tab-key="browser:${other.id}"][data-selected=true]')`));
+  await submit(inside);
+  await expectPage(pathToFileURL(inside).href, 'PROJECT_HTML');
+  assert.deepEqual(await tabKeys(), beforeReuse, 'resolving an open local file keeps the blank tab and its position');
+  assert.equal(guest(pathToFileURL(inside).href).id, runtime);
+  check('the start page selects the open local file after native URL resolution');
+
+  await click(back);
+  await waitFor(isStartPage, 'back to the first tab’s own start page');
+  assert.equal(await js(`document.querySelector(${q(address)}).value`), '', 'the first tab does not inherit the second start page’s search');
+  await input(address, 'first tab search');
+  await click(forward);
+  await expectPage(pathToFileURL(inside).href, 'PROJECT_HTML');
 
   await submit(special);
   await expectPage(pathToFileURL(special).href, 'SPECIAL_FILENAME');
@@ -208,6 +228,8 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, hom
     workspace.openWorkspaceTab(${q(sessionID)}, workspace.browserWorkspaceTabKey(${q(other.id)}));
   })()`);
   await waitFor(() => js(`document.querySelector('[data-workspace-tab-key=${q(`browser:${other.id}`)}]')?.dataset.selected === 'true'`), 'other blank tab selected');
+  assert.equal(await js(`document.querySelector(${q(address)}).value`), inside, 'returning to the start page retains the submitted path');
+  await input(address, '');
   const recentSelector = `Array.from(document.querySelectorAll('[data-workspace-library][aria-hidden="false"] [role="group"] button')).find(button => button.textContent.trim() === 'OUTSIDE_HTML' && button.getBoundingClientRect().width > 0)`;
   await waitFor(() => js(`Boolean(${recentSelector})`), 'recent local file visible');
   await js(`${recentSelector}.click()`);

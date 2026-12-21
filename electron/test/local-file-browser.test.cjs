@@ -150,6 +150,14 @@ test("old chat links open only the moved file, keep URL parameters and still req
   assert.equal(f.state.grants[0].url, f.request(moved).url);
   assert.deepEqual(f.state.grants[0].fileRoot, { file: moved });
 
+  const blank = { sessionID: "session-1", tabID: "blank", url: "about:blank" };
+  f.state.tabs.push(blank);
+  const reopened = await f.open(f.owner, { ...f.request(previous), tabID: blank.tabID, fromStartPage: true });
+  assert.equal(reopened.tab.tabID, f.state.tabs[0].tabID, "the old link selects the tab for the moved file");
+  assert.deepEqual(f.state.tabs[1], blank);
+  assert.deepEqual(f.state.confirmations, [moved], "switching tabs requires no new file grant");
+  assert.equal(f.state.grants.length, 1);
+
   const note = path.join(old, "note.txt");
   fs.writeFileSync(path.join(folder, "note.txt"), "saved note");
   const clicked = { path: note, resolvedPath: note };

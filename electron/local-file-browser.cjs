@@ -10,10 +10,11 @@ function createLocalFileBrowserOpener({ host, requestAPI, confirm }) {
     const sessionID = String(request?.sessionID || "").trim();
     const raw = request?.url;
     const tabID = typeof request?.tabID === "string" ? request.tabID.trim() : "";
+    const fromStartPage = request?.fromStartPage === true;
     if (!sessionID || typeof raw !== "string" || (request?.tabID !== undefined && !tabID)) return { ok: false, reason: "invalid" };
-    const key = JSON.stringify([sessionID, tabID, raw]);
+    const key = JSON.stringify([sessionID, tabID, raw, fromStartPage]);
     if (pending.has(key)) return pending.get(key);
-    const work = open(owner, sessionID, tabID, raw).catch(async error => {
+    const work = open(owner, sessionID, tabID, raw, fromStartPage).catch(async error => {
       const reason = error.code === "ENOENT" ? "not_found" : ["EACCES", "EPERM"].includes(error.code) ? "denied" : "failed";
       if (reason === "not_found" && tabID) {
         const tab = await host.showNavigationError({ sessionID, tabID, url: raw }, {
@@ -64,13 +65,13 @@ function createLocalFileBrowserOpener({ host, requestAPI, confirm }) {
     return { url: canonical.href, path: target, projectRoot };
   }
 
-  async function open(owner, sessionID, tabID, raw) {
+  async function open(owner, sessionID, tabID, raw, fromStartPage) {
     const target = await resolve(sessionID, raw);
     const tabs = host.listTabs({ sessionID }).tabs;
-    // Address-bar navigation belongs to this tab, even if another tab already
-    // shows the file. Markdown clicks (no tabID) still reuse matching tabs.
+    // Only the host knows the final URL for moved files and symlinks.
+    // A regular address-bar navigation stays in the requested tab.
     if (tabID && !tabs.some(tab => tab.tabID === tabID)) return { ok: false, reason: "tab_not_found" };
-    const existing = tabs.find(tab => tab.url === target.url && !tab.loadError && (!tabID || tab.tabID === tabID));
+    const existing = tabs.find(tab => tab.url === target.url && !tab.loadError && (fromStartPage || !tabID || tab.tabID === tabID));
     if (existing) return { ok: true, tab: existing };
     const reuseGrant = Boolean(tabID && host.allowsFileURL({ sessionID, tabID, url: target.url }));
     if (!target.projectRoot && !reuseGrant && !(await confirm(owner, target.path))) return { ok: false, cancelled: true };

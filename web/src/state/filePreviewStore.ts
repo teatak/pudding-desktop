@@ -135,10 +135,13 @@ export function openTurnFileChanges(sessionID: string, turnID: string, changes: 
   if (!diffableChanges.length) {
     return;
   }
-  const selectedChange = diffableChanges.find((change) => change.id === selectedChangeID) || diffableChanges[0];
+  const path = `turn-diff://${turnID}`;
+  const previous = useFilePreviewStore.getState().previews[sessionID]?.find(entry => entry.path === path);
+  const preferredID = selectedChangeID ?? (previous?.source === "turn-diff" ? previous.selectedFileChangeID : undefined);
+  const selectedChange = diffableChanges.find((change) => change.id === preferredID) || diffableChanges[0];
   openFilePreview({
     fileChanges: diffableChanges,
-    path: `turn-diff://${turnID}`,
+    path,
     selectedFileChangeID: selectedChange.id,
     sessionID,
     source: "turn-diff",

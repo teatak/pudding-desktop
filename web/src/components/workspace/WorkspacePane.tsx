@@ -256,11 +256,14 @@ export const WorkspacePane = memo(function WorkspacePane({
     });
   }, [presented, childWorkspaceOpen, capabilities.embeddedBrowser, reopenBrowserTab]);
   const browserSurfaceTabs = browserTabsReady ? browserTabs : [];
-  const blankTab = browserSurfaceTabs.find(isBrowserStartTab);
   const activeBlank = activeBrowserTab && activeTab === browserWorkspaceTabKey(activeBrowserTab.id)
     && isBrowserStartTab(activeBrowserTab) ? activeBrowserTab : undefined;
+  const blankTabs = browserTabsReady ? browserTabs.filter(isBrowserStartTab) : activeBlank ? [activeBlank] : [];
+  const blankTab = blankTabs[0];
   const startActive = presented && (activeApp === "library" || Boolean(activeBlank));
   const hasStartTab = workspaceUI.tabOrder.includes("library");
+  // Back can return a browser tab to its own start page while another one still has a search draft.
+  const startPages = hasStartTab ? [undefined, ...blankTabs] : blankTabs;
   // An already-open native blank page can serve as the initial start tab.
   useLayoutEffect(() => {
     if (hasStartTab && blankTab && browserTabsResolved) replaceWorkspaceStartTab(actorSessionID, "library", browserWorkspaceTabKey(blankTab.id));
@@ -585,10 +588,10 @@ export const WorkspacePane = memo(function WorkspacePane({
         ))}
         {activeChildID && childrenQuery.isLoading ? <div className="flex h-full items-center justify-center"><Spinner className="size-5" /></div> : null}
         {activeChildID && childrenQuery.isError ? <div role="alert" className="p-4 text-sm">{t("collaboration.loadFailed")}<Button variant="ghost" onClick={() => void childrenQuery.refetch()}>{t("common.refresh")}</Button></div> : null}
-        {(hasStartTab || blankTab || activeBlank) && <WorkspaceLibrary key={actorSessionID} searchRef={librarySearchRef}
+        {startPages.map(tab => <WorkspaceLibrary key={`${actorSessionID}:${tab ? browserWorkspaceTabKey(tab.id) : "library"}`} searchRef={librarySearchRef}
           projectName={projectName} onOpenTab={openTabFromStart}
-          browserTab={activeBlank} navigating={creatingBrowserTab || openSavedMutation.isPending || closingBrowserTabIDs.length > 0}
-          active={startActive} sessionID={actorSessionID} token={token} entries={libraryQuery.data?.entries || []}
+          browserTab={tab} navigating={creatingBrowserTab || openSavedMutation.isPending || closingBrowserTabIDs.length > 0}
+          active={startActive && tab?.id === activeBlank?.id} sessionID={actorSessionID} token={token} entries={libraryQuery.data?.entries || []}
           childSessions={children} childrenQuery={childrenQuery}
           sessionTitle={assistantConversation ? assistant.data?.assistant?.name || t("assistant.defaultName") : sessionQuery.data?.title}
           openedItemIDs={openedItemIDs}
@@ -597,9 +600,13 @@ export const WorkspacePane = memo(function WorkspacePane({
           scheduledTasks={scheduledTasks} scheduledTasksQuery={scheduledTasksQuery}
           browserTabsQuery={browserTabsQuery}
           savedQuery={libraryQuery}
-          onOpenSaved={(entry) => openSavedMutation.mutate({ entry, targetSessionID: actorSessionID, openTab: openTabFromStart })}
-          onOpenBrowserURL={(url) => capabilities.embeddedBrowser ? openBrowserLink(actorSessionID, url, activeBlank?.id) : void openExternalURL(url)}
-        />}
+          onOpenSaved={(entry) => {
+            const existing = openMounts.find(mount => mount.itemID === entry.id);
+            if (existing) setWorkspaceActiveTab(actorSessionID, studioWorkspaceTabKey(existing.id));
+            else openSavedMutation.mutate({ entry, targetSessionID: actorSessionID, openTab: openTabFromStart });
+          }}
+          onOpenBrowserURL={(url) => capabilities.embeddedBrowser ? openBrowserLink(url, tab?.id) : void openExternalURL(url)}
+        />)}
         {activeApp === "browser" && !browserSurfaceTabs.length && !browserSurfacePending && browserSurfaceError ? (
           <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
             <p>{t("browser.loadFailed")}</p>

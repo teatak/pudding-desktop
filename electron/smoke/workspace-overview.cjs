@@ -79,8 +79,11 @@ module.exports = async function verifyWorkspaceOverview({
     await waitFor(() => js(`document.querySelectorAll('[data-overview-collaboration] [data-child-session-id]').length===${childIDs.length}`), 'completed children expand');
     await screenshot('workspace-overview-expanded');
   }
-  await click(`[data-overview-collaboration] [data-child-session-id="${childIDs[0]}"]`);
-  await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key="child:${childIDs[0]}"][data-selected="true"]'))`), 'collaboration opens existing child workspace tab');
+  const openChild = async () => {
+    await click(`[data-overview-collaboration] [data-child-session-id="${childIDs[0]}"]`);
+    await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key="child:${childIDs[0]}"][data-selected="true"]'))`), 'collaboration selects the requested child workspace tab');
+  };
+  await openChild();
   assert.equal(await js(`document.querySelectorAll('${startTab}').length`), 0, 'the child replaces the start page');
   assert.equal((await route()).session, sessionID, 'opening child detail retains parent route');
   await goOverview();
@@ -88,6 +91,10 @@ module.exports = async function verifyWorkspaceOverview({
   const browserCount = async () => (await api(`/sessions/${sessionID}/browser/tabs`)).tabs.length;
   const tabKeys = () => js(`Array.from(document.querySelectorAll('${contentTab}'), el=>el.dataset.workspaceTabKey)`);
   const original = await tabKeys();
+  if (childIDs.length > 3) await click('[data-overview-collaboration] button[aria-expanded="false"]');
+  await openChild();
+  assert.deepEqual(await tabKeys(), original, 'returning to a child retains the start tab and the original order');
+  await goOverview();
   const startKey = await js(`document.querySelector('${startTab}').dataset.workspaceTabKey`);
   const initialCount = await browserCount();
   const project = '[data-workspace-tab-key="project"]';
@@ -101,10 +108,12 @@ module.exports = async function verifyWorkspaceOverview({
   await click('[data-workspace-add]');
   assert.equal(await js(`document.querySelectorAll('${startTab}').length`), 1);
   assert.equal(await browserCount(), countBeforeReuse, 'reusing the start page creates no browser tab');
+  const beforeProjectSwitch = await tabKeys();
   await click('[data-workspace-project-open]');
-  await waitFor(() => js(`!!document.querySelector('${project}[data-selected=true]') && !document.querySelector('${startTab}')`), 'the existing project replaces the blank tab');
+  await waitFor(() => js(`!!document.querySelector('${project}[data-selected=true]')`), 'the existing project becomes active');
   assert.equal(await js(`document.querySelectorAll('${project}').length`), 1, 'project is reused');
-  assert.deepEqual(await tabKeys(), original.map(key => key === startKey ? 'project' : key), 'returning to the project leaves the tab order intact');
+  assert.deepEqual(await tabKeys(), beforeProjectSwitch, 'returning to the project keeps the start tab in place');
+  assert.equal(await browserCount(), countBeforeReuse, 'switching to the project retains the native blank tab');
   await click(project + ' .pudding-workspace-tab-close');
   await waitFor(() => js(`!document.querySelector('${project}')`), 'project closes');
   await goOverview();
@@ -115,6 +124,13 @@ module.exports = async function verifyWorkspaceOverview({
   assert.equal(await js(`document.querySelectorAll('${startTab}').length`), 0, 'the scheduled task replaces the start page');
   assert.equal((await route()).view, null, 'task details do not enter the global task route');
   assert.ok(await js(`Boolean(document.querySelector(${JSON.stringify(chat+' textarea')}))`), 'main composer remains mounted beside task detail');
+  await goOverview();
+  const beforeTaskSwitch = await tabKeys();
+  await input(search, task.name);
+  await waitFor(() => js(`!!document.querySelector('${overview}[aria-busy=false] ${taskRow}')`), 'the open task is a search result');
+  await js(`document.querySelector('${search}').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}))`);
+  await waitFor(() => js(`!!document.querySelector('${taskTab}[data-selected=true]')`), 'Enter selects the existing task');
+  assert.deepEqual(await tabKeys(), beforeTaskSwitch, 'keyboard navigation retains the start tab and the original task tab');
   await clickText('编辑任务',detail+' button');
   await input('#task-name','每日城市天气对比 · 已编辑');
   await clickText('保存任务','[role="dialog"] button');
@@ -130,6 +146,9 @@ module.exports = async function verifyWorkspaceOverview({
   await waitFor(() => js(`!document.querySelector(${JSON.stringify(taskTab)})`), 'task tab closes');
   assert.equal((await taskState()).enabled, true, 'closing a detail does not pause its schedule');
   await goOverview();
+  assert.equal(await js(`document.querySelector('${search}').value`), task.name, 'the search survives switching to an open tab');
+  await input(search, '');
+  await waitFor(() => js(`!!document.querySelector('${overview}[aria-busy=false] [data-overview-collaboration]')`), 'unfiltered overview restored');
   await click(overview+' '+taskRow);
   await waitFor(() => js(`document.querySelector(${JSON.stringify(detail+' h2')})?.textContent.includes('已编辑')`), 'task reopens with authoritative updated name');
   check('workspace task details reuse edit, pause and resume; closing only closes the view');

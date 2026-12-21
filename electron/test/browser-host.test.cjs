@@ -2591,6 +2591,40 @@ test("refreshes back and forward availability after page-driven navigation", asy
   host.closeAll();
 });
 
+test("the new tab and its first website do not expose each other's history actions during navigation", async t => {
+  let required;
+  const host = new BrowserHost(undefined, undefined, undefined, request => { required = request; });
+  t.after(() => host.closeAll());
+  const request = { sessionID: "start-history", tabID: "first" };
+  host.createTab(request);
+  await new Promise(resolve => setImmediate(resolve));
+  const contents = new FakeWebContents(57);
+  const entries = [{ id: 1, url: "about:blank" }, { id: 2, url: "https://example.com/" }];
+  const history = contents.debugger.history = { currentIndex: 0, entries };
+  contents.navigationHistory = {
+    getActiveIndex: () => history.currentIndex,
+    canGoToOffset: offset => Boolean(entries[history.currentIndex + offset]),
+    getEntryAtIndex: index => entries[index],
+    goToOffset: () => {}, // The native request returns before Chromium commits the new document.
+  };
+  await host.registerWebContents(required, contents);
+  assert.equal(host.getTab(request).canGoForward, true);
+  for (const [action, index] of [["forward", 1], ["back", 0]]) {
+    const pending = await host.navigateUserTab(request, action);
+    assert.equal(pending.url, entries[index].url);
+    assert.equal(pending.canGoBack, false);
+    assert.equal(pending.canGoForward, false);
+    history.currentIndex = index;
+    contents.url = entries[index].url;
+    contents.debugger.emit("message", {}, "Page.frameNavigated", { frame: { id: "main", url: contents.url } });
+    await new Promise(resolve => setImmediate(resolve));
+    const committed = host.getTab(request);
+    assert.equal(committed.canGoBack, index === 1);
+    assert.equal(committed.canGoForward, index === 0);
+    contents.emit("did-finish-load");
+  }
+});
+
 test("history navigation uses the target entry instead of frame URL events", async () => {
   let required;
   const updates = [];

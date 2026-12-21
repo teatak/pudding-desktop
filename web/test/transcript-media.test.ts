@@ -1842,6 +1842,42 @@ test("activity card uses cached turns, leaves plans in the transcript and opens 
   assert.deepEqual(review.fileChanges, [change]);
 });
 
+test("reopening a review from the start page keeps its tab and selected file", async context => {
+  const { ConversationOutputRow } = await server.ssrLoadModule("/src/components/ConversationOutputRow.tsx");
+  const { WorkspaceStartContext } = await server.ssrLoadModule("/src/hooks/useSessionWorkspacePresentation.ts");
+  const { useWorkspaceBrowserSurface } = await server.ssrLoadModule("/src/components/workspace/useWorkspaceBrowserSurface.ts");
+  const { openTurnFileChanges } = await server.ssrLoadModule("/src/state/filePreviewStore.ts");
+  const { host, root } = createImagePreviewRoot(context);
+  const client = new QueryClient();
+  const sessionID = "start-review", turnID = "edit";
+  const changes = ["first.ts", "second.ts"].map(path => ({ id: path, path, additions: 1, deletions: 0 }));
+  context.after(() => {
+    clearFilePreviews();
+    discardWorkspaceSession(sessionID);
+    client.clear();
+  });
+  setWorkspaceActiveTab(sessionID, "project");
+  openTurnFileChanges(sessionID, turnID, changes, "second.ts");
+  setWorkspaceActiveTab(sessionID, "library");
+  let reviews: { id: string; selectedFileChangeID: string }[] = [];
+  function View() {
+    const { openTabFromStart } = useWorkspaceBrowserSurface({ sessionID, token: "", enabled: false });
+    reviews = useFilePreviews(sessionID);
+    return createElement(WorkspaceStartContext.Provider, { value: { openTab: openTabFromStart } },
+      createElement(ConversationOutputRow, { sessionID, item: { kind: "changes", turnID, changes } }));
+  }
+  await act(async () => root.render(createElement(TestProviders, { client }, createElement(View))));
+  const original = reviews[0];
+  assert.equal(original.selectedFileChangeID, "second.ts");
+  const label = translate("transcript.turnFilesReview", "en") + " · " + translate("transcript.turnFilesSummary", "en").replace("{count}", "2");
+  await act(async () => buttonWithLabel(host, label).click());
+  assert.equal(getWorkspaceSessionUI(sessionID).activeTab, "project");
+  assert.deepEqual(getWorkspaceSessionUI(sessionID).tabOrder, ["project", "library"]);
+  assert.deepEqual(reviews.map(review => [review.id, review.selectedFileChangeID]), [[original.id, "second.ts"]]);
+  await act(async () => openTurnFileChanges(sessionID, turnID, changes, "first.ts"));
+  assert.equal(reviews[0].selectedFileChangeID, "first.ts", "explicit file requests still take priority");
+});
+
 test("live plan survives a burst of tool updates and still reflects revised steps and progress", async () => {
   const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
   const sessionID = "plan-burst", turnID = "plan-burst-turn";

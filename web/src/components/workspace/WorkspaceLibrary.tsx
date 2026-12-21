@@ -251,7 +251,7 @@ export function WorkspaceLibrary({
         )}
       </span>
       <Input
-        ref={searchRef}
+        ref={active ? searchRef : null}
         aria-keyshortcuts={primaryShortcut("K").aria}
         data-overview-search
         aria-label={searchLabel}

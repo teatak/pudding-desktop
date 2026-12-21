@@ -130,11 +130,11 @@ export function replaceWorkspaceStartTab(
 ) {
   updateWorkspaceSessionUI(sessionID, (current) => {
     if (!current.tabOrder.includes(source)) return current;
-    // Existing content keeps its position. A new browser or Studio item may
-    // have been announced by the host while the open request was in flight.
+    // Only a new destination consumes the start tab. The host can announce
+    // a newly created tab before the open request finishes.
     const reuse = alreadyOpen ?? (!target.startsWith("browser:") && current.tabOrder.includes(target));
     const tabOrder = reuse && current.tabOrder.includes(target)
-      ? current.tabOrder.filter(key => key !== source)
+      ? current.tabOrder
       : current.tabOrder.filter(key => key !== target).map(key => key === source ? target : key);
     const closedStudioTabs = { ...current.closedStudioTabs };
     delete closedStudioTabs[target];

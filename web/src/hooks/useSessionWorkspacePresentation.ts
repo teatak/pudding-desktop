@@ -4,8 +4,8 @@ import { createContext, useContext } from "react";
 import { useStudioSessionID } from "@/state/studioConversationStore";
 import { openWorkspaceTab, useWorkspaceOpen, type WorkspaceStartTarget } from "@/state/workspaceStore";
 
-// The same rows also appear in the conversation. Only the new tab supplies
-// a destination that should be replaced by the selected resource.
+// The same rows also appear in the conversation. Only the start page
+// gives up its own tab when opening a new destination.
 export type WorkspaceStartNavigation = {
   openTab: (target: WorkspaceStartTarget, onSelected?: () => void) => void;
   openURL: (url: string) => void;

@@ -185,6 +185,11 @@ test("manual collapse preserves tabs, navigation replaces the start page in plac
   workspace.replaceWorkspaceStartTab(id, "library", "browser:page");
   assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, ["child:agent", "browser:page", "project"]);
   assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "browser:page");
+  workspace.openWorkspaceView(id, "library");
+  workspace.replaceWorkspaceStartTab(id, "library", "browser:page", true);
+  assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "browser:page");
+  assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, ["child:agent", "browser:page", "project", "library"]);
+  workspace.closeWorkspaceTab(id, "library");
   workspace.closeWorkspaceTab(id, "browser:page");
   assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, "project");
   workspace.openWorkspaceView(id, "library");
@@ -210,13 +215,13 @@ test("opening the project replaces the start page or returns to the existing pro
   workspace.openWorkspaceTab(id, "browser:blank");
   workspace.replaceWorkspaceStartTab(id, "browser:blank", "project");
   const state = workspace.getWorkspaceSessionUI(id);
-  assert.deepEqual(state.tabOrder, ["project", "child:agent"]);
+  assert.deepEqual(state.tabOrder, ["project", "child:agent", "browser:blank"]);
   assert.equal(state.activeTab, "project");
   assert.equal(state.project.activeTab, "file:draft");
   assert.equal(state.presentation, "focused");
 });
 
-test("a resource takes the start page position and reopens a previously closed Studio view", () => {
+test("only a new or closed resource takes the start page position", () => {
   for (const target of ["child:one", "task:daily", "studio:doc", "project"] as const) {
     const id = "replace-middle-" + target;
     workspace.openWorkspaceTab(id, "browser:left");
@@ -230,10 +235,14 @@ test("a resource takes the start page position and reopens a previously closed S
     assert.equal(state.activeTab, target);
     assert.deepEqual(state.tabOrder, ["browser:left", target, "browser:right"]);
     assert.equal(state.closedStudioTabs[target], undefined);
-    workspace.openWorkspaceTab(id, "browser:blank");
-    workspace.replaceWorkspaceStartTab(id, "browser:blank", target);
-    assert.equal(workspace.getWorkspaceSessionUI(id).activeTab, target);
-    assert.deepEqual(workspace.getWorkspaceSessionUI(id).tabOrder, state.tabOrder);
+    for (const source of ["library", "browser:blank"] as const) {
+      workspace.openWorkspaceTab(id, source);
+      workspace.setWorkspaceTabOrder(id, ["browser:left", source, target, "browser:right"]);
+      const before = workspace.getWorkspaceSessionUI(id);
+      workspace.replaceWorkspaceStartTab(id, source, target);
+      assert.deepEqual(workspace.getWorkspaceSessionUI(id), { ...before, activeTab: target });
+      workspace.closeWorkspaceTab(id, source);
+    }
   }
 });
 

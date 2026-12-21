@@ -11,6 +11,11 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   const address = startPage + ' [data-overview-search], .pudding-browser-workspace-surface[aria-hidden="false"] input[aria-label="搜索或输入网址"]';
   const shortcut = startPage + ' [aria-label="最近访问"] button';
   const selectedTab = '[data-workspace-tab-key^="browser:"][data-selected="true"] .pudding-workspace-tab-select';
+  const tabKey = () => js(`document.querySelector(${q(selectedTab)})?.closest('[data-workspace-tab-key]')?.dataset.workspaceTabKey`);
+  const activeGuest = async () => {
+    const id = await js(`document.querySelector(${q(visible + ' webview')})?.getWebContentsId()`);
+    return id && webContents.fromId(id);
+  };
   const tabSpinner = selectedTab + ' [data-slot="spinner"]';
   const tabIsLoading = () => js(`Boolean(document.querySelector(${q(tabSpinner)}))`);
   const tabIcon = () => js(`(() => {
@@ -153,11 +158,26 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     await api(`${route}/${previous.id}/release`, 'POST');
     await click(chatLink);
     await waitFor(async () => (await api(`/sessions/${sessionID}/browser/history`)).history.some(entry => entry.url === url), 'shortcut visit recorded again');
+    const pageTab = await tabKey();
+    const page = await activeGuest();
+    assert.equal(page.getURL(), url);
+    await page.executeJavaScript('document.querySelector("input").value = "unsaved"');
     await click('[data-workspace-add]');
     await waitFor(() => js(`Array.from(document.querySelectorAll(${q(shortcut)})).some(button => button.textContent.includes('Workspace fixture'))`), 'recent site shortcut available');
-    const tabKey = () => js(`document.querySelector(${q(selectedTab)})?.closest('[data-workspace-tab-key]')?.dataset.workspaceTabKey`);
     const shortcutTab = await tabKey();
     const openShortcut = () => clickText('Workspace fixture', shortcut);
+    const tabKeys = () => js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]'), el => el.dataset.workspaceTabKey)`);
+    const beforeReuse = await tabKeys();
+    await openShortcut();
+    await waitFor(async () => await tabKey() === pageTab && (await activeGuest())?.id === page.id, 'shortcut selects the original webpage');
+    assert.deepEqual(await tabKeys(), beforeReuse, 'switching to an open webpage preserves the start tab and tab order');
+    assert.equal(await page.executeJavaScript('document.querySelector("input").value'), 'unsaved', 'the existing page was not reloaded');
+    await click(`[data-workspace-tab-key="${pageTab}"] .pudding-workspace-tab-close`);
+    await waitFor(async () => !(await tabKeys()).includes(pageTab), 'destination closed before testing a fresh navigation');
+    await click('[data-workspace-add]');
+    await waitFor(async () => await tabKey() === shortcutTab && await js(`!!document.querySelector(${q(shortcut + ':not(:disabled)')})`), 'same start tab is ready again');
+    check('a recent-site shortcut switches to its open page without closing the start tab or reloading the page');
+
     holdNavigation();
     await openShortcut();
     await expectLoading();
@@ -183,10 +203,6 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     const submitAddress = async destination => {
       await input(address, destination);
       await click('button[aria-label="打开 URL"]');
-    };
-    const activeGuest = async () => {
-      const id = await js(`document.querySelector(${q(visible + ' webview')})?.getWebContentsId()`);
-      return id && webContents.fromId(id);
     };
     const waitForPage = destination => waitFor(async () => {
       const guest = await activeGuest();
