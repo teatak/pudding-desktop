@@ -144,6 +144,14 @@ export function uniqueBrowserHistoryBySite(entries: BrowserHistoryEntry[], limit
   return unique;
 }
 
+// 快捷访问每个站点只推荐一页，收藏则需要每个完整网址自己的访问记录。
+export function browserShortcutHistory(entries: BrowserHistoryEntry[]) {
+  return {
+    sites: uniqueBrowserHistoryBySite(entries),
+    byURL: new Map(entries.map(entry => [entry.url, entry])),
+  };
+}
+
 // Address suggestions are ranked independently from the chronological history
 // view. Keep the original entry/URL when collapsing display-only variants.
 export function browserHistorySuggestions(entries: BrowserHistoryEntry[], input: string, limit = 10): BrowserHistoryEntry[] {

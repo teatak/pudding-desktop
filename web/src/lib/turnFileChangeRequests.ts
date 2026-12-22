@@ -36,6 +36,7 @@ export function preserveTurnFileChangePages(previous: TurnsInfiniteData | undefi
   }) })) };
 }
 function updateState(client: QueryClient, sessionID: string, turnID: string, state: ConversationTurn["fileChangeState"], revision: number | undefined) {
+  void client.invalidateQueries({ queryKey: queryKeys.outputTurns(sessionID) });
   client.setQueryData<TurnsInfiniteData>(queryKeys.turns(sessionID), previous => previous && ({
     ...previous,
     pages: previous.pages.map(page => ({ ...page, turns: page.turns.map(turn => turn.id === turnID

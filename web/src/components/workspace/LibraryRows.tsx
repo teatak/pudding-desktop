@@ -8,8 +8,8 @@ import {
 } from "@/components/AppMenu";
 import { Star, Archive, Trash2 } from "@/components/icons";
 import { useI18n } from "@/i18n";
-import { LibraryResourceIcon, LibraryResourceRow } from "./LibraryResourceRow";
-import { libraryDescription } from "./libraryPresentation";
+import { LibraryResourceIcon, LibraryResourceRow, type LibraryResourceLayout } from "./LibraryResourceRow";
+import { libraryDescription, type LibraryTile } from "./libraryPresentation";
 import { useLibraryFavorite } from "./useLibrary";
 
 export function LibraryRows({
@@ -18,10 +18,12 @@ export function LibraryRows({
   sessionID,
   onOpen,
   layout = "row",
+  disabled,
   openedItemIDs,
 }: {
-  entries: LibraryEntry[];
-  layout?: "row" | "shortcut" | "card";
+  entries: LibraryTile[];
+  layout?: Exclude<LibraryResourceLayout, "visit">;
+  disabled?: boolean;
   openedItemIDs?: ReadonlySet<string>;
   token: string;
   sessionID: string;
@@ -39,16 +41,20 @@ export function LibraryRows({
       <LibraryResourceRow
         layout={layout}
         key={entry.id}
+        savedItemID={entry.savedItemID}
+        starred={layout === "tile" && Boolean(entry.favoriteID)}
+        openedAt={entry.openedAt}
         {...display}
-        description={layout === "card" && entry.kind === "studio"
+        description={(layout === "card" || layout === "tile") && entry.kind === "studio"
           ? [display.kind, opened && t("studio.opened")].filter(Boolean).join(" · ")
           : display.description}
         icon={
-          <LibraryResourceIcon entry={entry} compact={layout === "shortcut"} />
+          <LibraryResourceIcon entry={entry} layout={layout} />
         }
         date={entry.updatedAt}
         dateLabel={t("workspace.resourceUpdatedAt")}
         available={entry.available}
+        disabled={disabled}
         onOpen={() => onOpen(entry)}
         details={[
           { label: t("workspace.recentType"), value: display.kind },

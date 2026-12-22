@@ -870,6 +870,11 @@ const turnResponse = conversationTurn.extend({
 });
 const turnsResponse = listTurnsResponse.extend({ turns: z.array(turnResponse) });
 
+export function listOutputTurns(token: string, sessionID: string, before: string | undefined, signal: AbortSignal) {
+  const suffix = before ? `?before=${encodeURIComponent(before)}` : "";
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/output-turns${suffix}`, turnsResponse, { signal });
+}
+
 export function listTurns(
   token: string,
   sessionID: string,

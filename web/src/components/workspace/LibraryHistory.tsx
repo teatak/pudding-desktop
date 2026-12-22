@@ -56,6 +56,7 @@ export function LibraryHistoryRows({
   groupByDate: boolean;
 }) {
   const { t, locale } = useI18n();
+  const layout = groupByDate ? "row" : "visit";
   let previousDate = "";
   return entries.map((entry, index) => {
     const date = new Date(entry.visitedAt).toLocaleDateString(locale, {
@@ -79,12 +80,12 @@ export function LibraryHistoryRows({
           </h3>
         ) : null}
         <LibraryResourceRow
-          layout={groupByDate ? "row" : "visit"}
+          layout={layout}
           title={entry.title || host}
           description={host}
           icon={
             <LibraryResourceIcon
-              compact={!groupByDate}
+              layout={layout}
               entry={{
                 kind: "web",
                 url: entry.url,

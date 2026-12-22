@@ -596,7 +596,6 @@ export const WorkspacePane = memo(function WorkspacePane({
           browserTab={tab} navigating={creatingBrowserTab || openSavedMutation.isPending || closingBrowserTabIDs.length > 0}
           active={startActive && tab?.id === activeBlank?.id} sessionID={actorSessionID} token={token} entries={libraryQuery.data?.entries || []}
           childSessions={children} childrenQuery={childrenQuery}
-          sessionTitle={assistantConversation ? assistant.data?.assistant?.name || t("assistant.defaultName") : sessionQuery.data?.title}
           openedItemIDs={openedItemIDs}
           assistantTasks={assistantConversation ? assistantTasks.data?.tasks : undefined}
           assistantTasksQuery={assistantConversation ? assistantTasks : undefined}

@@ -1,13 +1,17 @@
+import { useQuery } from "@tanstack/react-query";
 import type { Nodes } from "mdast";
 import { useMemo } from "react";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { useShallow } from "zustand/react/shallow";
 
-import type { Attachment, ConversationTurn, Message, TurnFileChange } from "@/api/client";
+import { listOutputTurns, type Attachment, type ConversationTurn, type Message, type TurnFileChange } from "@/api/client";
+import { projectRootsQuery } from "@/components/project/projectTreeRows";
 import { chatLinkPath } from "@/components/project/projectMarkdownLinks";
 import { projectFileSupportsPreview } from "@/components/project/projectPreviewKinds";
-import { LATEST_TURNS_LIMIT, useTranscriptTurnsQuery } from "@/components/transcript/useTranscriptTurns";
+import { queryKeys } from "@/api/queryKeys";
+import { hasAPIAuthentication } from "@/state/apiTransport";
+import { resolveMarkdownLink } from "@/lib/markdownLinks";
 import { attachmentIdentity, toolAttachmentsRenderInside } from "@/lib/toolAttachments";
 import { currentDisplayToolName } from "@/lib/toolPresentation";
 import { turnFileChangeFullPath, turnFileDiffChanges } from "@/lib/turnFileChanges";
@@ -32,7 +36,7 @@ function isDocument(path: string) {
 
 const parser = unified().use(remarkParse);
 type LinkedFile = { path: string; href: string };
-// Unchanged history keeps its message objects across updates and paging.
+// Reuse parsed links when merging live tools into the indexed list.
 const messageLinks = new WeakMap<Message, LinkedFile[]>();
 
 // Only follow explicit links in assistant prose. Code examples and arbitrary
@@ -74,9 +78,9 @@ function writtenStudioID(name: string | undefined, content: string | undefined) 
   }
 }
 
-function deliveredAttachments(messages: Message[], tools: LiveTool[], linkedAttachments: Set<string>, onWrite?: (id: string) => void) {
+function deliveredAttachments(messages: Message[], tools: LiveTool[], linkedAttachments: Set<string>, onWrite: (id: string) => void) {
   const calls = new Map<string, string>();
-  const standalone: Attachment[] = [];
+  const standalone = new Set<Attachment>();
   const delivered: Attachment[] = [];
   const internal = new Set<string>();
   function collect(name: string | undefined, ok: boolean | undefined, attachments: Attachment[]) {
@@ -91,78 +95,109 @@ function deliveredAttachments(messages: Message[], tools: LiveTool[], linkedAtta
   for (const message of messages) {
     for (const part of message.parts) {
       if (part.type === "tool_use" && part.id && part.name) calls.set(part.id, part.name);
-      if (part.type === "attachment") standalone.push(part);
+      if (part.type === "attachment") {
+        standalone.add(part);
+        delivered.push(part);
+      }
       if (part.type === "tool_result") {
         const name = part.name || (part.id && calls.get(part.id));
         if (part.attachments?.length) collect(name, part.ok, part.attachments);
-        const id = onWrite && part.ok !== false && writtenStudioID(name, part.content);
+        const id = part.ok !== false && writtenStudioID(name, part.content);
         if (id) onWrite(id);
       }
     }
   }
   for (const tool of tools) {
-    if (tool.attachments?.length) collect(tool.name || calls.get(tool.callID), tool.resultOk, tool.attachments);
-    const id = onWrite && tool.phase === "ok" && tool.resultOk !== false && writtenStudioID(tool.name, tool.resultContent);
+    if (tool.phase !== "error" && tool.attachments?.length) collect(tool.name || calls.get(tool.callID), tool.resultOk, tool.attachments);
+    const id = tool.phase === "ok" && tool.resultOk !== false && writtenStudioID(tool.name, tool.resultContent);
     if (id) onWrite(id);
   }
-  return [...delivered, ...standalone.filter(item => !internal.has(attachmentIdentity(item)))]
+  return delivered
+    .filter(item => !standalone.has(item) || !internal.has(attachmentIdentity(item)))
     .filter(item => item.url && (!item.origin || item.origin === "tool"));
 }
 
-export function conversationOutputs(
-  turns: ConversationTurn[], liveTurnID?: string, tools: LiveTool[] = [],
-): ConversationOutput[] {
+const OUTPUT_TURN_LIMIT = 5;
+
+function fileKey(path: string) {
+  return "file:" + path.replaceAll("\\", "/");
+}
+
+function turnOutputs(turn: ConversationTurn | undefined, tools: LiveTool[], projectRoot?: string) {
+  const items: ConversationOutput[] = [];
+  const hidden: string[] = [];
+  const createdAt = turn?.updatedAt ?? "";
+  const messages = (turn?.messages ?? []).filter(message => message.role === "assistant" || message.role === "tool");
+  const links = messages.filter(message => message.role === "assistant").flatMap(linkedFiles);
+  const linkedAttachments = new Set(links.filter(link => /^\/sessions\/[^/]+\/attachments\//.test(link.path)).map(link => link.href));
+  const attachments = deliveredAttachments(messages, tools, linkedAttachments, itemID => {
+    items.push({ key: "studio:" + itemID, kind: "studio", itemID, createdAt });
+  });
+  for (const attachment of attachments.reverse()) {
+    items.push({ key: "attachment:" + attachmentIdentity(attachment), kind: "attachment", attachment, createdAt: attachment.createdAt || createdAt });
+  }
+  if (!turn || turn.fileChangeState === "undone") return { items, hidden };
+  const changes = turn.fileChanges ?? [];
+  for (const change of changes) {
+    const path = turnFileChangeFullPath(change);
+    if (change.kind === "deleted") hidden.push(fileKey(path));
+    if (change.originalPath) hidden.push(fileKey(turnFileChangeFullPath({ ...change, path: change.originalPath })));
+    if (change.kind !== "deleted" && (isDocument(path) || change.binary)) {
+      items.push({ key: fileKey(path), kind: "file", path, change, createdAt });
+    }
+  }
+  for (const link of links.reverse()) {
+    if (linkedAttachments.has(link.href)) continue;
+    // Use the same base as a click in chat. Multiple roots have no implicit base.
+    const resolved = projectRoot && resolveMarkdownLink(link.href, { kind: "directory", path: projectRoot });
+    const key = fileKey(resolved && resolved.kind === "file" ? resolved.absolutePath : link.path);
+    if (!hidden.includes(key)) items.push({ key, kind: "link", ...link, createdAt });
+  }
+  const review = turnFileDiffChanges(changes);
+  if (review.length) items.push({ key: "changes", kind: "changes", turnID: turn.id, changes: review, createdAt });
+  return { items, hidden };
+}
+
+export function conversationOutputs(turns: ConversationTurn[], liveTurnID?: string, tools: LiveTool[] = [], projectRoot?: string) {
   const items: ConversationOutput[] = [];
   const seen = new Set<string>();
-  const append = (item: ConversationOutput) => {
-    if (seen.has(item.key)) return;
-    seen.add(item.key);
-    items.push(item);
-  };
-  // Only the latest turn can promote a library item. Loading older pages of
-  // history or reopening an old widget must not resurface its creation.
-  const latestTurnID = liveTurnID || turns.at(-1)?.id;
-  function addDeliveries(messages: Message[], live: LiveTool[], createdAt: string, latest: boolean, linkedAttachments = new Set<string>()) {
-    const onWrite = latest ? (itemID: string) => append({ key: "studio:" + itemID, kind: "studio", itemID, createdAt }) : undefined;
-    for (const attachment of deliveredAttachments(messages, live, linkedAttachments, onWrite)) {
-      append({ key: "attachment:" + attachmentIdentity(attachment), kind: "attachment", attachment, createdAt: attachment.createdAt || createdAt });
-      if (attachment.sourcePath) seen.add("file:" + attachment.sourcePath);
+  let count = 0;
+  // Count producing turns before merging versions. A new empty turn costs no slot.
+  function collect(turn: ConversationTurn | undefined, live: LiveTool[]) {
+    const output = turnOutputs(turn, live, projectRoot);
+    if (output.items.length) count++;
+    for (const key of output.hidden) seen.add(key);
+    for (const item of output.items) {
+      const path = item.kind === "attachment" && item.attachment.sourcePath;
+      const duplicate = seen.has(item.key) || (path && seen.has(fileKey(path)));
+      seen.add(item.key);
+      if (path) seen.add(fileKey(path));
+      if (!duplicate) items.push(item);
     }
   }
-  const pendingTurn = liveTurnID && liveTurnID !== turns.at(-1)?.id;
-  if (pendingTurn) addDeliveries([], tools, "", true);
-
-  // Newest first. A later deletion or rename must also hide older links.
-  const limit = pendingTurn ? LATEST_TURNS_LIMIT - 1 : LATEST_TURNS_LIMIT;
-  for (const turn of turns.slice(-limit).reverse()) {
-    const messages = turn.messages.filter(message => message.role === "assistant" || message.role === "tool");
-    const createdAt = turn.updatedAt;
-    const links = messages.filter(message => message.role === "assistant").flatMap(linkedFiles);
-    const linkedAttachments = new Set(links.filter(link => /^\/sessions\/[^/]+\/attachments\//.test(link.path)).map(link => link.href));
-    addDeliveries(messages, liveTurnID === turn.id ? tools : [], createdAt, turn.id === latestTurnID, linkedAttachments);
-    if (turn.fileChangeState === "undone") continue;
-    const changes = turn.fileChanges ?? [];
-    for (const change of changes) {
-      const path = turnFileChangeFullPath(change);
-      const key = "file:" + path;
-      if (change.kind === "deleted") seen.add(key);
-      if (change.originalPath) seen.add("file:" + turnFileChangeFullPath({ ...change, path: change.originalPath }));
-      if (change.kind !== "deleted" && (isDocument(path) || change.binary)) {
-        append({ key, kind: "file", path, change, createdAt });
-      }
-    }
-    for (const link of links) {
-      if (linkedAttachments.has(link.href)) continue;
-      append({ key: "file:" + link.path, kind: "link", ...link, createdAt });
-    }
-    // A review tab is keyed by turn. Keep its full set of diffable files,
-    // including any text documents edited alongside the code.
-    if (!seen.has("changes")) {
-      const review = turnFileDiffChanges(changes);
-      if (review.length) append({ key: "changes", kind: "changes", turnID: turn.id, changes: review, createdAt });
-    }
+  if (liveTurnID && liveTurnID !== turns.at(-1)?.id) collect(undefined, tools);
+  for (let i = turns.length - 1; i >= 0 && count < OUTPUT_TURN_LIMIT; i--) {
+    collect(turns[i], turns[i].id === liveTurnID ? tools : []);
   }
   return items;
+}
+
+// A candidate can be a web link, an inspection screenshot or an undone edit.
+// Page only through the output index until five real deliveries are found.
+export async function loadOutputTurns(token: string, sessionID: string, signal: AbortSignal) {
+  const turns: ConversationTurn[] = [];
+  let before: string | undefined;
+  let count = 0;
+  do {
+    const page = await listOutputTurns(token, sessionID, before, signal);
+    for (const turn of [...page.turns].reverse()) {
+      const { items, hidden } = turnOutputs(turn, []);
+      if (items.length || hidden.length) turns.push(turn);
+      if (items.length && ++count === OUTPUT_TURN_LIMIT) return turns.reverse();
+    }
+    before = page.hasMore ? page.turns[0]?.id : undefined;
+  } while (before);
+  return turns.reverse();
 }
 
 function liveOutputParts(overlay?: AssistantOverlay): [string | undefined, ...LiveTool[]] {
@@ -174,16 +209,29 @@ function liveOutputParts(overlay?: AssistantOverlay): [string | undefined, ...Li
 }
 
 export function useConversationOutputs(token: string, sessionID: string, enabled: boolean) {
-  // Transcript owns history loading. Don't subscribe the whole conversation
-  // to streamed tokens or issue a second history request for the rail.
-  const history = useTranscriptTurnsQuery(token, sessionID, false);
-  // Older pages are loaded for reading only. The newest page can grow as turns arrive.
-  const turns = enabled ? history.data?.pages[0]?.turns : undefined;
+  const query = useQuery({
+    queryKey: queryKeys.outputTurns(sessionID),
+    enabled: enabled && Boolean(sessionID && hasAPIAuthentication(token)),
+    queryFn: ({ signal }) => loadOutputTurns(token, sessionID, signal),
+    staleTime: 30_000,
+  });
+  const turns = enabled ? query.data : undefined;
+  const needsBase = useMemo(() => turns?.some(turn => turn.messages.some(message =>
+    message.role === "assistant" && linkedFiles(message).some(link => !/^(?:\/|[a-z]:[\\/])/i.test(link.path))
+  )), [turns]);
+  const { data: projectRoot } = useQuery({
+    ...projectRootsQuery(token, sessionID),
+    enabled: Boolean(needsBase && sessionID && hasAPIAuthentication(token)),
+    select: data => {
+      const roots = data.roots.filter(root => !root.temporary);
+      return roots.length === 1 ? roots[0].path : undefined;
+    },
+  });
   const live = useOverlayStore(useShallow(state => liveOutputParts(enabled
     ? Object.values(state.assistants).find(item => item.sessionID === sessionID && item.status === "streaming")
     : undefined)));
   return useMemo(() => {
     const [turnID, ...tools] = live;
-    return conversationOutputs(turns ?? [], turnID, tools);
-  }, [turns, live]);
+    return conversationOutputs(turns ?? [], turnID, tools, projectRoot);
+  }, [turns, live, projectRoot]);
 }

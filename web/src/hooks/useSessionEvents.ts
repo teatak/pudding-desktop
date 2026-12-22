@@ -192,6 +192,7 @@ export function openSessionEventSource({
       await refreshLatestTurns(queryClient, token, sessionID).catch(error => console.warn("failed to refresh session turns", error));
     };
     if (!recoverTurn) void refreshHistory();
+    void queryClient.invalidateQueries({ queryKey: queryKeys.outputTurns(sessionID) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.children(sessionID) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.backgroundProcesses(sessionID) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessions() });
@@ -324,6 +325,7 @@ export function openSessionEventSource({
       void queryClient.invalidateQueries({ queryKey: queryKeys.turnOutline(sessionID) });
     }
     if (isTurnTerminalEvent(data)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.outputTurns(sessionID) });
       void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project"] });
       void invalidateStudioItems(queryClient);
     }

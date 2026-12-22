@@ -775,9 +775,9 @@ async function verifyEmptyWorkspace(projectID) {
   const projectTitle = await js("import('/src/i18n/index.ts').then(m => m.translate('workspace.overview.project'))");
   assert.ok(await js(`(() => {
     const page=document.querySelector('[data-workspace-library]'), project=page.querySelector('[data-workspace-project-open]');
-    const rect=project.getBoundingClientRect(), header=page.querySelector('h1').getBoundingClientRect();
-    return project.textContent.includes(${JSON.stringify(projectTitle)}) && rect.bottom <= header.top && rect.width >= header.width - 1;
-  })()`), "the current project is a full-width action before the session heading");
+    const rect=project.getBoundingClientRect(), results=page.querySelector('[data-overview-results]').getBoundingClientRect();
+    return project.textContent.includes(${JSON.stringify(projectTitle)}) && rect.bottom <= results.top && rect.width >= results.width - 1;
+  })()`), "the current project is a full-width action before the overview results");
   await screenshot("workspace-empty");
   await click('[data-workspace-project-open]');
   await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key="project"][data-selected=true]') && document.querySelectorAll('[data-workspace-tab-key]').length === 1`), 'the only start tab becomes the project');

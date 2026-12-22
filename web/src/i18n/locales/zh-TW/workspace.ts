@@ -1,5 +1,7 @@
 export default {
   "workspace.overview.empty": "暫無內容",
+  "workspace.overview.quickAccess": "快速存取",
+  "workspace.overview.justNow": "剛剛",
   "workspace.overview.project": "目前專案",
   "workspace.overview.session": "目前對話",
   "workspace.overview.finished": "已結束的任務",

@@ -1701,21 +1701,71 @@ test("recent outputs omit uploads, inspection copies, stale paths and undone edi
   assert.deepEqual(result.find(item => item.kind === "changes").changes.map(file => file.path), ["main.ts"]);
 });
 
-test("recent outputs stay within five turns as history loads and a live turn arrives", async () => {
-  const { conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
-  const turns = Array.from({ length: 6 }, (_, index) => ({
-    id: String(index), messages: index < 2
-      ? [{ role: "assistant", parts: [{ type: "text", text: `[Report](/project/${index}.md)` }] }]
-      : [],
-  }));
-  const recent = conversationOutputs(turns.slice(1));
-  assert.deepEqual(recent.map(item => item.path), ["/project/1.md"]);
-  assert.deepEqual(conversationOutputs(turns), recent, "older links cannot enter the list");
-  assert.deepEqual(conversationOutputs(turns, "5"), recent, "a cached live turn counts once");
-  assert.deepEqual(conversationOutputs(turns, "6"), [], "a new live turn displaces the oldest turn");
+test("output paging skips web links and undone changes without loading transcript pages", async context => {
+  const { loadOutputTurns, conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
+  const sessionID = "outputs", createdAt = "2026-12-01T05:00:00Z";
+  const turn = (id: string, href = `/work/${id}.md`) => ({
+    id, sessionID, clientMessageID: id, status: "completed", createdAt, updatedAt: createdAt,
+    messages: [{ id, sessionID, turnID: id, role: "assistant", kind: "text", text: "", createdAt, turnIndex: 1,
+      parts: [{ type: "text", text: `[file](${href})` }] }],
+  });
+  const pages = [
+    [turn("4"), turn("web", "https://example.org/news.md"), turn("5"), { ...turn("undo"), fileChangeState: "undone" }, turn("6")],
+    [turn("1"), turn("2"), turn("3")],
+  ];
+  const cursors: (string | null)[] = [];
+  context.mock.method(globalThis, "fetch", async input => {
+    const url = new URL(String(input), "http://localhost");
+    assert.equal(url.pathname, "/sessions/outputs/output-turns");
+    cursors.push(url.searchParams.get("before"));
+    return Response.json({ turns: pages.shift(), hasMore: true });
+  });
+  const turns = await loadOutputTurns("token", sessionID, new AbortController().signal);
+  assert.deepEqual(cursors, [null, "4"]);
+  assert.deepEqual(conversationOutputs(turns).map(item => item.path), [6, 5, 4, 3, 2].map(id => `/work/${id}.md`));
 });
 
-test("only successful Studio writes in the latest turn count as outputs, including live commits", async () => {
+test("only five producing turns count, before merging file versions", async () => {
+  const { conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
+  const turns = Array.from({ length: 6 }, (_, index) => ({
+    id: String(index), updatedAt: String(index),
+    messages: [{ role: "assistant", parts: [{ type: "text", text: `[Report](/project/${Math.min(index, 4)}.md)` }] }],
+  }));
+  const recent = conversationOutputs(turns.slice(1));
+  assert.deepEqual(recent.map(item => item.createdAt), ["5", "3", "2", "1"]);
+  assert.deepEqual(conversationOutputs(turns), recent, "older links cannot enter the list");
+  assert.deepEqual(conversationOutputs(turns, "5"), recent, "a cached live turn counts once");
+  assert.deepEqual(conversationOutputs(turns, "6"), recent, "a new empty turn keeps the list");
+  const plain = Array.from({ length: 12 }, (_, i) => ({ id: "plain" + i, messages: [] }));
+  assert.deepEqual(conversationOutputs([...turns, ...plain]), recent);
+  const attachment = { ...image("latest"), sourcePath: "/project/4.md" };
+  const live = conversationOutputs(turns, "6", [{ type: "tool", attachments: [attachment] }]);
+  assert.deepEqual(live.map(item => item.attachment?.id ?? item.path), [attachment.id, "/project/3.md", "/project/2.md"]);
+});
+
+test("output versions follow the same project path across links, files and delivered image copies", async () => {
+  const { conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
+  const first = { id: "first", messages: [{ role: "assistant", parts: [
+    { type: "text", text: "[chart](./charts/a%201.png) [other](/other/a%201.png) [old](old.pdf)" },
+  ] }] };
+  const last = { id: "last", messages: [], fileChanges: [
+    { kind: "added", rootPath: "/work", path: "charts/a 1.png", binary: true },
+    { kind: "deleted", rootPath: "/work", path: "old.pdf", binary: true },
+  ] };
+  const saved = conversationOutputs([first, last], undefined, [], "/work");
+  assert.deepEqual(saved.map(item => item.path), ["/work/charts/a 1.png", "/other/a 1.png"]);
+  const copy = (id: string) => ({ ...image(id), sourcePath: "/work/charts/a 1.png" });
+  const delivered = { id: "image", messages: [{ role: "assistant", parts: [
+    { ...copy("old"), type: "attachment" },
+    { type: "tool_result", name: "builtin_attachment_present", ok: true, attachments: [copy("new")] },
+  ] }] };
+  const outputs = conversationOutputs([first, last, delivered], "next", [
+    { type: "tool", phase: "error", attachments: [copy("failed")] },
+  ], "/work");
+  assert.deepEqual(outputs.map(item => item.attachment?.id ?? item.path), ["new", "/other/a 1.png"]);
+});
+
+test("only successful Studio writes across recent turns count as outputs, including live commits", async () => {
   const { conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
   const widget = { widget: { id: "widget" }, revisionHash: "v1" };
   const result = (name: string, data: object, ok = true) => ({ type: "tool_result", name, ok, content: JSON.stringify(data) });
@@ -1730,13 +1780,13 @@ test("only successful Studio writes in the latest turn count as outputs, includi
     result("builtin_sheet_edit", { itemID: "sheet", revisionID: "r2" }));
   const ids = (items: { itemID: string }[]) => items.map(item => item.itemID);
   assert.deepEqual(ids(conversationOutputs([first])), ["widget"]);
-  assert.deepEqual(ids(conversationOutputs([first, last])), ["document", "sheet"]);
+  assert.deepEqual(ids(conversationOutputs([first, last])), ["document", "sheet", "widget"]);
   const live = { type: "tool", name: "widget_commit", resultContent: JSON.stringify(widget), phase: "ok" };
-  assert.deepEqual(ids(conversationOutputs([first, last], "next", [{ ...live, phase: "running" }])), []);
-  assert.deepEqual(ids(conversationOutputs([first, last], "next", [live])), ["widget"]);
+  assert.deepEqual(ids(conversationOutputs([first, last], "next", [{ ...live, phase: "running" }])), ["document", "sheet", "widget"]);
+  assert.deepEqual(ids(conversationOutputs([first, last], "next", [live])), ["widget", "document", "sheet"]);
 });
 
-test("activity card uses cached turns, leaves plans in the transcript and opens the selected image, file and review", async context => {
+test("activity card uses cached outputs, leaves plans in the transcript and opens the selected image, file and review", async context => {
   const { ConversationActivityCard } = await server.ssrLoadModule("/src/components/ConversationActivityCard.tsx");
   const { useConversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
   const { useSessionWorkspaceArtifacts } = await server.ssrLoadModule("/src/hooks/useSessionWorkspaceArtifacts.ts");
@@ -1750,11 +1800,15 @@ test("activity card uses cached turns, leaves plans in the transcript and opens 
   const attachment = { type: "attachment", name: "photo.png", id: "image", mime: "image/png", url: "/sessions/rail-media/attachments/image" };
   const saved = { id: "saved", sessionID, status: "completed", updatedAt: "2026-10-01T10:00:00Z",
     messages: [
-      { role: "assistant", parts: [attachment, { type: "text", text: "[Slides](/project/demo.pptx)" }] },
+      { role: "assistant", parts: [attachment, { type: "text", text: "[Slides](/project/demo.pptx) [Report](./report.pdf)" }] },
       { role: "tool", parts: [{ type: "tool_result", name: "builtin_page_create", ok: true, content: JSON.stringify({ itemID: "doc-item", revisionID: "r1" }) }] },
     ],
     fileChanges: [change, { ...change, id: "report", path: "report.pdf", binary: true }] };
-  client.setQueryData(queryKeys.turns(sessionID), { pageParams: [undefined], pages: [{ turns: [saved] }] });
+  client.setQueryData(queryKeys.outputTurns(sessionID), [saved]);
+  client.setQueryData(queryKeys.projectBrowserRoots(sessionID), { roots: [
+    { id: "root", path: "/project", name: "project" },
+    { id: "temp", path: "/scratch", name: "temp", temporary: true },
+  ] });
   const mount = { sessionID, createdBySessionID: sessionID, visible: true, createdAt: "2026-11-01T10:00:00Z", updatedAt: "2026-09-01T10:00:00Z" };
   client.setQueryData(queryKeys.studioMounts(sessionID), { items: [
     { ...mount, id: "doc", itemID: "doc-item", kind: "page", title: "notes", sourceSessionID: sessionID },
@@ -1809,6 +1863,13 @@ test("activity card uses cached turns, leaves plans in the transcript and opens 
   assert.ok(!host.textContent.includes("notes"), "reopening an older output does not promote it ahead of newer work");
   await click(translate("session.showMore", "en").replace("{count}", "2"));
   assert.ok(host.textContent.includes("notes"));
+  assert.equal(host.textContent.split("report.pdf").length - 1, 1, "relative link and binary change share one row");
+  await act(async () => {
+    client.setQueryData(queryKeys.turns(sessionID), { pages: [{ turns: [saved] }, { turns: [
+      { ...saved, id: "old", messages: [{ role: "assistant", parts: [{ type: "text", text: "[Old](/project/old.md)" }] }] },
+    ] }] });
+  });
+  assert.ok(!host.textContent.includes("old.md"), "scrolling history does not add outputs");
   const header = [...host.querySelectorAll("button[aria-expanded]")].find(button =>
     button.textContent.includes(translate("workspace.activity.recent", "en"))) as HTMLButtonElement;
   const row = (title: string) => buttonWithLabel(host, translate("workspace.openArtifact", "en") + ": " + title);

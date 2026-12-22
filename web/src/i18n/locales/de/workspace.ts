@@ -1,5 +1,7 @@
 export default {
   "workspace.overview.empty": "Noch keine Inhalte",
+  "workspace.overview.quickAccess": "Schnellzugriff",
+  "workspace.overview.justNow": "Gerade eben",
   "workspace.overview.project": "Aktuelles Projekt",
   "workspace.overview.session": "Aktuelle Unterhaltung",
   "workspace.overview.finished": "Beendete Aufgaben",

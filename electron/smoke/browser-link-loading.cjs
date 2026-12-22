@@ -9,7 +9,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   const visible = '.pudding-browser-runtime-host[aria-hidden="false"]';
   const startPage = '[data-workspace-library][aria-hidden="false"]';
   const address = startPage + ' [data-overview-search], .pudding-browser-workspace-surface[aria-hidden="false"] input[aria-label="搜索或输入网址"]';
-  const shortcut = startPage + ' [aria-label="最近访问"] button';
+  const shortcut = startPage + ` [data-recent-site=${q(url)}]`;
   const selectedTab = '[data-workspace-tab-key^="browser:"][data-selected="true"] .pudding-workspace-tab-select';
   const tabKey = () => js(`document.querySelector(${q(selectedTab)})?.closest('[data-workspace-tab-key]')?.dataset.workspaceTabKey`);
   const tabKeys = () => js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]'), el => el.dataset.workspaceTabKey)`);
@@ -185,9 +185,15 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     assert.equal(page.getURL(), url);
     await page.executeJavaScript('document.querySelector("input").value = "unsaved"');
     await click('[data-workspace-add]');
-    await waitFor(() => js(`Array.from(document.querySelectorAll(${q(shortcut)})).some(button => button.textContent.includes('Workspace fixture'))`), 'recent site shortcut available');
+    await waitFor(() => js(`document.querySelector(${q(shortcut)})?.textContent.includes('Workspace fixture')`), 'recent site shortcut available');
+    assert.equal(await js(`document.querySelector(${q(shortcut + ' time')})`), null, 'visit time stays out of the shortcut label');
+    await js(`document.querySelector(${q(shortcut)}).focus()`);
+    await waitFor(() => js(`(() => {
+      const id = document.querySelector(${q(shortcut)}).getAttribute('aria-describedby');
+      return !!document.getElementById(id)?.querySelector('time')?.dateTime;
+    })()`), 'the recent site shows its visit time in the tooltip');
     const shortcutTab = await tabKey();
-    const openShortcut = () => clickText('Workspace fixture', shortcut);
+    const openShortcut = () => click(shortcut);
     const beforeShortcut = await tabKeys();
     await openShortcut();
     await waitFor(async () => {

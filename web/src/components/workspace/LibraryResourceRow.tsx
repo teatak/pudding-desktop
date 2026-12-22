@@ -7,6 +7,7 @@ import {
 } from "@/components/AppMenu";
 import { StudioItemIcon } from "@/components/studio/StudioItemIcon";
 import {
+  EllipsisVertical,
   Globe,
   Info,
   Star,
@@ -27,10 +28,13 @@ import {
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { formatRelative } from "@/lib/time";
+import { shortcutSurfaceClassName, WorkspaceShortcutButton } from "./WorkspaceLibraryGrid";
+
+export type LibraryResourceLayout = "row" | "shortcut" | "card" | "tile" | "visit";
 
 export function LibraryResourceIcon({
   entry,
-  compact = false,
+  layout,
 }: {
   entry: {
     kind: "studio" | "web";
@@ -40,8 +44,9 @@ export function LibraryResourceIcon({
     url?: string;
     faviconURL?: string;
   };
-  compact?: boolean;
+  layout: LibraryResourceLayout;
 }) {
+  const compact = layout === "shortcut" || layout === "visit";
   const iconClass = compact ? "size-3.5" : "size-4";
   if (entry.kind === "studio") {
     return (
@@ -50,8 +55,16 @@ export function LibraryResourceIcon({
         kind={entry.itemKind}
         icon={entry.icon}
         iconColor={entry.iconColor}
-        className={compact ? undefined : "size-7"}
+        className={layout === "tile" ? "size-[35px] rounded-md [&>svg]:size-5" : undefined}
       />
+    );
+  }
+  if (layout === "tile") {
+    return (
+      <span className="grid size-11 place-items-center rounded-full bg-info/[0.07] dark:bg-info/15">
+        <BrowserFavicon className="size-6 shrink-0 rounded-[6px] object-contain" fallback={<Globe className="size-6 text-muted-foreground" />}
+          faviconURL={entry.faviconURL} pageURL={entry.url!} />
+      </span>
     );
   }
   return (
@@ -74,6 +87,8 @@ export function LibraryResourceIcon({
 }
 
 export function LibraryResourceRow({
+  savedItemID,
+  openedAt,
   title,
   description,
   icon,
@@ -87,8 +102,10 @@ export function LibraryResourceRow({
   layout = "row",
   starred = false,
 }: {
-  layout?: "row" | "shortcut" | "card" | "visit";
+  layout?: LibraryResourceLayout;
   starred?: boolean;
+  savedItemID?: string;
+  openedAt?: number;
   title: string;
   description: string;
   icon: ReactNode;
@@ -102,53 +119,68 @@ export function LibraryResourceRow({
 }) {
   const { t, locale } = useI18n();
   const [showDetails, setShowDetails] = useState(false);
+  const card = layout === "card";
+  const tile = layout === "tile";
   const exactTime = new Date(date).toLocaleString(locale);
   return (
     <div
       data-library-row
+      data-saved-item-id={savedItemID}
       className={cn(
-        // 整行/整张卡片都是打开区域（见打开按钮的 after 覆盖层）；悬停与侧栏、标签共用交互底色。
-        "group relative flex min-w-0 items-center gap-2.5 transition-colors hover:bg-(--interactive-hover) has-[:focus-visible]:bg-(--interactive-hover) has-[[aria-haspopup=menu][aria-expanded=true]]:bg-(--interactive-hover)",
-        layout === "row" && "min-h-14 px-3 py-2.5",
+        // 收藏卡片的底色由外层承载，移入更多按钮或展开菜单时保持高亮。
+        "group relative flex min-w-0 items-center gap-2.5",
+        tile
+          ? [shortcutSurfaceClassName, "has-[button:focus-visible]:bg-item-hover has-[[aria-haspopup=menu][aria-expanded=true]]:bg-item-hover"]
+          : "transition-colors hover:bg-(--interactive-hover) has-[:focus-visible]:bg-(--interactive-hover) has-[[aria-haspopup=menu][aria-expanded=true]]:bg-(--interactive-hover)",
+        layout === "row" && "min-h-14 rounded-lg px-3 py-2.5",
         layout === "shortcut" && "w-full gap-1 rounded-lg border border-border/50 bg-muted/20 hover:border-border/80 px-1 py-0.5",
-        layout === "card" && "min-h-14 w-full gap-1 rounded-xl border border-border/80 py-2 pr-1.5 pl-2.5 hover:border-border",
+        card && "min-h-14 w-full gap-1 rounded-xl border border-border/80 py-2 pr-1.5 pl-2.5 hover:border-border",
         layout === "visit" && "min-h-9 rounded-md px-2 py-1",
       )}
     >
-      <button
-        data-library-open
-        type="button"
-        title={title}
-        className={cn(
-          "flex min-w-0 flex-1 items-center rounded-md text-left after:absolute after:inset-0 disabled:opacity-50",
-          layout === "shortcut" ? "min-h-9 gap-2 px-1 py-1.5" : "min-h-10 gap-2.5 p-0",
-          layout === "visit" && "min-h-7",
-        )}
-        disabled={!available || disabled}
-        onClick={onOpen}
-      >
-        {icon}
-        <span className="min-w-0 flex-1">
-          <span className={cn("flex items-center gap-1.5 text-[13px] leading-tight font-medium", layout === "visit" && "font-normal")}>
-            <span className="truncate">{title}</span>
-            {starred ? (
-              <Star
-                aria-label={t("workspace.favorite")}
-                className="size-3 shrink-0 fill-current text-amber-500"
-              />
+      {tile ? (
+        <WorkspaceShortcutButton data-library-open label={title} icon={icon} openedAt={openedAt} starred={starred}
+          disabled={!available || disabled} onClick={onOpen}>
+          {available ? description : t("workspace.sourceUnavailable")}
+        </WorkspaceShortcutButton>
+      ) : (
+        <button
+          data-library-open
+          type="button"
+          title={title}
+          className={cn(
+            "flex min-w-0 flex-1 items-center rounded-md text-left after:absolute after:inset-0 disabled:opacity-50",
+            layout === "shortcut" ? "min-h-9 gap-2 px-1 py-1.5" : "min-h-10 gap-2.5 p-0",
+            card && "gap-2",
+            layout === "visit" && "min-h-7",
+          )}
+          disabled={!available || disabled}
+          onClick={onOpen}
+        >
+          {icon}
+          <span className="min-w-0 flex-1">
+            <span className={cn("flex items-center gap-1.5 text-[13px] leading-tight font-medium", layout === "visit" && "font-normal")}>
+              <span className="truncate">{title}</span>
+              {starred ? (
+                <Star
+                  aria-label={t("workspace.favorite")}
+                  className="size-3 shrink-0 fill-current text-amber-500"
+                />
+              ) : null}
+            </span>
+            {layout !== "visit" && (layout !== "shortcut" || !available) ? (
+              <span className={cn("mt-0.5 block truncate text-xs leading-tight text-muted-foreground", card && "pr-7")}>
+                {available ? description : t("workspace.sourceUnavailable")}
+              </span>
             ) : null}
           </span>
-          {layout !== "visit" && (layout !== "shortcut" || !available) ? (
-            <span className="mt-0.5 block truncate text-xs leading-tight text-muted-foreground">
-              {available ? description : t("workspace.sourceUnavailable")}
-            </span>
-          ) : null}
-        </span>
-        {layout === "visit" && (
-          <span className="hidden w-24 shrink-0 truncate text-xs text-muted-foreground @min-[36rem]:block">{description}</span>
-        )}
-      </button>
-      <div className="relative z-10 grid min-w-6 shrink-0 items-center justify-items-end">
+          {layout === "visit" && (
+            <span className="hidden w-32 shrink-0 truncate text-xs text-muted-foreground @min-[36rem]:block" title={description}>{description}</span>
+          )}
+        </button>
+      )}
+      <div className={cn("z-10 grid min-w-6 shrink-0 items-center justify-items-end",
+        layout === "visit" && "min-w-10", card || tile ? "absolute" : "relative", card && "right-1.5 bottom-1", tile && "top-1 right-1")}>
         {layout === "row" || layout === "visit" ? (
           <time
             dateTime={date}
@@ -166,7 +198,7 @@ export function LibraryResourceRow({
               className="col-start-1 row-start-1 text-muted-foreground opacity-0 transition-none group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 aria-expanded:opacity-100"
               aria-label={`${t("workspace.resourceActions")} ${title}`}
             >
-              <MoreHorizontal className="size-3.5" />
+              {tile ? <EllipsisVertical className="size-4" /> : <MoreHorizontal className="size-3.5" />}
             </ShellActionButton>
           </DropdownMenuTrigger>
           <AppDropdownMenuContent align="end">

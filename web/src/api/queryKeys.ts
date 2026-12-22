@@ -48,6 +48,7 @@ export const queryKeys = {
   backgroundProcess: (sessionID: string, processID: string) => ["session", sessionID, "processes", processID] as const,
   messages: (sessionID: string) => ["session", sessionID, "messages", "pages"] as const,
   turns: (sessionID: string) => ["session", sessionID, "turns", "pages"] as const,
+  outputTurns: (sessionID: string) => ["session", sessionID, "output-turns"] as const,
   turnOutline: (sessionID: string) => ["session", sessionID, "turn-outline"] as const,
   studioRequests: (sessionID: string) => ["session", sessionID, "studio-request"] as const,
   turnFileChange: (sessionID: string, turnID: string, changeID: string) => ["session", sessionID, "turn", turnID, "file-change", changeID] as const,

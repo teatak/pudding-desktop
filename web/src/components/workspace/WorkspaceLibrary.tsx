@@ -50,6 +50,7 @@ import { cn } from "@/lib/utils";
 import { primaryShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 import { LibraryHistoryRows, useLibraryBrowserHistory } from "./LibraryHistory";
 import { LibraryRows } from "./LibraryRows";
+import { useLibraryColumns, WorkspaceLibraryGrid } from "./WorkspaceLibraryGrid";
 import { WorkspaceRecentShortcuts } from "./WorkspaceRecentShortcuts";
 import { libraryMatches } from "./libraryPresentation";
 import { useSessionFiles } from "./useLibrary";
@@ -71,7 +72,6 @@ export function WorkspaceLibrary({
   childrenQuery,
   assistantTasks = [],
   assistantTasksQuery,
-  sessionTitle,
   hasProject,
   projectName,
   browserTab,
@@ -95,7 +95,6 @@ export function WorkspaceLibrary({
   childrenQuery: LibraryQuery;
   assistantTasks?: AssistantTask[];
   assistantTasksQuery?: LibraryQuery;
-  sessionTitle?: string;
   hasProject?: boolean;
   projectName?: string;
   browserTab?: ElectronBrowserSurfaceTab;
@@ -114,10 +113,12 @@ export function WorkspaceLibrary({
   const [query, setQuery] = useState("");
   const [composing, setComposing] = useState(false);
   const [image, setImage] = useState<ImageLightboxItem>();
+  const [shortcutsExpanded, setShortcutsExpanded] = useState(false);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(20);
   const [confirmClear, setConfirmClear] = useState(false);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const columns = useLibraryColumns(resultsRef);
   useEffect(() => {
     if (composing) return;
     const timeout = window.setTimeout(() => {
@@ -159,6 +160,7 @@ export function WorkspaceLibrary({
   const results = term ? sorted.filter(entry => libraryMatches(entry, term, t) ||
     (entry.kind === "studio" && matches(t("studio.title"), entry.savedItemID && openedItemIDs?.has(entry.savedItemID) ? t("studio.opened") : undefined))) : sorted;
   const favorites = results.filter(entry => entry.favoriteID);
+  const showShortcuts = embeddedBrowser && !term && !historyExpanded;
   const studio = results.filter(entry => entry.kind === "studio" && !entry.favoriteID);
   const openEntry = (entry: LibraryEntry) => {
     if (entry.kind === "studio" && entry.savedItemID) onOpenSaved({ id: entry.savedItemID });
@@ -209,7 +211,7 @@ export function WorkspaceLibrary({
     if (modified || !["Escape", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
     const buttons = Array.from(
       resultsRef.current?.querySelectorAll<HTMLElement>(
-        ":is([data-library-open],[data-assistant-task-open],[data-scheduled-task-id],[data-child-session-id],[data-overview-output] > :is(a,button)):not(:disabled)",
+        ":is([data-library-open],[data-recent-site],[data-recent-widget],[data-assistant-task-open],[data-scheduled-task-id],[data-child-session-id],[data-overview-output] > :is(a,button)):not(:disabled)",
       ) || [],
     );
     const index = buttons.indexOf(event.target as HTMLElement);
@@ -253,7 +255,7 @@ export function WorkspaceLibrary({
       aria-keyshortcuts={primaryShortcut("K").aria}
       data-overview-search
       aria-label={searchLabel}
-      placeholder={searchLabel}
+      placeholder={embeddedBrowser && columns.studio < 3 ? t("browser.urlPlaceholder") : searchLabel}
       autoComplete="off"
       value={search}
       onChange={(event) => setSearch(event.target.value)}
@@ -262,7 +264,7 @@ export function WorkspaceLibrary({
         setComposing(false);
         setSearch(event.currentTarget.value);
       }}
-      className={webTarget ? "pr-20" : "pr-14"}
+      className={cn("placeholder-shown:text-ellipsis", webTarget ? "pr-16" : search ? "pr-9" : "pr-14 @max-[26rem]:pr-2.5")}
     >
       <div className={cn("absolute inset-y-0 my-auto flex items-center gap-1", search ? "right-[3px]" : "right-2")}>
         {webTarget && (
@@ -287,7 +289,7 @@ export function WorkspaceLibrary({
             </Button>
           </AppTooltip>
         ) : (
-          <kbd className={shortcutKeycapClassName}>
+          <kbd className={cn(shortcutKeycapClassName, "@max-[26rem]:hidden")}>
             {primaryShortcut("K").label}
           </kbd>
         )}
@@ -315,37 +317,30 @@ export function WorkspaceLibrary({
         ) : searchField}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-[52rem] px-3.5 pt-5 pb-10 @min-[32rem]:px-6">
+      <div className="mx-auto w-full max-w-[58.5rem] px-3.5 pt-5 pb-10 @min-[32rem]:px-6">
         {files?.query.isError && <OverviewQueryStatus query={files.query} error={t("project.browserLoadFailed")} />}
         {(hasProject || files?.available) && <button type="button" data-workspace-project-open onClick={() => onOpenTab("project")} disabled={navigating}
-          className="mb-4 flex w-full min-w-0 items-center gap-3 rounded-xl border border-border/80 bg-muted/30 px-3 py-2.5 text-left transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-info/10 text-info">
-            <FolderClosed className="size-5" />
+          className="group mb-5 flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-border/80 px-3 py-2 text-left transition-colors hover:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-info/10 text-info">
+            <FolderClosed className="size-4" />
           </span>
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-            <span className="text-[15px] font-semibold">{t(hasProject ? "workspace.overview.project" : "workspace.sessionFiles")}</span>
-            {projectName && <span className="truncate text-sm text-muted-foreground" title={projectName}>{projectName}</span>}
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="max-w-full shrink-0 truncate text-sm font-medium">{t(hasProject ? "workspace.overview.project" : "workspace.sessionFiles")}</span>
+            {projectName && <span className="min-w-0 truncate text-[13px] text-muted-foreground" title={projectName}>{projectName}</span>}
           </span>
-          <span className="flex shrink-0 items-center gap-1 text-[13px] font-medium text-link">
-            {t("studio.hub.open")}<ChevronRight className="size-4" />
+          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors group-hover:text-link group-focus-visible:text-link">
+            {t("studio.hub.open")}<ChevronRight className="size-3.5" />
           </span>
         </button>}
-        {active && embeddedBrowser && !search && !historyExpanded && (
-          <WorkspaceRecentShortcuts sessionID={sessionID} token={token} entries={entries} pending={navigating}
-            onOpenBrowserURL={onOpenBrowserURL} onOpenWidget={openEntry} />
-        )}
-        <header className="mb-3 flex items-center gap-3">
-          <h1 className="flex min-w-0 flex-1 items-center gap-2 text-[15px] font-semibold">
-            <span className="shrink-0">{t("workspace.overview.session")}</span>
-            {sessionTitle && <>
-              <span className="text-muted-foreground" aria-hidden>·</span>
-              <span className="truncate text-[13px] font-normal text-muted-foreground" title={sessionTitle}>{sessionTitle}</span>
-            </>}
-          </h1>
-        </header>
-        <div ref={resultsRef} inert={pendingSearch || undefined} className="flex min-w-0 flex-col gap-5">
+        <div data-overview-results ref={resultsRef} inert={pendingSearch || undefined} className="flex min-w-0 flex-col gap-5">
+          {active && showShortcuts && (
+            <WorkspaceRecentShortcuts {...savedProps} entries={sorted} columns={columns.shortcuts}
+              expanded={shortcutsExpanded} onToggle={() => setShortcutsExpanded(value => !value)}
+              pending={navigating} onOpenBrowserURL={onOpenBrowserURL} />
+          )}
           {active && Boolean(hasActivity) && (
-            <div data-overview-session className="min-w-0 divide-y divide-border/60 rounded-xl border border-border/80">
+            <div data-overview-session role="group" aria-label={t("workspace.overview.session")}
+              className="min-w-0 divide-y divide-border/60 rounded-xl border border-border/80">
               <AssistantTaskList token={token} tasks={current} presentation="overview"
                 error={assistantTasksQuery?.isError} onRetry={() => void assistantTasksQuery?.refetch()} />
               {Boolean(hasChildren) && <div data-overview-collaboration className="p-3">
@@ -384,10 +379,11 @@ export function WorkspaceLibrary({
               </Button>
             </div>
           ) : null}
-          {favorites.length > 0 && <SavedGroup entries={favorites} favorites searching={Boolean(term)} {...savedProps} />}
-          {studio.length > 0 && <SavedGroup entries={studio} searching={Boolean(term)} {...savedProps} />}
+          {!showShortcuts && favorites.length > 0 && <SavedGroup entries={favorites} columns={columns.shortcuts} favorites
+            disabled={navigating} searching={Boolean(term)} {...savedProps} />}
+          {studio.length > 0 && <SavedGroup entries={studio} columns={columns.studio} searching={Boolean(term)} {...savedProps} />}
           {embeddedBrowser && (history.length > 0 || historyExpanded) && <section data-library-browser>
-            <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
               <h2 className="text-[15px] font-semibold">
                 {t(
                   historyExpanded
@@ -506,32 +502,20 @@ type SavedGroupProps = {
   onOpen: (item: LibraryEntry) => void;
 };
 
-function SavedGroup({ entries, favorites = false, searching, ...props }: SavedGroupProps & {
+function SavedGroup({ entries, columns, favorites = false, searching, ...props }: SavedGroupProps & {
+  columns: number;
   favorites?: boolean;
+  disabled?: boolean;
   searching: boolean;
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  const title = t(favorites ? "workspace.library.saved" : "studio.title");
   return (
-    <section data-library-favorites={favorites || undefined} data-library-studio={!favorites || undefined} aria-label={title}>
-      <div className="mb-2 flex h-7 items-center gap-2">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
-        <span className="text-xs tabular-nums text-muted-foreground">{entries.length}</span>
-        {entries.length > 6 && !searching && (
-          <Button size="xs" variant="ghost" aria-expanded={expanded}
-            className="-mr-2 ml-auto gap-1 text-xs font-normal text-muted-foreground"
-            onClick={() => setExpanded(value => !value)}>
-            {t(expanded ? "session.showLess" : "workspace.viewAll")}
-            <ChevronRight className={cn("size-3.5", expanded && "rotate-90")} aria-hidden />
-          </Button>
-        )}
-      </div>
-      <div data-library-shortcuts={favorites || undefined}
-        className="grid grid-cols-1 gap-2 @min-[24rem]:grid-cols-2 @min-[42.5rem]:grid-cols-3">
-        <LibraryRows {...props} entries={expanded || searching ? entries : entries.slice(0, 6)} layout="card" />
-      </div>
-    </section>
+    <WorkspaceLibraryGrid kind={favorites ? "favorites" : "studio"} count={entries.length} columns={columns} searching={searching}
+      expanded={expanded} onToggle={() => setExpanded(value => !value)}
+      title={t(favorites ? "workspace.library.saved" : "studio.title")}>
+      {limit => <LibraryRows {...props} entries={entries.slice(0, limit)} layout={favorites ? "tile" : "card"} />}
+    </WorkspaceLibraryGrid>
   );
 }
 

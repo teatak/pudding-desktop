@@ -1,5 +1,7 @@
 export default {
   "workspace.overview.empty": "まだ何もありません",
+  "workspace.overview.quickAccess": "クイックアクセス",
+  "workspace.overview.justNow": "たった今",
   "workspace.overview.project": "現在のプロジェクト",
   "workspace.overview.session": "現在の会話",
   "workspace.overview.finished": "終了したタスク",
