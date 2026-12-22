@@ -146,8 +146,21 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     assert.ok(await js(`document.activeElement === document.querySelector(${q(address)})`), 'plus focuses the new-tab address field');
     check('plus retains an empty address and the new-tab start page');
 
+    await api(`/sessions/${sessionID}/library/favorites`, 'POST', {
+      kind: 'web', url: process.env.PUDDING_DEV_URL + '/__workspace_smoke?bookmark=1',
+    });
+    await js("import('/src/main.tsx').then(({router}) => router.options.context.queryClient.invalidateQueries({queryKey:['library']}))");
+    const quickAccess = startPage + ' [data-library-shortcuts]';
+    const hasBookmark = () => js(`!!document.querySelector(${q(quickAccess + ' [data-library-open]')})`);
+    await waitFor(hasBookmark, 'bookmark appears in quick access');
+    await waitFor(() => js(`!!document.querySelector(${q(shortcut)})`), 'recent site appears alongside the bookmark');
     await waitFor(() => js(`document.querySelector('[data-library-browser]')?.textContent.includes('Workspace fixture')`), 'recent visit cached before deletion');
     await click('[data-library-browser] button[aria-expanded="false"]');
+    await waitFor(() => js(`!!document.querySelector('${startPage} [data-library-browser] button[aria-expanded="true"]')`), 'history expanded');
+    assert.ok(await js(`document.querySelector(${q(quickAccess)}).contains(document.querySelector(${q(shortcut)}))`),
+      'expanding history keeps the recent site in quick access');
+    assert.ok(await hasBookmark(), 'expanding history keeps the bookmark with the recent site');
+    assert.equal(await js(`document.querySelectorAll('${startPage} [data-library-favorites]').length`), 0, 'no separate favorites section');
     await click('button[aria-label="清空历史记录"]');
     await clickText('清空历史记录', '[role="alertdialog"] button');
     await waitFor(() => js(`!document.querySelector('[role="alertdialog"]')`), 'history cleared');
@@ -170,6 +183,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
       window.deletedHistoryObserver.observe(document.body, {subtree:true,childList:true,characterData:true});
     })()`);
     await click('[data-library-browser] button[aria-expanded="true"]');
+    assert.ok(await hasBookmark(), 'returning to recent visits after clearing history keeps the bookmark');
     assert.equal(await js(`document.querySelectorAll('[data-library-browser] [data-library-open]').length`), 0, 'recent view stays empty while its refresh is delayed');
     await screenshot('browser-history-cleared');
     assert.equal(await js('window.deletedHistoryFlashed'), false);

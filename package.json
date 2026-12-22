@@ -1,6 +1,6 @@
 {
   "name": "pudding-desktop",
-  "version": "0.33.1",
+  "version": "0.34.0",
   "private": true,
   "packageManager": "npm@11.6.0",
   "license": "Apache-2.0",

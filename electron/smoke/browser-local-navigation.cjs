@@ -230,8 +230,12 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, hom
   await waitFor(() => js(`document.querySelector('[data-workspace-tab-key=${q(`browser:${other.id}`)}]')?.dataset.selected === 'true'`), 'other blank tab selected');
   assert.equal(await js(`document.querySelector(${q(address)}).value`), inside, 'returning to the start page retains the submitted path');
   await input(address, '');
-  const recentSelector = `Array.from(document.querySelectorAll('[data-workspace-library][aria-hidden="false"] [role="group"] button')).find(button => button.textContent.trim() === 'OUTSIDE_HTML' && button.getBoundingClientRect().width > 0)`;
-  await waitFor(() => js(`Boolean(${recentSelector})`), 'recent local file visible');
+  // A visit may retain the fragment or query from the same-file navigations above.
+  const shortcut = startPage + ' button[data-recent-site]';
+  const recentSelector = `Array.from(document.querySelectorAll(${q(shortcut)})).find(button =>
+    button.dataset.recentSite.split(/[?#]/, 1)[0] === ${q(outsideURL)} && button.getBoundingClientRect().width > 0)`;
+  await waitFor(() => js(`${recentSelector}?.checkVisibility()`), 'recent local file visible');
+  assert.equal(await js(`${recentSelector}.textContent.trim()`), 'OUTSIDE_HTML');
   await js(`${recentSelector}.click()`);
   await answerBrowserFileConfirmation('escape');
   await waitFor(() => browserFileWarnings.length === 3, 'recent file authorization cancelled');

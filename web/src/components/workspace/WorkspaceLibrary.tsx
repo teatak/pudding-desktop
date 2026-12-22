@@ -160,7 +160,7 @@ export function WorkspaceLibrary({
   const results = term ? sorted.filter(entry => libraryMatches(entry, term, t) ||
     (entry.kind === "studio" && matches(t("studio.title"), entry.savedItemID && openedItemIDs?.has(entry.savedItemID) ? t("studio.opened") : undefined))) : sorted;
   const favorites = results.filter(entry => entry.favoriteID);
-  const showShortcuts = embeddedBrowser && !term && !historyExpanded;
+  const showShortcuts = embeddedBrowser && !term;
   const studio = results.filter(entry => entry.kind === "studio" && !entry.favoriteID);
   const openEntry = (entry: LibraryEntry) => {
     if (entry.kind === "studio" && entry.savedItemID) onOpenSaved({ id: entry.savedItemID });
