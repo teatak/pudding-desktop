@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { browserAddressToURL, browserStartAddress } from "../src/browser/helpers.ts";
+import { browserAddressToURL, browserCompletedAddress, browserStartAddress } from "../src/browser/helpers.ts";
 
 test("the workspace only navigates for explicit addresses or a requested web search", () => {
   for (const value of ["report", "项目周报", "find example.org", "src/web/index.ts", "javascript:alert(1)", ""]) {
@@ -52,4 +52,14 @@ test("live browser snapshots replace cached URLs, including committed blank navi
   assert.deepEqual(mergeBrowserTabs([old], [blank]), [blank]);
   const pending = { id: "tab", url: "https://target.example/", title: "Target", targetID: "pending:request" };
   assert.deepEqual(mergeBrowserTabs([blank], [pending]), [pending]);
+});
+
+test("Ctrl+Enter expands only bare DNS names, leaving existing addresses and searches alone", () => {
+  assert.equal(browserCompletedAddress("google"), "https://www.google.com");
+  assert.equal(browserCompletedAddress("  my-site2  "), "https://www.my-site2.com");
+  for (const value of ["", "localhost", "LOCALHOST", "localhost:3000", "127.0.0.1", "192.168.1.10:1234",
+    "[::1]:9000", "example.com", "www.google.com", "https://example.com/path", "file:///tmp/file.html",
+    "hello world", "搜索", "?test", "site/path", "123", "a_b", "-bad", "bad-"]) {
+    assert.equal(browserCompletedAddress(value), undefined, value);
+  }
 });

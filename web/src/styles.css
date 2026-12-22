@@ -1238,13 +1238,9 @@ html[data-shell-resizing="true"] .pudding-agent-console .pudding-conversation :i
     display: none;
 }
 
-/* Only these toolbars reserve room for the workspace buttons. */
+/* The text focus button is part of the tab strip. Only the floating workspace toggle needs a gutter. */
 .pudding-session-stage :is(.pudding-chat-pane-header, .pudding-workspace-topbar) {
     --workspace-control-width: var(--toolbar-icon-button-size);
-}
-
-.pudding-session-stage[data-workspace-controls-expanded] :is(.pudding-chat-pane-header, .pudding-workspace-topbar) {
-    --workspace-control-width: calc(var(--toolbar-icon-button-size) * 2 + var(--rail-controls-gap));
 }
 
 .pudding-agent-console:is([data-workspace-transition="opening"], [data-workspace-transition="closing"]) .pudding-chat-pane-header {

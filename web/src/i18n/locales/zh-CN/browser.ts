@@ -148,6 +148,7 @@ export default {
   "browser.openFailed": "打开网页失败",
   "browser.navigationFailed": "浏览器导航失败",
   "browser.historyRecent": "最近访问",
+  "browser.searchGoogle": "在 Google 搜索“{query}”",
   "browser.historyResults": "历史记录",
   "browser.historyEmpty": "没有匹配的历史记录",
   "browser.searchRecent": "搜索最近访问",

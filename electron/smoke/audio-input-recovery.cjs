@@ -14,7 +14,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, check, screenshot 
   const state = () => js(`import('/src/main.tsx').then(m=>m.router.options.context.queryClient.getQueryData(['audio','bindings'])?.bindings)`);
   const count = () => js(`window.__b12.posts.filter(p=>p.enabled&&p.mode==='transcribe').length`);
   const fault = mode => js(`window.__b12.mode=${q(mode)};void 0;`);
-  const dismiss = () => js(`(async()=>{const source=await(await fetch('/src/hooks/useSessionMetadata.ts')).text();const url=source.match(/from ["']([^"']*sonner[^"']*)["']/)[1];(await import(url)).toast.dismiss();})()`);
+  const dismiss = () => js(`import('/src/lib/notifications.ts').then(({toast})=>{toast.dismiss()})`);
   const publish = bindings => js(`import('/src/main.tsx').then(m=>{window.__b12.bindings=${q(bindings)};m.router.options.context.queryClient.setQueryData(['audio','bindings'],{bindings:structuredClone(window.__b12.bindings)});})`);
   const navigate = async id => {
     await js(`(async()=>{const{router}=await import('/src/main.tsx');await Promise.all([['sessions'],['providers']].map(queryKey=>router.options.context.queryClient.invalidateQueries({queryKey})));await router.navigate({to:'/',search:${q(id ? { session: id } : { draft: '1' })}});})()`);

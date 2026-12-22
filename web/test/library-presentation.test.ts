@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LibraryEntry } from "../contracts/api.ts";
-import { browserShortcutHistory } from "../src/browser/helpers.ts";
+import { addressMatches, browserShortcutHistory } from "../src/browser/helpers.ts";
 import {
   formatShortcutAge,
   libraryDescription,
   libraryGridColumns,
-  libraryMatches,
+  librarySearchTerms,
   libraryShortcuts,
 } from "../src/components/workspace/libraryPresentation.ts";
+
+function libraryMatches(entry: LibraryEntry, query: string, t: (key: string) => string) {
+  return addressMatches([{ ...entry, title: entry.title ?? "", keywords: librarySearchTerms(entry, t) }], query).length === 1;
+}
 
 const web: LibraryEntry = {
   id: "bookmark",

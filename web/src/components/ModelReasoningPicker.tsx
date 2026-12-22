@@ -201,7 +201,9 @@ export function ModelReasoningPicker({
     () => (currentModelAvailable ? resolveSelection(selectedProvider, selectedModel) : null),
     [currentModelAvailable, resolveSelection, selectedModel, selectedProvider],
   );
-  const reasoningOptions = useMemo(() => reasoningEffortOptionsForSelection(resolvedSelection), [resolvedSelection]);
+  const displaySelection = resolvedSelection ?? providersQuery.pendingSelection;
+  const effortDisabled = pickerDisabled || !resolvedSelection;
+  const reasoningOptions = useMemo(() => reasoningEffortOptionsForSelection(displaySelection), [displaySelection]);
   const executionSelection = savedExecutor ? resolveSelection(savedExecutor.provider, savedExecutor.model) : null;
   const executionProfile = profiles.find(p => p.id === savedExecutor?.provider);
   const executionEntry = executionProfile?.models.find(model => model.id === savedExecutor?.model);
@@ -219,7 +221,7 @@ export function ModelReasoningPicker({
     : !executor || canUseModelRole(choice, "plan");
   const pairHint = t("picker.orchestrationPairs");
   const catalogSelection = editingExecution ? executionSelection : resolvedSelection;
-  const effectiveReasoning = resolveReasoningEffortForSelection(resolvedSelection, reasoningValue);
+  const effectiveReasoning = resolveReasoningEffortForSelection(displaySelection, reasoningValue);
   const [selectedReasoning, setSelectedReasoning] = useState<string | null>(null);
 
   const pendingProfileIDRef = useRef<string | null>(null);
@@ -301,7 +303,7 @@ export function ModelReasoningPicker({
   const sliderValue = executionSlider ? selectedReasoning ?? executionReasoning : activeReasoning;
   const recommendedReasoning = recommendedReasoningEffortForSelection(sliderSelection);
   const activeModelEntry = visibleModel
-    ? activeProfile?.models.find((model) => model.id === visibleModel)
+    ? activeProfile?.models.find((model) => model.id === visibleModel) ?? providersQuery.pendingSelection?.localAgent
     : undefined;
   const activeDisplayName = useModelDisplayName(selectedProvider, visibleModel, activeModelEntry);
   const activeBrand = visibleModel
@@ -311,7 +313,7 @@ export function ModelReasoningPicker({
     ? formatModelLabel(visibleModel, activeDisplayName)
     : t("picker.selectModel");
   const effortLabel = (value: string) => reasoningOptionLabel(value, sliderSelection, t);
-  const reasoningLabel = reasoningOptions.length > 0 ? reasoningOptionLabel(activeReasoning, resolvedSelection, t) : "";
+  const reasoningLabel = reasoningOptions.length > 0 ? reasoningOptionLabel(activeReasoning, displaySelection, t) : "";
   const reasoningEffortColor = sliderOptions.length
     ? getEffortColor(Math.max(0, sliderOptions.indexOf(sliderValue)), sliderOptions.length) : null;
   const sliderBrand = executionSlider ? executionBrand : activeBrand;
@@ -676,19 +678,20 @@ export function ModelReasoningPicker({
               <span className="pudding-composer-model-label min-w-0 flex-1 truncate">{label}</span>
               {reasoningLabel ? (
                 <span
-                  role={pickerDisabled ? undefined : "button"}
-                  tabIndex={pickerDisabled ? undefined : 0}
+                  role={effortDisabled ? undefined : "button"}
+                  tabIndex={effortDisabled ? undefined : 0}
                   data-effort-trigger
                   data-effort-level={activeReasoning}
                   title={t("provider.reasoningEffort")}
                   className={cn(
                     "pudding-composer-reasoning-detail shrink-0 rounded-full px-1 py-0.5 text-muted-foreground/70 transition-colors hover:bg-foreground/10 hover:text-foreground",
+                    effortDisabled && "pointer-events-none",
                     open && popoverMode === "effort" && "bg-foreground/10 text-foreground",
                   )}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                   }}
-                  onClick={pickerDisabled ? undefined : (event) => {
+                  onClick={effortDisabled ? undefined : (event) => {
                     event.stopPropagation();
                     event.preventDefault();
                     closeFlyoutNow();
@@ -700,7 +703,7 @@ export function ModelReasoningPicker({
                       setOpen(true);
                     }
                   }}
-                  onKeyDown={pickerDisabled ? undefined : (event) => {
+                  onKeyDown={effortDisabled ? undefined : (event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.stopPropagation();
                       event.preventDefault();

@@ -2,7 +2,6 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { AppPopoverContent } from "@/components/AppPopover";
 import { AppTooltip } from "@/components/AppTooltip";
 import { PanelRight } from "@/components/icons";
-import { FocusModeButton } from "@/components/FocusModeButton";
 import { ShellActionButton } from "@/components/ShellActionButton";
 import { useWorkspaceActivityPreview } from "@/components/WorkspaceActivityPreview";
 import { FloatingLayerScope } from "@/components/ui/floating-layer";
@@ -13,7 +12,6 @@ import { setWorkspacePresentation, useWorkspacePresentation } from "@/state/work
 export function WorkspaceFocusControl({ sessionID }: { sessionID: string }) {
   const { t } = useI18n();
   const presentation = useWorkspacePresentation(sessionID);
-  const focused = presentation === "focused";
   const hidden = presentation === "hidden";
   const toggleLabel = t(hidden ? "workspace.open" : "workspace.collapse");
   const preview = useWorkspaceActivityPreview();
@@ -83,9 +81,9 @@ export function WorkspaceFocusControl({ sessionID }: { sessionID: string }) {
     };
   }, [registerTarget, sessionID, clearTimers, scheduleClose]);
 
+  if (presentation === "focused") return null;
   return (
-    <div className="pudding-workspace-focus-control flex items-center gap-(--rail-controls-gap)">
-      {!hidden && <FocusModeButton focused={focused} onClick={() => setWorkspacePresentation(sessionID, focused ? "standard" : "focused")} />}
+    <div className="pudding-workspace-focus-control flex items-center">
       <FloatingLayerScope scopeKey={sessionID}>
         <Popover open={open} onOpenChange={(next) => { if (!next) close(); }}>
           <AppTooltip content={toggleLabel} open={available ? false : undefined}>

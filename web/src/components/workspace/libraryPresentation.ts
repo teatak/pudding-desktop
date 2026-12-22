@@ -57,24 +57,12 @@ export function formatShortcutAge(elapsedMs: number, relative: Intl.RelativeTime
   return relative.format(-Math.floor(hours / 24), "day");
 }
 
-export function libraryMatches(
-  entry: LibraryEntry,
-  query: string,
-  t: (key: string) => string,
-) {
-  const source =
-    entry.kind === "studio"
-      ? [entry.sourceSessionTitle, entry.sourceProjectName]
-      : [];
+export function librarySearchTerms(entry: LibraryEntry, t: (key: string) => string) {
   return [
-    entry.title,
-    entry.url,
     t(kindKey(entry.itemKind || entry.kind)),
-    ...source,
-  ]
-    .join(" ")
-    .toLocaleLowerCase()
-    .includes(query.toLocaleLowerCase());
+    ...(entry.kind === "studio" ? [t("studio.title"), entry.sourceSessionTitle, entry.sourceProjectName] : []),
+    entry.favoriteID ? t("workspace.library.saved") : undefined,
+  ];
 }
 
 export function libraryDescription(

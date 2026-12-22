@@ -16,7 +16,6 @@ import {
 import { queryKeys } from "@/api/queryKeys";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
 import { DialogCancelButton, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/AppDialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
@@ -27,12 +26,14 @@ import { voiceRuntimeBlockMessageKey } from "@/lib/voiceRuntime";
 
 export function SessionAudioControls({
   audioInputSupported,
+  showRawInput = audioInputSupported === true,
   inputDisabled = false,
   bindings,
   token,
   sessionID,
 }: {
   audioInputSupported?: boolean;
+  showRawInput?: boolean;
   inputDisabled?: boolean;
   bindings?: AudioBindings;
   token: string;
@@ -132,7 +133,7 @@ export function SessionAudioControls({
         inputPending={inputPending}
         inputPendingMode={inputPendingMode}
         rawInputLabel={inputActive && displayInputMode === "raw" ? t("voice.inputRawOn") : t("voice.inputRawOff")}
-        rawInputSupported={audioInputSupported === true}
+        rawInputSupported={showRawInput}
         controlsLabel={t("voice.controls")}
         onInputModeClick={handleInputModeClick}
         recovery={automatic.needsRecovery ? {
@@ -428,7 +429,6 @@ export function AudioControlButtons({
     <AudioInputButton
       active={inputActive && inputMode === "transcribe"}
       disabled={inputDisabled}
-      grouped={rawInputSupported}
       icon={<Mic className="size-4" />}
       label={asrInputLabel}
       level={inputLevel}
@@ -437,7 +437,7 @@ export function AudioControlButtons({
     />
   );
   return (
-    <div className="relative flex shrink-0 items-center gap-1" aria-label={controlsLabel}>
+    <div className="relative mr-0.5 flex shrink-0 items-center in-data-[composer-toolbar]:mr-1" aria-label={controlsLabel}>
       {recovery ? <div className="absolute right-0 bottom-full z-50 mb-2 w-72 max-w-[80vw] rounded-xl border border-destructive/40 bg-popover p-3 text-popover-foreground shadow-md" role="alert" data-audio-input-recovery>
         <p className="text-sm">{t("voice.autoTranscribeFailed")}</p>
         <div className="mt-2 flex gap-2">
@@ -446,19 +446,22 @@ export function AudioControlButtons({
         </div>
       </div> : null}
       {rawInputSupported ? (
-        <ButtonGroup aria-label={controlsLabel} className="[--radius-lg:0.625rem]">
+        <div
+          role="group"
+          aria-label={controlsLabel}
+          className="pudding-round-group flex bg-interactive-hover/65"
+        >
           {asrButton}
           <AudioInputButton
             active={inputActive && inputMode === "raw"}
             disabled={inputDisabled}
-            grouped
             icon={<AudioLines className="size-4" />}
             label={rawInputLabel}
             level={inputLevel}
             pending={inputPending && inputPendingMode === "raw"}
             onClick={() => onInputModeClick("raw")}
           />
-        </ButtonGroup>
+        </div>
       ) : (
         asrButton
       )}
@@ -469,7 +472,6 @@ export function AudioControlButtons({
 function AudioInputButton({
   active,
   disabled,
-  grouped,
   icon,
   label,
   level,
@@ -478,7 +480,6 @@ function AudioInputButton({
 }: {
   active: boolean;
   disabled: boolean;
-  grouped: boolean;
   icon: ReactNode;
   label: string;
   level: number;
@@ -492,16 +493,15 @@ function AudioInputButton({
           aria-label={label}
           aria-pressed={active}
           className={cn(
-            "relative overflow-hidden",
-            !grouped && "rounded-full",
+            "rounded-full border-0",
             active &&
-              "!border-transparent !bg-control-accent !text-control-accent-foreground hover:!bg-control-accent hover:opacity-90 active:!bg-control-accent active:opacity-80 disabled:opacity-100",
+              "!bg-control-accent !text-control-accent-foreground hover:!bg-control-accent hover:opacity-90 active:!bg-control-accent active:opacity-80 disabled:opacity-100",
             !active && "text-muted-foreground",
           )}
           disabled={disabled}
           size="icon"
           type="button"
-          variant={grouped ? "outline" : "ghost"}
+          variant="ghost"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (!disabled) {

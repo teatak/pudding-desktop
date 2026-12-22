@@ -72,7 +72,7 @@ test("address suggestions filter locally without blinking, preserve dismissal an
     await change("goog");
     assert.equal(popup(), originalPopup);
     assert.doesNotMatch(popup()!.textContent!, /golang/);
-    assert.equal(popup()!.querySelectorAll('[data-slot="command-item"]').length,3,"show a domain match and at most two Search Console pages");
+    assert.equal(popup()!.querySelectorAll('[role="option"]').length,3,"show a domain match and at most two Search Console pages");
     assert.equal(pending.length,1,"typing more characters does not fetch the full history again");
     await act(async () => { void client.invalidateQueries({queryKey:["browser","history"]}); await tick(); });
     assert.equal(popup(),originalPopup,"a delayed background refresh retains suggestions");
@@ -85,26 +85,48 @@ test("address suggestions filter locally without blinking, preserve dismissal an
     await respond(2);
     await change("golang");
     await waitFor(() => popup() !== null, "a matching query reopens address suggestions");
-    const list = popup()!.querySelector<HTMLElement>('[data-slot="command-list"]')!;
-    // JSDOM has no layout. Model a three-row scroll viewport containing ten
+    const list = popup()!.querySelector<HTMLElement>('[data-address-matches]')!;
+    // JSDOM has no layout. Model a three-row scroll viewport containing eight
     // rows so keyboard navigation exercises both lower and upper boundaries.
     list.getBoundingClientRect = () => DOMRectForTest(100,120);
-    Array.from(list.querySelectorAll<HTMLElement>('[data-slot="command-item"]')).forEach((item,index) => {
+    Array.from(list.querySelectorAll<HTMLElement>('[role="option"]')).forEach((item,index) => {
       item.getBoundingClientRect = () => DOMRectForTest(100+index*40-list.scrollTop,40);
     });
-    const arrow = async (key: string, index: number) => {
-      await act(async () => { input().dispatchEvent(new dom.window.KeyboardEvent("keydown", {key,bubbles:true})); await tick(); });
-      const selected = list.querySelector<HTMLElement>('[data-selected="true"]')!;
-      assert.equal(selected.dataset.value, suggestions[index]);
+    const arrow = async (key: string, index: number, shiftKey = false) => {
+      await act(async () => { input().dispatchEvent(new dom.window.KeyboardEvent("keydown", {key,shiftKey,bubbles:true,cancelable:true})); await tick(); });
+      const selected = list.querySelector<HTMLElement>('[aria-selected="true"]')!;
+      assert.equal(selected.dataset.suggestionId, "web:" + suggestions[index] + ".example");
+      assert.equal(input().getAttribute("aria-activedescendant"), selected.id);
       const bounds = selected.getBoundingClientRect();
       assert.ok(bounds.top >= 100 && bounds.bottom <= 220, `selected suggestion ${index} stays fully visible`);
       assert.equal(document.activeElement,input(),"arrow navigation keeps address-bar focus");
     };
-    for (let index=0;index<10;index++) await arrow("ArrowDown",index);
+    assert.equal(list.querySelectorAll('[role="option"]').length, 8);
+    await arrow("Tab",0);
+    await arrow("Tab",1);
+    await arrow("Tab",0,true);
+    for (let index=1;index<8;index++) await arrow("ArrowDown",index);
     assert.ok(list.scrollTop>0,"down moves the suggestion list");
-    for (let index=8;index>=0;index--) await arrow("ArrowUp",index);
+    for (let index=6;index>=0;index--) await arrow("ArrowUp",index);
     assert.equal(list.scrollTop,0,"up returns to the first suggestion");
-    await arrow("ArrowUp",9);
+    await arrow("ArrowUp",7);
+    await arrow("ArrowDown",0);
+    const enter = async (options: KeyboardEventInit = {}) => act(async () => {
+      input().dispatchEvent(new dom.window.KeyboardEvent("keydown", {key:"Enter",bubbles:true,cancelable:true,...options}));
+      await tick();
+    });
+    await enter({isComposing:true});
+    await enter({keyCode:229});
+    assert.deepEqual(submitted, []);
+    await enter();
+    assert.deepEqual(submitted.splice(0), ["https://golang-0.example/"]);
+    await change("goog");
+    await waitFor(() => popup() !== null, "editing restores history");
+    await act(async () => { input().dispatchEvent(new dom.window.KeyboardEvent("keydown", {key:"Tab",bubbles:true,cancelable:true})); });
+    await change("google");
+    assert.equal(input().getAttribute("aria-activedescendant"),null, "typing clears selection");
+    await enter({ctrlKey:true});
+    assert.deepEqual(submitted.splice(0), ["https://www.google.com"]);
     await change("");
     assert.equal(popup(), null, "clearing the address closes suggestions immediately");
     assert.deepEqual(submitted, []);

@@ -46,6 +46,7 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
     await js(`Promise.all([import('/src/main.tsx'),import('/src/api/queryKeys.ts')]).then(([{router},{queryKeys}])=>router.options.context.queryClient.invalidateQueries({queryKey:queryKeys.studioMounts(${q(sessionID)})}))`);
   }
   const toggle = '[data-workspace-toggle]';
+  const {text: focusLabels} = await require('./ui-text.cjs')(js, {exit: 'workspace.exitFocus'});
   const settle = () => waitFor(() => js(`!document.querySelector('.pudding-workspace-stage[data-transition="opening"], .pudding-workspace-stage[data-transition="closing"]')`), 'workspace transition settles');
   for (const [theme, width, rail] of [['light',1680,'wide'], ['dark',1100,'toolbar']]) {
     window.setContentSize(width, 920);
@@ -85,6 +86,25 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, ho
       assert.equal(await js(`!!document.querySelector(${q(card)})`), false);
       assert.equal(await js(`import('/src/main.tsx').then(({router})=>router.state.location.search.view || null)`), search.view || null, 'revealing artifact preserves conversation route');
       check(`${label} ${theme}: artifact hides on open, returns on collapse and reveals without changing route`);
+
+      const enter = '[data-focus-toggle][aria-pressed="false"]';
+      const exit = '[data-focus-toggle][aria-pressed="true"]';
+      assert.equal(await js(`document.querySelector('${enter}').textContent.trim()`), '', 'enter focus stays icon-only');
+      await click(enter);
+      await click('[data-workspace-add]');
+      const startPage = '[data-workspace-overview][aria-hidden="false"][aria-busy="false"]';
+      await waitFor(() => js(`!!document.querySelector('${startPage}')`), 'focused new tab ready');
+      assert.equal(await js(`!!document.querySelector('${toggle}')`), false, 'collapse is absent in focus');
+      assert.equal(await js(`document.querySelector('${exit}').textContent.trim()`), focusLabels.exit);
+      await click(exit);
+      assert.equal(await js(`!!document.querySelector('[data-focus-conversation]')`), false);
+      await click(toggle);
+      await settle();
+      await expectArtifact(' conversation returns after exiting focus and collapsing');
+      await click(toggle);
+      await settle();
+      await waitFor(() => js(`!!document.querySelector('${startPage}')`), 'reopening restores the new tab');
+      check(`${label} ${theme}: exit focus before collapsing, then reopen the same start page`);
     }
   }
   await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspaceOpen(${q(assistantID)},false))`);

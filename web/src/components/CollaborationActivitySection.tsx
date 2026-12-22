@@ -63,13 +63,11 @@ export function CollaborationActivitySection({
   sessionID,
   token,
   presentation,
-  searching = false,
 }: {
   children: ChildSession[];
   sessionID: string;
   token: string;
   presentation: "rail" | "overview";
-  searching?: boolean;
 }) {
   const { t } = useI18n();
   const openTab = useOpenSessionWorkspaceTab(sessionID);
@@ -124,7 +122,7 @@ export function CollaborationActivitySection({
     && !child.pendingUserInputs
     && child.session.backgroundProcessCount === 0;
   const restingCompletedCount = children.filter(restingCompleted).length;
-  const collapsible = presentation === "overview" && !searching && (showArchived ? children.length > 0 : restingCompletedCount > 3);
+  const collapsible = presentation === "overview" && (showArchived ? children.length > 0 : restingCompletedCount > 3);
   const rank = (child: ChildSession) => child.pendingApprovals || child.pendingUserInputs || waitingInputIDs.has(child.session.id)
     ? 0 : child.status === "running" || child.status === "queued" ? 1 : 2;
   const ordered = [...children].sort((a, b) => rank(a) - rank(b));
@@ -206,7 +204,7 @@ export function CollaborationActivitySection({
 
   const archivedLabel = t(showArchived ? "collaboration.hideArchived" : "collaboration.showArchived").replace("{count}", String(archivedChildren.length));
   const archiveControls = <>
-    {!searching && !showArchived && children.some((child) => child.canArchive) ? (
+    {!showArchived && children.some((child) => child.canArchive) ? (
       <Tooltip>
         <TooltipTrigger asChild>
           <ShellActionButton size="icon-xs" className="text-muted-foreground" disabled={archive.isPending}
@@ -269,7 +267,7 @@ export function CollaborationActivitySection({
               </span>
             ) : null}
             {archiveControls}
-            {busy && !searching ? <Tooltip>
+            {busy ? <Tooltip>
               <TooltipTrigger asChild>
                 <ShellActionButton
                   size="icon"

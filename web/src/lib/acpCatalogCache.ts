@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { acpCatalog } from "@/api/client";
-import { isStandardACP, type AgentCatalog } from "@/lib/modelCatalog";
+import { isACPAgent, type AgentCatalog } from "@/lib/modelCatalog";
 
 const snapshot = z.object({
   updatedAt: z.number().nonnegative(),
@@ -13,7 +13,7 @@ function cacheKey(provider: string) {
 }
 
 export function readACPCatalogCache(provider: string) {
-  if (!isStandardACP(provider)) return;
+  if (!isACPAgent(provider)) return;
   try {
     const raw = window.localStorage.getItem(cacheKey(provider));
     if (!raw) return;
@@ -25,7 +25,7 @@ export function readACPCatalogCache(provider: string) {
 }
 
 export function writeACPCatalogCache(provider: string, catalog?: AgentCatalog, updatedAt = Date.now()) {
-  if (!isStandardACP(provider)) return;
+  if (!isACPAgent(provider)) return;
   try {
     const key = cacheKey(provider);
     if (catalog?.status === "ready") {

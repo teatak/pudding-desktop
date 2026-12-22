@@ -560,10 +560,10 @@ export const WorkspacePane = memo(function WorkspacePane({
             <Plus className="size-4" />
           </ShellActionButton>
         </AppTooltip>}
-        actions={<>{toolbarActions}{activeChildID ? <>
+        actions={<>{activeChildID ? <>
           {capabilities.configuration && capabilities.sessionManagement ? <ShellActionButton size="icon-sm" aria-label={t("appGrant.title")} title={t("appGrant.title")} className="pudding-toolbar-icon-button" onClick={() => setAppGrantsSessionID(activeChildID)}><ShieldCheck className="size-4" /></ShellActionButton> : null}
           <ShellActionButton size="icon-sm" aria-label={t("collaboration.search")} className="pudding-toolbar-icon-button p-0 transition-colors active:not-aria-[haspopup]:translate-y-0" onClick={() => { setWorkspaceOpen(activeChildID, false); setChildSearchOpen(true); setChildSearchFocus((value) => value + 1); }}><Search className="size-4" /></ShellActionButton>
-        </> : secondarySessionID && sessionQuery.data?.title ? <span className="pudding-workspace-session-label max-w-24 truncate text-[11px] text-muted-foreground">{sessionQuery.data.title}</span> : null}</>}
+        </> : secondarySessionID && sessionQuery.data?.title ? <span className="pudding-workspace-session-label max-w-24 truncate text-[11px] text-muted-foreground">{sessionQuery.data.title}</span> : null}{toolbarActions}</>}
       />
   );
   return (

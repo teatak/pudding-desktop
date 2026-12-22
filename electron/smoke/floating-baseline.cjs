@@ -33,6 +33,8 @@ module.exports = async ({api,js,waitFor,click,input,check,screenshot,window,nati
     }
     const root=studio?'[data-studio-conversation-shell]':'[data-focus-conversation] [data-studio-conversation-shell]';
     const selector=root+' textarea';
+    // The Studio session picker can consume all the draggable space beside the title.
+    const historyToggle=root+(studio?' [data-studio-conversation-action="toggle-history"]':' [data-studio-history-toggle]');
     await waitFor(()=>js(`!!document.querySelector(${q(selector)})`),'baseline composer');
     await input(selector,'');
     await require('./floating-composer-fit.cjs')({api,js,waitFor,input,check,screenshot,root,sessionID});
@@ -47,7 +49,7 @@ module.exports = async ({api,js,waitFor,click,input,check,screenshot,window,nati
       await js(`(()=>{const el=document.querySelector(${q(selector)});el.focus({preventScroll:true});el.dispatchEvent(new FocusEvent('focusin',{bubbles:true}))})()`);
       await settle();
       await js(`window.__motion=[];(function record(){const p=document.querySelector(${q(root)}),input=p.querySelector('textarea'),c=p.querySelector('[data-conversation-composer]');window.__motion.push({panel:p.getBoundingClientRect().toJSON(),input:input.getBoundingClientRect().toJSON(),composer:c.getBoundingClientRect().toJSON(),header:p.querySelector('header').getBoundingClientRect().height});window.__motionFrame=requestAnimationFrame(record)})()`);
-      await click(root+' [data-studio-history-toggle]');await settle();await fits();
+      await click(historyToggle);await settle();await fits();
       const motion=await js('cancelAnimationFrame(window.__motionFrame);window.__motion');
       const offsets=motion.map(m=>m.input.bottom-m.panel.bottom);
       const bottoms=motion.map(m=>m.panel.bottom);
@@ -63,7 +65,8 @@ module.exports = async ({api,js,waitFor,click,input,check,screenshot,window,nati
     await require('./floating-find.cjs')({js,waitFor,input,window,check,root,name:studio?'studio':'conversation'});
     check(`${studio?'Studio':'Conversation'} 0.7.0 input layout, history toggles, dock and reopen`);
     if (!studio) {
-      await js(`import('/src/state/workspaceStore.ts').then(m=>m.setWorkspacePresentation(${q(sessionID)},'hidden'))`);
+      await click('[data-focus-toggle][aria-pressed="true"]');
+      await click('[data-workspace-toggle][aria-expanded="true"]');
       await settle();
       const normal=await js(`(()=>{const p=document.querySelector('[data-chat-pane-role=primary]').getBoundingClientRect();const c=document.querySelector('[data-chat-pane-role=primary] [data-conversation-composer]').getBoundingClientRect();return {pane:p.height,bottom:p.bottom,input:c.bottom,window:innerHeight}})()`);
       assert.ok(normal.pane>normal.window*0.9&&Math.abs(normal.input-normal.window)<2,`restored normal conversation: ${JSON.stringify(normal)}`);

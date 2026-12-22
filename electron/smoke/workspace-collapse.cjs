@@ -57,6 +57,31 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, reportDir,
   await js(`import('/src/state/seasonalDecorStore.ts').then(m => m.useSeasonalDecorStore.getState().setEnabled(false))`);
   await setReducedMotion(false);
 
+  const {text} = await require('./ui-text.cjs')(js, {close: 'workspace.closeTab', start: 'browser.newTab'});
+  const closeStartTab = `[data-workspace-start-tab][data-selected=true] button[aria-label=${q(text.close + ' ' + text.start)}]`;
+  const verifyLastFocusedTab = async width => {
+    await click('[data-workspace-toggle][aria-expanded="false"]');
+    await settled();
+    await click('[data-focus-toggle][aria-pressed="false"]');
+    await waitFor(() => js(`!!document.querySelector('[data-focus-conversation]') &&
+      !!document.querySelector('[data-workspace-overview][aria-hidden="false"][aria-busy="false"]')`), 'focused new tab ready');
+    const firstFrame = await js(`(async () => {
+      document.querySelector(${q(closeStartTab)}).click();
+      await new Promise(requestAnimationFrame);
+      const workspace = document.querySelector('.pudding-workspace-stage');
+      return {
+        width: workspace.getBoundingClientRect().width,
+        phase: workspace.dataset.transition,
+        conversation: document.querySelector('.pudding-conversation[data-session-id="${secondarySessionID}"]').checkVisibility(),
+        focused: !!document.querySelector('[data-focus-conversation]'),
+        tabs: document.querySelectorAll('[data-workspace-tab-key]').length,
+      };
+    })()`);
+    assert.deepEqual(firstFrame, { width: 0, phase: 'idle', conversation: true, focused: false, tabs: 0 },
+      `${width}px: closing the last focused tab restores chat on the first frame without a split or drawer`);
+    await settled();
+  };
+
   // Seed App badges in this disposable database so toolbar movement is visible.
   await runFile('python3', ['-c', `import sqlite3,sys
 db=sqlite3.connect(sys.argv[1]);db.execute("UPDATE sessions SET loaded_plugin_ids=? WHERE id=?",('["browser","studio"]',sys.argv[2]));db.commit();db.close()`, path.join(home,'data/pudding.db'), sessionID]);
@@ -106,6 +131,7 @@ db=sqlite3.connect(sys.argv[1]);db.execute("UPDATE sessions SET loaded_plugin_id
         assert.ok(!values.length || Math.max(...values)-Math.min(...values)<1, `${direction}/${width}: destination ${key} is stable from its first frame`);
       }
       check(`${width}px ${direction}: conversation and App badges switch without animation`);
+      if (destination === secondarySessionID) await verifyLastFocusedTab(width);
     }
     await js(`import('/src/state/workspaceStore.ts').then(m => m.setWorkspaceOpen(${q(sessionID)},false))`);
     await settled();

@@ -4,14 +4,21 @@ import type { BrowserWorkspacePayload } from "./types";
 
 export const browserQueryStaleTimeMS = 1000;
 
-// A plain word on the start page searches the workspace. Only explicit
-// addresses and the browser's "?" shortcut are navigations.
+// Plain words on the start page are search terms, not .com addresses.
 export function browserStartAddress(value: string): string {
   const raw = value.trim();
   if (/^(?:https?:\/\/|file:|[a-z]:[\\/]|\/(?!\/)|\?\s*\S)/i.test(raw)) return browserAddressToURL(raw);
   const host = raw.split(/[/?#]/, 1)[0];
   if (/\s/.test(raw) || (!isLocalBrowserHost(host) && !isLikelyBrowserHost(host))) return "";
   return browserAddressToURL(raw);
+}
+
+// Ctrl+Enter only expands a single DNS label. Leave addresses, local paths
+// and search phrases to the normal submission path of the current field.
+export function browserCompletedAddress(input: string): string | undefined {
+  const name = input.trim();
+  if (isLocalBrowserHost(name) || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(name) || !/[a-z]/i.test(name)) return;
+  return `https://www.${name}.com`;
 }
 
 export function browserAddressToURL(value: string): string {
@@ -154,7 +161,40 @@ export function browserShortcutHistory(entries: BrowserHistoryEntry[]) {
 
 // Address suggestions are ranked independently from the chronological history
 // view. Keep the original entry/URL when collapsing display-only variants.
-export function browserHistorySuggestions(entries: BrowserHistoryEntry[], input: string, limit = 10): BrowserHistoryEntry[] {
+export const browserSuggestionLimit = 8;
+
+export type AddressMatch = {
+  id: string;
+  title: string;
+  url?: string;
+  history?: BrowserHistoryEntry;
+  keywords?: (string | undefined)[];
+};
+
+// A result's identity is its destination. Keep the original bookmark action
+// even when the same page also matched a different title in history.
+export function addressMatches<T extends AddressMatch>(items: T[], input: string, limit = browserSuggestionLimit): T[] {
+  const query = input.trim().toLowerCase();
+  if (!query) return [];
+  const words = query.split(/\s+/);
+  const visits = new Set(items.filter(item => item.history).map(item => item.id));
+  const ranked = new Map<string, { item: T; rank: number }>();
+  for (const item of items) {
+    const names = [item.title, item.url, item.url && browserCompactURL(item.url)]
+      .filter((v): v is string => Boolean(v)).map(value => value.trim().toLowerCase());
+    const text = [...names, ...(item.keywords || [])].join(" ").toLowerCase();
+    if (!visits.has(item.id) && !words.every(word => text.includes(word))) continue;
+    const rank = names.includes(query) ? 0
+      : names.some(name => name.startsWith(query)) ? 1
+      : names.some(name => name.includes(query)) ? 2 : 3;
+    const current = ranked.get(item.id);
+    if (current) current.rank = Math.min(current.rank, rank);
+    else ranked.set(item.id, { item, rank });
+  }
+  return [...ranked.values()].sort((a, b) => a.rank - b.rank).slice(0, limit).map(({ item }) => item);
+}
+
+export function browserHistorySuggestions(entries: BrowserHistoryEntry[], input: string, limit = browserSuggestionLimit): BrowserHistoryEntry[] {
   const query = browserCompactURL(input.trim()).replace(/^www\./i, "").toLowerCase();
   if (!query || limit <= 0) return [];
   const words = query.split(/\s+/);
@@ -168,10 +208,11 @@ export function browserHistorySuggestions(entries: BrowserHistoryEntry[], input:
     try {
       url = new URL(entry.url);
     } catch {
-      return [{ entry, rank: 5, site: browserHistorySiteKey(entry.url), page: entry.url, specific: false }];
+      return [{ entry, exact: title.trim() === query, rank: 5, site: browserHistorySiteKey(entry.url), page: entry.url, specific: false }];
     }
     const host = url.host.toLowerCase().replace(/^www\./, "");
     const path = url.pathname.toLowerCase();
+    const exact = visibleURL === query || title.trim() === query;
     const rank = domainWords.some(word => host === word) ? 0
       : domainWords.some(word => host.startsWith(word)) ? 1
       : domainWords.some(word => host.includes(word)) ? 2
@@ -180,9 +221,9 @@ export function browserHistorySuggestions(entries: BrowserHistoryEntry[], input:
     const pageWords = new Set(`${title} ${path}`.split(/[^\p{L}\p{N}]+/u));
     const specific = detailedQuery
       || words.some(word => word.length >= 2 && !host.includes(word) && pageWords.has(word));
-    return [{ entry, rank, site: browserHistorySiteKey(entry.url), page: browserHistoryPageKey(url), specific }];
+    return [{ entry, exact, rank, site: browserHistorySiteKey(entry.url), page: browserHistoryPageKey(url), specific }];
   });
-  ranked.sort((a, b) => a.rank - b.rank || Date.parse(b.entry.visitedAt) - Date.parse(a.entry.visitedAt));
+  ranked.sort((a, b) => Number(b.exact) - Number(a.exact) || a.rank - b.rank || Date.parse(b.entry.visitedAt) - Date.parse(a.entry.visitedAt));
   // A broad domain query stays broad even if that domain also appears as a
   // complete word in another site's login path or redirect parameters.
   const domainSearch = !detailedQuery && ranked.some(candidate => candidate.rank <= 2);
@@ -199,6 +240,10 @@ export function browserHistorySuggestions(entries: BrowserHistoryEntry[], input:
     if (suggestions.length === limit) break;
   }
   return suggestions;
+}
+
+export function browserSuggestionKey(rawURL: string) {
+  return "web:" + (URL.canParse(rawURL) ? browserHistoryPageKey(new URL(rawURL)) : rawURL);
 }
 
 function browserHistoryPageKey(url: URL): string {
@@ -299,7 +344,7 @@ function browserTitleFromURL(rawURL: string): string {
   }
 }
 
-function browserSearchURL(query: string): string {
+export function browserSearchURL(query: string): string {
   return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BrowserHistoryEntry } from "../src/api/client.ts";
-import { browserHistorySuggestions } from "../src/browser/helpers.ts";
+import { addressMatches, browserHistorySuggestions, browserSuggestionKey } from "../src/browser/helpers.ts";
 
 function visit(id: string, url: string, title = id, day = 1): BrowserHistoryEntry {
   const time = `2026-10-${String(day).padStart(2,"0")}T00:00:00Z`;
@@ -24,10 +24,12 @@ test("domain matches outrank newer title, path and query-only matches", () => {
 
 test("domain priority also applies when page keywords accompany the domain", () => {
   const entries = [
-    visit("other","https://other.example/","Google documentation",26),
+    visit("other","https://other.example/","Google documentation index",26),
     visit("google","https://google.com/docs","Documentation",1),
   ];
   assert.deepEqual(ids(browserHistorySuggestions(entries,"google documentation")),["google","other"]);
+  entries[0].title = "Google documentation";
+  assert.deepEqual(ids(browserHistorySuggestions(entries,"google documentation")),["other","google"], "an exact title wins over the domain");
   assert.deepEqual(ids(browserHistorySuggestions(entries,"documentation google")),["google","other"]);
 });
 
@@ -77,7 +79,7 @@ test("hash routes, meaningful query parameters and local files remain distinct",
     visit("file-a","file:///tmp/a.html","Report"),
     visit("file-b","file:///tmp/b.html","Report"),
   ];
-  assert.deepEqual(ids(browserHistorySuggestions(entries,"report")),ids(entries));
+  assert.deepEqual(ids(browserHistorySuggestions(entries,"report",10)),ids(entries));
 });
 
 test("paths, multiple words and full page keywords relax the quota, broad domain input does not", () => {
@@ -93,9 +95,33 @@ test("paths, multiple words and full page keywords relax the quota, broad domain
 
 test("empty input, unmatched input and the overall suggestion limit", () => {
   const entries = Array.from({length:20},(_,i) => visit(`site-${i}`,`https://site-${i}.example/`));
-  assert.equal(browserHistorySuggestions(entries,"site").length,10);
+  assert.equal(browserHistorySuggestions(entries,"site").length,8);
   assert.equal(browserHistorySuggestions(entries,"site",3).length,3);
   assert.deepEqual(browserHistorySuggestions(entries,"site",0),[]);
   assert.deepEqual(browserHistorySuggestions(entries,""),[]);
   assert.deepEqual(browserHistorySuggestions(entries,"unmatched"),[]);
+});
+
+test("exact titles and page URLs beat broader domain matches", () => {
+  const visits = [visit("broad", "https://report.test/weekly", "Summary", 5),
+    visit("exact", "https://other.test/doc", "Report", 1)];
+  assert.deepEqual(ids(browserHistorySuggestions(visits, "REPORT")), ["exact", "broad"]);
+  assert.deepEqual(ids(browserHistorySuggestions([visit("newer", "https://report.test/weekly/other", "Summary", 6), visits[0]], "report.test/weekly")), ["broad", "newer"]);
+});
+
+test("workspace results prioritize exact matches and deduplicate by destination before taking eight", () => {
+  const url = "https://www.example.com/guide/?utm_medium=bookmarks";
+  const favorite = { id: browserSuggestionKey(url), title: "Report bookmark", url };
+  const history = { id: browserSuggestionKey("http://example.com/guide"), title: "Report" };
+  const items = [favorite, {id: "studio:1", title: "Weekly report"}, {id: "task:2", title: "Report"},
+    {id: "file:1", title: "Report.pdf"}, history, ...Array.from({length: 8}, (_, index) => ({id: String(index), title: "Report note"}))];
+  const matches = addressMatches(items, "report");
+  assert.equal(matches.length, 8);
+  assert.equal(matches[0], favorite);
+  assert.deepEqual(matches.slice(0, 3).map(entry => entry.id), [favorite.id, "task:2", "file:1"]);
+  assert.equal(new Set(matches.map(entry => entry.id)).size, 8);
+  assert.equal(addressMatches(items, " ").length, 0);
+  const alias = { ...favorite, title: "Notes" };
+  const match = { ...history, history: visit("visit", "http://example.com/guide", "Report") };
+  assert.deepEqual(addressMatches([alias, match], "report"), [alias], "a history title can find a renamed bookmark");
 });

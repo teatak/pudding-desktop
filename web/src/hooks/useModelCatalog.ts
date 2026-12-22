@@ -9,7 +9,7 @@ import { readACPCatalogCache, writeACPCatalogCache } from "@/lib/acpCatalogCache
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import {
   availableModelCatalog, localAgentModelCatalog, providerModelCatalog, codexModelCatalog,
-  agentCatalogIdentity, antigravityProfileID, isStandardACP, needsAgentEffort, type AgentCatalog,
+  agentCatalogIdentity, antigravityProfileID, isStandardACP, needsAgentEffort, resolveCatalogModel, type AgentCatalog,
 } from "@/lib/modelCatalog";
 import { remoteMetadataURL } from "@/state/apiBase";
 import { hasAPIAuthentication, usesCookieAuthentication } from "@/state/apiTransport";
@@ -46,7 +46,9 @@ function mergeAgentCatalog(fresh: AgentCatalog, previous?: AgentCatalog): AgentC
 
 export function agentCatalogQuery(client: QueryClient, token: string, provider: string, model?: string, remoteURL = "") {
   const queryKey = queryKeys.acpCatalog(provider, remoteURL);
-  const saved = remoteURL || client.getQueryState(queryKey) ? undefined : readACPCatalogCache(provider);
+  // Antigravity always probes on startup. Its disk snapshot is for display only.
+  const complete = provider === antigravityProfileID;
+  const saved = remoteURL || complete || client.getQueryState(queryKey) ? undefined : readACPCatalogCache(provider);
   return {
     queryKey,
     initialData: saved?.catalog,
@@ -55,7 +57,6 @@ export function agentCatalogQuery(client: QueryClient, token: string, provider: 
     staleTime: 5 * 60_000, gcTime: Infinity, refetchOnWindowFocus: false, retry: false,
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<AgentCatalog> => {
       // AGY supplies every model's effort presets in one authoritative response.
-      const complete = provider === antigravityProfileID;
       const fresh = await fetchACPCatalog(token, provider, signal, complete ? undefined : model);
       const catalog = complete ? fresh : mergeAgentCatalog(fresh, client.getQueryData<AgentCatalog>(queryKey));
       if (!remoteURL) writeACPCatalogCache(provider, catalog);
@@ -183,5 +184,16 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
   const query = cookieAuthentication ? metadataQuery : providersQuery;
   const selectedACP = remoteAgents && conversation?.provider === antigravityProfileID
     ? remoteQuery : acpQueries.find(entry => entry.agent.id === conversation?.provider)?.query;
-  return { profiles, agentProfiles, hasAgent: agents.length > 0, remoteQuery, acpQueries, selectedACP, modelProbes, codex, remoteAgents, isPending: query.isPending, isFetching: query.isFetching, isLoading: query.isLoading, isSuccess: query.isSuccess, error: query.error, refetch: query.refetch };
+  // Cover both the profile lookup and the CLI probe without treating cached
+  // capabilities as permission to record, normalize an effort or start a draft.
+  const previewModel = desktopAgents && conversation?.provider === antigravityProfileID &&
+    (agentProfiles.isPending || selectedACP?.isPending) ? conversation.model : undefined;
+  const pendingSelection = useMemo(() => {
+    if (!previewModel) return null;
+    const saved = readACPCatalogCache(antigravityProfileID);
+    return saved ? resolveCatalogModel([localAgentModelCatalog(saved.catalog)], {
+      provider: antigravityProfileID, model: previewModel,
+    }) : null;
+  }, [previewModel]);
+  return { profiles, pendingSelection, agentProfiles, hasAgent: agents.length > 0, remoteQuery, acpQueries, selectedACP, modelProbes, codex, remoteAgents, isPending: query.isPending, isFetching: query.isFetching, isLoading: query.isLoading, isSuccess: query.isSuccess, error: query.error, refetch: query.refetch };
 }

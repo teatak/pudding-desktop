@@ -32,7 +32,7 @@ const { PageMenuItems } = await server.ssrLoadModule("/src/studio/PageMenuItems.
 const { BrowserOptionsMenu } = await server.ssrLoadModule("/src/browser/BrowserOptionsMenu.tsx");
 const { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } = await server.ssrLoadModule("/src/components/ui/dropdown-menu.tsx");
 const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
-const { ClientCapabilitiesContext, desktopCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
+const { ClientCapabilitiesContext, desktopCapabilities, remoteCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
 const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 after(() => dom.window.close());
 const noop = () => {};
@@ -174,6 +174,20 @@ async function mount(view: ReactNode, withRouter = false) {
   return { container, cleanup: async () => { await act(async () => root.unmount()); client.clear(); container.remove(); } };
 }
 
+async function editAddress(input: HTMLInputElement, text: string) {
+  await act(async () => {
+    input.focus();
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(input, text);
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+}
+
+async function pressAddressKey(input: HTMLInputElement, key: string, modifiers: KeyboardEventInit = {}) {
+  const event = new dom.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers });
+  await act(async () => { input.dispatchEvent(event); });
+  return event;
+}
+
 test("the start page offers the bound project or accessible session files, never an empty scratch folder", async t => {
   setLocale("en");
   const query = { isLoading: false, isError: false, refetch: noop };
@@ -193,7 +207,7 @@ test("the start page offers the bound project or accessible session files, never
   });
   for (const id of ["project", "empty", "scratch", "files", "grant"]) {
     const opened: string[] = [];
-    const ui = await mount(h(ClientCapabilitiesContext.Provider, { value: { ...desktopCapabilities, embeddedBrowser: false } },
+    const ui = await mount(h(ClientCapabilitiesContext.Provider, { value: remoteCapabilities },
       h(WorkspaceLibrary, {
         active: true, sessionID: id, token: "fixture", hasProject: id === "project", searchRef: { current: null },
         entries: [], savedQuery: query, browserTabsQuery: query, scheduledTasks: [], scheduledTasksQuery: query,
@@ -209,13 +223,97 @@ test("the start page offers the bound project or accessible session files, never
         assert.ok(card?.textContent?.includes(translate(id === "project" ? "workspace.overview.project" : "workspace.sessionFiles")), id);
         await act(async () => card!.click());
         assert.deepEqual(opened, ["project"]);
+        if (id === "files") {
+          const input = ui.container.querySelector<HTMLInputElement>('[role="combobox"]')!;
+          await editAddress(input, "note.md");
+          await waitFor(() => !!document.querySelector('[data-suggestion-id="file:/folder/note.md"]'), "cached session files are suggested");
+          assert.equal(document.querySelector('[data-suggestion-id="google"]'), null);
+          await pressAddressKey(input, "Enter", { ctrlKey: true });
+          assert.deepEqual(opened, ["project"], "the remote field cannot submit a web address");
+          await pressAddressKey(input, "Tab");
+          assert.equal(document.activeElement, input);
+          await pressAddressKey(input, "Enter");
+          assert.deepEqual(opened, ["project", "project"], "the selected file opens in the project");
+        }
       }
     } finally { await ui.cleanup(); }
   }
   assert.deepEqual(requests, ["empty", "scratch", "scratch/root", "files", "files/root", "grant"]);
 });
 
-test("overview search reveals a finished assignment and Escape returns to the pending work", async () => {
+test("start address keeps input focus, separates selection from search and completes only bare hostnames", async () => {
+  setLocale("zh-CN");
+  const searchRef = { current: null as HTMLInputElement | null };
+  const query = { isLoading: false, isError: false, refetch: noop };
+  const urls: string[] = [];
+  const opened: string[] = [];
+  const entries = ["Google Calendar", "Google", "谷歌"].map((title, index) => ({
+    id: String(index), title, kind: "studio", savedItemID: String(index), itemKind: "page",
+    available: true, updatedAt: "2026-01-01T00:00:00Z",
+  }));
+  const ui = await mount(h(WorkspaceLibrary, {
+    active: true, sessionID: "start", token: "", searchRef, entries, savedQuery: query,
+    browserTabsQuery: query, scheduledTasks: [], scheduledTasksQuery: query, childSessions: [], childrenQuery: query,
+    onOpenTab: noop, onOpenSaved: ({ id }: { id: string }) => opened.push(id), onOpenBrowserURL: (url: string) => urls.push(url),
+  }), true);
+  try {
+    const input = searchRef.current!;
+    const key = (name: string, options?: KeyboardEventInit) => pressAddressKey(input, name, options);
+    const activeID = () => document.getElementById(input.getAttribute("aria-activedescendant") || "")?.dataset.suggestionId;
+    await editAddress(input, "google");
+    assert.equal(activeID(), undefined);
+    await key("Enter");
+    assert.deepEqual(urls.splice(0), ["https://www.google.com/search?q=google"]);
+    await editAddress(input, "Google");
+    assert.ok((await key("ArrowDown")).defaultPrevented);
+    assert.equal(activeID(), "studio:1");
+    assert.ok((await key("Tab")).defaultPrevented);
+    assert.equal(activeID(), "studio:0");
+    await key("Tab", { shiftKey: true });
+    assert.equal(activeID(), "studio:1");
+    assert.equal(document.activeElement, input);
+    assert.equal(input.value, "Google");
+    await key("Enter");
+    assert.deepEqual(opened.splice(0), ["1"]);
+    await editAddress(input, "google");
+    await key("Tab");
+    await key("Enter", { ctrlKey: true });
+    assert.deepEqual(urls.splice(0), ["https://www.google.com"]);
+    for (const [text, expected] of [
+      ["https://example.com/path", "https://example.com/path"], ["127.0.0.1", "http://127.0.0.1"],
+      ["localhost:8000", "http://localhost:8000"], ["google maps", "https://www.google.com/search?q=google%20maps"],
+    ]) {
+      await editAddress(input, text);
+      await key("Enter", { ctrlKey: true });
+      assert.deepEqual(urls.splice(0), [expected]);
+    }
+    await editAddress(input, "example.com");
+    await key("ArrowUp");
+    assert.equal(activeID(), "google");
+    await key("Enter");
+    assert.deepEqual(urls.splice(0), ["https://www.google.com/search?q=example.com"]);
+    await act(async () => { input.dispatchEvent(new dom.window.CompositionEvent("compositionstart", { bubbles: true })); });
+    await editAddress(input, "guge");
+    assert.equal(input.getAttribute("aria-expanded"), "false");
+    assert.equal((await key("ArrowDown", { isComposing: true })).defaultPrevented, false);
+    await key("Enter", { isComposing: true });
+    await editAddress(input, "谷歌");
+    await act(async () => { input.dispatchEvent(new dom.window.CompositionEvent("compositionend", { bubbles: true })); });
+    await key("Enter", { keyCode: 229 });
+    assert.deepEqual(urls, []);
+    assert.deepEqual(opened, []);
+    await key("Tab");
+    assert.equal(activeID(), "studio:2");
+    await editAddress(input, "谷歌搜索");
+    assert.equal(activeID(), undefined);
+    await key("Escape");
+    assert.equal(input.value, "谷歌搜索");
+    assert.equal(input.getAttribute("aria-expanded"), "false");
+    assert.equal(document.activeElement, input);
+  } finally { await ui.cleanup(); }
+});
+
+test("overview search suggests a finished assignment without moving pending work, Escape keeps the draft", async () => {
   setLocale("en");
   const searchRef = { current: null as HTMLInputElement | null };
   const query = { isLoading: false, isError: false, refetch: noop };
@@ -233,17 +331,16 @@ test("overview search reveals a finished assignment and Escape returns to the pe
   try {
     const input = searchRef.current!;
     assert.deepEqual(visibleIDs(), ["approval", "running"]);
-    await act(async () => {
-      input.focus();
-      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(input, "done");
-      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    });
-    await waitFor(() => visibleIDs()[0] === "done", "search opens the matching finished task");
-    assert.deepEqual(visibleIDs(), ["done"]);
-    const result = ui.container.querySelector<HTMLAnchorElement>("[data-assistant-task-open]")!;
+    await editAddress(input, "done");
+    const suggestion = '[role="option"][data-suggestion-id="assistant:done-conversation"] a';
+    await waitFor(() => !!document.querySelector(suggestion), "search finds the matching finished task");
+    assert.deepEqual(visibleIDs(), ["approval", "running"]);
+    const result = document.querySelector<HTMLAnchorElement>(suggestion)!;
     assert.equal(new URL(result.href).searchParams.get("session"), "done-conversation");
-    await act(async () => { input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-    assert.equal(input.value, "");
+    await pressAddressKey(input, "Escape");
+    assert.equal(input.value, "done");
+    assert.equal(document.activeElement, input);
+    assert.equal(input.getAttribute("aria-expanded"), "false");
     assert.deepEqual(visibleIDs(), ["approval", "running"]);
   } finally { await ui.cleanup(); }
 });
@@ -423,4 +520,3 @@ for (const p of platforms) {
     } finally { await ui.cleanup(); Reflect.deleteProperty(window, "puddingElectronBrowser"); }
   });
 }
-

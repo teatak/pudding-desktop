@@ -382,7 +382,7 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
           needsModelSetup={showPresetSetup}
           assistantAppearance={assistantAppearance}
           modelReady={draftModelIsValid}
-          modelValue={composerModelValue}
+          modelValue={providersQuery.pendingSelection ? modelValue : composerModelValue}
           onModelValueChange={setModelValue}
         />
       )}
@@ -637,7 +637,7 @@ function DraftComposer({
   const setDraftText = useCallback((text: string) => setText(draftKey, text), [draftKey, setText]);
   const reasoningEffortByModel = useReasoningEffortPreferenceStore((state) => state.byModel);
   const setReasoningEffortForModel = useReasoningEffortPreferenceStore((state) => state.setForModel);
-  const resolvedModel = useResolvedModelSelection(token, modelValue);
+  const { selection: resolvedModel, displayModelKey, showRawInput, audioInputSupported } = useResolvedModelSelection(token, modelValue);
   const [attachmentPreviewIndex, setAttachmentPreviewIndex] = useState<number | null>(null);
   const [capturingPhoto, setCapturingPhoto] = useState(false);
   const [capturingScreenshot, setCapturingScreenshot] = useState(false);
@@ -748,9 +748,7 @@ function DraftComposer({
     () => new Map(attachmentPreviewItems.map((item, index) => [item.id, index])),
     [attachmentPreviewItems],
   );
-  const audioInputSupported = resolvedModel ? resolvedModel.modelConfig?.capabilities?.audio === true : undefined;
-  const resolvedModelKey = resolvedModel ? modelSelectionKey(resolvedModel) : "";
-  const reasoningEffort = resolvedModelKey ? reasoningEffortByModel[resolvedModelKey] || "" : "";
+  const reasoningEffort = displayModelKey ? reasoningEffortByModel[displayModelKey] || "" : "";
   const activeReasoningEffort = resolveReasoningEffortForSelection(resolvedModel, reasoningEffort);
   const draftVoiceSessionID = draftVoiceSession?.id;
   useSessionEvents(draftVoiceSessionID, token);
@@ -1397,11 +1395,11 @@ function DraftComposer({
                 inputActive={draftVoiceInputActive}
                 inputMode={draftVoiceDisplayMode}
                 inputLevel={draftVoiceInputLevel}
-                inputBusy={automaticDraftVoice.pending || draftVoiceRuntimeChecking}
+                inputBusy={automaticDraftVoice.pending || draftVoiceRuntimeChecking || (!modelReady && !!displayModelKey && !draftVoiceInputActive)}
                 inputPending={draftVoiceRuntimeChecking || (draftVoiceInputMutation.isPending && draftVoiceInputMutation.variables?.enabled === true)}
                 inputPendingMode={draftVoiceRuntimeChecking ? draftVoiceSelectedMode : draftVoiceInputMutation.variables?.mode}
                 rawInputLabel={draftVoiceInputActive && draftVoiceDisplayMode === "raw" ? t("voice.inputRawOn") : t("voice.inputRawOff")}
-                rawInputSupported={audioInputSupported === true}
+                rawInputSupported={showRawInput}
                 onInputModeClick={handleDraftVoiceInputModeClick}
                 recovery={automaticDraftVoice.needsRecovery ? {
                   onRetry: () => draftVoiceInputMutation.mutate({ enabled: true, mode: "transcribe", onlyIfRaw: true }),

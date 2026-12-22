@@ -89,8 +89,19 @@ module.exports = async function verifyWorkspaceOverview({
   assert.equal(await js(`Boolean(document.querySelector(${JSON.stringify(overview+' [role="alert"]')}))`), false, 'overview fixtures satisfy resource contracts');
   await screenshot('workspace-overview');
   const search = '[data-overview-search]';
+  const taskMatch = `[role="option"][data-suggestion-id="task:${task.id}"]`;
+  const positions = () => js(`['[data-library-studio]', '[data-overview-collaboration]', '[data-overview-scheduled-tasks]']
+    .map(key => document.querySelector(key).getBoundingClientRect().toJSON())`);
+  const beforeSearch = await positions();
   await input(search, task.name);
-  await waitFor(() => js(`Boolean(document.querySelector('${overview}[aria-busy=false] ${taskRow}')) && !document.querySelector('[data-library-studio], [data-overview-collaboration]')`), 'one query selects the matching task and filters unrelated sections');
+  await waitFor(() => js(`!!document.querySelector('${taskMatch}')`), 'search suggests the matching task');
+  assert.deepEqual(await positions(), beforeSearch, 'suggestions do not filter or reflow the overview');
+  await waitFor(() => js(`(() => {
+    const field = document.querySelector('${search}').getBoundingClientRect();
+    const list = document.querySelector('${taskMatch}').closest('[data-slot="popover-content"]').getBoundingClientRect();
+    return list.top >= field.bottom && list.top - field.bottom < 14 && Math.abs(list.width - field.width) < 4;
+  })()`), 'suggestions align immediately below the field after the popover animation');
+  await screenshot('workspace-overview-search');
   await input(search, '');
   await waitFor(() => js(`Boolean(document.querySelector('${overview}[aria-busy=false] [data-overview-collaboration]'))`), 'clearing the overview search restores session groups');
   check('closable new tab, current-session groups, hidden conversation task rail and no hidden focus theft');
@@ -147,7 +158,9 @@ module.exports = async function verifyWorkspaceOverview({
   await goOverview();
   const beforeTaskSwitch = await tabKeys();
   await input(search, task.name);
-  await waitFor(() => js(`!!document.querySelector('${overview}[aria-busy=false] ${taskRow}')`), 'the open task is a search result');
+  await waitFor(() => js(`!!document.querySelector('${taskMatch}')`), 'the open task is a search result');
+  await js(`document.querySelector('${search}').dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', bubbles:true, cancelable:true}))`);
+  await waitFor(() => js(`document.activeElement === document.querySelector('${search}') && !!document.querySelector('${taskMatch}[aria-selected=true]')`), 'Tab selects the task and keeps the input focused');
   await js(`document.querySelector('${search}').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}))`);
   await waitFor(() => js(`!!document.querySelector('${taskTab}[data-selected=true]')`), 'Enter selects the existing task');
   assert.deepEqual(await tabKeys(), beforeTaskSwitch, 'keyboard navigation retains the start tab and the original task tab');

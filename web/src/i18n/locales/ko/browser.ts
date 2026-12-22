@@ -148,6 +148,7 @@ export default {
   "browser.openFailed": "페이지가 열리지 못했습니다",
   "browser.navigationFailed": "브라우저 탐색 실패",
   "browser.historyRecent": "최근",
+  "browser.searchGoogle": "Google에서 ‘{query}’ 검색",
   "browser.historyResults": "기록",
   "browser.historyEmpty": "일치하는 기록이 없습니다",
   "browser.searchRecent": "최근 기록 검색",

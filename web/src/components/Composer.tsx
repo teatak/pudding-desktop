@@ -80,7 +80,7 @@ import { InputFlowPanel, type InputFlowSubmission } from "@/components/transcrip
 import { AssistantComposerAvatar } from "@/components/assistant/AssistantAvatar";
 import type { AssistantAppearance } from "@/api/assistant";
 import { isStandardACP } from "@/lib/modelCatalog";
-import { modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
+import type { ResolvedModelSelection } from "@/lib/modelSelection";
 import { resolveReasoningEffortForSelection } from "@/lib/reasoningEffort";
 import { useComposerSelectionGuard } from "@/hooks/useComposerSelectionGuard";
 import { useResolvedModelSelection } from "@/hooks/useResolvedModelSelection";
@@ -255,7 +255,7 @@ export function Composer({
     }
     return { provider: session.provider, model: session.model };
   }, [session.model, session.provider]);
-  const resolvedModelDetails = useResolvedModelSelection(token, session);
+  const { selection: resolvedModelDetails, displayModelKey, showRawInput, audioInputSupported } = useResolvedModelSelection(token, session);
   // Enter still queues. The shortcut and queued message action share the same target.
   const steerableTurnID = isStandardACP(session.provider) &&
     (!resolvedModelDetails?.localAgent?.canSteer || pendingApproval?.sessionID === sessionID || pendingInputFlow?.sessionID === sessionID)
@@ -401,13 +401,7 @@ export function Composer({
     () => buildComposerMentionReferences({ plugins: pluginsQuery.data?.plugins ?? [], skills: skillsQuery.data?.skills ?? [], catalogPlugins: catalogQuery.data?.items, studioItems: studioItemsQuery.data?.items, includeSessions: sessionMentionsEnabled, locale, t, token }).filter(reference => capabilities.nativeActions || reference.actionID === "files"),
     [pluginsQuery.data?.plugins, skillsQuery.data?.skills, catalogQuery.data?.items, studioItemsQuery.data?.items, sessionMentionsEnabled, locale, t, token, capabilities.nativeActions],
   );
-  const audioInputSupported = resolvedModelDetails
-    ? resolvedModelDetails.modelConfig?.capabilities?.audio === true
-    : undefined;
-  const resolvedModelKey = resolvedModelDetails
-    ? modelSelectionKey(resolvedModelDetails)
-    : "";
-  const reasoningEffort = resolvedModelKey && session.reasoningModelKey === resolvedModelKey ? session.reasoningEffort || "" : "";
+  const reasoningEffort = displayModelKey && session.reasoningModelKey === displayModelKey ? session.reasoningEffort || "" : "";
   const effectiveReasoningEffort = resolveReasoningEffortForSelection(resolvedModelDetails, reasoningEffort);
   // Discovering an ACP default must not trigger a second save that blocks sending.
   const needsEffortSave = reasoningEffort !== effectiveReasoningEffort && (Boolean(reasoningEffort) || !isStandardACP(session.provider));
@@ -427,14 +421,14 @@ export function Composer({
     if (!resolvedModelDetails || modelSettingsPending || !needsEffortSave) {
       return;
     }
-    const attemptKey = JSON.stringify([sessionID, resolvedModelKey, reasoningEffort, effectiveReasoningEffort]);
+    const attemptKey = JSON.stringify([sessionID, displayModelKey, reasoningEffort, effectiveReasoningEffort]);
     // A failed automatic save is retried by an explicit selection or submit.
     if (normalizationAttemptRef.current === attemptKey) {
       return;
     }
     normalizationAttemptRef.current = attemptKey;
     setSessionReasoningEffort(resolvedModelDetails, effectiveReasoningEffort);
-  }, [sessionID, resolvedModelKey, reasoningEffort, effectiveReasoningEffort, needsEffortSave, resolvedModelDetails, modelSettingsPending, setSessionReasoningEffort]);
+  }, [sessionID, displayModelKey, reasoningEffort, effectiveReasoningEffort, needsEffortSave, resolvedModelDetails, modelSettingsPending, setSessionReasoningEffort]);
 
   const ensureSessionReasoning = useCallback(async () => {
     // Core checks ACP options on the actual session before accepting input.
@@ -1168,6 +1162,7 @@ export function Composer({
               addBusy={capturingPhoto || capturingScreenshot || pickingAttachment || pickingLocalFolder}
               audioBindings={audioBindings}
               audioInputSupported={audioInputSupported}
+              showRawInput={showRawInput}
               cancelPending={cancelMutation.isPending}
               compacting={compactPending}
               context={visibleUIContext}

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { session, webContents } = require('electron');
 
-module.exports = async ({ api, js, waitFor, click, clickText, input, check, screenshot, sessionID }) => {
+module.exports = async ({ api, js, waitFor, click, clickText, input, check, screenshot, window, sessionID }) => {
   const q = JSON.stringify;
   const url = process.env.PUDDING_DEV_URL + '/__workspace_smoke?from=markdown#intro';
   const route = `/sessions/${sessionID}/browser/tabs`;
@@ -273,8 +273,28 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     };
 
     await slowNavigation(firstURL, () => submitAddress(firstURL), 8_300, 'address bar');
+    // Starting another navigation before history settlement would skip the visit.
+    await waitFor(async () => (await api(`/sessions/${sessionID}/browser/history`)).history.some(entry => entry.url === firstURL), 'first address recorded');
     await submitAddress(secondURL);
     await waitForPage(secondURL);
+    window.webContents.focus();
+    await input(address, 'toolbar=first');
+    await waitFor(() => js(`document.querySelector('[role=listbox] [role=option] button')?.title === ${q(firstURL)}`), 'ordinary address shows the previous website');
+    assert.equal(await js("document.querySelectorAll('[role=listbox] [role=option]').length"), 1, 'webpage suggestions only contain history');
+    const press = keyCode => {
+      window.webContents.sendInputEvent({type:'keyDown',keyCode});
+      window.webContents.sendInputEvent({type:'keyUp',keyCode});
+    };
+    press('Tab');
+    await waitFor(() => js(`document.activeElement === document.querySelector(${q(address)})
+      && document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))?.getAttribute('aria-selected') === 'true'`),
+      'Tab selects the first result while editing the address');
+    press('Escape');
+    await waitFor(() => js(`document.activeElement === document.querySelector(${q(address)})
+      && document.activeElement.value === 'toolbar=first' && !document.querySelector('[role=listbox]')`),
+      'Escape leaves the draft and focus in the address bar');
+    assert.equal((await activeGuest()).getURL(), secondURL);
+    check('native address bar keys select history without changing focus or navigating on Escape');
     const toolbarButton = label => click(`.pudding-browser-workspace-surface[aria-hidden="false"] button[aria-label=${q(label)}]`);
     await slowNavigation(firstURL, () => toolbarButton('后退'), 8_300, 'back');
     await slowNavigation(secondURL, () => toolbarButton('前进'), 8_300, 'forward');

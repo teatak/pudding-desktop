@@ -1,12 +1,9 @@
 import { BrowserStartIllustration } from "@/browser/BrowserStartIllustration";
-import { BrowserToolbar } from "@/browser/BrowserToolbar";
-import { BrowserToolbarInput } from "@/browser/BrowserToolbarInput";
-import { browserAddressToURL, browserStartAddress } from "@/browser/helpers";
+import { WorkspaceSearch } from "./WorkspaceSearch";
 import type { ElectronBrowserSurfaceTab } from "@/browser/useElectronRequiredBrowserTabs";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { WorkspaceStartContext, type WorkspaceStartNavigation } from "@/hooks/useSessionWorkspacePresentation";
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -15,11 +12,11 @@ import {
 } from "react";
 import type { ScheduledTaskView } from "@/api/client";
 import type { AssistantTask, ChildSession, LibraryEntry } from "@/contracts/api";
-import { AssistantTaskList, assistantTaskFinished, assistantTaskStatus } from "@/components/assistant/AssistantTaskCard";
+import { AssistantTaskList, assistantTaskFinished } from "@/components/assistant/AssistantTaskCard";
 import { useConversationOutputs, type ConversationOutput } from "@/components/conversationOutputs";
 import { ConversationOutputRow } from "@/components/ConversationOutputRow";
 import { ImageLightbox, type ImageLightboxItem } from "@/components/ImageLightbox";
-import { scheduleLabel, scheduledTaskStatus } from "@/lib/scheduledTasks";
+import { scheduledTaskStatus } from "@/lib/scheduledTasks";
 import { AppTooltip } from "@/components/AppTooltip";
 import { CollaborationActivitySection } from "@/components/CollaborationActivitySection";
 import { ScheduledTaskActivityRow } from "@/components/ScheduledTaskActivityRow";
@@ -35,24 +32,19 @@ import {
 } from "@/components/ConfirmationDialog";
 import {
   ArrowLeft,
-  ArrowRight,
   FolderClosed,
-  Globe,
   ChevronRight,
-  Search,
   Trash2,
-  X,
 } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { primaryShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
+import { useWorkspacePresentation } from "@/state/workspaceStore";
 import { LibraryHistoryRows, useLibraryBrowserHistory } from "./LibraryHistory";
 import { LibraryRows } from "./LibraryRows";
 import { useLibraryColumns, WorkspaceLibraryGrid } from "./WorkspaceLibraryGrid";
 import { WorkspaceRecentShortcuts } from "./WorkspaceRecentShortcuts";
-import { libraryMatches } from "./libraryPresentation";
 import { useSessionFiles } from "./useLibrary";
 
 type LibraryQuery = {
@@ -106,196 +98,60 @@ export function WorkspaceLibrary({
   onOpenBrowserURL: (url: string) => void;
   onOpenTab: WorkspaceStartNavigation["openTab"];
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { embeddedBrowser } = useClientCapabilities();
   const files = useSessionFiles(token, sessionID, active && hasProject === false);
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
-  const [composing, setComposing] = useState(false);
   const [image, setImage] = useState<ImageLightboxItem>();
   const [shortcutsExpanded, setShortcutsExpanded] = useState(false);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(20);
   const [confirmClear, setConfirmClear] = useState(false);
   const resultsRef = useRef<HTMLDivElement>(null);
-  const columns = useLibraryColumns(resultsRef);
-  useEffect(() => {
-    if (composing) return;
-    const timeout = window.setTimeout(() => {
-      setQuery(search.trim());
-      setHistoryLimit(20);
-    }, 180);
-    return () => window.clearTimeout(timeout);
-  }, [search, composing]);
-  useEffect(() => {
-    if (!active) return;
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (!event.isComposing && (event.metaKey || event.ctrlKey) &&
-        (event.key.toLowerCase() === "k" || (embeddedBrowser && event.key.toLowerCase() === "l"))) {
-        event.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [active, embeddedBrowser, searchRef]);
-  const browser = useLibraryBrowserHistory(
-    active && embeddedBrowser,
-    token,
-    sessionID,
-    query,
-    historyExpanded,
-  );
+  const presentation = useWorkspacePresentation(active ? sessionID : undefined);
+  const columns = useLibraryColumns(resultsRef, presentation);
+  const browser = useLibraryBrowserHistory(active && embeddedBrowser, token, sessionID, historyExpanded);
   const outputs = useConversationOutputs(token, sessionID, active);
-  const term = query.toLocaleLowerCase();
-  const matches = (...values: (string | undefined)[]) => !term || values.join(" ").toLocaleLowerCase().includes(term);
-  const searchLabel = t(embeddedBrowser ? "workspace.overview.search" : "workspace.overview.searchLocal");
-  const clearSearch = () => {
-    setSearch("");
-    setQuery("");
-    searchRef.current?.focus();
-  };
   const sorted = useMemo(() => [...entries].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)), [entries]);
-  const results = term ? sorted.filter(entry => libraryMatches(entry, term, t) ||
-    (entry.kind === "studio" && matches(t("studio.title"), entry.savedItemID && openedItemIDs?.has(entry.savedItemID) ? t("studio.opened") : undefined))) : sorted;
-  const favorites = results.filter(entry => entry.favoriteID);
-  const showShortcuts = embeddedBrowser && !term;
-  const studio = results.filter(entry => entry.kind === "studio" && !entry.favoriteID);
+  const favorites = sorted.filter(entry => entry.favoriteID);
+  const studio = sorted.filter(entry => entry.kind === "studio" && !entry.favoriteID);
   const openEntry = (entry: LibraryEntry) => {
     if (entry.kind === "studio" && entry.savedItemID) onOpenSaved({ id: entry.savedItemID });
     else if (entry.url) onOpenBrowserURL(entry.url);
   };
   const savedProps = { token, sessionID, openedItemIDs, onOpen: openEntry };
-  const assignments = term ? assistantTasks.filter(task =>
-    matches(task.title, task.summary, t(`collaboration.${assistantTaskStatus(task)}`),
-      assistantTaskFinished(task) ? t("workspace.overview.finished") : t("assistant.tasks"))) : assistantTasks;
-  const current = assignments.filter(task => !assistantTaskFinished(task));
-  const finished = assignments.filter(assistantTaskFinished);
-  const children = !term ? childSessions : childSessions.filter(child =>
-    !child.archivedAt && matches(child.taskTitle, child.session.title, child.summary, t(`collaboration.${child.status}`)));
-  const schedules = scheduledTasks.filter(task => {
-    if (!term) return true;
-    const status = scheduledTaskStatus(task);
-    return matches(task.name, scheduleLabel(task.schedule, locale, t), t("schedule.title"),
-      t(`schedule.${status === "completed" ? "done" : status}`));
-  }).sort(compareSchedules);
-  const recent = outputs.filter(item => {
-    if (item.kind === "studio") return !term && entries.some(entry => entry.savedItemID === item.itemID);
-    if (item.kind === "attachment") return matches(item.attachment.name);
-    if (item.kind === "changes") return !term || item.changes.some(change => matches(change.path));
-    return matches(item.path);
-  });
+  const current = assistantTasks.filter(task => !assistantTaskFinished(task));
+  const finished = assistantTasks.filter(assistantTaskFinished);
+  const schedules = [...scheduledTasks].sort(compareSchedules);
+  const recent = outputs.filter(item => item.kind !== "studio" || entries.some(entry => entry.savedItemID === item.itemID));
   const history = embeddedBrowser ? browser.history.data?.history || [] : [];
-  const pendingSearch = composing || search.trim() !== query;
-  const loading = pendingSearch || savedQuery.isLoading || browserTabsQuery.isLoading ||
+  const loading = savedQuery.isLoading || browserTabsQuery.isLoading ||
     (embeddedBrowser && browser.history.isFetching) || childrenQuery.isLoading ||
     scheduledTasksQuery.isLoading || assistantTasksQuery?.isLoading;
   const failed = savedQuery.isError || browserTabsQuery.isError || (embeddedBrowser && browser.history.isError);
-  const hasChildren = children.length || childrenQuery.isLoading || childrenQuery.isError;
+  const hasChildren = childSessions.length || childrenQuery.isLoading || childrenQuery.isError;
   const hasSchedules = schedules.length || scheduledTasksQuery.isLoading || scheduledTasksQuery.isError;
-  const hasActivity = assignments.length || assistantTasksQuery?.isError || hasChildren || hasSchedules || recent.length;
+  const hasActivity = assistantTasks.length || assistantTasksQuery?.isError || hasChildren || hasSchedules || recent.length;
   const busy = loading || files?.query.isLoading;
   const empty = !busy && !failed && !files?.query.isError && !hasActivity && !favorites.length && !studio.length && !history.length;
-  const address = embeddedBrowser ? browserStartAddress(search) : "";
-  const webTarget = address || (embeddedBrowser && search.trim() ? browserAddressToURL("?" + search.trim()) : "");
   const navigateResults = (event: KeyboardEvent<HTMLElement>) => {
-    if (composing || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.altKey) return;
-    const fromSearch = event.target === searchRef.current;
-    const modified = event.ctrlKey || event.metaKey;
-    if (fromSearch && event.key === "Enter" && webTarget && (address || modified)) {
-      event.preventDefault();
-      if (!navigating) onOpenBrowserURL(webTarget);
-      return;
-    }
-    if (modified || !["Escape", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+      event.altKey || event.ctrlKey || event.metaKey || !["Escape", "ArrowDown", "ArrowUp"].includes(event.key)) return;
     const buttons = Array.from(
       resultsRef.current?.querySelectorAll<HTMLElement>(
         ":is([data-library-open],[data-recent-site],[data-recent-widget],[data-assistant-task-open],[data-scheduled-task-id],[data-child-session-id],[data-overview-output] > :is(a,button)):not(:disabled)",
       ) || [],
     );
     const index = buttons.indexOf(event.target as HTMLElement);
-    if (!fromSearch && index < 0) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      if (fromSearch) clearSearch();
-      else searchRef.current?.focus();
+    if (index < 0) return;
+    event.preventDefault();
+    if (event.key === "Escape" || (event.key === "ArrowUp" && index === 0)) {
+      searchRef.current?.focus();
     } else {
-      if (pendingSearch || (loading && fromSearch)) {
-        event.preventDefault();
-        return;
-      }
-      if (event.key === "Enter") {
-        if (fromSearch && buttons[0]) {
-          event.preventDefault();
-          buttons[0].click();
-        }
-        return;
-      }
-      event.preventDefault();
-      if (event.key === "ArrowUp" && index <= 0)
-        searchRef.current?.focus();
-      else {
-        const next =
-          buttons[
-            Math.min(
-              buttons.length - 1,
-              index + (event.key === "ArrowDown" ? 1 : -1),
-            )
-          ];
-        next?.focus({ preventScroll: true });
-        next?.scrollIntoView({ block: "nearest" });
-      }
+      const next = buttons[Math.min(buttons.length - 1, index + (event.key === "ArrowDown" ? 1 : -1))];
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView({ block: "nearest" });
     }
   };
-  const searchField = (
-    <BrowserToolbarInput
-      ref={active ? searchRef : null}
-      leading={loading ? <Spinner className="size-3.5" /> : <Search className="size-3.5" />}
-      aria-keyshortcuts={primaryShortcut("K").aria}
-      data-overview-search
-      aria-label={searchLabel}
-      placeholder={embeddedBrowser && columns.studio < 3 ? t("browser.urlPlaceholder") : searchLabel}
-      autoComplete="off"
-      value={search}
-      onChange={(event) => setSearch(event.target.value)}
-      onCompositionStart={() => setComposing(true)}
-      onCompositionEnd={(event) => {
-        setComposing(false);
-        setSearch(event.currentTarget.value);
-      }}
-      className={cn("placeholder-shown:text-ellipsis", webTarget ? "pr-16" : search ? "pr-9" : "pr-14 @max-[26rem]:pr-2.5")}
-    >
-      <div className={cn("absolute inset-y-0 my-auto flex items-center gap-1", search ? "right-[3px]" : "right-2")}>
-        {webTarget && (
-          <AppTooltip content={address ? t("browser.openURL") : t("transcript.toolWebSearch")}>
-            <Button size="icon-xs" variant="ghost" disabled={navigating || composing}
-              aria-label={address ? t("browser.openURL") : t("transcript.toolWebSearch")}
-              onClick={() => onOpenBrowserURL(webTarget)}>
-              {address ? <ArrowRight className="size-4" /> : <Globe className="size-4" />}
-            </Button>
-          </AppTooltip>
-        )}
-        {search ? (
-          <AppTooltip content={t("workspace.clearSearch")}>
-            <Button
-              aria-label={t("workspace.clearSearch")}
-              size="icon-xs"
-              variant="ghost"
-              className="text-muted-foreground"
-              onClick={clearSearch}
-            >
-              <X className="size-3.5" />
-            </Button>
-          </AppTooltip>
-        ) : (
-          <kbd className={cn(shortcutKeycapClassName, "@max-[26rem]:hidden")}>
-            {primaryShortcut("K").label}
-          </kbd>
-        )}
-      </div>
-    </BrowserToolbarInput>
-  );
   return (
     <WorkspaceStartContext.Provider value={{ openTab: onOpenTab, openURL: onOpenBrowserURL }}>
     <section
@@ -311,10 +167,10 @@ export function WorkspaceLibrary({
       )}
     >
       <div className="flex h-11 shrink-0 items-center border-b border-[var(--workspace-border)] bg-[var(--workspace-content-toolbar-background)] px-3">
-        {embeddedBrowser && active ? (
-          <BrowserToolbar activeTab={browserTab} sessionID={sessionID} token={token} addressField={searchField}
-            onOpenFind={() => searchRef.current?.focus()} />
-        ) : searchField}
+        <WorkspaceSearch active={active} sessionID={sessionID} token={token} searchRef={searchRef} browserTab={browserTab}
+          navigating={navigating} loading={Boolean(loading)} narrow={columns.studio < 3} entries={sorted} openedItemIDs={openedItemIDs}
+          assistantTasks={assistantTasks} childSessions={childSessions} schedules={schedules} outputs={recent}
+          onPreviewImage={setImage} onOpen={openEntry} onOpenTab={onOpenTab} onOpenBrowserURL={onOpenBrowserURL} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[58.5rem] px-3.5 pt-5 pb-10 @min-[32rem]:px-6">
@@ -332,8 +188,8 @@ export function WorkspaceLibrary({
             {t("studio.hub.open")}<ChevronRight className="size-3.5" />
           </span>
         </button>}
-        <div data-overview-results ref={resultsRef} inert={pendingSearch || undefined} className="flex min-w-0 flex-col gap-5">
-          {active && showShortcuts && (
+        <div data-overview-results ref={resultsRef} className="flex min-w-0 flex-col gap-5">
+          {active && embeddedBrowser && (
             <WorkspaceRecentShortcuts {...savedProps} entries={sorted} columns={columns.shortcuts}
               expanded={shortcutsExpanded} onToggle={() => setShortcutsExpanded(value => !value)}
               pending={navigating} onOpenBrowserURL={onOpenBrowserURL} />
@@ -344,8 +200,8 @@ export function WorkspaceLibrary({
               <AssistantTaskList token={token} tasks={current} presentation="overview"
                 error={assistantTasksQuery?.isError} onRetry={() => void assistantTasksQuery?.refetch()} />
               {Boolean(hasChildren) && <div data-overview-collaboration className="p-3">
-                {children.length > 0 && <CollaborationActivitySection key={term ? "search" : "all"}
-                  children={children} sessionID={sessionID} token={token} presentation="overview" searching={Boolean(term)} />}
+                {childSessions.length > 0 && <CollaborationActivitySection
+                  children={childSessions} sessionID={sessionID} token={token} presentation="overview" />}
                 <OverviewQueryStatus query={childrenQuery} error={t("collaboration.loadFailed")} />
               </div>}
               {Boolean(hasSchedules) && <section data-overview-scheduled-tasks aria-label={t("schedule.title")} className="p-1.5">
@@ -356,8 +212,8 @@ export function WorkspaceLibrary({
                 </div>
                 <OverviewQueryStatus query={scheduledTasksQuery} error={t("workspace.overview.activityLoadFailed")} />
               </section>}
-              <AssistantTaskList token={token} tasks={finished} presentation="finished" searching={Boolean(term)} onRetry={() => void assistantTasksQuery?.refetch()} />
-              {recent.length > 0 && <RecentOutputs outputs={recent} searching={Boolean(term)} {...savedProps} entries={entries} onPreviewImage={setImage} />}
+              <AssistantTaskList token={token} tasks={finished} presentation="finished" onRetry={() => void assistantTasksQuery?.refetch()} />
+              {recent.length > 0 && <RecentOutputs outputs={recent} {...savedProps} entries={entries} onPreviewImage={setImage} />}
             </div>
           )}
           {failed ? (
@@ -379,9 +235,9 @@ export function WorkspaceLibrary({
               </Button>
             </div>
           ) : null}
-          {!showShortcuts && favorites.length > 0 && <SavedGroup entries={favorites} columns={columns.shortcuts} favorites
-            disabled={navigating} searching={Boolean(term)} {...savedProps} />}
-          {studio.length > 0 && <SavedGroup entries={studio} columns={columns.studio} searching={Boolean(term)} {...savedProps} />}
+          {!embeddedBrowser && favorites.length > 0 && <SavedGroup entries={favorites} columns={columns.shortcuts} favorites
+            disabled={navigating} {...savedProps} />}
+          {studio.length > 0 && <SavedGroup entries={studio} columns={columns.studio} {...savedProps} />}
           {embeddedBrowser && (history.length > 0 || historyExpanded) && <section data-library-browser>
             <div className="mb-2 flex min-h-7 items-center justify-between gap-2">
               <h2 className="text-[15px] font-semibold">
@@ -430,24 +286,24 @@ export function WorkspaceLibrary({
             </div>
             <div data-library-results className="-mx-2">
               <LibraryHistoryRows
-                entries={history.slice(0, historyExpanded || query ? historyLimit : 5)}
+                entries={history.slice(0, historyExpanded ? historyLimit : 5)}
                 actions={browser}
                 onOpenBrowserURL={onOpenBrowserURL}
                 groupByDate={historyExpanded}
               />
             </div>
-            {!term && !history.length && !loading && !failed &&
+            {!history.length && !loading && !failed &&
               <p className="py-2 text-xs text-muted-foreground">{t("workspace.overview.empty")}</p>}
-            {(historyExpanded || query) && history.length > historyLimit && (
+            {historyExpanded && history.length > historyLimit && (
               <Button size="xs" variant="ghost" className="mt-2 font-normal text-muted-foreground"
                 onClick={() => setHistoryLimit(value => value + 20)}>
                 {t("workspace.library.moreHistory")}
               </Button>
             )}
           </section>}
-          {empty && !term && embeddedBrowser && !historyExpanded && <div className="mt-8 flex justify-center"><BrowserStartIllustration /></div>}
-          {empty && (term || !historyExpanded) && <p role="status" className="py-6 text-center text-sm text-muted-foreground">
-            {t(term ? "workspace.noResults" : "workspace.overview.empty")}
+          {empty && embeddedBrowser && !historyExpanded && <div className="mt-8 flex justify-center"><BrowserStartIllustration /></div>}
+          {empty && !historyExpanded && <p role="status" className="py-6 text-center text-sm text-muted-foreground">
+            {t("workspace.overview.empty")}
           </p>}
         </div>
       </div>
@@ -502,16 +358,15 @@ type SavedGroupProps = {
   onOpen: (item: LibraryEntry) => void;
 };
 
-function SavedGroup({ entries, columns, favorites = false, searching, ...props }: SavedGroupProps & {
+function SavedGroup({ entries, columns, favorites = false, ...props }: SavedGroupProps & {
   columns: number;
   favorites?: boolean;
   disabled?: boolean;
-  searching: boolean;
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   return (
-    <WorkspaceLibraryGrid kind={favorites ? "favorites" : "studio"} count={entries.length} columns={columns} searching={searching}
+    <WorkspaceLibraryGrid kind={favorites ? "favorites" : "studio"} count={entries.length} columns={columns}
       expanded={expanded} onToggle={() => setExpanded(value => !value)}
       title={t(favorites ? "workspace.library.saved" : "studio.title")}>
       {limit => <LibraryRows {...props} entries={entries.slice(0, limit)} layout={favorites ? "tile" : "card"} />}
@@ -519,9 +374,8 @@ function SavedGroup({ entries, columns, favorites = false, searching, ...props }
   );
 }
 
-function RecentOutputs({ outputs, entries, searching, onPreviewImage, ...props }: SavedGroupProps & {
+function RecentOutputs({ outputs, entries, onPreviewImage, ...props }: SavedGroupProps & {
   outputs: ConversationOutput[];
-  searching: boolean;
   onPreviewImage: (image: ImageLightboxItem) => void;
 }) {
   const { t } = useI18n();
@@ -529,13 +383,13 @@ function RecentOutputs({ outputs, entries, searching, onPreviewImage, ...props }
   return <section data-overview-outputs className="p-1.5">
     <div className="flex min-h-7 items-center justify-between px-2">
       <h2 className="text-xs font-medium text-muted-foreground">{t("workspace.activity.recent")}</h2>
-      {!searching && outputs.length > 3 && <Button size="xs" variant="ghost" aria-expanded={expanded} className="text-xs text-muted-foreground"
+      {outputs.length > 3 && <Button size="xs" variant="ghost" aria-expanded={expanded} className="text-xs text-muted-foreground"
         onClick={() => setExpanded(value => !value)}>
         {expanded ? t("session.showLess") : t("session.showMore", { count: outputs.length - 3 })}
       </Button>}
     </div>
     <div className="grid grid-cols-1 gap-1 @min-[34rem]:grid-cols-2">
-      {(expanded || searching ? outputs : outputs.slice(0, 3)).map(item =>
+      {(expanded ? outputs : outputs.slice(0, 3)).map(item =>
         <div key={item.key} data-overview-output className="flex min-w-0 flex-col">
           {item.kind === "studio"
             ? <LibraryRows {...props} entries={entries.filter(entry => entry.savedItemID === item.itemID)} layout="shortcut" />

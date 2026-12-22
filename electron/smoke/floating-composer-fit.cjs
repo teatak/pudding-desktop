@@ -6,6 +6,16 @@ module.exports = async ({api,js,waitFor,input,check,screenshot,root,sessionID}) 
   const width=value=>js(`document.querySelector(${q(root)}).style.width=${q(value+'px')}`);
   const originalWidth=await js(`document.querySelector(${q(root)}).style.width`);
   await js(`window.__fitInput=document.querySelector(${q(selector)})`);
+  const hasActions=raw=>js(`import('/src/i18n/index.ts').then(({translate})=>{
+    const actions=document.querySelector(${q(root)}).querySelector('[data-composer-toolbar-actions]');
+    const buttons=[...actions.querySelectorAll('button')];
+    const find=key=>buttons.find(button=>button.getAttribute('aria-label')===translate(key));
+    const mic=find('voice.inputASROff'), wave=find('voice.inputRawOff'), send=find('composer.send');
+    const group=actions.querySelector('[role="group"][aria-label="'+translate('voice.controls')+'"]');
+    if(!mic || !send) return false;
+    if(!${raw}) return !wave && !group;
+    return !!wave && group?.contains(mic) && group.contains(wave) && !group.contains(send) && group.querySelectorAll('button').length===2;
+  })`);
   const metrics=()=>js(`(()=>{const p=document.querySelector(${q(root)}),el=p.querySelector('textarea');
     const editor=p.querySelector('[data-composer-editor]').getBoundingClientRect(),leading=p.querySelector('[data-composer-toolbar-leading]').getBoundingClientRect(),actions=p.querySelector('[data-composer-toolbar-actions]').getBoundingClientRect();
     return {panel:p.getBoundingClientRect().toJSON(),height:el.getBoundingClientRect().height,scrollHeight:el.scrollHeight,line:parseFloat(getComputedStyle(el).lineHeight),editor:editor.toJSON(),leading:leading.toJSON(),actions:actions.toJSON(),sameInput:el===window.__fitInput}})()`);
@@ -21,13 +31,14 @@ module.exports = async ({api,js,waitFor,input,check,screenshot,root,sessionID}) 
     for(const model of ['mock','raw']) {
       await api(`/sessions/${sessionID}`,'PATCH',{provider:'mock',model});
       await js(`import('/src/main.tsx').then(({router})=>Promise.all([['sessions'],['session',${q(sessionID)}]].map(queryKey=>router.options.context.queryClient.invalidateQueries({queryKey}))))`);
-      await waitFor(()=>js(`document.querySelector(${q(root)}).querySelectorAll('[data-composer-toolbar-actions] [data-slot="button-group"] button').length===${model==='raw'?2:0}`),'audio buttons reflect the selected model');
+      await waitFor(()=>hasActions(model==='raw'),'audio buttons reflect the selected model alongside send');
       for(const size of [280,400,640]) {
         await width(size); await settle();
         const empty=await metrics(); twoRows(empty);
         assert.ok(empty.height<=empty.line+1,`${locale}/${model}: placeholder fits the input row`);
         for(const text of ['A','中文','']) {
           await input(selector,text); await settle();
+          assert.ok(await hasActions(model==='raw'),`${locale}/${model}: typing and clearing keep audio actions separate from send`);
           const current=await metrics(); twoRows(current);
           assert.ok(Math.abs(current.editor.top-empty.editor.top)<1,`${locale}/${model}: typing and clearing preserve the input position`);
           assert.ok(Math.abs(current.actions.top-empty.actions.top)<1,`${locale}/${model}: typing and clearing preserve the toolbar position`);

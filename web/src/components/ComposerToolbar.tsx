@@ -28,6 +28,7 @@ type ComposerToolbarProps = {
   allowLocalAgents?: LocalAgentChoices;
   audioBindings?: AudioBindings;
   audioInputSupported?: boolean;
+  showRawInput: boolean;
   cancelPending: boolean;
   compacting: boolean;
   context?: UIContextPart;
@@ -58,6 +59,7 @@ export function ComposerToolbar({
   allowLocalAgents,
   audioBindings,
   audioInputSupported,
+  showRawInput,
   cancelPending,
   compacting,
   context,
@@ -148,6 +150,7 @@ export function ComposerToolbar({
         {capabilities.voice && !inCall ? <SessionAudioControls
           inputDisabled={audioInputDisabled}
           audioInputSupported={audioInputSupported}
+          showRawInput={showRawInput}
           bindings={audioBindings}
           token={token}
           sessionID={session.id}

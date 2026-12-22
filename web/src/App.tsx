@@ -29,6 +29,7 @@ import { useGroupRef } from "react-resizable-panels";
 import { BrowserRuntimeProvider } from "@/browser/BrowserRuntimeProvider";
 import { BrowserFileConfirmationDialog } from "@/browser/BrowserFileConfirmationDialog";
 import { WorkspaceFocusControl } from "@/components/WorkspaceFocusControl";
+import { FocusModeButton } from "@/components/FocusModeButton";
 import { WorkspaceActivityPreviewProvider } from "@/components/WorkspaceActivityPreview";
 import { PluginsPane } from "@/components/PluginsPane";
 import { AppToaster } from "@/components/AppToaster";
@@ -90,6 +91,7 @@ import { useToken } from "@/state/tokenStore";
 import {
   minimumChatPaneWidth,
   setWorkspaceOpen,
+  setWorkspacePresentation,
   useActiveWorkspaceSessionID,
   useWorkspacePresentation,
 } from "@/state/workspaceStore";
@@ -291,18 +293,22 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
   const workspaceRequestedOpen = canUseWorkspace && workspaceOpen;
   const [workspacePresent, setWorkspacePresent] = useState(workspaceRequestedOpen);
   const [workspaceTransition, setWorkspaceTransition] = useState<WorkspaceTransitionPhase>("idle");
-  const workspaceRequestRef = useRef(workspaceRequestedOpen);
-  const workspaceSessionRef = useRef(workspaceSessionID);
+  const previousWorkspace = useRef({ sessionID: workspaceSessionID, open: workspaceRequestedOpen, focused });
   // Navigation adopts the target session before any child measures its layout.
   // Retained presentation/animation state belongs only to the previous session.
-  const workspaceSessionChanged = workspaceSessionRef.current !== workspaceSessionID;
+  const workspaceSessionChanged = previousWorkspace.current.sessionID !== workspaceSessionID;
+  const closingLastFocusedTab = !workspaceSessionChanged && previousWorkspace.current.focused && !workspaceRequestedOpen;
+  const instantWorkspaceLayout = workspaceSessionChanged || focused || closingLastFocusedTab;
   // 首次提交隐藏产物时就启用留白过渡，避免父 effect 测量先将留白直接归零。
-  const renderedWorkspaceTransition = workspaceSessionChanged || focused
+  const renderedWorkspaceTransition = instantWorkspaceLayout
     ? "idle"
-    : workspaceRequestedOpen && !workspaceRequestRef.current
+    : workspaceRequestedOpen && !previousWorkspace.current.open
       ? "opening"
       : workspaceTransition;
-  const effectiveWorkspaceOpen = canUseWorkspace && (workspaceSessionChanged ? workspaceRequestedOpen : workspacePresent);
+  // 关闭专注下的最后一个标签时，外框立即归零。内容在 layout effect 中收起，
+  // 避免移回浮动对话和隐藏新标签页同时触发 Electron 布局崩溃。
+  const workspaceContentPresented = canUseWorkspace && (workspaceSessionChanged ? workspaceRequestedOpen : workspacePresent);
+  const effectiveWorkspaceOpen = workspaceContentPresented && !closingLastFocusedTab;
   const workspaceVisible = effectiveWorkspaceOpen && renderedWorkspaceTransition !== "closing";
   const workspaceDockRequested = effectiveWorkspaceOpen;
   const sidebarWidthProps = useSidebarWidthProps(railWidth);
@@ -360,33 +366,18 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
     }
   }, [layoutNode, updateCenteredLayout, workspaceTransition]);
   useLayoutEffect(() => {
-    const sessionChanged = workspaceSessionRef.current !== workspaceSessionID;
-    workspaceSessionRef.current = workspaceSessionID;
-    // 切换会话直接呈现目标会话的工作区状态；开合动画只属于同一会话内的开合操作。
-    if (sessionChanged) {
+    const previous = previousWorkspace.current;
+    previousWorkspace.current = { sessionID: workspaceSessionID, open: workspaceRequestedOpen, focused };
+    if (instantWorkspaceLayout) {
       finishRailAnimation();
-      workspaceRequestRef.current = workspaceRequestedOpen;
-      updateCenteredLayout(
-        layoutNode?.clientWidth || 0,
-        workspaceRequestedOpen,
-      );
+      updateCenteredLayout(layoutNode?.clientWidth || 0, workspaceRequestedOpen);
       setWorkspaceTransition("idle");
       setWorkspacePresent(workspaceRequestedOpen);
       return;
     }
-    // Focused workspace fills the stage immediately; its conversation is an
-    // absolute floating layer, so there is no width transition to finish.
-    if (focused && workspaceRequestedOpen) {
-      workspaceRequestRef.current = true;
-      updateCenteredLayout(layoutNode?.clientWidth || 0, true);
-      setWorkspacePresent(true);
-      setWorkspaceTransition("idle");
+    if (previous.open === workspaceRequestedOpen) {
       return;
     }
-    if (workspaceRequestRef.current === workspaceRequestedOpen) {
-      return;
-    }
-    workspaceRequestRef.current = workspaceRequestedOpen;
     if (workspaceRequestedOpen) {
       // 先提交最终响应式形态，再让工作区入场，避免 rail 收起与分栏宽度
       // 在相邻两帧分别生效，造成工作区横向越界后回弹。
@@ -401,6 +392,7 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
     }
   }, [
     focused,
+    instantWorkspaceLayout,
     layoutNode,
     updateCenteredLayout,
     workspaceRequestedOpen,
@@ -1035,7 +1027,6 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
                   />
                 ) : null}
                 <div
-                  data-workspace-controls-expanded={workspaceOpen || undefined}
                   data-workspace-presentation={
                     !effectiveWorkspaceOpen
                       ? "hidden"
@@ -1061,12 +1052,16 @@ export function App({ toolbarActions, connectionLabel }: { toolbarActions?: Reac
                     <WorkspaceLayer target={workspaceTarget}>
                       <FloatingLayerScope active={workspaceRequestedOpen}>
                       <WorkspacePane token={token}
-                        toolbarActions={focused ? compactCall : null}
+                        toolbarActions={workspaceRequestedOpen && <>
+                          {focused && compactCall}
+                          <FocusModeButton showLabel={focused} focused={focused}
+                            onClick={() => setWorkspacePresentation(workspaceSessionID, focused ? "standard" : "focused")} />
+                        </>}
                         activeSessionID={workspaceSessionID}
                         sessionID={selectedSessionID}
                         secondarySessionID={!studioActive && showSplit ? splitSessionID : undefined}
-                        presented={effectiveWorkspaceOpen}
-                        reserveWorkspaceControl={!studioActive && reserveWorkspaceControl}
+                        presented={workspaceContentPresented}
+                        reserveWorkspaceControl={!focused && reserveWorkspaceControl}
                         onRevealConversation={workspaceOverlay ? () => setWorkspaceOpen(workspaceSessionID, false) : undefined}
                       />
                       </FloatingLayerScope>

@@ -90,6 +90,7 @@ export function updateWorkspaceSessionUI(sessionID: string, update: (current: Wo
 }
 export function setWorkspacePresentation(sessionID: string, presentation: WorkspacePresentation) {
   if (!sessionID) return;
+  if (presentation === "hidden" && getWorkspaceSessionUI(sessionID).presentation === "focused") return;
   if (presentation !== "hidden") workspaceStore.setState({ activeSessionID: sessionID });
   updateWorkspaceSessionUI(sessionID, (current) => ({ ...current, presentation }));
 }

@@ -28,13 +28,12 @@ function taskPriority(task: AssistantTask) {
   return task.status === "running" || task.status === "queued" ? 1 : 2;
 }
 
-export function AssistantTaskList({ token, tasks, error = false, onRetry, presentation = "rail", searching = false }: {
+export function AssistantTaskList({ token, tasks, error = false, onRetry, presentation = "rail" }: {
   token: string;
   tasks: AssistantTask[];
   error?: boolean;
   onRetry: () => void;
   presentation?: Presentation;
-  searching?: boolean;
 }) {
   const { t } = useI18n();
   const headingID = useId();
@@ -54,11 +53,11 @@ export function AssistantTaskList({ token, tasks, error = false, onRetry, presen
     </>}
   </ActivityGroup>;
   const finished = presentation === "finished";
-  const visible = !finished || expanded || searching;
+  const visible = !finished || expanded;
   const completed = tasks.filter(task => task.status === "completed").length;
   return <section data-overview-assistant-tasks aria-labelledby={headingID} className="min-w-0 p-1.5">
     <h2 id={headingID} className={finished ? "text-xs text-muted-foreground" : "sr-only"}>
-      {finished ? <button type="button" data-finished-tasks aria-expanded={visible} disabled={searching}
+      {finished ? <button type="button" data-finished-tasks aria-expanded={visible}
         className="flex min-h-7 w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 text-left enabled:hover:bg-interactive-hover"
         onClick={() => setExpanded(!expanded)}>
         <ChevronRight className={cn("size-3.5 shrink-0", visible && "rotate-90")} aria-hidden />

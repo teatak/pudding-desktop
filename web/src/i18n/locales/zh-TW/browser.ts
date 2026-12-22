@@ -148,6 +148,7 @@ export default {
   "browser.openFailed": "開啟網頁失敗",
   "browser.navigationFailed": "瀏覽器導覽失敗",
   "browser.historyRecent": "最近瀏覽",
+  "browser.searchGoogle": "使用 Google 搜尋「{query}」",
   "browser.historyResults": "瀏覽記錄",
   "browser.historyEmpty": "沒有符合的瀏覽記錄",
   "browser.searchRecent": "搜尋最近瀏覽",

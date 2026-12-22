@@ -519,7 +519,7 @@ test("ACP model changes save immediately and discover effort options independent
   const executionChanges: ExecutionModel[] = [];
   function SavedConversation() {
     const value = { provider, model: "dfmodel" };
-    const model = useResolvedModelSelection("token", value);
+    const { selection: model } = useResolvedModelSelection("token", value);
     const [executionValue, setExecutionValue] = useState<ExecutionModel>();
     return createElement(AppTooltipProvider, null,
       createElement("output", null, model && resolveReasoningEffortForSelection(model, "none")),
@@ -868,7 +868,16 @@ test("the executor effort is visible and editable while handoff is off", async (
   assert.equal(changePlanningEffort.mock.callCount(), 0);
 });
 
+const antigravityPreview = {
+  status: "ready", image: true, audio: true, embeddedContext: false,
+  models: [{ id: "current", displayName: "Gemini Neon", defaultReasoning: "low", canSteer: true,
+    reasoningOptions: ["low", "high", "xhigh"].map(value => ({ value, name: value })) }],
+};
+
 for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antigravity refresh preserves the selection and reports a failed refresh`, async (t) => {
+  const provider = configuredAgents.agents[0].id;
+  writeACPCatalogCache(provider, antigravityPreview);
+  t.after(() => writeACPCatalogCache(provider));
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
   const { ClientCapabilitiesContext, remoteCapabilities, desktopCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
   const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
@@ -913,9 +922,14 @@ for (const remote of [false, true]) test(`${remote ? "paired" : "desktop"} Antig
     createElement(ClientCapabilitiesContext.Provider, { value: remote ? remoteCapabilities : desktopCapabilities }, createElement(AppTooltipProvider, null,
       createElement(ModelReasoningPicker, { token: remote ? "" : "test", allowLocalAgents: "antigravity",
         value: { provider: "local_agent:antigravity", model: "current" }, reasoningValue: "", onReasoningChange() {} }))))));
+  const effort = () => container.querySelector<HTMLElement>("[data-effort-trigger]")?.dataset.effortLevel;
+  assert.equal(effort(), remote ? undefined : "low");
+  assert.equal(catalogRequests, 1, "a fresh desktop snapshot must not suppress discovery");
   await act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
   assert.equal(status(), translate(remote ? "common.loading" : "picker.agentLoading"));
   await reply(catalog("current", "previous"));
+  assert.equal(effort(), undefined);
+  assert.equal(readACPCatalogCache(provider).catalog.audio, remote, "only desktop discovery can update the desktop snapshot");
   const current = option("current");
   assert.equal(current?.getAttribute("aria-current"), "true", "ready Agent models are visible even while API models are loading");
   if (remote) await act(async () => { finishProviders(Response.json({ models: [] })); await tick(); });
@@ -1197,6 +1211,47 @@ test("the composer offers queued guidance only to capable ACP agents and retains
   }
 });
 
+test("Antigravity previews effort and audio during both startup queries without enabling unverified actions", async t => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useDraftStore } = await server.ssrLoadModule("/src/state/draftStore.ts");
+  const { useReasoningEffortPreferenceStore } = await server.ssrLoadModule("/src/state/reasoningEffortPreferenceStore.ts");
+  const { client, session, container, render, renderContent, patches, changes } = await setupVoiceDraft(t);
+  const provider = configuredAgents.agents[0].id;
+  const model = antigravityPreview.models[0].id;
+  const key = `${provider}:${model}`;
+  writeACPCatalogCache(provider, antigravityPreview);
+  t.after(() => writeACPCatalogCache(provider));
+  await render();
+  useDraftStore.getState().setModel({ provider, model });
+  useReasoningEffortPreferenceStore.setState({ byModel: { [key]: "high" } });
+  const raw = () => container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("voice.inputRawOff")}"]`);
+  const effort = () => container.querySelector<HTMLElement>("[data-effort-trigger]");
+  for (const existing of [false, true]) {
+    client.removeQueries({ queryKey: queryKeys.agents() });
+    client.removeQueries({ queryKey: queryKeys.acpCatalog(provider) });
+    if (existing) await renderContent(createElement(Composer, { token: "", session: {
+      ...session, provider, model, reasoningModelKey: key, reasoningEffort: "xhigh",
+    } }));
+    else await render("a");
+    const preview = raw();
+    assert.equal(preview?.disabled, true);
+    assert.equal(effort()?.dataset.effortLevel, existing ? "xhigh" : "high");
+    assert.equal(effort()?.getAttribute("role"), null);
+    await act(async () => { client.setQueryData(queryKeys.agents(), configuredAgents); await tick(); });
+    assert.ok(raw() === preview);
+    assert.equal(raw()?.disabled, true);
+    assert.equal(effort()?.dataset.effortLevel, existing ? "xhigh" : "high");
+    await act(async () => { client.setQueryData(queryKeys.acpCatalog(provider), antigravityPreview); await tick(); });
+    assert.ok(raw() === preview);
+    assert.equal(raw()?.disabled, false);
+    assert.equal(effort()?.getAttribute("role"), "button");
+    await render();
+  }
+  assert.deepEqual(patches, []);
+  assert.deepEqual(changes, []);
+});
+
 test("Windows drafts and conversations offer dictation alongside text input", async t => {
   const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
   const shell = document.documentElement.dataset.shell;
@@ -1215,6 +1270,69 @@ test("Windows drafts and conversations offer dictation alongside text input", as
   await renderContent(createElement(Composer, { token: "fixture", session }));
   checkInput();
   assert.equal(audio.bindingReads, 1);
+});
+
+test("drafts and conversations keep raw audio next to dictation and separate from send", async t => {
+  const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { useSessionDraftStore } = await server.ssrLoadModule("/src/state/sessionDraftStore.ts");
+  const { client, container, session, renderContent, runtime, changes, microphone } = await setupVoiceDraft(t);
+  const { drafts, setAttachments, setProjectReferences } = useSessionDraftStore.getState();
+  t.after(() => useSessionDraftStore.setState({ drafts }));
+  const button = (key: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${translate(key)}"]`);
+  const type = (text: string) => act(() => {
+    const input = container.querySelector("textarea")!;
+    Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value")!.set!.call(input, text);
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    client.setQueryData(queryKeys.providers(), { providers: [{ ...profile, models: [{ ...profile.models[0], capabilities: { audio: true } }] }] });
+    await tick();
+  });
+  runtime.resolve();
+  const renderSession = (running = false) => renderContent(createElement(Composer, { token: "", session: {
+    ...session, running, reasoningModelKey: `${session.provider}:${session.model}`, reasoningEffort: "medium",
+  } }));
+  for (const existing of [false, true]) {
+    if (existing) await renderSession();
+    await type(" ");
+    assert.ok(microphone(false));
+    assert.equal(button("voice.inputRawOff")?.type, "button");
+    const group = microphone(false).closest('[role="group"]');
+    assert.ok(group?.contains(button("voice.inputRawOff")));
+    assert.equal(button("composer.send")?.type, "submit");
+    assert.equal(group.contains(button("composer.send")), false);
+    await act(async () => { button("voice.inputRawOff")!.click(); await tick(); });
+    assert.equal(client.getQueryData(queryKeys.audioBindings())?.bindings.inputMode, "raw");
+    assert.ok(button("voice.inputRawOn"));
+    await type("keep this draft");
+    assert.equal(button("composer.send")?.type, "submit");
+    assert.ok(group.contains(microphone(false)));
+    assert.ok(group.contains(button("voice.inputRawOn")));
+    assert.equal(button("voice.inputRawOn")?.getAttribute("aria-pressed"), "true");
+    await act(async () => { button("voice.inputRawOn")!.click(); await tick(); });
+    assert.equal(container.querySelector("textarea")!.value, "keep this draft");
+    assert.ok(microphone(false));
+    assert.ok(button("voice.inputRawOff"));
+    assert.equal(button("composer.send")?.disabled, false);
+    await type("");
+    assert.ok(button("voice.inputRawOff"));
+  }
+  assert.deepEqual(changes, [true, false, true, false]);
+  await act(() => setAttachments(session.id, [{ id: "upload", status: "uploading", name: "file.txt", size: 1 }]));
+  assert.ok(button("voice.inputRawOff"));
+  assert.equal(button("composer.send")?.disabled, true);
+  await act(() => {
+    setAttachments(session.id, []);
+    setProjectReferences(session.id, [{ id: "ref", rootID: "root", path: "README.md", name: "README.md", kind: "file" }]);
+  });
+  assert.ok(button("voice.inputRawOff"));
+  assert.equal(button("composer.send")?.disabled, false);
+  await act(() => setProjectReferences(session.id, []));
+  await renderSession(true);
+  assert.ok(button("composer.stop"));
+  assert.ok(button("voice.inputRawOff"));
+  assert.ok(microphone(false));
 });
 
 test("a Codex conversation can stop its microphone and start it again", async (t) => {

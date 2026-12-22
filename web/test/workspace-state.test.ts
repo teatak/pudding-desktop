@@ -61,9 +61,12 @@ test("focus presentation keeps each conversation's workspace selection and order
   const before = workspace.getWorkspaceSessionUI("focus-a");
   workspace.setWorkspacePresentation("focus-a", "focused");
   workspace.openWorkspaceTab("focus-b", "browser:other");
+  workspace.setWorkspaceOpen("focus-a", false);
   assert.equal(workspace.getWorkspaceSessionUI("focus-a").presentation, "focused");
   workspace.setWorkspacePresentation("focus-a", "standard");
   assert.deepEqual(workspace.getWorkspaceSessionUI("focus-a"), before);
+  workspace.setWorkspaceOpen("focus-a", false);
+  assert.equal(workspace.getWorkspaceSessionUI("focus-a").presentation, "hidden");
   assert.equal(workspace.getWorkspaceSessionUI("focus-b").activeTab, "browser:other");
 });
 

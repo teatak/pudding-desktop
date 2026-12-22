@@ -18,15 +18,14 @@ export function useLibraryBrowserHistory(
   active: boolean,
   token: string,
   sessionID: string,
-  query: string,
   expanded: boolean,
 ) {
   const { t } = useI18n();
   const client = useQueryClient();
-  const limit = expanded || query ? 1000 : 5;
+  const limit = expanded ? 1000 : 5;
   const history = useQuery({
-    queryKey: [...queryKeys.browserHistory(query), limit],
-    queryFn: () => listBrowserHistory(token, sessionID, query, limit),
+    queryKey: [...queryKeys.browserHistory(""), limit],
+    queryFn: () => listBrowserHistory(token, sessionID, "", limit),
     enabled: active && Boolean(token && sessionID),
     staleTime: 10_000,
   });

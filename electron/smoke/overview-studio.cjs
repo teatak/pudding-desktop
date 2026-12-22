@@ -8,7 +8,8 @@ module.exports = async ({ api, js, waitFor, click, clickFromStart, clickText, in
   const studioCard = section + ' [data-library-open]';
   const favorites = '[data-library-shortcuts]';
   const favoriteCard = favorites + ' [data-library-open]';
-  const openStudioEntry = async (selector = studioCard, existingTab) => {
+  const match = id => `[role="option"][data-suggestion-id="studio:${id}"]`;
+  const openStudioEntry = async (selector, existingTab) => {
     const before = await tabKeys();
     const start = await js(`document.querySelector('[data-workspace-start-tab][data-selected=true]').dataset.workspaceTabKey`);
     const selected = () => js(`document.querySelector('[data-workspace-tab-key^="studio:"][data-selected=true]')?.dataset.workspaceTabKey`);
@@ -19,12 +20,12 @@ module.exports = async ({ api, js, waitFor, click, clickFromStart, clickText, in
       'only a newly opened Studio item replaces the start page');
     return key;
   };
-  const findItem = async title => {
-    await input(search, title);
-    await waitFor(() => js(`(() => {
-      const matches = document.querySelectorAll('[data-workspace-overview][aria-busy=false] ${section} [data-library-open]');
-      return matches.length === 1 && matches[0].title === ${JSON.stringify(title)};
-    })()`), 'single matching Studio item ' + title);
+  const findItem = async ({id, name}) => {
+    await input(search, '');
+    await input(search, name);
+    await waitFor(() => js(`document.querySelectorAll('[data-address-matches] [role="option"]').length === 1
+      && document.querySelector('${match(id)} button')?.title === ${JSON.stringify(name)}`), 'single matching Studio item ' + name);
+    return match(id) + ' button';
   };
   const scrollTo = async selector => {
     await js(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);
@@ -86,7 +87,8 @@ module.exports = async ({ api, js, waitFor, click, clickFromStart, clickText, in
   await waitFor(async () => await favoriteCount() === 17, 'all website and Studio favorites are shown');
   assert.equal(await rowCount(), 8, 'expanding favorites keeps Studio collapsed');
   await input(search, favorite.name);
-  await waitFor(async () => await favoriteCount() === 1, 'search filters expanded shortcuts');
+  await waitFor(() => js(`!!document.querySelector('${match(favorite.id)}')`), 'search includes a Studio favorite');
+  assert.equal(await favoriteCount(), 17, 'search leaves expanded shortcuts in place');
   await input(search, '');
   await waitFor(async () => await favoriteCount() === 17, 'clearing search restores expanded shortcuts');
   await scrollTo(favoriteToggle);
@@ -94,32 +96,31 @@ module.exports = async ({ api, js, waitFor, click, clickFromStart, clickText, in
   await waitFor(async () => await favoriteCount() === columns * 2, 'favorites collapse independently');
   await scrollTo(search);
   await input(search, '收藏');
-  await waitFor(async () => await favoriteCount() === 17, 'search includes favorites beyond the preview');
-  check('favorites expand and collapse independently and search includes all matches');
-  await findItem(docs[0].name);
-  const firstDocumentTab = await openStudioEntry();
+  await waitFor(() => js("document.querySelectorAll('[data-address-matches] [role=option]').length === 8"), 'matches are capped at eight');
+  assert.equal(await favoriteCount(), columns * 2, 'typing leaves the preview collapsed');
+  await input(search, '收藏网页 1');
+  await waitFor(() => js(`document.querySelector('[data-address-matches] [role=option] button')?.title === ${JSON.stringify(origin + '/bookmark/1')}`),
+    'an exact bookmark beyond the preview ranks ahead of partial matches');
+  check('favorites expand and collapse independently and search covers items beyond the visible preview');
+  const firstDocumentTab = await openStudioEntry(await findItem(docs[0]));
   await waitFor(() => js(`!!document.querySelector('[data-page="${docs[0].id}"]')`), 'unfavorited document opens in the workspace');
   assert.equal(await js("new URLSearchParams(location.search).get('session')"), sessionID);
   for (let i = 0; i < 2; i++) {
     await goOverview();
-    await findItem(docs[0].name);
-    await scrollTo(section);
-    assert.equal(await rowCount(), 1, 'already open content remains in Studio');
-    await openStudioEntry(studioCard, firstDocumentTab);
+    const result = await findItem(docs[0]);
+    assert.equal(await rowCount(), 8, 'searching an open item leaves Studio unchanged');
+    await openStudioEntry(result, firstDocumentTab);
   }
   const closeTab = await js("import('/src/i18n/index.ts').then(m => m.translate('workspace.closeTab'))");
   await click(`[data-workspace-tab-key="${firstDocumentTab}"] button[aria-label^="${closeTab} "]`);
   await waitFor(async () => !(await tabKeys()).includes(firstDocumentTab), 'Studio tab closed');
   await goOverview();
-  await findItem(docs[0].name);
-  await scrollTo(section);
-  assert.equal(await openStudioEntry(), firstDocumentTab, 'a closed document reuses its mount but replaces the start page');
+  assert.equal(await openStudioEntry(await findItem(docs[0])), firstDocumentTab, 'a closed document reuses its mount but replaces the start page');
   assert.equal((await api(`/sessions/${sessionID}/studio/mounts`)).items.filter(item => item.itemID === docs[0].id).length, 1, 'reopening reuses the current conversation mount');
   assert.deepEqual((await api(`/sessions/${secondaryID}/studio/mounts`)).items, otherMounts, 'opening does not change the source conversation mounts');
   await goOverview();
   await scrollTo(search);
-  await findItem(table.name);
-  await openStudioEntry();
+  await openStudioEntry(await findItem(table));
   await waitFor(() => js(`!!document.querySelector('[data-native-sheet="${table.id}"]')`), 'unfavorited table opens directly');
   assert.deepEqual((await api(`/sessions/${sessionID}/messages`)).messages, beforeMessages, 'opening Studio content sends no messages');
   const entries = (await api(`/sessions/${sessionID}/library`)).entries;
@@ -128,29 +129,38 @@ module.exports = async ({ api, js, waitFor, click, clickFromStart, clickText, in
 
   await goOverview();
   await scrollTo(search);
-  await findItem(docs[0].name);
+  await scrollTo(toggle);
+  await click(toggle);
+  await waitFor(async () => await rowCount() === 9, 'Studio actions are available for the full library');
   const menu = `[data-library-row][data-saved-item-id="${docs[0].id}"] button[aria-haspopup="menu"]`;
   await scrollTo(`${section} ${menu}`);
   await click(`${section} ${menu}`);
   await clickText('收藏', '[role="menuitem"]');
-  await waitFor(async () => await rowCount() === 0, 'favorited content leaves the Studio section');
-  await waitFor(() => js(`!!document.querySelector('[data-library-favorites] ${menu}')`), 'content appears under favorites');
-  await openStudioEntry(favoriteCard, firstDocumentTab);
+  await waitFor(() => js(`!document.querySelector('${section} ${menu}')`), 'favorited content leaves the Studio section');
+  const savedMenu = `${favorites} ${menu}`;
+  // Shortcuts retain their two-row preview during search. This older document is below the fold.
+  await scrollTo(favoriteToggle);
+  await click(favoriteToggle);
+  await waitFor(async () => await favoriteCount() === 18, 'all favorites include the newly saved document');
+  await waitFor(() => js(`!!document.querySelector('${savedMenu}')`), 'content appears under favorites');
+  const savedCard = `${favorites} [data-saved-item-id="${docs[0].id}"] [data-library-open]`;
+  await scrollTo(savedCard);
+  await openStudioEntry(savedCard, firstDocumentTab);
   await goOverview();
-  await waitFor(() => js(`!!document.querySelector('[data-library-favorites] ${menu}')`), 'returning keeps the filtered favorite');
-  await scrollTo(`[data-library-favorites] ${menu}`);
-  await click(`[data-library-favorites] ${menu}`);
+  await waitFor(() => js(`!!document.querySelector('${savedMenu}')`), 'returning keeps the favorite');
+  await scrollTo(savedMenu);
+  await click(savedMenu);
   await clickText('取消收藏', '[role="menuitem"]');
-  await waitFor(async () => await rowCount() === 1, 'unfavorited content returns to Studio even with its tab open');
+  await waitFor(() => js(`!!document.querySelector('${section} ${menu}')`), 'unfavorited content returns to Studio even with its tab open');
   await scrollTo(`${section} ${menu}`);
   await click(`${section} ${menu}`);
   await clickText('归档', '[role="menuitem"]');
-  await waitFor(async () => await rowCount() === 0, 'archived content leaves the Studio section');
+  await waitFor(() => js(`!document.querySelector('${section} ${menu}')`), 'archived content leaves the Studio section');
   assert.equal(await js("!!document.querySelector('[role=alertdialog]')"), false, 'archive requires no confirmation');
   assert.ok((await api('/studio/items?scope=archived')).items.some(item => item.id === docs[0].id && item.archivedAt));
   await input(search, '不存在的内容');
-  const emptyLabel = await js("import('/src/i18n/index.ts').then(m => m.translate('workspace.noResults'))");
-  await waitFor(() => js(`document.querySelector('[data-workspace-overview][aria-busy=false] [role=status]')?.textContent === ${JSON.stringify(emptyLabel)}`), 'search empty state');
+  await waitFor(() => js(`!!document.querySelector('[data-suggestion-id="google"]') && !document.querySelector('[data-address-matches] [role=option]')`),
+    'no matches leaves just the Google action');
   await input(search, '');
   await waitFor(async () => await rowCount() > 0, 'clearing the query returns to Studio');
   await scrollTo(section);
@@ -173,8 +183,7 @@ module.exports = async ({ api, js, waitFor, click, clickFromStart, clickText, in
   for (const entry of [docs[1], docs[2]]) {
     await goOverview();
     await scrollTo(search);
-    await findItem(entry.name);
-    await openStudioEntry();
+    await openStudioEntry(await findItem(entry));
     await waitFor(() => js(`!!document.querySelector('[data-page="${entry.id}"]')`), 'document opens from overview');
   }
   const mounts = (await api(`/sessions/${sessionID}/studio/mounts`)).items;
@@ -191,8 +200,7 @@ module.exports = async ({ api, js, waitFor, click, clickFromStart, clickText, in
   assert.ok(widget);
   await goOverview();
   await scrollTo(search);
-  await findItem(widget.title);
-  assert.equal(await openStudioEntry(), 'studio:' + widget.id, 'a widget replaces the start page beside other Studio tabs');
+  assert.equal(await openStudioEntry(await findItem({id:widget.itemID, name:widget.title})), 'studio:' + widget.id, 'a widget replaces the start page beside other Studio tabs');
   check('opening a widget beside other Studio tabs never shows a temporary extra tab');
 
   await waitFor(() => js("!!document.querySelector('[data-studio-widget-toolbar]')"), 'widget detail loaded');

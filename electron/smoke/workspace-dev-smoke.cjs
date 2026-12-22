@@ -306,7 +306,7 @@ async function verifyNativeWindowChrome(sessionID) {
   const blank = async () => screenPoint(await js(`(() => {
     const bar = document.querySelector('.pudding-workspace-topbar').getBoundingClientRect();
     const add = document.querySelector('[data-workspace-add]')?.getBoundingClientRect();
-    const controls = document.querySelector('.pudding-workspace-focus-control').getBoundingClientRect();
+    const controls = document.querySelector('[data-focus-toggle]').getBoundingClientRect();
     const left = add ? add.right : bar.left;
     if (controls.left - left < 30) throw new Error('No blank titlebar space');
     const point = {x:(left + controls.left)/2, y:bar.y + bar.height/2};
@@ -514,7 +514,7 @@ async function verifyWorkspaceToggle() {
         })()`);
         assert.ok(Math.abs(gap - 8) < .1, 'session Apps should sit 8px left of the workspace toggle');
       } else {
-        assert.equal(await js(`document.querySelector('.pudding-workspace-focus-control button[aria-pressed]').textContent.trim()`), '', 'focus control stays icon-only');
+        assert.equal(await js(`document.querySelector('[data-focus-toggle]').textContent.trim()`), '', 'enter focus stays icon-only');
       }
     }
     const point = { x: Math.round(before.x + before.width / 2), y: Math.round(before.y + before.height / 2) };
@@ -532,7 +532,7 @@ async function verifyWorkspaceToggle() {
   }
   window.setContentSize(1440, 920);
   await delay(300);
-  check('workspace toggle stays fixed, focus stays icon-only and session Apps align right, wide and narrow');
+  check('workspace toggle stays fixed, enter focus stays icon-only and session Apps align right, wide and narrow');
 }
 
 async function verifyRailDivider() {
@@ -823,6 +823,10 @@ async function verifyEmptyWorkspace(projectID) {
   const beforeBrowsers = await browserTabs();
   assert.deepEqual(beforeBrowsers.map(tab => tab.url).sort(), ['about:blank', url].sort(), 'one website and one blank page are open');
   await input(search, url);
+  await waitFor(() => js(`document.querySelector('${search}').getAttribute('aria-expanded') === 'true'`), 'address suggestions are visible');
+  await js(`document.querySelector('${search}').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);
+  await waitFor(() => js(`!document.querySelector('[data-address-matches]')`), 'Escape dismisses the suggestions above the project');
+  assert.equal(await js(`document.querySelector('${search}').value`), url, 'Escape retains the address draft');
   await click('[data-workspace-project-open]');
   await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key="project"][data-selected=true]')`), 'returning to the project selects its tab');
   assert.equal(await js(`document.querySelectorAll('[data-workspace-tab-key="project"]').length`), 1, "existing project is reused");
@@ -837,14 +841,17 @@ async function verifyEmptyWorkspace(projectID) {
   assert.equal(await js(`document.querySelector('${search}').value`), url, 'switching to an open project keeps the search draft');
   const otherID = beforeBrowsers.find(tab => tab.url === 'about:blank').id;
   for (const source of ['favorite', 'recent', 'history', 'Enter']) {
-    await input(search, source === 'recent' ? '' : url);
+    await input(search, '');
+    if (source === 'favorite' || source === 'Enter') await input(search, url);
     if (source === 'Enter') {
       await submitStart();
     } else {
-      const section = source === 'favorite' ? '[data-library-favorites]' : '[data-library-browser]';
-      const results = `[data-workspace-overview][aria-hidden=false][aria-busy=false] ${section}`;
+      const results = '[data-workspace-overview][aria-hidden=false][aria-busy=false] [data-library-browser]';
       if (source === 'history') await click(`${results} button[aria-expanded=false]`);
-      await click(`${results} [data-library-open]`);
+      if (source === 'favorite') {
+        await waitFor(() => js(`document.querySelectorAll('[data-address-matches] [role=option]').length === 1`), 'favorite and history are deduplicated');
+        await click('[data-address-matches] [role=option] button');
+      } else await click(`${results} [data-library-open]`);
     }
     await expectHistory(otherID, url);
     assert.deepEqual(await tabKeys(), beforeReuse, `${source} keeps the current tab and tab order`);
@@ -3735,7 +3742,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   }
   if (process.env.PUDDING_SMOKE_SCENARIO === "browser-link-loading") {
     phase = "browser link loading";
-    await require('./browser-link-loading.cjs')({ api, js, waitFor, click, clickText, input, check, screenshot, sessionID: primary.id });
+    await require('./browser-link-loading.cjs')({ api, js, waitFor, click, clickText, input, check, screenshot, window, sessionID: primary.id });
     assert.deepEqual(rendererErrors, [], "browser link loading renderer errors");
     return;
   }

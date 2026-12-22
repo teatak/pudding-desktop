@@ -148,6 +148,7 @@ export default {
   "browser.openFailed": "ページが開けませんでした",
   "browser.navigationFailed": "ブラウザナビゲーション失敗",
   "browser.historyRecent": "最近",
+  "browser.searchGoogle": "Google で「{query}」を検索",
   "browser.historyResults": "履歴",
   "browser.historyEmpty": "一致する履歴はありません",
   "browser.searchRecent": "最近の履歴を検索",

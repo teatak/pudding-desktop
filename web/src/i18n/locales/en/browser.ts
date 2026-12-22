@@ -148,6 +148,7 @@ export default {
   "browser.openFailed": "Page failed to open",
   "browser.navigationFailed": "Browser navigation failed",
   "browser.historyRecent": "Recent",
+  "browser.searchGoogle": "Search Google for “{query}”",
   "browser.historyResults": "History",
   "browser.historyEmpty": "No matching history",
   "browser.searchRecent": "Search recent history",
