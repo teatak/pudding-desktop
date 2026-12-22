@@ -1701,6 +1701,20 @@ test("recent outputs omit uploads, inspection copies, stale paths and undone edi
   assert.deepEqual(result.find(item => item.kind === "changes").changes.map(file => file.path), ["main.ts"]);
 });
 
+test("recent outputs stay within five turns as history loads and a live turn arrives", async () => {
+  const { conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
+  const turns = Array.from({ length: 6 }, (_, index) => ({
+    id: String(index), messages: index < 2
+      ? [{ role: "assistant", parts: [{ type: "text", text: `[Report](/project/${index}.md)` }] }]
+      : [],
+  }));
+  const recent = conversationOutputs(turns.slice(1));
+  assert.deepEqual(recent.map(item => item.path), ["/project/1.md"]);
+  assert.deepEqual(conversationOutputs(turns), recent, "older links cannot enter the list");
+  assert.deepEqual(conversationOutputs(turns, "5"), recent, "a cached live turn counts once");
+  assert.deepEqual(conversationOutputs(turns, "6"), [], "a new live turn displaces the oldest turn");
+});
+
 test("only successful Studio writes in the latest turn count as outputs, including live commits", async () => {
   const { conversationOutputs } = await server.ssrLoadModule("/src/components/conversationOutputs.ts");
   const widget = { widget: { id: "widget" }, revisionHash: "v1" };

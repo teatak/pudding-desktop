@@ -4,7 +4,6 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -215,13 +214,11 @@ export function RailPanel({
   const [draggingProjectKey, setDraggingProjectKey] = useState<string | null>(null);
   const [projectDropTarget, setProjectDropTarget] = useState<ProjectDropTarget | null>(null);
   const [optimisticPinnedOrder, setOptimisticPinnedOrder] = useState<string[] | null>(null);
-  const [contentFade, setContentFade] = useState({ top: false, bottom: false });
   const draggingSessionIDRef = useRef<string | null>(null);
   const dragPreviewRef = useRef<HTMLDivElement | null>(null);
   const dragPreviewPointRef = useRef({ x: 0, y: 0 });
   const dragPreviewFrameRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const scrollContentRef = useRef<HTMLDivElement | null>(null);
   const autoScrollFrameRef = useRef<number | null>(null);
   const autoScrollPointerRef = useRef<{ x: number; y: number } | null>(null);
   const optimisticPinnedIndexes = optimisticPinnedOrder === null
@@ -383,30 +380,6 @@ export function RailPanel({
     setCustomProjectOrder(order);
     writeCustomProjectOrder(order);
     clearProjectDragState();
-  }
-
-  useLayoutEffect(() => {
-    const container = scrollContainerRef.current;
-    const content = scrollContentRef.current;
-    if (!container || !content) {
-      return;
-    }
-    const update = () => updateContentFade(container);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(container);
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, []);
-
-  function updateContentFade(container: HTMLDivElement) {
-    const next = {
-      top: container.scrollTop > 1,
-      bottom: container.scrollTop + container.clientHeight < container.scrollHeight - 1,
-    };
-    setContentFade((previous) =>
-      previous.top === next.top && previous.bottom === next.bottom ? previous : next,
-    );
   }
 
   useEffect(() => {
@@ -683,19 +656,9 @@ export function RailPanel({
           </RailPanelHeader>
           <RailPanelContent
             ref={scrollContainerRef}
-            className={cn(
-              contentFade.top && contentFade.bottom
-                ? "pudding-session-rail-content-fade-both"
-                : contentFade.top
-                  ? "pudding-session-rail-content-fade-top"
-                  : contentFade.bottom
-                    ? "pudding-session-rail-content-fade-bottom"
-                    : undefined,
-            )}
             onKeyDown={(event) => handleVerticalMenuNavigation(event, "[data-rail-session-action]")}
-            onScroll={(event) => updateContentFade(event.currentTarget)}
           >
-            <div ref={scrollContentRef} className="flex shrink-0 flex-col gap-0.5">
+            <>
               {(capabilities.plugins && onOpenPlugins) || (capabilities.tasks && onOpenTasks) || (capabilities.projects && onOpenProjects) ? (
                 <RailGroup>
                   {capabilities.plugins && onOpenPlugins ? (
@@ -984,7 +947,7 @@ export function RailPanel({
                   </div>
                 </>
               )}
-            </div>
+            </>
             {dragPreview ? (
               <SessionDragPreview
                 point={dragPreviewPointRef.current}

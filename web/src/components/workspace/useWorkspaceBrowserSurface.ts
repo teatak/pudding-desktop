@@ -171,10 +171,10 @@ export function useWorkspaceBrowserSurface({
 
   const openBrowserLink = useCallback((url: string, tabID?: string) => {
     if (!sessionID || createBrowserTabMutation.isPending) return;
-    const href = URL.parse(url)?.href ?? url;
-    const existing = visualBrowserTabs.find(tab => tab.url === href);
-    if (existing) {
-      setWorkspaceActiveTab(sessionID, browserWorkspaceTabKey(existing.id));
+    const target = URL.parse(url);
+    const existingFile = target?.protocol === "file:" && visualBrowserTabs.find(tab => tab.url === target.href);
+    if (existingFile) {
+      setWorkspaceActiveTab(sessionID, browserWorkspaceTabKey(existingFile.id));
       return;
     }
     createBrowserTabMutation.mutate({

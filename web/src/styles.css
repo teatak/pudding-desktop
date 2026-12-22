@@ -1212,10 +1212,10 @@ html[data-shell-resizing="true"] .pudding-agent-console .pudding-conversation :i
     mask-image:
         linear-gradient(
             to bottom,
-            rgb(0 0 0 / 0.02) 0,
-            rgb(0 0 0 / 0.05) calc(var(--pudding-transcript-toolbar-inset) * 0.45),
-            rgb(0 0 0 / 0.16) calc(var(--pudding-transcript-toolbar-inset) * 0.72),
-            rgb(0 0 0 / 0.42) var(--pudding-transcript-toolbar-inset),
+            rgb(0 0 0 / 0.01) 0,
+            rgb(0 0 0 / 0.02) calc(var(--pudding-transcript-toolbar-inset) * 0.45),
+            rgb(0 0 0 / 0.06) calc(var(--pudding-transcript-toolbar-inset) * 0.72),
+            rgb(0 0 0 / 0.28) var(--pudding-transcript-toolbar-inset),
             rgb(0 0 0 / 0.76) calc(var(--pudding-transcript-toolbar-inset) + 0.6rem),
             #000 calc(var(--pudding-transcript-toolbar-inset) + 1.25rem),
             #000 calc(100% - var(--pudding-composer-overlay-height) - var(--pudding-composer-mask-height)),

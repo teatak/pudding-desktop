@@ -1,16 +1,17 @@
 const assert = require('node:assert/strict');
 
-module.exports = async ({ api, js, waitFor, click, clickText, input, check, screenshot, goOverview, sessionID, secondaryID }) => {
+module.exports = async ({ api, js, waitFor, click, clickFromStart, clickText, input, check, screenshot, goOverview, sessionID, secondaryID }) => {
   const section = '[data-library-studio]';
   const search = '[data-overview-search]';
   const rowCount = () => js(`document.querySelectorAll('${section} [data-library-open]').length`);
   const tabKeys = () => js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]'), el => el.dataset.workspaceTabKey)`);
-  const openStudioEntry = async (group = section, existingTab) => {
+  const studioCard = section + ' [data-library-open]';
+  const favoriteCard = '[data-library-favorites] [data-library-open]';
+  const openStudioEntry = async (selector = studioCard, existingTab) => {
     const before = await tabKeys();
     const start = await js(`document.querySelector('[data-workspace-start-tab][data-selected=true]').dataset.workspaceTabKey`);
-    await click(`${group} [data-library-open]`);
     const selected = () => js(`document.querySelector('[data-workspace-tab-key^="studio:"][data-selected=true]')?.dataset.workspaceTabKey`);
-    await waitFor(selected, 'Studio tab selected');
+    await clickFromStart(selector, selected, 'Studio tab selected');
     const key = await selected();
     if (existingTab) assert.equal(key, existingTab, 'the original Studio tab becomes active');
     assert.deepEqual(await tabKeys(), existingTab ? before : before.map(id => id === start ? key : id),
@@ -65,7 +66,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     await findItem(docs[0].name);
     await scrollTo(section);
     assert.equal(await rowCount(), 1, 'already open content remains in Studio');
-    await openStudioEntry(section, firstDocumentTab);
+    await openStudioEntry(studioCard, firstDocumentTab);
   }
   const closeTab = await js("import('/src/i18n/index.ts').then(m => m.translate('workspace.closeTab'))");
   await click(`[data-workspace-tab-key="${firstDocumentTab}"] button[aria-label^="${closeTab} "]`);
@@ -95,7 +96,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   await clickText('收藏', '[role="menuitem"]');
   await waitFor(async () => await rowCount() === 0, 'favorited content leaves the Studio section');
   await waitFor(() => js(`!!document.querySelector('[data-library-favorites] ${menu}')`), 'content appears under favorites');
-  await openStudioEntry('[data-library-favorites]', firstDocumentTab);
+  await openStudioEntry(favoriteCard, firstDocumentTab);
   await goOverview();
   await waitFor(() => js(`!!document.querySelector('[data-library-favorites] ${menu}')`), 'returning keeps the filtered favorite');
   await scrollTo(`[data-library-favorites] ${menu}`);
@@ -127,8 +128,8 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   assert.ok(await rowCount() > 0, 'the new tab includes Studio documents');
   assert.equal(await js("document.querySelectorAll('[data-library-studio]').length"), 1, 'one shared Studio picker');
   assert.deepEqual(await browserIDs(), initialBrowsers, 'plus reuses the visible start page');
-  await scrollTo('[data-library-favorites] [data-library-open]');
-  await openStudioEntry('[data-library-favorites]');
+  await scrollTo(favoriteCard);
+  await openStudioEntry(favoriteCard);
   await waitFor(() => js(`!!document.querySelector('[data-page="${favorite.id}"]')`), 'a favorite replaces the start page');
   for (const entry of [docs[1], docs[2]]) {
     await goOverview();
@@ -146,4 +147,25 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   assert.deepEqual(await browserIDs(), initialBrowsers.filter(id => `browser:${id}` !== startKey), 'no blank browser remains after opening documents');
   assert.deepEqual((await api(`/sessions/${sessionID}/messages`)).messages, beforeMessages, 'opening content sends no messages');
   check('new tab opens two documents in separate tabs without creating a browser');
+
+  const widget = mounts.find(item => item.kind === 'widget');
+  assert.ok(widget);
+  await goOverview();
+  await scrollTo(search);
+  await findItem(widget.title);
+  assert.equal(await openStudioEntry(), 'studio:' + widget.id, 'a widget replaces the start page beside other Studio tabs');
+  check('opening a widget beside other Studio tabs never shows a temporary extra tab');
+
+  await waitFor(() => js("!!document.querySelector('[data-studio-widget-toolbar]')"), 'widget detail loaded');
+  await goOverview();
+  const shortcut = `[data-recent-widget="${widget.itemID}"]`;
+  await waitFor(() => js(`!!document.querySelector('${shortcut}')`), 'recent widget appears on the start page');
+  assert.equal(await js("document.querySelectorAll('[data-recent-widget]').length"), 1, 'repeated visits collapse and pages and sheets stay out');
+  const widgetTab = 'studio:' + widget.id;
+  await openStudioEntry(shortcut, widgetTab);
+  await click(`[data-workspace-tab-key="${widgetTab}"] button[aria-label^="${closeTab} "]`);
+  await waitFor(async () => !(await tabKeys()).includes(widgetTab), 'widget tab closed');
+  await goOverview();
+  assert.equal(await openStudioEntry(shortcut), widgetTab, 'the shortcut reopens the closed widget in place');
+  check('recent widget switches to an existing tab or replaces only the current start tab');
 };

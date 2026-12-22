@@ -7,7 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 import type { Attachment, ConversationTurn, Message, TurnFileChange } from "@/api/client";
 import { chatLinkPath } from "@/components/project/projectMarkdownLinks";
 import { projectFileSupportsPreview } from "@/components/project/projectPreviewKinds";
-import { flattenTurnPages, useTranscriptTurnsQuery } from "@/components/transcript/useTranscriptTurns";
+import { LATEST_TURNS_LIMIT, useTranscriptTurnsQuery } from "@/components/transcript/useTranscriptTurns";
 import { attachmentIdentity, toolAttachmentsRenderInside } from "@/lib/toolAttachments";
 import { currentDisplayToolName } from "@/lib/toolPresentation";
 import { turnFileChangeFullPath, turnFileDiffChanges } from "@/lib/turnFileChanges";
@@ -129,10 +129,12 @@ export function conversationOutputs(
       if (attachment.sourcePath) seen.add("file:" + attachment.sourcePath);
     }
   }
-  if (liveTurnID && liveTurnID !== turns.at(-1)?.id) addDeliveries([], tools, "", true);
+  const pendingTurn = liveTurnID && liveTurnID !== turns.at(-1)?.id;
+  if (pendingTurn) addDeliveries([], tools, "", true);
 
   // Newest first. A later deletion or rename must also hide older links.
-  for (const turn of turns.slice().reverse()) {
+  const limit = pendingTurn ? LATEST_TURNS_LIMIT - 1 : LATEST_TURNS_LIMIT;
+  for (const turn of turns.slice(-limit).reverse()) {
     const messages = turn.messages.filter(message => message.role === "assistant" || message.role === "tool");
     const createdAt = turn.updatedAt;
     const links = messages.filter(message => message.role === "assistant").flatMap(linkedFiles);
@@ -175,12 +177,13 @@ export function useConversationOutputs(token: string, sessionID: string, enabled
   // Transcript owns history loading. Don't subscribe the whole conversation
   // to streamed tokens or issue a second history request for the rail.
   const history = useTranscriptTurnsQuery(token, sessionID, false);
-  const pages = enabled ? history.data?.pages : undefined;
+  // Older pages are loaded for reading only. The newest page can grow as turns arrive.
+  const turns = enabled ? history.data?.pages[0]?.turns : undefined;
   const live = useOverlayStore(useShallow(state => liveOutputParts(enabled
     ? Object.values(state.assistants).find(item => item.sessionID === sessionID && item.status === "streaming")
     : undefined)));
   return useMemo(() => {
     const [turnID, ...tools] = live;
-    return conversationOutputs(flattenTurnPages(pages), turnID, tools);
-  }, [pages, live]);
+    return conversationOutputs(turns ?? [], turnID, tools);
+  }, [turns, live]);
 }

@@ -822,6 +822,7 @@ async function verifyEmptyWorkspace(projectID) {
   const beforeReuse = await tabKeys();
   const beforeBrowsers = await browserTabs();
   assert.deepEqual(beforeBrowsers.map(tab => tab.url).sort(), ['about:blank', url].sort(), 'one website and one blank page are open');
+  await input(search, url);
   await click('[data-workspace-project-open]');
   await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key="project"][data-selected=true]')`), 'returning to the project selects its tab');
   assert.equal(await js(`document.querySelectorAll('[data-workspace-tab-key="project"]').length`), 1, "existing project is reused");
@@ -833,39 +834,44 @@ async function verifyEmptyWorkspace(projectID) {
   await api(`/sessions/${emptySession.id}/library/favorites`, 'POST', { kind: 'web', url });
   await js("import('/src/main.tsx').then(({router}) => router.options.context.queryClient.invalidateQueries({queryKey:['library']}))");
   await selectSurface('总览');
-  await input(search, url);
-  for (const source of ['[data-library-favorites]', '[data-library-browser]', 'Enter']) {
+  assert.equal(await js(`document.querySelector('${search}').value`), url, 'switching to an open project keeps the search draft');
+  const otherID = beforeBrowsers.find(tab => tab.url === 'about:blank').id;
+  for (const source of ['favorite', 'recent', 'history', 'Enter']) {
+    await input(search, source === 'recent' ? '' : url);
     if (source === 'Enter') {
       await submitStart();
     } else {
-      await click(`[data-workspace-overview][aria-busy=false] ${source} [data-library-open]`);
+      const section = source === 'favorite' ? '[data-library-favorites]' : '[data-library-browser]';
+      const results = `[data-workspace-overview][aria-hidden=false][aria-busy=false] ${section}`;
+      if (source === 'history') await click(`${results} button[aria-expanded=false]`);
+      await click(`${results} [data-library-open]`);
     }
-    await waitFor(() => js(`!!document.querySelector('[data-workspace-tab-key="browser:${firstID}"][data-selected=true]')`), `${source} selects the original website`);
-    assert.deepEqual(await tabKeys(), beforeReuse, `${source} preserves the new tab and tab order`);
-    await selectSurface('总览');
-    assert.equal(await js(`document.querySelector('${search}').value`), url);
+    await expectHistory(otherID, url);
+    assert.deepEqual(await tabKeys(), beforeReuse, `${source} keeps the current tab and tab order`);
+    assert.deepEqual(await browserTabs(), beforeBrowsers.map(tab => ({ ...tab, url })), `${source} leaves both tabs on the same URL`);
+    await click(back);
+    await expectHistory(otherID, 'about:blank');
   }
-  assert.deepEqual(await browserTabs(), beforeBrowsers, 'all website entry points preserve the native blank tab');
-  check('a web favorite, history result and address submission all return to the original website');
+  assert.deepEqual(await browserTabs(), beforeBrowsers, 'back restores the blank tab without navigating the original');
+  check('favorites, recent visits, history results and address submission open duplicate URLs in place');
 
-  const otherID = beforeBrowsers.find(tab => tab.url === 'about:blank').id;
   const otherURL = url + '&second=1';
   await submitStart(otherURL);
   await expectHistory(otherID, otherURL);
   await click(back);
   await expectHistory(otherID, 'about:blank');
   await submitStart(url);
-  await expectHistory(firstID, url);
-  await click(`[data-workspace-tab-key="browser:${otherID}"] button[aria-pressed]`);
+  await expectHistory(otherID, url);
+  await click(back);
   await expectHistory(otherID, 'about:blank');
   await click(forward);
-  await expectHistory(otherID, otherURL);
+  await expectHistory(otherID, url);
   await click(back);
   await expectHistory(otherID, 'about:blank');
   await submitStart(url + '&third=1');
   await expectHistory(otherID, url + '&third=1');
   assert.deepEqual(await tabKeys(), beforeReuse);
-  check('selecting an existing website preserves forward history, loading a different website replaces it');
+  check('a duplicate URL replaces forward history in the current tab just like a different URL');
 }
 
 async function verifyProjectGitScroll() {

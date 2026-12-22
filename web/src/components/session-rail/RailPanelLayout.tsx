@@ -1,4 +1,4 @@
-import { forwardRef, useRef, type ComponentProps, type ReactNode } from "react";
+import { forwardRef, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { AppTooltip, TruncatedTooltip } from "@/components/AppTooltip";
 import { useRailGroupStore } from "@/state/railGroupStore";
@@ -153,8 +153,41 @@ export function RailPanelMenuButton({
 }
 
 // 列表区紧接头部，分组之间与行间距相同。
-export function RailPanelContent({ className, ...props }: ComponentProps<typeof SidebarContent>) {
-  return <SidebarContent className={cn("touch-pan-y gap-0.5 pt-0.5 pb-2 overscroll-contain", className)} {...props} />;
+export function RailPanelContent({ children, className, ...props }: ComponentProps<typeof SidebarContent>) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState("");
+
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    const container = content?.parentElement;
+    if (!content || !container) return;
+
+    const update = () => {
+      const top = container.scrollTop > 1;
+      const bottom = container.scrollTop + container.clientHeight < container.scrollHeight - 1;
+      setFade(top && bottom ? "both" : top ? "top" : bottom ? "bottom" : "");
+    };
+    update();
+    container.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
+    observer.observe(content);
+    return () => {
+      container.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <SidebarContent
+      className={cn("touch-pan-y pt-0.5 pb-2 overscroll-contain", fade && `pudding-session-rail-content-fade-${fade}`, className)}
+      {...props}
+    >
+      <div ref={contentRef} className="flex shrink-0 flex-col gap-0.5">
+        {children}
+      </div>
+    </SidebarContent>
+  );
 }
 
 export function RailGroup({ children, label, collapseKey, forceOpen = false }: {

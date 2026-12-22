@@ -265,10 +265,12 @@ export const WorkspacePane = memo(function WorkspacePane({
   const hasStartTab = workspaceUI.tabOrder.includes("library");
   // Back can return a browser tab to its own start page while another one still has a search draft.
   const startPages = hasStartTab ? [undefined, ...blankTabs] : blankTabs;
-  // An already-open native blank page can serve as the initial start tab.
+  // Only a fresh guest can replace the initial start tab. A page reached via
+  // Back has its own history and must coexist with the original search draft.
+  const freshBlankID = blankTabs.find(tab => !tab.canGoBack && !tab.canGoForward)?.id;
   useLayoutEffect(() => {
-    if (hasStartTab && blankTab && browserTabsResolved) replaceWorkspaceStartTab(actorSessionID, "library", browserWorkspaceTabKey(blankTab.id));
-  }, [actorSessionID, hasStartTab, blankTab?.id, browserTabsResolved]);
+    if (hasStartTab && freshBlankID && browserTabsResolved) replaceWorkspaceStartTab(actorSessionID, "library", browserWorkspaceTabKey(freshBlankID));
+  }, [actorSessionID, hasStartTab, freshBlankID, browserTabsResolved]);
   const libraryQuery = useLibrary(token, actorSessionID, enabled && startActive);
   const focusStartFor = useRef("");
   const focusStartSearch = () => {

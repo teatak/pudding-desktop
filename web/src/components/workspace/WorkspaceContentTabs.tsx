@@ -17,8 +17,11 @@ export function WorkspaceContentTabs({ sessionID, tabs, trailingAction, actions,
   const scrollRef = useRef<HTMLDivElement>(null);
   const order = useWorkspaceTabOrder(sessionID);
 
-  const byID = new Map(tabs.map((tab) => [tab.id, tab]));
-  const ids = mergeWorkspaceTabOrder(order, tabs.map((tab) => tab.id));
+  // A close or replacement updates the order before the browser snapshot catches up.
+  // Keep pending tabs until release succeeds, then don't append them again.
+  const visibleTabs = tabs.filter(tab => !tab.closing || order.includes(tab.id));
+  const byID = new Map(visibleTabs.map((tab) => [tab.id, tab]));
+  const ids = mergeWorkspaceTabOrder(order, [...byID.keys()]);
   useActiveTabVisibility(scrollRef, activeID, JSON.stringify(ids));
   const maskStyle = useHorizontalScrollMask(scrollRef, JSON.stringify(ids));
 

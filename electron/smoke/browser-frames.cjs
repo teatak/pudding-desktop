@@ -14,6 +14,22 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   let child = contents.mainFrame.frames.find(f => f.url === crossURL);
   await ready(child);
   assert.notEqual(child.processId, contents.mainFrame.processId, 'fixture must use a real out-of-process iframe');
+  // CDP auto-attach is configured separately on the page and on each OOPIF.
+  const workerReply = frame => frame.executeJavaScript(`new Promise(resolve => {
+    const url = URL.createObjectURL(new Blob(['postMessage("ready")'], {type:'text/javascript'}));
+    const worker = new Worker(url);
+    const finish = result => {
+      clearTimeout(timer);
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish('timeout'), 5000);
+    worker.onmessage = event => finish(event.data);
+    worker.onerror = event => finish(event.message);
+  })`);
+  assert.deepEqual(await Promise.all([contents.mainFrame, child].map(workerReply)), ['ready', 'ready'],
+    'dedicated workers must start in both the main document and cross-site iframe');
   await child.executeJavaScript(`document.body.innerHTML = '<button id="go">Frame button</button><input id="name"><select id="choice"><option value="a">A</option><option value="b">B</option></select><p id="result"></p><div style="height:1500px"></div>';
     window.clicks=0; document.querySelector('#go').onclick=e=>{window.clicks++;document.querySelector('#result').textContent=e.isTrusted?'trusted':'untrusted'};
     document.querySelector('#name').onkeydown=e=>{if(e.key==='Enter') document.querySelector('#result').textContent='entered'}; void 0;`);

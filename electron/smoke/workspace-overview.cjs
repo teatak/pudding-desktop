@@ -11,6 +11,27 @@ module.exports = async function verifyWorkspaceOverview({
   const activity = chat + ' [data-conversation-activity-card]';
   const startTab = '[data-workspace-start-tab]';
   const contentTab = '[data-workspace-tab-key]';
+  const clickFromStart = async (selector, ready, label) => {
+    // The final order alone misses an extra tab that disappears on the next render.
+    await js(`(() => {
+      const tabs = () => document.querySelectorAll('${contentTab}');
+      const count = tabs().length;
+      let extraTabs;
+      const observer = new MutationObserver(() => {
+        const current = tabs();
+        if (current.length > count) extraTabs = Array.from(current, el => el.dataset.workspaceTabKey);
+      });
+      observer.observe(document.body, {subtree:true, childList:true});
+      window.finishTabCheck = () => {
+        observer.disconnect();
+        delete window.finishTabCheck;
+        return extraTabs;
+      };
+    })()`);
+    await click(selector);
+    await waitFor(ready, label);
+    assert.equal(await js('window.finishTabCheck()'), undefined, label + ' without a temporary extra tab');
+  };
   const task = await api('/scheduled-tasks', 'POST', {
     sessionID, requestID: 'overview-primary-task', name: '每日城市天气对比',
     prompt: '整理北京、上海和广州的天气。',
@@ -53,6 +74,7 @@ module.exports = async function verifyWorkspaceOverview({
   const isOpen = () => js("import('/src/i18n/index.ts').then(m => document.querySelector('[data-library-studio] [data-library-open]')?.textContent.includes(m.translate('studio.opened')))");
   assert.equal(await isOpen(), true, 'Studio marks an item with an open tab');
   assert.equal(await js("!!document.querySelector('[data-overview-outputs] [data-library-open]')"), false, 'a mounted widget alone is not a recent output');
+  assert.equal(await js("!!document.querySelector('[data-recent-widget]')"), false, 'a background mount is not a widget visit');
   const widgetTab = '[data-workspace-tab-key="studio:smoke-01"]';
   await click(widgetTab+' .pudding-workspace-tab-select');
   await click(widgetTab+' .pudding-workspace-tab-close');
@@ -80,8 +102,8 @@ module.exports = async function verifyWorkspaceOverview({
     await screenshot('workspace-overview-expanded');
   }
   const openChild = async () => {
-    await click(`[data-overview-collaboration] [data-child-session-id="${childIDs[0]}"]`);
-    await waitFor(() => js(`Boolean(document.querySelector('[data-workspace-tab-key="child:${childIDs[0]}"][data-selected="true"]'))`), 'collaboration selects the requested child workspace tab');
+    await clickFromStart(`[data-overview-collaboration] [data-child-session-id="${childIDs[0]}"]`,
+      () => js(`Boolean(document.querySelector('[data-workspace-tab-key="child:${childIDs[0]}"][data-selected="true"]'))`), 'collaboration selects the requested child workspace tab');
   };
   await openChild();
   assert.equal(await js(`document.querySelectorAll('${startTab}').length`), 0, 'the child replaces the start page');
@@ -98,8 +120,7 @@ module.exports = async function verifyWorkspaceOverview({
   const startKey = await js(`document.querySelector('${startTab}').dataset.workspaceTabKey`);
   const initialCount = await browserCount();
   const project = '[data-workspace-tab-key="project"]';
-  await click('[data-workspace-project-open]');
-  await waitFor(() => js(`!!document.querySelector('${project}[data-selected=true]')`), 'project opens from the new tab');
+  await clickFromStart('[data-workspace-project-open]', () => js(`!!document.querySelector('${project}[data-selected=true]')`), 'project opens from the new tab');
   assert.deepEqual(await tabKeys(), original.map(key => key === startKey ? 'project' : key), 'project takes the exact place of the start tab');
   assert.equal(await browserCount(), initialCount - Number(startKey.startsWith('browser:')), 'project releases the blank browser if present');
   await click('[data-workspace-add]');
@@ -119,8 +140,7 @@ module.exports = async function verifyWorkspaceOverview({
   await goOverview();
   check('collaboration, project and the new tab share one tab strip; plus reuses the start page');
 
-  await click(overview+' '+taskRow);
-  await waitFor(() => js(`Boolean(document.querySelector(${JSON.stringify(detail+' h2')}))`), 'task opens inside workspace');
+  await clickFromStart(overview+' '+taskRow, () => js(`Boolean(document.querySelector(${JSON.stringify(detail+' h2')}))`), 'task opens inside workspace');
   assert.equal(await js(`document.querySelectorAll('${startTab}').length`), 0, 'the scheduled task replaces the start page');
   assert.equal((await route()).view, null, 'task details do not enter the global task route');
   assert.ok(await js(`Boolean(document.querySelector(${JSON.stringify(chat+' textarea')}))`), 'main composer remains mounted beside task detail');
@@ -208,5 +228,5 @@ module.exports = async function verifyWorkspaceOverview({
   await waitFor(() => js(`!!document.querySelector('${startTab}[data-selected=true]') && !document.querySelector('.pudding-workspace-stage[data-transition=opening]')`), 'reopening starts with a new tab');
   assert.deepEqual(await js(`Array.from(document.querySelectorAll('${contentTab}'), el=>el.dataset.workspaceTabKey)`), ['library']);
   check('close all hides the workspace, preserves task definitions and reopens on a single start page');
-  await require('./overview-studio.cjs')({api, js, waitFor, click, clickText, input, check, screenshot, goOverview, sessionID, secondaryID});
+  await require('./overview-studio.cjs')({api, js, waitFor, click, clickFromStart, clickText, input, check, screenshot, goOverview, sessionID, secondaryID});
 };

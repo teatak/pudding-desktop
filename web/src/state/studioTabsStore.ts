@@ -1,9 +1,14 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+export const recentShortcutLimit = 16;
+export type WidgetVisit = { id: string; openedAt: number };
+
 type StudioTabsState = {
   tabs: string[];
   lastSelectedID?: string;
+  recentWidgets: WidgetVisit[];
+  recordWidgetOpen: (id: string) => void;
   select: (id: string) => void;
   close: (id: string) => void;
   prune: (validIDs: Iterable<string>) => void;
@@ -15,6 +20,14 @@ export const useStudioTabsStore = create<StudioTabsState>()(
   persist(
     (set) => ({
       tabs: [],
+      recentWidgets: [],
+      recordWidgetOpen: (id) =>
+        set(({ recentWidgets }) => ({
+          recentWidgets: [
+            { id, openedAt: Date.now() },
+            ...recentWidgets.filter(visit => visit.id !== id),
+          ].slice(0, recentShortcutLimit),
+        })),
       select: (id) =>
         set((state) => {
           const alreadyOpen = state.tabs.includes(id);
@@ -41,17 +54,19 @@ export const useStudioTabsStore = create<StudioTabsState>()(
         set((state) => {
           const valid = new Set(validIDs);
           const tabs = state.tabs.filter((tab) => valid.has(tab));
+          const recentWidgets = state.recentWidgets.filter(visit => valid.has(visit.id));
           const lastSelectedID =
             state.lastSelectedID && valid.has(state.lastSelectedID)
               ? state.lastSelectedID
               : tabs[tabs.length - 1];
           if (
             tabs.length === state.tabs.length &&
+            recentWidgets.length === state.recentWidgets.length &&
             lastSelectedID === state.lastSelectedID
           ) {
             return state;
           }
-          return { tabs, lastSelectedID };
+          return { tabs, lastSelectedID, recentWidgets };
         }),
       // 与工作区标签相同的 arrayMove 语义：拖到哪个标签上就占它的位置，向左向右都成立。
       move: (active, over) =>
@@ -66,7 +81,7 @@ export const useStudioTabsStore = create<StudioTabsState>()(
     }),
     {
       name: "pudding-studio-tabs",
-      partialize: ({ tabs, lastSelectedID }) => ({ tabs, lastSelectedID }),
+      partialize: ({ tabs, lastSelectedID, recentWidgets }) => ({ tabs, lastSelectedID, recentWidgets }),
     },
   ),
 );

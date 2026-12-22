@@ -8,7 +8,7 @@ import { queryKeys } from "@/api/queryKeys";
 
 // Tool-heavy turns can be several MB each. Keep the initial snapshot small
 // without making history navigation fetch a page for every few turns.
-const LATEST_TURNS_LIMIT = 5;
+export const LATEST_TURNS_LIMIT = 5;
 const TURNS_PAGE_SIZE = 20;
 type TurnsPage = {
   turns: ConversationTurn[];

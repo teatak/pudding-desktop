@@ -2623,6 +2623,15 @@ test("the new tab and its first website do not expose each other's history actio
     assert.equal(committed.canGoForward, index === 0);
     contents.emit("did-finish-load");
   }
+
+  // Reopen the same site immediately after Back, then stop before it commits.
+  contents.isLoading = () => false;
+  contents.emit("did-start-navigation", {}, entries[1].url, false, true);
+  assert.equal(host.getTab(request).url, entries[1].url);
+  const stopped = host.stop(request);
+  assert.equal(stopped.url, "about:blank");
+  assert.equal(stopped.loading, false);
+  assert.equal(stopped.canGoForward, true);
 });
 
 test("history navigation uses the target entry instead of frame URL events", async () => {

@@ -12,6 +12,8 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   const shortcut = startPage + ' [aria-label="最近访问"] button';
   const selectedTab = '[data-workspace-tab-key^="browser:"][data-selected="true"] .pudding-workspace-tab-select';
   const tabKey = () => js(`document.querySelector(${q(selectedTab)})?.closest('[data-workspace-tab-key]')?.dataset.workspaceTabKey`);
+  const tabKeys = () => js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]'), el => el.dataset.workspaceTabKey)`);
+  const [back, forward] = await js("import('/src/i18n/index.ts').then(({ translate: t }) => [t('browser.back'), t('browser.forward')])");
   const activeGuest = async () => {
     const id = await js(`document.querySelector(${q(visible + ' webview')})?.getWebContentsId()`);
     return id && webContents.fromId(id);
@@ -92,6 +94,26 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     assert.equal((await api(route)).tabs.length, 1, 'same URL reuses its tab');
     check('conversation link loads past the old deadline and a repeated click reuses the tab');
 
+    const originalTabs = await tabKeys();
+    const selectTab = key => click(`[data-workspace-tab-key=${q(key)}] [aria-pressed]`);
+    const search = startPage + ' [data-overview-search]';
+    const forwardButton = `${startPage} button[aria-label=${q(forward)}]:not(:disabled)`;
+    await selectTab('library');
+    await input(search, 'keep this draft');
+    await selectTab('browser:' + first.id);
+    await click(`aside:has([data-workspace-add]) button[aria-label=${q(back)}]:not(:disabled)`);
+    await waitFor(() => js(`!!document.querySelector(${q(forwardButton)})`), 'chat link returned to its own start page');
+    assert.deepEqual(await tabKeys(), originalTabs, 'Back preserves the original start tab and tab order');
+    assert.equal(await js(`document.querySelector(${q(search)}).value`), '');
+    await selectTab('library');
+    assert.equal(await js(`document.querySelector(${q(search)}).value`), 'keep this draft');
+    await input(search, '');
+    await selectTab('browser:' + first.id);
+    await click(forwardButton);
+    await waitFor(async () => (await activeGuest())?.getURL() === url && !await tabIsLoading(), 'Forward reopens the conversation link');
+    assert.deepEqual(await tabKeys(), originalTabs);
+    check('Back and Forward on a chat link keep the other start tab and its search draft');
+
     await waitFor(async () => (await api(`/sessions/${sessionID}/browser/history`)).history.some(entry => entry.url === url), 'visit recorded in history');
     const firstVisit = (await api(`/sessions/${sessionID}/browser/history`)).history.find(entry => entry.url === url).visitedAt;
     await api(`${route}/${first.id}/release`, 'POST');
@@ -166,17 +188,23 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     await waitFor(() => js(`Array.from(document.querySelectorAll(${q(shortcut)})).some(button => button.textContent.includes('Workspace fixture'))`), 'recent site shortcut available');
     const shortcutTab = await tabKey();
     const openShortcut = () => clickText('Workspace fixture', shortcut);
-    const tabKeys = () => js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]'), el => el.dataset.workspaceTabKey)`);
-    const beforeReuse = await tabKeys();
+    const beforeShortcut = await tabKeys();
     await openShortcut();
-    await waitFor(async () => await tabKey() === pageTab && (await activeGuest())?.id === page.id, 'shortcut selects the original webpage');
-    assert.deepEqual(await tabKeys(), beforeReuse, 'switching to an open webpage preserves the start tab and tab order');
+    await waitFor(async () => {
+      const guest = await activeGuest();
+      return guest?.getURL() === url && !guest.isLoading() && await tabKey() === shortcutTab;
+    }, 'shortcut loads the same URL in the current tab');
+    assert.notEqual((await activeGuest()).id, page.id, 'the two tabs have independent pages');
+    assert.deepEqual(await tabKeys(), beforeShortcut, 'the shortcut preserves tab count and order');
     assert.equal(await page.executeJavaScript('document.querySelector("input").value'), 'unsaved', 'the existing page was not reloaded');
+    await click(`.pudding-browser-workspace-surface[aria-hidden="false"] button[aria-label=${q(back)}]`);
+    await waitFor(async () => await tabKey() === shortcutTab && await js(`!!document.querySelector(${q(startPage)})`), 'back restores the shortcut tab');
+    await click(`[data-workspace-tab-key="${pageTab}"] .pudding-workspace-tab-select`);
     await click(`[data-workspace-tab-key="${pageTab}"] .pudding-workspace-tab-close`);
     await waitFor(async () => !(await tabKeys()).includes(pageTab), 'destination closed before testing a fresh navigation');
     await click('[data-workspace-add]');
     await waitFor(async () => await tabKey() === shortcutTab && await js(`!!document.querySelector(${q(shortcut + ':not(:disabled)')})`), 'same start tab is ready again');
-    check('a recent-site shortcut switches to its open page without closing the start tab or reloading the page');
+    check('a recent-site shortcut opens a separate copy in place without reloading the original page');
 
     holdNavigation();
     await openShortcut();

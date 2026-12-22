@@ -168,7 +168,7 @@ test('cross-frame requests are isolated and cancellation closes only their nativ
   assert.equal(f.state.read(),null,'document destruction clears pending authentication');
 });
 
-test('OOPIF setup pauses only frame targets and always resumes them after installing tracking',async()=>{
+test('auto-attach installs tracking before resuming frames but resumes workers without frame hooks',async()=>{
   const f=fixture(),calls=[];
   f.contents.debugger.sendCommand=async(method,params,sessionID)=>{calls.push({method,params,sessionID});return {};};
   await f.state.setupFrames();
@@ -177,7 +177,17 @@ test('OOPIF setup pauses only frame targets and always resumes them after instal
   const child=calls.filter(call=>call.sessionID==='oopif');
   assert.equal(child.at(-1).method,'Runtime.runIfWaitingForDebugger');
   assert.equal(child.find(call=>call.method==='Page.addScriptToEvaluateOnNewDocument').params.runImmediately,true);
-  assert.deepEqual(child.find(call=>call.method==='Target.setAutoAttach').params.filter,[{type:'iframe',exclude:false},{exclude:true}]);
+  for(const commands of [calls,child]) {
+    const attach=commands.find(call=>call.method==='Target.setAutoAttach').params;
+    assert.equal(attach.waitForDebuggerOnStart,true);
+    assert.deepEqual(attach.filter,[{type:'iframe',exclude:false},{type:'worker',exclude:false},{exclude:true}]);
+  }
+  const worker={sessionId:'worker',targetInfo:{type:'worker'},waitingForDebugger:true};
+  f.contents.debugger.emit('message',{},'Target.attachedToTarget',worker,'oopif');
+  await tick();
+  assert.deepEqual(calls.filter(call=>call.sessionID==='worker'),[
+    {method:'Runtime.runIfWaitingForDebugger',params:{},sessionID:'worker'},
+  ]);
 });
 
 test('context replacement and target detach clear only their own authentication requests',()=>{

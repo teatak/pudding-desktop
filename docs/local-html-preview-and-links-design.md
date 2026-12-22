@@ -90,7 +90,7 @@
 
 ### 3.3 HTTP/HTTPS
 
-[useOpenBrowserTab.ts](../web/src/browser/useOpenBrowserTab.ts) 是聊天、项目和工作区共同的网页打开入口。按目标 session 查询现有页面，命中相同 URL 则复用，否则创建新页；所有 API 都显式携带 sessionID。
+[useOpenBrowserTab.ts](../web/src/browser/useOpenBrowserTab.ts) 是聊天、项目和工作区共同的网页打开入口。聊天和项目文档中的链接优先复用当前会话中相同 URL 的标签，没有匹配时创建新页。从工作区新标签页打开网页时直接在当前标签加载，允许重复打开同一网址。所有 API 都显式携带 sessionID。
 
 ## 4. 当前范围边界
 

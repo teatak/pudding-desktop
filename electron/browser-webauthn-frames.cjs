@@ -64,10 +64,11 @@ class WebAuthnFrameObserver {
         source:`if (window.top !== window) (${isolateAppBadge.toString()})();
           (${trackFrame.toString()})(${JSON.stringify(bindingName)},${JSON.stringify(trackerKey)});`,runImmediately:true,
       });
-      // OOPIFs have their own CDP session. Pause only new iframe targets until
-      // the lifecycle hook is installed, including nested cross-site frames.
+      // Pause OOPIFs until their lifecycle hook is installed. Chromium also
+      // pauses dedicated workers even when the filter excludes their events,
+      // so subscribe to them on both the page and every nested OOPIF.
       await send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true,
-        filter:[{type:'iframe',exclude:false},{exclude:true}]});
+        filter:[{type:'iframe',exclude:false},{type:'worker',exclude:false},{exclude:true}]});
       if(sessionID) await send('Runtime.runIfWaitingForDebugger');
     });
     this.sessions.set(sessionID,job);
@@ -85,6 +86,11 @@ class WebAuthnFrameObserver {
     } else if(method==='Runtime.bindingCalled' && params.name===bindingName && this.contexts.has(owner)) {
       let payload;try {payload=JSON.parse(params.payload);} catch {return;}
       this.notify(payload,owner);
+    } else if(method==='Target.attachedToTarget' && params.targetInfo.type==='worker' && params.waitingForDebugger) {
+      // Workers have no document. Resume them without installing frame hooks.
+      this.contents.debugger.sendCommand('Runtime.runIfWaitingForDebugger',{},params.sessionId).catch(error=>{
+        if(!this.contents.isDestroyed()) console.error('Could not resume browser worker',error);
+      });
     } else if(method==='Target.attachedToTarget' && params.targetInfo.type==='iframe') {
       const child=params.sessionId;
       this.setup(child).catch(error=>{

@@ -778,6 +778,11 @@ export function WidgetDetail({
     enabled: showVersions,
   });
   const w = detail.data;
+  // Studio and conversation tabs share this view. Background previews and
+  // metadata refreshes must not move a widget up the new-tab shortcuts.
+  useEffect(() => {
+    if (visible && !previewOnly && w?.kind === "widget") useStudioTabsStore.getState().recordWidgetOpen(id);
+  }, [id, visible, previewOnly, w?.kind]);
   useInstalledWidgetTitles(token, w ? [w] : []);
   const pageSessionID = sessionID ?? "library";
   const pageSelection = useQuery({

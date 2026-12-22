@@ -317,9 +317,10 @@ class BrowserHost {
   stop(request) {
     const slot = this.requireLiveSlot(request);
     this.networkAuth.cancel(slot.webContents);
+    // stop() can synchronously emit did-stop-loading and clear the pending state.
+    if (isUserNavigationPending(slot)) slot.displayURL = slot.committedURL || "about:blank";
     slot.webContents.stop();
     const navigationSettled = slot.pendingHistoryVisit && !browserURLIsBlank(slot.committedURL);
-    if (isUserNavigationPending(slot)) slot.displayURL = slot.committedURL || "about:blank";
     slot.loading = false;
     slot.pendingHistoryVisit = false;
     cancelNavigationSettlement(slot);

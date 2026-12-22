@@ -4,6 +4,7 @@ import type { LibraryEntry } from "../contracts/api.ts";
 import {
   libraryDescription,
   libraryMatches,
+  recentLibraryShortcuts,
 } from "../src/components/workspace/libraryPresentation.ts";
 
 const web: LibraryEntry = {
@@ -21,6 +22,33 @@ const web: LibraryEntry = {
   updatedAt: "2026-09-05T10:00:00Z",
 };
 const t = (key: string) => key;
+
+test("new-tab shortcuts mix sites and available widgets by visit time, independent of edits and favorites", () => {
+  const site = {
+    id: "site", url: "https://example.com/", visitedAt: web.createdAt,
+    createdAt: web.createdAt, updatedAt: web.updatedAt,
+  };
+  const time = Date.parse(site.visitedAt);
+  const widget: LibraryEntry = {
+    ...web, id: "studio:a", kind: "studio", itemKind: "widget", savedItemID: "a",
+    title: "Renamed widget", url: undefined, updatedAt: "2025-01-01T00:00:00Z",
+  };
+  const older = { ...widget, id: "studio:b", savedItemID: "b", favoriteID: undefined, updatedAt: "2027-01-01T00:00:00Z" };
+  const entries = [
+    older, widget, web,
+    { ...widget, id: "studio:c", savedItemID: "c", available: false },
+    { ...widget, id: "studio:d", savedItemID: "d" },
+  ];
+  const visits = [
+    { id: "missing", openedAt: time + 3 }, { id: "c", openedAt: time + 2 },
+    { id: "a", openedAt: time + 1 }, { id: "b", openedAt: time - 1 },
+  ];
+  assert.deepEqual(recentLibraryShortcuts([site], entries, visits, 16), [widget, site, older]);
+  assert.deepEqual(recentLibraryShortcuts([site], entries, visits, 2), [widget, site]);
+  assert.deepEqual(recentLibraryShortcuts([], entries, visits, 16), [widget, older]);
+  assert.deepEqual(recentLibraryShortcuts([site], entries, [], 16), [site]);
+});
+
 test("global bookmarks search title and URL without implying conversation ownership", () => {
   assert.equal(libraryMatches(web, "GUIDE", t), true);
   assert.equal(libraryMatches(web, "example.com/docs", t), true);

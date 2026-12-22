@@ -1,4 +1,3 @@
-import { BrowserRecentSites } from "@/browser/BrowserRecentSites";
 import { BrowserStartIllustration } from "@/browser/BrowserStartIllustration";
 import { BrowserToolbar } from "@/browser/BrowserToolbar";
 import { BrowserToolbarInput } from "@/browser/BrowserToolbarInput";
@@ -51,6 +50,7 @@ import { cn } from "@/lib/utils";
 import { primaryShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 import { LibraryHistoryRows, useLibraryBrowserHistory } from "./LibraryHistory";
 import { LibraryRows } from "./LibraryRows";
+import { WorkspaceRecentShortcuts } from "./WorkspaceRecentShortcuts";
 import { libraryMatches } from "./libraryPresentation";
 import { useSessionFiles } from "./useLibrary";
 
@@ -331,7 +331,8 @@ export function WorkspaceLibrary({
           </span>
         </button>}
         {active && embeddedBrowser && !search && !historyExpanded && (
-          <BrowserRecentSites sessionID={sessionID} token={token} pending={navigating} onOpen={onOpenBrowserURL} />
+          <WorkspaceRecentShortcuts sessionID={sessionID} token={token} entries={entries} pending={navigating}
+            onOpenBrowserURL={onOpenBrowserURL} onOpenWidget={openEntry} />
         )}
         <header className="mb-3 flex items-center gap-3">
           <h1 className="flex min-w-0 flex-1 items-center gap-2 text-[15px] font-semibold">
