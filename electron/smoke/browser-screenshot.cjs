@@ -200,6 +200,8 @@ module.exports = async ({api, js, waitFor, click, clickText, check, window, sess
   const openFromChat = async label => {
     await clickText(label, 'a[role="link"]');
     await waitFor(() => presented(worker), 'chat link reveals background tab');
+    // The tab is visible before the opening divider has moved past the tab strip.
+    await waitFor(() => js(`document.querySelector('.pudding-workspace-stage')?.dataset.transition === 'idle'`), 'workspace settled after following chat link');
     assert.equal(await activeTab(), `browser:${background.tabID}`);
     assert.equal(await worker.executeJavaScript('document.querySelector("#worker").value'), 'hell');
     assert.equal((await api(route)).tabs.length, 2);
