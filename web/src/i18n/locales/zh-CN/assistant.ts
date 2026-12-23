@@ -30,7 +30,6 @@ export default {
   "live.male": "男声",
   "live.female": "女声",
   "live.useCase": "全部场景",
-  "live.fixedVoice": "通话已固定使用 {voice}。如需切换，请在通话设置中选「跟随形象」。",
   "live.searchVoice": "搜索声音或分类",
   "live.noVoice": "没有匹配的声音",
   "live.preview": "试听",

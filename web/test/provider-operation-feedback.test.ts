@@ -796,6 +796,14 @@ test("unsupported planning models let users pause an active handoff and preserve
   assert.deepEqual(changeExecution.mock.calls[1].arguments, [pausedExecutor]);
   assert.equal(toggle(), null);
   await pick(orchestrator.id);
+  await act(async () => {
+    client.setQueryData(queryKeys.acpCatalog(provider), {
+      status: "ready", image: true, audio: false, embeddedContext: false, models: [flash],
+    });
+    await tick();
+  });
+  assert.equal(footer().querySelector('[role="status"]')?.textContent,
+    `${translate("picker.planner")} · ${translate("models.unavailable")}`);
 });
 
 test("the executor effort is visible and editable while handoff is off", async (t) => {

@@ -140,7 +140,7 @@ export function LibraryResourceRow({
     >
       {tile ? (
         <WorkspaceShortcutButton data-library-open label={title} icon={icon} openedAt={openedAt} starred={starred}
-          disabled={!available || disabled} onClick={onOpen}>
+          className={available ? undefined : "opacity-60"} disabled={!available || disabled} onClick={onOpen}>
           {available ? description : t("workspace.sourceUnavailable")}
         </WorkspaceShortcutButton>
       ) : (

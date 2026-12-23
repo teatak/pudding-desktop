@@ -154,6 +154,22 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     const hasBookmark = () => js(`!!document.querySelector(${q(quickAccess + ' [data-library-open]')})`);
     await waitFor(hasBookmark, 'bookmark appears in quick access');
     await waitFor(() => js(`!!document.querySelector(${q(shortcut)})`), 'recent site appears alongside the bookmark');
+    const previous = (await api(route)).tabs.find(tab => tab.url === url);
+    const startKey = await tabKey();
+    await js(`(() => {
+      const buttons = [${q(quickAccess + ' [data-library-open]')}, ${q(shortcut)}].map(selector => document.querySelector(selector));
+      const samples = new Set();
+      const observer = new MutationObserver(() => {
+        for (const button of buttons) samples.add(button.checkVisibility() ? getComputedStyle(button).opacity : 'hidden');
+      });
+      observer.observe(document.body, {subtree:true, attributes:true, childList:true});
+      window.finishShortcutCheck = () => { observer.disconnect(); delete window.finishShortcutCheck; return [...samples]; };
+    })()`);
+    await click(`[data-workspace-tab-key="browser:${previous.id}"] .pudding-workspace-tab-close`);
+    await waitFor(async () => !(await tabKeys()).includes('browser:' + previous.id), 'background page closed');
+    assert.equal(await tabKey(), startKey);
+    assert.deepEqual(await js('window.finishShortcutCheck()'), ['1'], 'closing a background tab keeps both shortcuts visible at full opacity');
+    check('closing a background page does not flash quick access');
     await waitFor(() => js(`document.querySelector('[data-library-browser]')?.textContent.includes('Workspace fixture')`), 'recent visit cached before deletion');
     await click('[data-library-browser] button[aria-expanded="false"]');
     await waitFor(() => js(`!!document.querySelector('${startPage} [data-library-browser] button[aria-expanded="true"]')`), 'history expanded');
@@ -190,8 +206,6 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     await js('window.releaseHistoryFetch(); window.restoreHistoryFetch(); window.deletedHistoryObserver.disconnect();');
     check('clearing history removes recent, expanded and start-page caches; returning to recent never flashes deleted visits');
 
-    const previous = (await api(route)).tabs.find(tab => tab.url === url);
-    await api(`${route}/${previous.id}/release`, 'POST');
     await click(chatLink);
     await waitFor(async () => (await api(`/sessions/${sessionID}/browser/history`)).history.some(entry => entry.url === url), 'shortcut visit recorded again');
     const pageTab = await tabKey();
@@ -318,6 +332,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
     assert.equal(await linkedGuest.executeJavaScript('document.referrer'), sameTabURL, 'new tab keeps the link referrer');
   } finally {
     releaseNavigation();
+    await js('window.finishShortcutCheck?.()');
     await js('window.linkLoadingObserver?.disconnect()');
     await js('window.releaseHistoryFetch?.(); window.restoreHistoryFetch?.(); window.deletedHistoryObserver?.disconnect();');
   }

@@ -87,7 +87,7 @@ export default {
   "picker.executor": "Modèle d’exécution",
   "picker.selectExecutor": "Choisir le modèle d’exécution",
   "picker.notConfigured": "Non défini",
-  "picker.handoffUnsupported": "Cette conversation ne prend pas en charge le relais.",
+  "picker.handoffUnsupported": "Le modèle actuel ne prend pas en charge le relais.",
   "picker.orchestrationPairs": "Choisissez un modèle API avec outils ou un modèle local compatible avec ce rôle. AGY nécessite un modèle standard sur macOS.",
   "picker.syncModels": "Synchroniser les modèles",
   "common.refresh": "Actualiser",

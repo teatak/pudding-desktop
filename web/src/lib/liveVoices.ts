@@ -24,3 +24,7 @@ export const voiceGender: Readonly<Record<string, "male" | "female" | undefined>
   Sulafat: "female", Tari: "female", Tavi: "female", Tova: "female", Veda: "female", Vindemiatrix: "female",
   Zali: "female", Zephyr: "female", Zuri: "female",
 };
+
+export function voiceDisplayName(id: string) {
+  return id.charAt(0).toUpperCase() + id.slice(1);
+}

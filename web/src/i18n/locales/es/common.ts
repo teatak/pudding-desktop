@@ -87,7 +87,7 @@ export default {
   "picker.executor": "Modelo de ejecución",
   "picker.selectExecutor": "Elegir modelo de ejecución",
   "picker.notConfigured": "Sin definir",
-  "picker.handoffUnsupported": "Esta conversación no admite el relevo.",
+  "picker.handoffUnsupported": "El modelo actual no admite el relevo.",
   "picker.orchestrationPairs": "Elige un modelo de API con herramientas o uno local compatible con este rol. AGY requiere un modelo estándar en macOS.",
   "picker.syncModels": "Sincronizar modelos",
   "common.refresh": "Actualizar",

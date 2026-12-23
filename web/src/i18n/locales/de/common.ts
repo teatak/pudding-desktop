@@ -87,7 +87,7 @@ export default {
   "picker.executor": "Ausführungsmodell",
   "picker.selectExecutor": "Ausführungsmodell wählen",
   "picker.notConfigured": "Nicht festgelegt",
-  "picker.handoffUnsupported": "Diese Unterhaltung unterstützt keine Übergabe.",
+  "picker.handoffUnsupported": "Das aktuelle Modell unterstützt keine Übergabe.",
   "picker.orchestrationPairs": "Wähle ein API-Modell mit Toolzugriff oder ein lokales Modell für diese Rolle. AGY erfordert ein Standardmodell unter macOS.",
   "picker.syncModels": "Modelle synchronisieren",
   "common.refresh": "Aktualisieren",

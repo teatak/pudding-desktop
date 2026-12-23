@@ -136,11 +136,15 @@ export function AssistantSettingsForm({ ref, token, snapshot, onSaved, onSaveCom
 
   const form = <form data-assistant-settings data-saving={mutation.isPending ? "" : undefined} onSubmit={submit} className="flex h-[min(32rem,85vh)] min-h-0 w-full min-w-0 flex-col">
     <Tabs defaultValue="recommended" className="min-h-0 flex-1 gap-0">
-      <div className="flex shrink-0 items-center gap-5 border-b px-5 py-4 pr-12">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b px-5 py-4 pr-12">
         {title ?? <h2 className="text-base font-semibold">{t("assistant.edit")}</h2>}
-        <TabsList aria-label={t("assistant.edit")} className="shrink-0">
-          <TabsTrigger value="recommended" data-assistant-editor-tab="recommended" className="px-4">{t("assistant.recommendedLooks")}</TabsTrigger>
-          <TabsTrigger value="outfit" data-assistant-editor-tab="outfit" className="px-4">{t("assistant.outfitTab")}</TabsTrigger>
+        <TabsList aria-label={t("assistant.edit")} className="pudding-assistant-switch min-w-0">
+          <TabsTrigger value="recommended" data-assistant-editor-tab="recommended" className="px-4">
+            <span className="truncate">{t("assistant.recommendedLooks")}</span>
+          </TabsTrigger>
+          <TabsTrigger value="outfit" data-assistant-editor-tab="outfit" className="px-4">
+            <span className="truncate">{t("assistant.outfitTab")}</span>
+          </TabsTrigger>
         </TabsList>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[210px_minmax(0,1fr)] overflow-hidden max-[560px]:grid-cols-1 max-[560px]:overflow-y-auto">

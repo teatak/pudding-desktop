@@ -61,9 +61,9 @@ export function AssistantAppearanceVoice({ token, sessionID, appearance, onChang
   const supported = profile && cachedLiveModels(provider, profile.id)?.find(m => m.id === model)?.voices;
   const voice = appearanceVoice(appearance, provider);
   return <div className="mb-3 w-full space-y-1.5">
-    {providers.length > 1 && <div role="group" aria-label={t("live.profile")} className="flex rounded-full bg-interactive-hover p-0.5">
+    {providers.length > 1 && <div role="group" aria-label={t("live.profile")} className="pudding-assistant-switch h-7">
       {providers.map(id => <Button type="button" key={id} size="sm" variant="ghost" aria-pressed={id === provider}
-        className="h-6 flex-1 px-1 text-xs hover:bg-interactive-hover aria-pressed:bg-background aria-pressed:shadow-sm dark:hover:bg-interactive-hover dark:aria-pressed:bg-interactive-pressed"
+        className="px-1 text-xs"
         onClick={() => setChoice(id)}>{liveProviderNames[id]}</Button>)}
     </div>}
     <AssistantLiveVoice key={provider} token={token} model={model} profileID={profile?.id ?? ""}
@@ -71,7 +71,6 @@ export function AssistantAppearanceVoice({ token, sessionID, appearance, onChang
       unsupported={supported && !supported.includes(voice)}
       onChange={voice => onChange({ ...appearance, [provider === "openai" ? "openaiVoice" : "voice"]: voice })} />
     {!profile && <p className="text-xs text-muted-foreground">{t("live.noProfile")}</p>}
-    {saved?.voice && <p className="text-xs text-muted-foreground">{t("live.fixedVoice", { voice: saved.voice })}</p>}
   </div>;
 }
 

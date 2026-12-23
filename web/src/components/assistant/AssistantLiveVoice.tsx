@@ -12,7 +12,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/i18n";
-import { voiceGender } from "@/lib/liveVoices";
+import { voiceDisplayName, voiceGender } from "@/lib/liveVoices";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -57,7 +57,7 @@ function VoiceMenu({ model, groups, voice, followAppearance, onChange }: Omit<Pr
       {followAppearance !== undefined && gender === "all" && filter === "all" &&
         <CommandItem value="default" keywords={[t("live.voiceDefault")]} data-checked={followAppearance} onSelect={() => onChange("")}>
           {t("live.voiceDefault")}
-          {followAppearance && <span className="truncate text-xs text-muted-foreground">{voice}</span>}
+          {followAppearance && <span className="truncate text-xs text-muted-foreground">{voiceDisplayName(voice)}</span>}
         </CommandItem>}
       {groups.map(group => {
         if (filter !== "all" && group.id !== filter) return null;
@@ -67,7 +67,7 @@ function VoiceMenu({ model, groups, voice, followAppearance, onChange }: Omit<Pr
         return <CommandGroup key={group.id} heading={heading}>
           {names.map(name => <CommandItem key={name} value={name} className="pl-5" keywords={[heading]}
             data-checked={!followAppearance && voice === name} onSelect={() => onChange(name)}>
-            {name}
+            {voiceDisplayName(name)}
             {voiceGender[name] && <span className="text-xs text-muted-foreground">{t(`live.${voiceGender[name]}`)}</span>}
           </CommandItem>)}
         </CommandGroup>;
@@ -151,7 +151,7 @@ export function AssistantLiveVoice({ token, profileID, model, groups, voice, fol
         <Popover modal open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button type="button" variant="outline" aria-label={t("live.voice")} className={cn("min-w-0 gap-2 font-normal", editor ? "flex-1 justify-between px-2" : "shrink")}>
-              <span className="truncate">{followAppearance ? t("live.voiceDefault") : voice}</span><ChevronDown className="size-4 opacity-60" />
+              <span className="truncate">{followAppearance ? t("live.voiceDefault") : voiceDisplayName(voice)}</span><ChevronDown className="size-4 opacity-60" />
             </Button>
           </PopoverTrigger>
           <AppPopoverContent align="end" className="w-72 max-w-[calc(100vw-1rem)] p-0">
@@ -161,7 +161,7 @@ export function AssistantLiveVoice({ token, profileID, model, groups, voice, fol
         </Popover>
       </div>
     </div>
-    {unsupported && <p role="alert" className="text-xs text-destructive">{t("live.voiceUnsupported", { voice })}</p>}
+    {unsupported && <p role="alert" className="text-xs text-destructive">{t("live.voiceUnsupported", { voice: voiceDisplayName(voice) })}</p>}
     {typeof preview === "object" && <p role="alert" className="text-xs text-destructive">
       {t(liveErrorKey(preview.error, "live.previewFailed"))}
       {preview.error === "live_credentials" && <Button variant="link" size="sm" onClick={() => openSettings("model")}>{t("live.configure")}</Button>}

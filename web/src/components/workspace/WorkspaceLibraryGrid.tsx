@@ -83,7 +83,7 @@ export function WorkspaceShortcutButton({ icon, label, openedAt, starred, childr
       <><ShortcutTime openedAt={openedAt} /> · </>
     )}{children}</span>}>
       <button type="button" {...props}
-        className={cn("flex w-full min-w-0 flex-col items-center justify-center rounded-xl px-1 py-2.5 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60", className)}>
+        className={cn("flex w-full min-w-0 flex-col items-center justify-center rounded-xl px-1 py-2.5 focus-visible:ring-2 focus-visible:ring-ring", className)}>
         <span className="relative grid size-11 shrink-0 place-items-center">
           {icon}
           {starred && (

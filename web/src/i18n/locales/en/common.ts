@@ -87,7 +87,7 @@ export default {
   "picker.executor": "Execution model",
   "picker.selectExecutor": "Select execution model",
   "picker.notConfigured": "Not set",
-  "picker.handoffUnsupported": "This conversation doesn’t support handoff.",
+  "picker.handoffUnsupported": "The current model doesn’t support handoff.",
   "picker.orchestrationPairs": "Choose a tool-enabled API model or a local model that supports this role. AGY requires a standard model on macOS.",
   "picker.syncModels": "Sync models",
   "common.refresh": "Refresh",

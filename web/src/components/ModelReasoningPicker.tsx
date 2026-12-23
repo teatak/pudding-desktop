@@ -295,6 +295,17 @@ export function ModelReasoningPicker({
     (providersQuery.isFetching || agentStatus.isFetching || codex.account.isFetching || codexModels.isFetching);
   const waitingForModels = waitingForRemoteModels ||
     (providersQuery.isLoading && !selectableProfiles.some(profile => profile.models.length > 0));
+  function plannerHint() {
+    if (!selectedModel) return t("picker.selectModel");
+    if (!resolvedSelection && (waitingForModels || providersQuery.pendingSelection || providersQuery.selectedACP?.isLoading)) {
+      return t("common.loading");
+    }
+    if (!resolvedSelection || resolvedSelection.modelConfig?.unavailable) {
+      return `${t("picker.planner")} · ${t("models.unavailable")}`;
+    }
+    return t("picker.handoffUnsupported");
+  }
+
   const showAgentPlaceholder = (viewedACP || (!remoteAgents && viewingAntigravity)) && (needsLogin || agentStatus.data?.status !== "ready");
 
   const activeReasoning = executionSlider ? effectiveReasoning : selectedReasoning ?? effectiveReasoning;
@@ -960,7 +971,7 @@ export function ModelReasoningPicker({
                       planningAvailable && "invisible",
                     )}
                   >
-                    {t("picker.handoffUnsupported")}
+                    {plannerHint()}
                   </p>
                   {planningAvailable && (
                     <div className="col-start-1 row-start-1 flex min-w-0 items-center">

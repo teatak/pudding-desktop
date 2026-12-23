@@ -30,7 +30,6 @@ export default {
   "live.male": "Männlich",
   "live.female": "Weiblich",
   "live.useCase": "Alle Einsatzbereiche",
-  "live.fixedVoice": "Anrufe nutzen {voice}. Wähle „Wie im Profilbild“ in den Anrufeinstellungen, um diese Stimme zu verwenden.",
   "live.searchVoice": "Stimme oder Kategorie suchen",
   "live.noVoice": "Keine passende Stimme",
   "live.preview": "Anhören",

@@ -1040,6 +1040,20 @@ test("Mac call settings save fast thinking for the next call without starting th
   assert.equal(starts[0].thinkingLevel, "minimal");
 });
 
+test("appearance editor shows and previews the appearance voice independently of a pinned call voice", async t => {
+  const { api, renderVoiceEditor, button, click, previews, sessionID, saveCallOptions } = await desktopCallFixture(t);
+  mockPreviewAudio(t);
+  api.openai = true;
+  const voice = "tanyang";
+  saveCallOptions(sessionID, { profileID: "oa", model: "gpt-live-1.2", voice });
+  await renderVoiceEditor({ ...DEFAULT_ASSISTANT_APPEARANCE, openaiVoice: "marin" }, () => {});
+  await waitFor(() => !!button("live.voice"), "editor voice");
+  assert.equal(button("live.voice")!.textContent, "Marin");
+  assert.equal(document.body.textContent?.toLowerCase().includes(voice), false);
+  await click("live.preview");
+  assert.equal(previews[0].voice, "marin");
+});
+
 test("Mac appearance editor changes only the selected provider and previews the same voice as redial", async t => {
   const { api, renderVoiceEditor, button, click, previews, sessionID, saveCallOptions, render, starts } = await desktopCallFixture(t);
   mockPreviewAudio(t);
@@ -1049,9 +1063,10 @@ test("Mac appearance editor changes only the selected provider and previews the 
   const edit = () => renderVoiceEditor(appearance, next => { appearance = next; });
   await edit();
   await waitFor(() => !!button("live.voice"), "editor voice");
-  assert.equal(button("live.voice")!.textContent, "bailin");
+  assert.equal(button("live.voice")!.textContent, "Bailin");
+  assert.equal(document.querySelector('[role="note"]'), null, "following the appearance needs no fixed voice note");
   await click("live.voice");
-  const pin = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent?.includes("marin"));
+  const pin = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent?.includes("Marin"));
   assert.ok(pin);
   await act(async () => { pin.click(); await tick(); });
   await edit();
@@ -1123,13 +1138,16 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   assert.ok(button("language.label"));
   const choices = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
   assert.equal(choices.length, 4);
-  const pin = choices.find(el => el.textContent?.includes("tanyang"));
+  assert.ok(choices.find(el => el.textContent?.includes(translate("live.voiceDefault")))?.textContent?.includes("Bailin"));
+  const pin = choices.find(el => el.textContent?.includes("Tanyang"));
   assert.ok(pin);
   await act(async () => { pin.click(); await tick(); });
   await click("common.save");
   await click("live.call");
   await waitFor(() => starts.length === 1, "GPT-Live connected");
   assert.deepEqual(starts[0], { profileID: "oa", model: "gpt-live-1.2", toolModel: "gpt-6-sol", voice: "tanyang", thinkingLevel: "xhigh", language: "zh-CN", sessionID, history: true, keepNotes: true });
+  await act(async () => { button("live.settings")!.focus(); await tick(); });
+  await waitFor(() => !!document.querySelector('[role="tooltip"]')?.textContent?.includes("Tanyang"), "current call voice");
   await act(async () => { closeAssistantCall(); await tick(); });
   await settings();
   await pick("live.profile", "Google");
@@ -1142,7 +1160,7 @@ test("Mac Live switches provider, privacy, models and voice together and restore
   await click("common.save");
   await settings();
   await pick("live.profile", "OpenAI");
-  assert.equal(button("live.voice")?.textContent, "tanyang");
+  assert.equal(button("live.voice")?.textContent, "Tanyang");
   assert.equal(button("live.toolModel")?.textContent, "GPT-6 Sol");
   assert.equal(button("live.toolThinkingLevel")?.textContent, translate("provider.reasoningEffort.xhigh"));
 });

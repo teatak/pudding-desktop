@@ -87,7 +87,7 @@ export default {
   "picker.executor": "执行模型",
   "picker.selectExecutor": "选择执行模型",
   "picker.notConfigured": "未设置",
-  "picker.handoffUnsupported": "当前会话不支持接力",
+  "picker.handoffUnsupported": "当前模型不支持接力",
   "picker.orchestrationPairs": "可选支持工具调用的 API 模型，或支持当前角色的本地模型。AGY 需在 macOS 上使用普通模型。",
   "picker.syncModels": "同步最新模型",
   "common.refresh": "刷新",

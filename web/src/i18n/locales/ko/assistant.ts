@@ -30,7 +30,6 @@ export default {
   "live.male": "남성",
   "live.female": "여성",
   "live.useCase": "모든 용도",
-  "live.fixedVoice": "통화 음성이 {voice}(으)로 고정되어 있습니다. 여기서 고른 음성을 쓰려면 통화 설정에서 ‘외형에 맞추기’를 선택하세요.",
   "live.searchVoice": "목소리 또는 분류 검색",
   "live.noVoice": "일치하는 목소리 없음",
   "live.preview": "미리듣기",

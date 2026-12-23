@@ -30,7 +30,6 @@ export default {
   "live.male": "Male",
   "live.female": "Female",
   "live.useCase": "All use cases",
-  "live.fixedVoice": "Calls use {voice}. Select “Match appearance” in call settings to use the voice chosen here.",
   "live.searchVoice": "Find a voice or category",
   "live.noVoice": "No matching voices",
   "live.preview": "Preview",

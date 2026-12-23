@@ -2025,6 +2025,33 @@ button[class~="group/button"]:not(
     stroke-width: var(--icon-stroke-regular);
 }
 
+/* 编辑助手的两段式切换共用滑块，分别跟随标签页和声音按钮的选中状态。 */
+.pudding-assistant-switch {
+    @apply relative grid grid-cols-2 items-center rounded-full bg-foreground/[0.065] p-[3px] dark:bg-white/[0.09];
+
+    &::before {
+        content: "";
+        width: calc(50% - 3px);
+        @apply pointer-events-none absolute inset-y-[3px] left-[3px] rounded-full bg-background shadow-[0_1px_2px_oklch(0_0_0/10%)] transition-transform duration-150 ease-out motion-reduce:transition-none;
+    }
+
+    .dark &::before {
+        @apply bg-white/[0.17] shadow-[0_1px_2px_oklch(0_0_0/28%)];
+    }
+
+    &:has(> button:last-child:is([aria-selected="true"], [aria-pressed="true"]))::before {
+        transform: translateX(100%);
+    }
+
+    & > button {
+        @apply relative h-full min-w-0 rounded-full border-transparent bg-transparent text-muted-foreground shadow-none transition-colors hover:text-foreground/80 dark:text-white/70 dark:hover:text-white;
+    }
+
+    & > button:is([aria-selected="true"], [aria-pressed="true"]) {
+        @apply text-foreground dark:text-white;
+    }
+}
+
 .pudding-rail-toggle,
 .pudding-workspace-focus-control,
 .pudding-toolbar-icon-button,

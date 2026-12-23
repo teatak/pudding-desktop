@@ -87,7 +87,7 @@ export default {
   "picker.executor": "実行モデル",
   "picker.selectExecutor": "実行モデルを選択",
   "picker.notConfigured": "未設定",
-  "picker.handoffUnsupported": "この会話はリレーに対応していません。",
+  "picker.handoffUnsupported": "現在のモデルはリレーに対応していません。",
   "picker.orchestrationPairs": "ツール対応の API モデルか、この役割に対応するローカルモデルを選択してください。AGY では macOS で標準モデルを使用してください。",
   "picker.syncModels": "モデルを同期",
   "common.refresh": "更新",

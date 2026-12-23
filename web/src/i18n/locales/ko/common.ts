@@ -87,7 +87,7 @@ export default {
   "picker.executor": "실행 모델",
   "picker.selectExecutor": "실행 모델 선택",
   "picker.notConfigured": "미설정",
-  "picker.handoffUnsupported": "이 대화는 릴레이를 지원하지 않습니다.",
+  "picker.handoffUnsupported": "현재 모델은 릴레이를 지원하지 않습니다.",
   "picker.orchestrationPairs": "도구 호출을 지원하는 API 모델이나 이 역할을 지원하는 로컬 모델을 선택하세요. AGY는 macOS에서 일반 모델로 사용하세요.",
   "picker.syncModels": "모델 동기화",
   "common.refresh": "새로 고침",

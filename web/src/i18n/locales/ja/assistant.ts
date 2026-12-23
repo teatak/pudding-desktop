@@ -30,7 +30,6 @@ export default {
   "live.male": "男性",
   "live.female": "女性",
   "live.useCase": "すべての用途",
-  "live.fixedVoice": "通話の声は {voice} に固定されています。ここで選んだ声を使うには、通話設定で「外見に合わせる」を選んでください。",
   "live.searchVoice": "声やカテゴリを検索",
   "live.noVoice": "該当する声がありません",
   "live.preview": "試聴",

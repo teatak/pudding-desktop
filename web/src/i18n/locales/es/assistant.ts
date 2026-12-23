@@ -30,7 +30,6 @@ export default {
   "live.male": "Masculina",
   "live.female": "Femenina",
   "live.useCase": "Todos los usos",
-  "live.fixedVoice": "Las llamadas usan {voice}. Elige «Según la apariencia» en los ajustes de llamadas para usar la voz que elijas aquí.",
   "live.searchVoice": "Buscar voz o categoría",
   "live.noVoice": "No se encontraron voces",
   "live.preview": "Escuchar",

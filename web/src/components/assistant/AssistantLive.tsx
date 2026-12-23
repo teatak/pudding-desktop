@@ -10,6 +10,7 @@ import { AppTooltip } from "@/components/AppTooltip";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { desktopBridge, openDesktopPermissionSettings } from "@/lib/desktopBridge";
+import { voiceDisplayName } from "@/lib/liveVoices";
 import { toast } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 import { callDuration, closeAssistantCall, liveErrorKey, liveThinkingKey, sendCallAction, useAssistantLive, type AssistantCall } from "@/state/assistantLiveStore";
@@ -243,7 +244,7 @@ export function AssistantLivePanel({ token, appearance, previewRef }: CallProps 
       <AppTooltip content={[
         liveModelName(options.model),
         options.thinkingLevel && `${t(liveThinkingLabel(options.model))} ${t(liveThinkingKey(options.thinkingLevel))}`,
-        call.voice, options.profileID,
+        voiceDisplayName(call.voice), options.profileID,
         t(livePrivacy(liveProvider(options.model)), options.toolModel ? { toolModel: liveModelName(options.toolModel) } : undefined),
       ].filter(Boolean).join(" · ")}>
         <button className="pudding-round-action grid size-6 place-items-center hover:bg-interactive-hover hover:text-foreground" aria-label={t("live.settings")}><Info className="size-3.5" /></button>
