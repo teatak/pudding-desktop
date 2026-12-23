@@ -1709,14 +1709,6 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
     anchor-name: var(--pudding-browser-anchor);
 }
 
-.pudding-browser-viewport-overlay {
-    position-anchor: var(--pudding-browser-anchor);
-    top: anchor(top);
-    left: anchor(left);
-    width: anchor-size(width);
-    height: anchor-size(height);
-}
-
 .pudding-browser-runtime-host {
     width: var(--browser-runtime-width);
     height: var(--browser-runtime-height);

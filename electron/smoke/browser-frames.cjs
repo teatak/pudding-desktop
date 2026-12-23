@@ -137,7 +137,7 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   window.show();
   window.focus();
   await host.type({...popupTarget, selector:'#value', text:'popup message'});
-  assert.equal(window.isFocused(), true, 'popup automation restores the original native window');
+  assert.equal(window.isFocused(), true, 'popup automation leaves the original native window focused');
   await host.pressKey({...popupTarget, selector:'#value', key:'Tab'});
   await host.pressKey({...popupTarget, key:'Enter'});
   await host.wait({...popupTarget, condition:'text', text:'sent'});
@@ -149,6 +149,9 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   const backgroundCapture = await host.screenshot(popupTarget);
   assert.ok(backgroundCapture.size > 0);
   assert.equal(popup.popupWindow.isMinimized(), true, 'screenshot must not restore a minimized popup');
+  await host.type({...popupTarget, selector:'#value', text:'background', clear:true});
+  assert.equal(await popup.webContents.executeJavaScript('document.querySelector("#value").value'), 'background');
+  assert.equal(popup.popupWindow.isMinimized(), true, 'editing must not restore a minimized popup');
   popup.popupWindow.restore();
   assert.equal(capture.windowID, windowID);
   assert.ok(capture.width>0 && capture.dataBase64.length>100);

@@ -1,4 +1,4 @@
-import { useProjectFileDrafts } from "@/state/projectFileDrafts";
+import { UNTITLED_ROOT, useProjectFileDrafts } from "@/state/projectFileDrafts";
 import { useEffect, useMemo, useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 
@@ -156,6 +156,19 @@ export function useProjectWorkspace(sessionID: string) {
 
   return {
     ...workspace,
+    replaceUntitled(targetSessionID: string, draft: ProjectSelection, saved: ProjectSelection) {
+      updateSession(targetSessionID, current => {
+        const key = projectSelectionKey(draft);
+        const nextKey = projectSelectionKey(saved);
+        return {
+          ...current,
+          activeKey: current.activeKey === key ? nextKey : current.activeKey,
+          expandedKeys: expandedKeysForSelection(current.expandedKeys, saved),
+          tabs: current.tabs.filter(tab => projectTabKey(tab) !== nextKey).map(tab =>
+            projectTabKey(tab) === key ? { rootID: saved.rootID, path: saved.path, pinned: true } : tab),
+        };
+      });
+    },
     openFiles: [...new Set([...Object.keys(bySession), ...Object.values(drafts).map(draft => draft.sessionID)])].flatMap(sessionID => withDrafts(sessionID, bySession[sessionID] || EMPTY_WORKSPACE).tabs.filter(tab => !isProjectGitTab(tab)).map(selection => ({ sessionID, selection }))),
     selected,
     activate,
@@ -213,6 +226,7 @@ function expandedKeysForSelection(
   current: string[],
   selection: Pick<ProjectSelection, "path" | "rootID">,
 ) {
+  if (selection.rootID === UNTITLED_ROOT) return current;
   const expanded = new Set(current);
   expanded.add(`${selection.rootID}:.`);
   const parents = selection.path.split("/").slice(0, -1);

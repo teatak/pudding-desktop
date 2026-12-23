@@ -1069,6 +1069,7 @@ function ProjectGitRepositoryRow({
   onSelect: () => void;
   onStatus: (status: ProjectGitStatus, worktreeChanged?: boolean) => void;
 }) {
+  const { t } = useI18n();
   const nameRef = useRef<HTMLSpanElement>(null);
   const status = repo.status;
   const isDirty = Boolean(status && !status.clean);
@@ -1116,7 +1117,8 @@ function ProjectGitRepositoryRow({
               data-project-git-repo-behind
               className="inline-flex h-4 items-center rounded-full bg-sky-500/10 px-1 font-mono text-[10px] font-medium tabular-nums text-sky-600 dark:bg-sky-500/15 dark:text-sky-400"
             >
-              ↓{status.behind}
+              <ArrowDown className="size-2.5 shrink-0" aria-hidden="true" />
+              <span className="sr-only">{t("project.gitPull")} </span>{status.behind}
             </span>
           ) : null}
           {status.ahead > 0 ? (
@@ -1124,7 +1126,8 @@ function ProjectGitRepositoryRow({
               data-project-git-repo-ahead
               className="inline-flex h-4 items-center rounded-full bg-emerald-500/10 px-1 font-mono text-[10px] font-medium tabular-nums text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400"
             >
-              ↑{status.ahead}
+              <ArrowUp className="size-2.5 shrink-0" aria-hidden="true" />
+              <span className="sr-only">{t("project.gitPush")} </span>{status.ahead}
             </span>
           ) : null}
           <div className="pointer-events-auto flex items-center">

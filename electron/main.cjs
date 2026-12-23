@@ -50,7 +50,8 @@ const {
 } = require("./browser-credentials.cjs");
 const { resolveBrowserFavicon } = require("./browser-favicon.cjs");
 const { BrowserHost } = require("./browser-host.cjs");
-const { prepareBrowserPresentation } = require("./browser-presentation.cjs");
+const { browserOwner, prepareBrowserPresentation } = require("./browser-presentation.cjs");
+const { createBrowserViews } = require("./browser-views.cjs");
 const { configureManagedBrowserPermissions, managedBrowserPartition } = require("./browser-permissions.cjs");
 const { hardenManagedBrowserWebview } = require("./browser-webview-security.cjs");
 const { probePuddingDaemon, requireDaemonUI } = require("./daemon-health.cjs");
@@ -194,7 +195,6 @@ const browserHost = new BrowserHost(
   (event, target) => requestBrowserAutomationLifecycle("end", event, target),
   {
     options: () => ({ backgroundColor: themeBackgroundColor() }),
-    getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     showPrompt: (contents, data, signal) => require('./browser-prompt.cjs').showBrowserPrompt(contents, data, signal, shellLocale),
     showPermission: (contents, data, signal) => require('./browser-permission-prompt.cjs').showBrowserPermission(contents, data, signal, shellLocale),
     showNetworkAuth: (contents, data, signal) => require('./browser-network-auth-prompt.cjs').showBrowserNetworkAuth(contents, data, signal, shellLocale),
@@ -204,7 +204,7 @@ const browserHost = new BrowserHost(
     downloadsChanged:event=>broadcastToTrustedRenderers('pudding:browser:downloads-changed',event),
     chooseWebAuthnAccount: (contents, data, signal) => require('./browser-webauthn-picker.cjs').showWebAuthnAccounts(contents, data, signal, shellLocale),
     confirmLeave: (contents) => {
-      const owner = BrowserWindow.fromWebContents(contents.hostWebContents || contents) || mainWindow;
+      const owner = BrowserWindow.fromWebContents(browserOwner(contents) || contents) || mainWindow;
       const options = {
         type: "warning",
         title: nativeText(shellLocale, "browserLeaveTitle"),
@@ -627,8 +627,7 @@ function createMainWindow() {
       console.warn("[electron] blocked unmanaged browser webview attachment");
     }
   });
-  window.webContents.on("did-attach-webview", (_event, guestContents) => {
-    configureWidgetGuest(guestContents, widgetSession, openAllowedExternalURL);
+  function bindGuestInput(guestContents) {
     bindEditContextMenu(guestContents, window);
     const isBrowserGuest = guestContents.session === session.fromPartition(managedBrowserPartition);
     guestContents.on("before-input-event", (event, input) => {
@@ -666,7 +665,12 @@ function createMainWindow() {
         return;
       }
     });
+  }
+  window.webContents.on("did-attach-webview", (_event, guestContents) => {
+    configureWidgetGuest(guestContents, widgetSession, openAllowedExternalURL);
+    bindGuestInput(guestContents);
   });
+  window.browserViews = createBrowserViews(window, browserHost, browserPreloadPath, bindGuestInput);
 
   window.webContents.setWindowOpenHandler(({ url }) => {
     openAllowedExternalURL(url);
@@ -1086,6 +1090,9 @@ function sendDesktopMenuCommand(command) {
   }
   showMainWindow(window);
   if (isTrustedRendererURL(window.webContents.getURL())) {
+    // Find is a shell input. DOM focus alone cannot move keyboard events
+    // out of a focused WebContentsView.
+    if (command === "search-conversation") window.webContents.focus();
     window.webContents.send("pudding:desktop:menu-command", command);
   }
 }
@@ -1513,7 +1520,7 @@ function requestBrowserAutomationLifecycle(phase, event, target) {
     broadcastToTrustedRenderers(channel, rendererEvent);
     return undefined;
   }
-  const sender = target?.hostWebContents;
+  const sender = target && browserOwner(target);
   if (!sender || sender.isDestroyed() || !isTrustedRendererURL(sender.getURL())) {
     broadcastToTrustedRenderers(channel, rendererEvent);
     return false;
@@ -1528,6 +1535,10 @@ function requestBrowserAutomationLifecycle(phase, event, target) {
       settled = true;
       clearTimeout(timer);
       browserAutomationLifecycleWaiters.delete(requestID);
+      if (!ok && phase === "start" && diagnostics?.reason === "host_input_active") {
+        reject(new Error("browser_webview_not_ready: user is typing, retry after they pause"));
+        return;
+      }
       if (!ok && phase === "start" && event.action === "screenshot") {
         const owner = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender);
         const reason = diagnostics?.reason || "renderer_rejected";
@@ -1723,6 +1734,40 @@ ipcMain.handle("pudding:desktop:open-external", async (event, rawURL) => {
 ipcMain.handle("pudding:desktop:export-pdf", (event, request) => {
   const owner = assertTrustedSender(event);
   return require("./content-print.cjs").exportPDF(owner, request);
+});
+
+ipcMain.handle("pudding:desktop:save-new-file", async (event, request) => {
+  const owner = assertTrustedSender(event);
+  if (event.senderFrame !== event.sender.mainFrame || !request ||
+      typeof request.sessionID !== "string" || !request.sessionID ||
+      typeof request.filename !== "string" || typeof request.content !== "string") {
+    throw new Error("Invalid file save request");
+  }
+  const { roots } = await requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/save-roots`, "POST");
+  const preferred = roots.find(root => !root.temporary) ?? roots[0];
+  const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+    defaultPath: path.join(preferred.path, path.basename(request.filename)),
+    properties: ["createDirectory", "showOverwriteConfirmation"],
+  });
+  if (canceled || !filePath) return { kind: "canceled" };
+
+  // Resolve the directory the user picked, including macOS /var -> /private/var.
+  const parent = await fsp.realpath(path.dirname(filePath));
+  const name = path.basename(filePath);
+  for (const root of roots.sort((a, b) => b.path.length - a.path.length)) {
+    const relative = path.relative(root.path, parent);
+    if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + path.sep)) continue;
+    return { kind: "workspace", rootID: root.id, parentPath: relative.split(path.sep).join("/") || ".", name };
+  }
+
+  // Never accept an external destination from the renderer or add it to session roots.
+  try {
+    await fsp.writeFile(path.join(parent, name), request.content, { flag: "wx" });
+  } catch (error) {
+    if (error.code === "EEXIST") return { kind: "exists" };
+    throw error;
+  }
+  return { kind: "external", path: filePath };
 });
 
 ipcMain.handle("pudding:desktop:save-export", async (event, request) => {
@@ -2039,13 +2084,16 @@ ipcMain.handle("pudding:browser:resolve-favicon", (event, request) => {
   return resolveCachedBrowserFavicon(request);
 });
 
-ipcMain.handle("pudding:browser:webview-register", (event, request) => {
-  assertTrustedSender(event);
-  const target = webContents.fromId(Number(request?.webContentsID));
-  if (!target || target.getType() !== "webview" || target.hostWebContents !== event.sender) {
-    throw new Error("browser webview target not found");
-  }
-  return browserHost.registerWebContents(untrustedBrowserRequest(request), target);
+function browserViewsFor(event) {
+  const window = assertTrustedSender(event);
+  if (window.webContents !== event.sender || !window.browserViews) throw new Error("invalid browser owner");
+  return window.browserViews;
+}
+ipcMain.handle("pudding:browser:view-mount", (event, request) => browserViewsFor(event).mount(request));
+ipcMain.handle("pudding:browser:view-layout", (event, request) => browserViewsFor(event).layout(request));
+ipcMain.handle("pudding:browser:view-preview", (event, requestID) => browserViewsFor(event).preview(requestID));
+ipcMain.handle("pudding:browser:view-inspect", (event, requestID) => {
+  if (!app.isPackaged) browserViewsFor(event).inspect(requestID);
 });
 
 ipcMain.handle("pudding:browser:automation-lifecycle-complete", (event, request) => {
@@ -2057,7 +2105,7 @@ ipcMain.handle("pudding:browser:automation-lifecycle-complete", (event, request)
   }
   const value = request?.diagnostics;
   const diagnostics = value ? {
-    reason: value.reason === "renderer_timeout" ? "renderer_timeout" : "renderer_rejected",
+    reason: ["renderer_timeout", "host_input_active"].includes(value.reason) ? value.reason : "renderer_rejected",
     visibility: value.visibility === "hidden" ? "hidden" : "visible",
     runtimeFound: Boolean(value.runtimeFound),
     viewportReady: Boolean(value.viewportReady),
@@ -2910,7 +2958,7 @@ function isTrustedRendererURL(rawURL) {
 function assertTrustedSender(event) {
   const window = BrowserWindow.fromWebContents(event.sender);
   const senderURL = event.senderFrame?.url || event.sender.getURL();
-  if (!window || !isTrustedRendererURL(senderURL)) {
+  if (!window || window.webContents !== event.sender || !isTrustedRendererURL(senderURL)) {
     throw new Error("untrusted renderer");
   }
   return window;

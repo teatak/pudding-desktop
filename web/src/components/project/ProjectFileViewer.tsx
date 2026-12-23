@@ -1,12 +1,17 @@
+import { dataTransferHasFiles, droppedLocalItemsFromDataTransfer } from "@/lib/localFolders";
+import { dataTransferHasProjectEntry, readProjectEntryDrag } from "@/lib/projectReferences";
+import { openFilePreview } from "@/state/filePreviewStore";
+import { resolveProjectFileReveal } from "./projectReveal";
+import { primaryShortcut, shortcutKeycapClassName } from "@/lib/keyboardShortcuts";
 import { copyText } from "@/lib/clipboard";
-import { getProjectFileDraft, putProjectFileDraft, projectFileDraftKey, useProjectFileDrafts, type FileDraftContent } from "@/state/projectFileDrafts";
+import { UNTITLED_ROOT, getProjectFileDraft, putProjectFileDraft, projectFileDraftKey, useProjectFileDrafts, type FileDraftContent } from "@/state/projectFileDrafts";
 import { AppTooltip } from "@/components/AppTooltip";
 import { ActionFeedback, useActionFeedback } from "@/components/ActionFeedback";
 import type { ProjectBrowserRoot } from "@/api/client";
 import { FilePreviewSurface } from "@/components/workspace/FilePreviewSurface";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Eye, FileCode2, FilePenLine, Folders, Save, Search, WrapText } from "@/components/icons";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Plus, AlertTriangle, Eye, FileCode2, FilePenLine, Folders, Save, Search, WrapText } from "@/components/icons";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { toast } from "@/lib/notifications";
 
 import { APIError, getProjectFile, projectResourceURL, saveProjectFile, type ProjectFile } from "@/api/client";
@@ -79,8 +84,14 @@ export function ProjectFileViewer({
   onReference,
   onRequestClose,
   onReveal,
+  onDropFile,
+  onNewFile,
+  onSaveAs,
   onShowFiles,
 }: {
+  onDropFile: (selection: ProjectSelection) => void;
+  onNewFile: () => void;
+  onSaveAs: (selection: ProjectSelection) => void;
   active: boolean;
   activePreview?: FilePreview;
   activeTurnDiff?: Extract<FilePreview, { source: "turn-diff" }>;
@@ -109,6 +120,58 @@ export function ProjectFileViewer({
   onShowFiles?: () => void;
 }) {
   const { t } = useI18n();
+  function acceptDrop(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!dataTransferHasFiles(transfer) && !dataTransferHasProjectEntry(transfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    transfer.dropEffect = "copy";
+  }
+
+  async function dropFiles(event: DragEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    const transfer = event.dataTransfer;
+    const unsupported = () => toast.error(t("project.browserUnsupportedFile"));
+    const entry = readProjectEntryDrag(transfer);
+    if (entry) {
+      if (entry.kind !== "file" || !roots.some(root => root.id === entry.rootID)) return unsupported();
+      onDropFile({ rootID: entry.rootID, path: entry.path });
+      return;
+    }
+    const { files, fileSourcePaths, folderPaths, folderPathUnavailable } = droppedLocalItemsFromDataTransfer(transfer);
+    if (!files.length || folderPaths.length || folderPathUnavailable) unsupported();
+    for (const [index, file] of files.entries()) {
+      const absolutePath = fileSourcePaths[index];
+      const selection = absolutePath && resolveProjectFileReveal(roots, { absolutePath });
+      if (selection) {
+        onDropFile(selection);
+        continue;
+      }
+      const path = absolutePath || file.name;
+      if (isProjectImagePath(path)) {
+        openFilePreview({ sessionID, path, source: "image", image: file });
+        continue;
+      }
+      try {
+        if (isProjectPDFPath(path)) {
+          if (await file.slice(0, 5).text() !== "%PDF-") unsupported();
+          else openFilePreview({ sessionID, path, source: "pdf", file });
+          continue;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+          toast.error(t("project.browserFileTooLarge"));
+          continue;
+        }
+        const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+        if (content.includes("\0")) unsupported();
+        else openFilePreview({ sessionID, path, source: "read", content, lineStart: 1, lineStep: 1, truncated: false });
+      } catch (error) {
+        toast.error(t(error instanceof TypeError ? "project.browserUnsupportedFile" : "project.browserFileUnavailable"));
+      }
+    }
+  }
+
   const [requestedView, setRequestedView] = useState<{ sessionID: string; key: string; mode: FileViewMode }>();
   const gitDiffSelection = selection && isProjectGitDiffTab(selection) ? selection : undefined;
   const gitCommitSelection = selection && isProjectGitCommitTab(selection) ? selection : undefined;
@@ -207,12 +270,26 @@ export function ProjectFileViewer({
         );
       })}
 
-      {!selection && !activePreview ? <WorkspaceStartPage icon={<ProjectStartIllustration />} title={t(sidebarView === "git" ? "project.gitStartTitle" : "workspace.projectStartTitle")} /> : null}
+      {!selection && !activePreview ? (
+        <div className="absolute inset-0" onDragEnter={acceptDrop} onDragOver={acceptDrop} onDrop={dropFiles}
+          onDoubleClick={sidebarView === "git" ? undefined : onNewFile}>
+          <WorkspaceStartPage icon={<ProjectStartIllustration />} title={t(sidebarView === "git" ? "project.gitStartTitle" : "workspace.projectStartTitle")}>
+            {sidebarView !== "git" && <Button variant="outline" className="rounded-full" aria-keyshortcuts={primaryShortcut("N").aria}
+              onDoubleClick={event => event.stopPropagation()} onClick={event => { if (event.detail <= 1) onNewFile(); }}>
+              <Plus />{t("project.browserNewFile")}<kbd className={shortcutKeycapClassName}>{primaryShortcut("N").label}</kbd>
+            </Button>}
+          </WorkspaceStartPage>
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1" hidden={Boolean(activePreview || gitDiffSelection || gitCommitSelection || !fileSelection)}>
         {/* Keep visited editors attached to their open tab; closing a tab disposes its editor. */}
         {openFiles.map(({ sessionID: documentSessionID, selection: documentSelection }) => {
           const key = projectSelectionKey(documentSelection);
           const selected = documentSessionID === sessionID && key === (fileSelection && projectSelectionKey(fileSelection)) && !activePreview;
+          if (documentSelection.rootID === UNTITLED_ROOT) {
+            return <UntitledDocument key={`${documentSessionID}:${key}`} sessionID={documentSessionID}
+              selection={documentSelection} visible={selected} active={active && selected} onSave={() => onSaveAs(documentSelection)} />;
+          }
           return <ProjectFileDocument
             key={`${documentSessionID}:${key}`}
             active={active && selected}
@@ -534,6 +611,7 @@ function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, s
         ) : previewFile ? (
           <Suspense fallback={<ProjectViewerStatus icon={<Spinner className="size-6" />}>{t("common.loading")}</ProjectViewerStatus>}>
             <ProjectEditor
+              autoFocus={active && visible && reveal?.focus}
               findTrigger={findTrigger}
               path={previewFile.path}
               reveal={reveal?.key === selectionKey ? reveal : undefined}
@@ -565,4 +643,29 @@ function ProjectViewerStatus({ children, icon }: { children: ReactNode; icon?: R
 
 function ProjectPDFPreview({ src, title }: { src: string; title: string }) {
   return <iframe className="h-full min-h-0 w-full border-0 bg-[var(--workspace-file-editor-background)]" src={src} title={title} />;
+}
+
+function UntitledDocument({ sessionID, selection, visible, active, onSave }: {
+  sessionID: string;
+  selection: ProjectSelection;
+  visible: boolean;
+  active: boolean;
+  onSave: () => void;
+}) {
+  const { t } = useI18n();
+  const draft = useProjectFileDrafts(state => state.drafts[projectFileDraftKey(sessionID, selection)]);
+  if (!draft) return null;
+  return (
+    <div hidden={!visible} className="flex h-full min-h-0 flex-col">
+      <div className="flex h-9 shrink-0 items-center justify-end border-b px-2">
+        <Button variant="ghost" size="icon" className="size-7 rounded-full" aria-label={t("project.browserSave")} onClick={onSave}><Save /></Button>
+      </div>
+      <div className="relative min-h-0 flex-1">
+        <Suspense fallback={<Spinner />}>
+          <ProjectEditor path={selection.path} autoFocus={active} value={draft.content} onSave={onSave}
+            onChange={content => putProjectFileDraft(sessionID, selection, { baseContent: "", baseRevision: "", content })} />
+        </Suspense>
+      </div>
+    </div>
+  );
 }

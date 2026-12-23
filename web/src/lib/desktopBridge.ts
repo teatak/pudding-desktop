@@ -227,6 +227,12 @@ type ElectronDesktopBridge = {
   openSystemTerminal?: (path: string) => Promise<boolean>;
   installPowerShell?: () => Promise<PowerShellInstallStart | false>;
   exportPDF?: (request: ContentPDFRequest) => Promise<Uint8Array>;
+  saveNewFile?: (request: { sessionID: string; filename: string; content: string }) => Promise<
+    | { kind: "canceled" }
+    | { kind: "exists" }
+    | { kind: "external"; path: string }
+    | { kind: "workspace"; rootID: string; parentPath: string; name: string }
+  >;
   saveExport?: (request: {filename:string;data:string}) => Promise<{saved:boolean;path?:string}>;
   saveToDownloads?: (request: {filename:string;data:string}) => Promise<{saved:boolean;path?:string;filename?:string}>;
   takeClickedImagePreview?: () => null | ((resolvedPath: string) => Promise<

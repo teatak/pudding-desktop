@@ -179,6 +179,9 @@ test('project tree compacts single-child directory chains like Java packages', a
   assert.deepEqual(rows[1].compactPaths, ['src', 'src/main', 'src/main/java', 'src/main/java/com', 'src/main/java/com/app']);
 
   // Collapsing the tail keeps the compacted folder row visible without its children.
+  const creating = projectTreeRows(roots, expanded, listings, 'r:src/main');
+  assert.equal(creating[1].key, 'r:src/main', 'inline creation stays under the requested directory');
+  assert.equal(creating[2].depth, creating[1].depth + 1);
   expanded.delete('r:src/main/java/com/app');
   const collapsed = projectTreeRows(roots, expanded, listings);
   assert.deepEqual(
@@ -189,4 +192,25 @@ test('project tree compacts single-child directory chains like Java packages', a
       ['r:pom.xml', 'pom.xml', 1],
     ],
   );
+});
+
+test('untitled tabs recover separately, including empty tabs, until explicitly discarded', () => {
+ const dom = setupStorage();
+ let stop = drafts.startProjectFileDraftPersistence();
+ const first = { rootID: drafts.UNTITLED_ROOT, path: 'Untitled-1' };
+ const second = { ...first, path: 'Untitled-2' };
+ const empty = { baseContent: '', baseRevision: '', content: '' };
+ drafts.putProjectFileDraft('session', first, empty);
+ assert.equal(drafts.hasProjectFileDrafts(), false, 'empty untitled tabs do not block closing');
+ drafts.putProjectFileDraft('session', file, { ...content, content: '' });
+ assert.equal(drafts.hasProjectFileDrafts(), true, 'clearing a saved file still needs confirmation');
+ drafts.putProjectFileDraft('session', file);
+ drafts.putProjectFileDraft('session', second, { ...empty, content: 'notes' });
+ stop(); drafts.clearProjectFileDrafts(); stop = drafts.startProjectFileDraftPersistence();
+ assert.equal(drafts.getProjectFileDraft('session', first).content, '');
+ assert.equal(drafts.getProjectFileDraft('session', second).content, 'notes');
+ drafts.putProjectFileDraft('session', first);
+ drafts.putProjectFileDraft('session', second);
+ assert.equal(drafts.hasProjectFileDrafts(), false);
+ stop(); dom.window.close();
 });

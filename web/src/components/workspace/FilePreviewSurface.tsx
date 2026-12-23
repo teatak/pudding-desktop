@@ -27,6 +27,7 @@ export const FilePreviewSurface = memo(function FilePreviewSurface({
   preview: FilePreview;
   token: string;
 }) {
+  if (preview.source === "pdf") return <DroppedPDF key={preview.openedAt} file={preview.file} />;
   if (preview.source === "image") {
     return <ImageFilePreview key={preview.id} active={active} file={preview.image} path={preview.path} />;
   }
@@ -36,7 +37,17 @@ export const FilePreviewSurface = memo(function FilePreviewSurface({
   return <TextFilePreviewSurface active={active} preview={preview} />;
 });
 
-function TextFilePreviewSurface({ active, preview }: { active: boolean; preview: Exclude<FilePreview, { source: "image" | "turn-diff" }> }) {
+function DroppedPDF({ file }: { file: File }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(file.slice(0, file.size, "application/pdf"));
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return src ? <iframe className="size-full border-0" title={file.name} src={src} /> : null;
+}
+
+function TextFilePreviewSurface({ active, preview }: { active: boolean; preview: Exclude<FilePreview, { source: "image" | "pdf" | "turn-diff" }> }) {
   const { t } = useI18n();
   const typography = useEditorTypography();
   const [copied, setCopied] = useState(false);

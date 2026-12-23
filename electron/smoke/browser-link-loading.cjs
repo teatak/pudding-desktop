@@ -15,8 +15,8 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   const tabKeys = () => js(`Array.from(document.querySelectorAll('[data-workspace-tab-key]'), el => el.dataset.workspaceTabKey)`);
   const [back, forward] = await js("import('/src/i18n/index.ts').then(({ translate: t }) => [t('browser.back'), t('browser.forward')])");
   const activeGuest = async () => {
-    const id = await js(`document.querySelector(${q(visible + ' webview')})?.getWebContentsId()`);
-    return id && webContents.fromId(id);
+    const id = await js(`Number(document.querySelector(${q(visible + ' [data-browser-view]')})?.dataset.browserView)`);
+    return id ? webContents.fromId(id) : undefined;
   };
   const tabSpinner = selectedTab + ' [data-slot="spinner"]';
   const tabIsLoading = () => js(`Boolean(document.querySelector(${q(tabSpinner)}))`);
@@ -66,8 +66,7 @@ module.exports = async ({ api, js, waitFor, click, clickText, input, check, scre
   };
   const expectLoaded = async () => {
     await waitFor(async () => {
-      const id = await js(`document.querySelector(${q(visible + ' webview')})?.getWebContentsId()`);
-      const guest = id && webContents.fromId(id);
+      const guest = await activeGuest();
       return guest?.getURL() === url && await guest.executeJavaScript('!!document.querySelector("article")');
     }, 'target webpage rendered');
     await waitFor(() => js(`!document.querySelector(${q(visible + ' [data-browser-initial-loading]')})`), 'initial loading feedback dismissed');

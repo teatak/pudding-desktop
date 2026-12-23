@@ -4,14 +4,15 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useContext } from "react";
 import { toast } from "@/lib/notifications";
 
-import { APIError, getProjectEntry, getSessionOutputImage, listProjectBrowserRoots, type ProjectBrowserRoot } from "@/api/client";
+import { APIError, getProjectEntry, getSessionOutputImage, listBrowserTabs, listProjectBrowserRoots, type ProjectBrowserRoot } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { useOpenBrowserTab } from "@/browser/useOpenBrowserTab";
-import { WorkspaceStartContext } from "@/hooks/useSessionWorkspacePresentation";
+import { useRevealSessionWorkspace, WorkspaceStartContext } from "@/hooks/useSessionWorkspacePresentation";
 import { useI18n } from "@/i18n";
 import { desktopBridge, openExternalURL, revealDesktopPath } from "@/lib/desktopBridge";
 import { fileManagerLabels } from "@/lib/fileManager";
 import { localFileBrowserURL, resolveMarkdownLink } from "@/lib/markdownLinks";
+import { openBrowserReveal } from "@/state/browserRevealStore";
 import { requestProjectFileReveal } from "@/state/projectRevealStore";
 import { openFilePreview, openImageFilePreview, type FilePreviewInput } from "@/state/filePreviewStore";
 import { projectBrowserError } from "./projectErrors";
@@ -33,6 +34,7 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const browser = useOpenBrowserTab(token);
+  const revealWorkspace = useRevealSessionWorkspace(sessionID || "");
   const start = useContext(WorkspaceStartContext);
   return useCallback((href: string) => {
     const openURL = (url: string) => {
@@ -45,6 +47,23 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
       const initial = resolveMarkdownLink(href);
       if (initial.kind === "session") {
         await navigate({ to: "/", search: { session: initial.sessionID } });
+        return;
+      }
+      if (initial.kind === "browser-tab") {
+        // A chat link can only reveal a tab already in this conversation.
+        // The destination never supplies a session or an address to load.
+        if (sessionID && capabilities.embeddedBrowser) {
+          const { tabs } = await queryClient.fetchQuery({
+            queryKey: queryKeys.browserTabs(sessionID),
+            queryFn: () => listBrowserTabs(token, sessionID),
+            staleTime: 0,
+          });
+          if (tabs.some(tab => tab.sessionID === sessionID && tab.id === initial.tabID)) {
+            revealWorkspace(() => openBrowserReveal(sessionID, initial.tabID));
+            return;
+          }
+        }
+        toast.warning(t("browser.tabUnavailable"));
         return;
       }
       if (!capabilities.workspace) {
@@ -191,5 +210,5 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
     };
     void open().catch(error => toast.warning(projectBrowserError(error, t)));
     return true;
-  }, [capabilities.workspace, capabilities.nativeActions, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, revealInFileManager, roots, sessionID, start, t, token]);
+  }, [capabilities.workspace, capabilities.nativeActions, capabilities.embeddedBrowser, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, revealInFileManager, revealWorkspace, roots, sessionID, start, t, token]);
 }

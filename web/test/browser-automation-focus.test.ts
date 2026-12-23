@@ -52,6 +52,38 @@ test("automation webview focus and input preserve the host focus and selection t
   assert.equal(input.selectionDirection, "backward");
 });
 
+test("a click in another webview returns focus to the original page", async (t) => {
+  const page = document.createElement("webview");
+  const worker = document.createElement("webview");
+  page.tabIndex = worker.tabIndex = -1;
+  document.body.append(page, worker);
+  page.focus();
+  assert.equal(captureHostFocusSnapshot(page), null);
+  const snapshot = captureHostFocusSnapshot(worker);
+  assert.ok(snapshot);
+  t.after(watchHostFocusInteraction(worker, () => {}, true));
+  worker.focus();
+  await new Promise(resolve => window.setTimeout(resolve, 0));
+  assert.equal(document.activeElement, page);
+});
+
+test("typing during background click preparation keeps the latest caret", async (t) => {
+  const draft = document.createElement("textarea");
+  const worker = document.createElement("webview");
+  worker.tabIndex = -1;
+  document.body.append(draft, worker);
+  draft.value = "draft";
+  t.after(watchHostFocusInteraction(worker, () => {}, true));
+  draft.focus();
+  draft.setSelectionRange(1, 4);
+  draft.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "x", bubbles: true }));
+  draft.setRangeText("x", 1, 4, "end");
+  worker.focus();
+  await new Promise(resolve => window.setTimeout(resolve, 0));
+  assert.equal(document.activeElement, draft);
+  assert.deepEqual([draft.value, draft.selectionStart, draft.selectionEnd], ["dxt", 2, 2]);
+});
+
 test("clicking a host button while automation owns focus keeps the user's new focus", (t) => {
   const { button, release } = fixture(t);
   button.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
@@ -116,7 +148,7 @@ test("snapshot restoration still respects another editable control and a detache
   assert.equal(document.activeElement, document.body);
 });
 
-test("a late automation end acknowledges its event without releasing a newer operation's focus or activity", async t => {
+test("a late automation end acknowledges its event without releasing a newer operation’s input surface or activity", async t => {
   const { createTestViteServer } = await import("./vite-test-server.ts");
   const server = await createTestViteServer();
   const { BrowserRuntimeProvider } = await server.ssrLoadModule("/src/browser/BrowserRuntimeProvider.tsx");
@@ -153,28 +185,27 @@ test("a late automation end acknowledges its event without releasing a newer ope
     createElement(BrowserRuntimeProvider, { token: "" }, createElement(ReadRuntime)))));
   const host = document.createElement("div"); document.body.append(host);
   host.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON: () => ({}) });
-  let releases = 0, focuses = 0;
+  let preparations = 0;
   await act(async () => {
     unregister = context.registerRuntime("session\u0000tab", host, {
-      releaseAutomationFocus: () => { releases++; },
-      focusForAutomation: () => { focuses++; return true; },
-      readyForCapture: () => true,
+      readyForCapture: () => { preparations++; return true; },
+      openDevTools: () => {},
       prepareForPresentation: async () => true,
     });
   });
   const event = (operationID: string, requestID: string): ElectronBrowserAutomationEvent => ({ sessionID: "session", tabID: "tab", action: "type", operationID, requestID });
   await act(async () => { start(event("old-operation", "old-start")); frame(); frame(); });
   await act(async () => { start(event("new-operation", "new-start")); frame(); frame(); });
-  assert.equal(focuses, 2);
+  assert.equal(preparations, 2);
   const currentActivity = context.automationActivitiesBySession.session;
   assert.equal(currentActivity.phase, "running");
-  const priorReleases = releases;
+  assert.equal(host.dataset.presentation, "automation");
   await act(async () => end({ ...event("old-operation", "old-end"), ok: false }));
-  assert.equal(releases, priorReleases);
+  assert.equal(host.dataset.presentation, "automation");
   assert.equal(context.automationActivitiesBySession.session, currentActivity);
   assert.deepEqual(acknowledgements.at(-1), { requestID: "old-end", ok: true, diagnostics: undefined });
   await act(async () => end({ ...event("new-operation", "new-end"), ok: true }));
-  assert.equal(releases, priorReleases + 1);
+  assert.equal(host.dataset.presentation, "standby");
   assert.equal(context.automationActivitiesBySession.session.operationID, "new-operation");
   assert.equal(context.automationActivitiesBySession.session.phase, "complete");
   assert.equal(context.automationActivitiesBySession.session.ok, true);

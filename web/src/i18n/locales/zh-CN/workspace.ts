@@ -2,7 +2,6 @@ export default {
   "workspace.overview.empty": "暂无内容",
   "workspace.overview.quickAccess": "快捷访问",
   "workspace.overview.justNow": "刚刚",
-  "workspace.overview.project": "当前项目",
   "workspace.overview.session": "当前会话",
   "workspace.overview.finished": "已结束的任务",
   "workspace.overview.search": "搜索任务、文件、Studio 和网页，或输入网址",

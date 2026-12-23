@@ -35,6 +35,7 @@ type RowBase = { key: string; depth: number; guides: number[] };
 export type ProjectTreeRow = RowBase & (
   | { kind: "entry"; root: ProjectBrowserRoot; entry: ProjectTreeEntry; displayName?: string; compactPaths?: string[] }
   | { kind: "error"; error: unknown }
+  | { kind: "newFile" }
   | { kind: "truncated" }
 );
 
@@ -63,7 +64,7 @@ export function projectTreeDirectories(roots: ProjectBrowserRoot[], expanded: Re
   return directories;
 }
 
-export function projectTreeRows(roots: ProjectBrowserRoot[], expanded: ReadonlySet<string>, listings: ReadonlyMap<string, DirectoryListing>) {
+export function projectTreeRows(roots: ProjectBrowserRoot[], expanded: ReadonlySet<string>, listings: ReadonlyMap<string, DirectoryListing>, creatingUnder?: string) {
   const rows: ProjectTreeRow[] = [];
   const children = (root: ProjectBrowserRoot, path: string, depth: number, guides: number[]) => {
     const key = `${root.id}:${path}`;
@@ -81,7 +82,7 @@ export function projectTreeRows(roots: ProjectBrowserRoot[], expanded: ReadonlyS
       let currentKey = `${root.id}:${currentEntry.path}`;
       const segments = [currentEntry.name];
       const compactPaths = [currentEntry.path];
-      while (expanded.has(currentKey)) {
+      while (expanded.has(currentKey) && currentKey !== creatingUnder) {
         const onlyChild = singleChildDirectory(listings.get(currentKey));
         if (!onlyChild) break;
         currentEntry = onlyChild;

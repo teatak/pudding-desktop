@@ -28,7 +28,7 @@ import {
   hasElectronWebviewBrowser,
   markElectronBrowserSessionClosed,
 } from "@/browser/electronBridge";
-import { preferredBrowserTab, upsertBrowserTab } from "@/browser/helpers";
+import { upsertBrowserTab } from "@/browser/helpers";
 import type { BrowserTabsData } from "@/browser/types";
 import { isCompactMessage } from "@/components/transcript/compactOutput";
 import { refreshLatestTurns, upsertTurnIntoPages, type TurnsInfiniteData } from "@/components/transcript/useTranscriptTurns";
@@ -41,7 +41,6 @@ import { notifyIfBackground } from "@/lib/desktopBridge";
 import { translate } from "@/i18n";
 import { toast } from "@/lib/notifications";
 import { apiURL } from "@/state/apiBase";
-import { requestBrowserReveal } from "@/state/browserRevealStore";
 import { isStaleSessionEvent, isTurnPhaseActive, useOverlayStore } from "@/state/overlayStore";
 
 export function reconcileBackgroundSessionTurn(queryClient: QueryClient, turn: ConversationTurn, { markCompletion = true } = {}) {
@@ -426,7 +425,7 @@ function approvalScope(payload: unknown) {
 function syncBrowserStateFromEvent(
   queryClient: QueryClient,
   event: SessionEvent,
-  revealVisibleSession: boolean,
+  visibleSession: boolean,
   token: string,
 ) {
   if (event.kind !== "turn.tool" || (event.phase !== "ok" && event.phase !== "error")) {
@@ -435,30 +434,13 @@ function syncBrowserStateFromEvent(
   if (!event.name?.startsWith("builtin_browser_")) {
     return;
   }
-  if (!revealVisibleSession) {
+  if (!visibleSession) {
     return;
   }
-  const syncedFromToolResult = syncBrowserToolResult(queryClient, event);
+  // Results can arrive after the user has switched tabs. Only update the tab data.
+  syncBrowserToolResult(queryClient, event);
   void queryClient.invalidateQueries({ queryKey: queryKeys.browserTabs(event.sessionID) });
-  const shouldReveal = revealVisibleSession && shouldRevealBrowserTool(event);
-  if (shouldReveal && syncedFromToolResult) {
-    publishBrowserActivity(queryClient, event);
-  }
-  void hydrateBrowserState(queryClient, token, event.sessionID).then((hasBrowser) => {
-    if (shouldReveal && hasBrowser && !syncedFromToolResult) {
-      publishBrowserActivity(queryClient, event);
-    }
-  });
-}
-
-function publishBrowserActivity(
-  queryClient: QueryClient,
-  event: Extract<SessionEvent, { kind: "turn.tool" }>,
-) {
-  const tabs = queryClient.getQueryData<BrowserTabsData>(queryKeys.browserTabs(event.sessionID))?.tabs
-    .filter((tab) => tab.sessionID === event.sessionID) || [];
-  const tab = preferredBrowserTab(tabs, null);
-  requestBrowserReveal(event.sessionID, tab?.id);
+  void hydrateBrowserState(queryClient, token, event.sessionID);
 }
 
 function syncBrowserToolResult(queryClient: QueryClient, event: Extract<SessionEvent, { kind: "turn.tool" }>) {
@@ -468,22 +450,21 @@ function syncBrowserToolResult(queryClient: QueryClient, event: Extract<SessionE
     if (remaining.length > 0) {
       remaining.forEach((tab) => allowElectronBrowserTab(event.sessionID, tab.id));
       queryClient.setQueryData(queryKeys.browserTabs(event.sessionID), { tabs: remaining, processMode: remaining[0]?.mode || processModeFallback });
-      return true;
+      return;
     }
     markElectronBrowserSessionClosed(event.sessionID);
     queryClient.setQueryData(queryKeys.browserTabs(event.sessionID), { tabs: [], processMode: processModeFallback });
-    return false;
+    return;
   }
   const tab = browserTabFromToolContent(event.content, event.sessionID);
   if (!tab) {
-    return false;
+    return;
   }
   allowElectronBrowserTab(event.sessionID, tab.id);
   queryClient.setQueryData(queryKeys.browserTabs(event.sessionID), (current: BrowserTabsData | undefined) => ({
     tabs: upsertBrowserTab(current?.tabs || [], tab),
     processMode: tab.mode || current?.processMode || processModeFallback,
   }));
-  return true;
 }
 
 function browserTabsFromToolContent(content: string | undefined, expectedSessionID: string): BrowserTab[] {
@@ -585,32 +566,8 @@ async function hydrateBrowserState(queryClient: QueryClient, token: string, sess
     });
     const liveTabs = tabs.tabs.filter((tab) => tab.sessionID === sessionID);
     liveTabs.forEach((tab) => allowElectronBrowserTab(sessionID, tab.id));
-    return liveTabs.length > 0;
   } catch (error) {
     console.warn("failed to hydrate browser state from tool event", error);
-    return false;
-  }
-}
-
-function shouldRevealBrowserTool(event: Extract<SessionEvent, { kind: "turn.tool" }>) {
-  if (event.name === "builtin_browser_close") {
-    return false;
-  }
-  if (event.name === "builtin_browser_status") {
-    return browserStatusHasTab(event.content);
-  }
-  return true;
-}
-
-function browserStatusHasTab(content: string | undefined) {
-  if (!content) {
-    return false;
-  }
-  try {
-    const payload = JSON.parse(content) as { has_tab?: unknown; tab?: unknown };
-    return payload.has_tab === true || Boolean(payload.tab);
-  } catch {
-    return false;
   }
 }
 

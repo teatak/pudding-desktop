@@ -84,7 +84,6 @@ async function run() {
       downloadDirectory: () => path.join(smokeHome,'downloads'),
       downloadHistoryFile: path.join(smokeHome,'download-history.json'),
       showRecovery: (contents,data,signal)=>require('../browser-recovery-prompt.cjs').showBrowserRecovery(contents,data,signal,'zh-CN'),
-      getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
       confirmLeave: () => { leaveConfirmations++; return leaveForm; },
       resolveFavicon: ({ url, pageURL }) => resolveBrowserFavicon({
         url,
@@ -561,12 +560,25 @@ async function run() {
       && linkedTab.url === pageBaseURL + "/referrer-child" && linkedTab.title === "Referrer child";
   });
   currentCheck = "committed target blank referrer";
+  assert.equal(linkedTab.activate, false, 'a link opened by automation stays in the background');
   let linkedTabText = "";
   await waitUntil(async () => {
     linkedTabText = (await host.observe({ sessionID: linkedTab.sessionID, tabID: linkedTab.tabID })).text;
     return /Referrer: .*\/popup-parent/.test(linkedTabText);
   });
   assert.match(linkedTabText, /Referrer: .*\/popup-parent/);
+
+  currentCheck = "background keyboard link activation";
+  const linkSource = { sessionID: webTab.sessionID, tabID: webTab.tabID };
+  await host.pressKey({ ...linkSource, selector: "#open-managed-tab", key: "Enter" });
+  const openedByKey = await host.wait({
+    ...linkSource, condition: "newTab", knownIDs: [...existingTabIDs, linkedTab.tabID],
+    url: pageBaseURL + "/referrer-child", timeoutMs: 5000,
+  });
+  const keyboardTabID = openedByKey.result.targets[0].tabID;
+  const keyboardTab = host.listTabs(linkSource).tabs.find(tab => tab.tabID === keyboardTabID);
+  assert.equal(keyboardTab.activate, false, "Enter must open the link in the background just like a click");
+  await host.closeTab({ sessionID: webTab.sessionID, tabID: keyboardTabID });
 
   currentCheck = "window.open about blank creation";
   const blankPopupPromise = nextPopupWindow();
@@ -575,6 +587,8 @@ async function run() {
   currentCheck = "window.open about blank document.write";
   await waitUntil(async () => /about blank ready/.test(await blankPopup.webContents.executeJavaScript("document.body?.innerText || ''")));
   assert.equal(blankPopup.webContents.getURL(), "about:blank");
+  assert.equal(blankPopup.isVisible(), true, 'a native popup remains available to the user');
+  assert.equal(blankPopup.isFocused(), false, 'an automated popup must not take native focus');
   assert.equal(await blankPopup.webContents.executeJavaScript("window.opener !== null"), true);
   currentCheck = "window.open parent to child postMessage";
   await host.click({ sessionID: webTab.sessionID, tabID: webTab.tabID, selector: "#message-blank" });
@@ -1604,8 +1618,9 @@ async function checkBrowserRowsAndScrolling(tab, baseURL, clickOnly = false) {
 function prepareSmokeAutomationClick(event) {
   const browserKey = JSON.stringify(`${event.sessionID}:${event.tabID}`);
   return window.webContents.executeJavaScript(`(() => {
-    globalThis.__puddingSmokeHostFocus = __puddingSmokeFocus.captureHostFocusSnapshot();
     const target = document.querySelector('webview[data-browser-key=' + JSON.stringify(${browserKey}) + ']');
+    const needsHostFocus = ${Boolean(event.needsHostFocus)};
+    globalThis.__puddingSmokeHostFocus = __puddingSmokeFocus.captureHostFocusSnapshot(target);
     const inertAncestors = [];
     for (let ancestor = target?.parentElement; ancestor; ancestor = ancestor.parentElement) {
       if (ancestor.inert) {
@@ -1622,14 +1637,14 @@ function prepareSmokeAutomationClick(event) {
       target.style.pointerEvents = "none";
       target.style.visibility = "visible";
     }
-    if (target && globalThis.__puddingSmokeHostFocus) {
-      globalThis.__puddingSmokeStopHostFocusInteraction = __puddingSmokeFocus.watchHostFocusInteraction(target, () => {
-        globalThis.__puddingSmokeHostFocus = null;
-      });
+    if (target) {
+      globalThis.__puddingSmokeStopHostFocusInteraction = __puddingSmokeFocus.watchHostFocusInteraction(target, snapshot => {
+        globalThis.__puddingSmokeHostFocus = snapshot;
+      }, !needsHostFocus);
     }
-    target?.focus({preventScroll: true});
+    if (needsHostFocus) target?.focus({preventScroll: true});
     globalThis.__puddingSmokeWebviewFocusLease = {inertAncestors, previousStyle, target};
-    return Boolean(target && document.activeElement === target);
+    return Boolean(target?.isConnected && (!needsHostFocus || document.activeElement === target));
   })()`);
 }
 

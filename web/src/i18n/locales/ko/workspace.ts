@@ -2,7 +2,6 @@ export default {
   "workspace.overview.empty": "아직 표시할 내용이 없습니다",
   "workspace.overview.quickAccess": "빠른 액세스",
   "workspace.overview.justNow": "방금 전",
-  "workspace.overview.project": "현재 프로젝트",
   "workspace.overview.session": "현재 대화",
   "workspace.overview.finished": "종료된 작업",
   "workspace.overview.search": "작업, 파일, Studio 및 웹페이지 검색 또는 URL 입력",

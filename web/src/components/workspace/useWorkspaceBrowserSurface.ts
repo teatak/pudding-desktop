@@ -152,16 +152,6 @@ export function useWorkspaceBrowserSurface({
     });
   }, [enabled, sessionID]);
 
-  useEffect(() => {
-    const bridge = electronBrowserBridge();
-    if (!bridge?.onAutomationStart || !enabled || !sessionID) return;
-    return bridge.onAutomationStart((event) => {
-      if (event.sessionID !== sessionID || event.action === "screenshot") return;
-      // Automation selects its tab; workspace presentation belongs to the user.
-      setWorkspaceActiveTab(sessionID, browserWorkspaceTabKey(event.tabID));
-    });
-  }, [enabled, sessionID]);
-
   const createBrowserTabMutation = useOpenBrowserTab(token);
 
   const createNewBrowserTab = useCallback(() => {

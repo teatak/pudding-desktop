@@ -50,7 +50,7 @@ const ROUTES = [
   ["GET", new RegExp(`^/sessions/${ID}/turns/${ID}/file-changes/${ID}$`)],
   ["GET", new RegExp(`^/sessions/${ID}/project/(?:git/status|git/diff|git/branches)$`)],
   ["GET", new RegExp(`^/sessions/${ID}/project/resources/${ID}/.+$`)],
-  ["POST", new RegExp(`^/sessions/${ID}/project/(?:entries|entries/copy|entries/move)$`)],
+  ["POST", new RegExp(`^/sessions/${ID}/project/(?:file|entries|entries/copy|entries/move)$`)],
   ["PUT", new RegExp(`^/sessions/${ID}/project/file$`)],
   ["DELETE", new RegExp(`^/sessions/${ID}/project/entries$`)],
   ["PATCH", new RegExp(`^/sessions/${ID}/project/entries$`)],

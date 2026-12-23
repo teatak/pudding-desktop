@@ -613,6 +613,7 @@ export class StudioEditor {
 
   reveal(reveal: NonNullable<MarkdownEditorProps["reveal"]>, viewport: HTMLElement) {
     if (!this.ready) return;
+    if (reveal.focus) this.view.focus();
     if (reveal.anchor !== undefined) {
       if (!reveal.anchor) { viewport.scrollTo({ top: 0 }); return; }
       const used = new Set<string>();

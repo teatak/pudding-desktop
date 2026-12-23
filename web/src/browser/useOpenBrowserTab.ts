@@ -40,9 +40,16 @@ export function useOpenBrowserTab(token: string) {
         cacheElectronBrowserSnapshot(queryClient, snapshot, targetSessionID);
         return tabID;
       }
-      const existing = localTab || (tabID && url
-        ? await openBrowserTab(token, targetSessionID, tabID, { url })
-        : url && !newTab && !startTab ? (await listBrowserTabs(token, targetSessionID)).tabs.find(tab => tab.url === url) : undefined);
+      let existing = localTab;
+      if (!existing && url && tabID) {
+        existing = await openBrowserTab(token, targetSessionID, tabID, { url });
+      } else if (!existing && url && !newTab && !startTab) {
+        // Two drafts can have the same URL. Keep the one the user is viewing.
+        const { tabs } = await listBrowserTabs(token, targetSessionID);
+        const active = getWorkspaceSessionUI(targetSessionID).activeTab;
+        const matches = tabs.filter(tab => tab.url === url);
+        existing = matches.find(tab => browserWorkspaceTabKey(tab.id) === active) ?? matches[0];
+      }
       // A native tab carries its initial destination before it is ever visible.
       // Webview registration starts navigation; no blank-tab REST round trip.
       const nativeTab = !existing && url && bridge?.createTab

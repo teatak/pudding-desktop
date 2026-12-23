@@ -116,6 +116,7 @@ export default {
   "browser.permissionsResetFailed": "Could not reset permission. The page may have closed; refresh and try again.",
 
   "browser.newTab": "New tab",
+  "browser.tabUnavailable": "This tab is unavailable in this conversation. It may have been closed.",
   "browser.openURL": "Open URL",
   "browser.back": "Back",
   "browser.forward": "Forward",

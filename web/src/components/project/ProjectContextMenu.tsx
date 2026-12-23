@@ -1,5 +1,6 @@
 import { fileManagerLabels } from "@/lib/fileManager";
-import { FilePlus2, FolderPlus, LocateFixed, SquareTerminal, Trash2 } from "@/components/icons";
+import { UNTITLED_ROOT } from "@/state/projectFileDrafts";
+import { MessageSquarePlus, Copy, Scissors, Files, ClipboardPaste, Pencil, FolderOpen, Link, FileText, FilePlus2, FolderPlus, LocateFixed, SquareTerminal, Trash2 } from "@/components/icons";
 import { useRef, type ReactNode } from "react";
 
 import {
@@ -53,36 +54,42 @@ export function ProjectEntryContextMenu({
 }) {
   const { t } = useI18n();
   const fileManager = fileManagerLabels(t);
+  const createAfterClose = useRef(false);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ProjectMenuContent>
-        <ProjectMenuItem onSelect={() => onReference(target)}>{t("project.browserReferenceSession")}</ProjectMenuItem>
+      <ProjectMenuContent onCloseAutoFocus={event => {
+        if (!createAfterClose.current) return;
+        createAfterClose.current = false;
+        event.preventDefault();
+        onCreate(target, "file");
+      }}>
+        <ProjectMenuItem onSelect={() => onReference(target)}><MessageSquarePlus />{t("project.browserReferenceSession")}</ProjectMenuItem>
         <ContextMenuSeparator />
         {target.type === "dir" ? (
           <>
-            <ProjectMenuItem onSelect={() => onCreate(target, "file")}><FilePlus2 />{t("project.browserNewFile")}</ProjectMenuItem>
+            <ProjectMenuItem onSelect={() => { createAfterClose.current = true; }}><FilePlus2 />{t("project.browserNewFile")}</ProjectMenuItem>
             <ProjectMenuItem onSelect={() => onCreate(target, "dir")}><FolderPlus />{t("project.browserNewFolder")}</ProjectMenuItem>
             <ContextMenuSeparator />
           </>
         ) : null}
         {!isRoot ? (
           <>
-            <ProjectMenuItem onSelect={() => onCopyEntry(target)}>{t("project.browserCopyEntry")}</ProjectMenuItem>
-            <ProjectMenuItem onSelect={() => onCutEntry(target)}>{t("project.browserCutEntry")}</ProjectMenuItem>
-            <ProjectMenuItem onSelect={() => onDuplicate(target)}>{t("project.browserDuplicateEntry")}</ProjectMenuItem>
+            <ProjectMenuItem onSelect={() => onCopyEntry(target)}><Copy />{t("project.browserCopyEntry")}</ProjectMenuItem>
+            <ProjectMenuItem onSelect={() => onCutEntry(target)}><Scissors />{t("project.browserCutEntry")}</ProjectMenuItem>
+            <ProjectMenuItem onSelect={() => onDuplicate(target)}><Files />{t("project.browserDuplicateEntry")}</ProjectMenuItem>
           </>
         ) : null}
         {target.type === "dir" ? (
-          <ProjectMenuItem disabled={!canPaste} onSelect={() => onPaste(target)}>{t("project.browserPasteEntry")}</ProjectMenuItem>
+          <ProjectMenuItem disabled={!canPaste} onSelect={() => onPaste(target)}><ClipboardPaste />{t("project.browserPasteEntry")}</ProjectMenuItem>
         ) : null}
-        {!isRoot ? <ProjectMenuItem onSelect={() => onRename(target)}>{t("common.rename")}</ProjectMenuItem> : null}
+        {!isRoot ? <ProjectMenuItem onSelect={() => onRename(target)}><Pencil />{t("common.rename")}</ProjectMenuItem> : null}
         <ContextMenuSeparator />
-        {onRevealPath ? <ProjectMenuItem onSelect={() => onRevealPath(target)}>{fileManager.reveal}</ProjectMenuItem> : null}
+        {onRevealPath ? <ProjectMenuItem onSelect={() => onRevealPath(target)}><FolderOpen />{fileManager.reveal}</ProjectMenuItem> : null}
         {onOpenTerminal ? <ProjectMenuItem onSelect={() => onOpenTerminal(target)}><SquareTerminal />{t("project.browserOpenTerminal")}</ProjectMenuItem> : null}
         <ContextMenuSeparator />
-        <ProjectMenuItem onSelect={() => onCopyPath(target)}>{t("project.browserCopyRelativePath")}</ProjectMenuItem>
-        <ProjectMenuItem onSelect={() => onCopyAbsolutePath(target)}>{t("project.browserCopyAbsolutePath")}</ProjectMenuItem>
+        <ProjectMenuItem onSelect={() => onCopyPath(target)}><Link />{t("project.browserCopyRelativePath")}</ProjectMenuItem>
+        <ProjectMenuItem onSelect={() => onCopyAbsolutePath(target)}><FileText />{t("project.browserCopyAbsolutePath")}</ProjectMenuItem>
         {!isRoot ? (
           <>
             <ContextMenuSeparator />
@@ -124,8 +131,10 @@ export function ProjectTabContextMenu({
         <ProjectMenuItem onSelect={() => onClose(tab)}>{t("project.browserCloseTab")}</ProjectMenuItem>
         <ProjectMenuItem onSelect={() => onCloseOthers(tab)}>{t("project.browserCloseOthers")}</ProjectMenuItem>
         <ProjectMenuItem onSelect={() => onCloseRight(tab)}>{t("project.browserCloseRight")}</ProjectMenuItem>
-        <ContextMenuSeparator />
-        <ProjectMenuItem onSelect={() => { revealAfterClose.current = true; }}><LocateFixed />{t("project.browserRevealInTree")}</ProjectMenuItem>
+        {tab.rootID !== UNTITLED_ROOT && <>
+          <ContextMenuSeparator />
+          <ProjectMenuItem onSelect={() => { revealAfterClose.current = true; }}><LocateFixed />{t("project.browserRevealInTree")}</ProjectMenuItem>
+        </>}
       </ProjectMenuContent>
     </ContextMenu>
   );

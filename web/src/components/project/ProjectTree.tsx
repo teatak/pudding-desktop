@@ -17,6 +17,7 @@ import {
 } from "@/lib/projectReferences";
 import { cn } from "@/lib/utils";
 
+import { nameSchema } from "./ProjectDialogs";
 import { ProjectEntryContextMenu } from "./ProjectContextMenu";
 import { ProjectFileTypeIcon } from "./ProjectFileTypeIcon";
 import { projectGitFileKey, projectGitStatusLabel, projectGitStatusTone } from "./git/gitStatus";
@@ -63,8 +64,10 @@ export function ProjectTree({
   onOpenPreview,
   onToggle,
   onRevealed,
+  newFile,
   ...actions
 }: TreeActions & TreeRevealProps & {
+  newFile?: { target: ProjectEntryTarget; pending: boolean; cancel: () => void; submit: (name: string) => void };
   active: boolean;
   error?: unknown;
   expandedKeys: string[];
@@ -136,7 +139,14 @@ export function ProjectTree({
       onToggle(item.rootID, item.path);
     }
   }, [expandedKeySet, listings, onToggle]);
-  const rows = projectTreeRows(roots, expandedKeySet, listings);
+  const creatingUnder = newFile && `${newFile.target.rootID}:${newFile.target.path}`;
+  const rows = projectTreeRows(roots, expandedKeySet, listings, creatingUnder);
+  const parentIndex = creatingUnder ? rows.findIndex(row => row.kind === "entry" && row.key === creatingUnder) : -1;
+  const inputIndex = parentIndex < 0 ? -1 : parentIndex + 1;
+  if (inputIndex >= 0) {
+    const parent = rows[parentIndex];
+    rows.splice(inputIndex, 0, { kind: "newFile", key: parent.key, depth: parent.depth + 1, guides: parent.guides });
+  }
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -145,6 +155,9 @@ export function ProjectTree({
     overscan: 6,
     useAnimationFrameWithResizeObserver: true,
   });
+  useEffect(() => {
+    if (inputIndex >= 0) virtualizer.scrollToIndex(inputIndex, { align: "auto" });
+  }, [inputIndex, virtualizer]);
   const currentReveal = active && reveal?.sessionID === sessionID ? reveal : undefined;
   const revealIndex = currentReveal
     ? rows.findIndex(row =>
@@ -168,6 +181,28 @@ export function ProjectTree({
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map(item => {
             const row = rows[item.index];
+            if (row.kind === "newFile" && newFile) {
+              return (
+                <div key={item.key} className="absolute left-0 top-0 flex h-6 w-full items-center gap-1 pr-2"
+                  style={{ transform: `translateY(${item.start}px)`, paddingLeft: projectTreeNodeInset(row.depth) }}>
+                  <File className="size-4 shrink-0" />
+                  <input autoFocus aria-label={t("project.browserEntryName")} readOnly={newFile.pending}
+                    className="h-6 min-w-0 flex-1 rounded border border-primary bg-background px-1 text-xs outline-none"
+                    onBlur={() => { if (!newFile.pending) newFile.cancel(); }}
+                    onKeyDown={event => {
+                      event.stopPropagation();
+                      if (event.nativeEvent.isComposing || newFile.pending) return;
+                      if (event.key === "Escape") newFile.cancel();
+                      if (event.key !== "Enter") return;
+                      event.preventDefault();
+                      const result = nameSchema.safeParse({ name: event.currentTarget.value });
+                      event.currentTarget.setCustomValidity(result.success ? "" : t("project.browserInvalidName"));
+                      if (result.success) newFile.submit(result.data.name);
+                      else event.currentTarget.reportValidity();
+                    }} />
+                </div>
+              );
+            }
             const rowReveal =
               row.kind === "entry" &&
               currentReveal?.rootID === row.root.id &&
@@ -356,7 +391,7 @@ function ProjectFileNode({
     if (!reveal || !buttonRef.current) return;
     // Nested directory queries mount this row only after its ancestors load.
     buttonRef.current.scrollIntoView({ block: "nearest", inline: "nearest" });
-    buttonRef.current.focus({ preventScroll: true });
+    if (!reveal.scrollOnly) buttonRef.current.focus({ preventScroll: true });
     onRevealed(reveal);
   }, [reveal, onRevealed]);
   const disabled = entry.type !== "file";

@@ -4,6 +4,7 @@ import type { ProjectFileReveal } from "@/state/projectRevealStore";
 import type { ProjectSelection } from "./types";
 
 export type ProjectEditorReveal = {
+  focus?: boolean;
   anchor?: string;
   column?: number;
   endLine?: number;

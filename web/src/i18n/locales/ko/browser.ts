@@ -116,6 +116,7 @@ export default {
   "browser.permissionsResetFailed": "권한을 초기화하지 못했습니다. 페이지가 닫혔을 수 있습니다. 새로고침 후 다시 시도하세요.",
 
   "browser.newTab": "새 탭",
+  "browser.tabUnavailable": "이 대화에서 해당 탭을 찾을 수 없습니다. 이미 닫혔을 수 있습니다.",
   "browser.openURL": "URL를 열",
   "browser.back": "뒤로",
   "browser.forward": "앞으로",

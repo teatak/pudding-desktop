@@ -116,6 +116,7 @@ export default {
   "browser.permissionsResetFailed": "権限をリセットできませんでした。ページが閉じられた可能性があります。更新して再試行してください。",
 
   "browser.newTab": "新しいタブ",
+  "browser.tabUnavailable": "この会話に該当するタブが見つかりません。すでに閉じられた可能性があります。",
   "browser.openURL": "URLを開く",
   "browser.back": "戻る",
   "browser.forward": "進む",

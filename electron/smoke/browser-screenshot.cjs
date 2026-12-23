@@ -6,7 +6,7 @@ const {BrowserHost} = require('../browser-host.cjs');
 
 // Use the real renderer/provider, IPC acknowledgement and native capture. The
 // simpler browser harness intentionally disables background throttling.
-module.exports = async ({api, js, waitFor, click, check, window, sessionID, reportDir}) => {
+module.exports = async ({api, js, waitFor, click, clickText, check, window, sessionID, backgroundTabID, reportDir}) => {
   const route = `/sessions/${sessionID}/browser/tabs`;
   const measurements = [];
   window.setContentSize(1400, 960);
@@ -17,11 +17,12 @@ module.exports = async ({api, js, waitFor, click, check, window, sessionID, repo
   await api(`${route}/${tab.id}/open`, 'POST', {url});
   let guest;
   await waitFor(() => {
-    guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview' && contents.getURL() === url);
+    guest = webContents.getAllWebContents().find(contents => contents.getURL() === url);
     return Boolean(guest);
   }, 'capture guest attached');
   await click(`[data-workspace-tab-key="browser:${tab.id}"] .pudding-workspace-tab-select`);
-  await waitFor(() => js(`Array.from(document.querySelectorAll('webview')).some(view => view.getWebContentsId() === ${guest.id} && view.closest('.pudding-browser-runtime-host').dataset.presentation === 'visible')`), 'capture guest presented');
+  const presented = contents => window.contentView.children.some(view => view.webContents === contents);
+  await waitFor(() => presented(guest), 'capture guest presented');
   window.webContents.setBackgroundThrottling(true);
   guest.setBackgroundThrottling(true);
   const visibility = state => waitFor(() => js(`document.visibilityState === ${JSON.stringify(state)}`), `shell ${state}`);
@@ -68,7 +69,7 @@ module.exports = async ({api, js, waitFor, click, check, window, sessionID, repo
       const field=document.getElementById(id);field.onfocus=()=>formFocusEvents.push(id);
       field.oninput=()=>formInputStates.push([id,document.hasFocus(),document.activeElement===field,formFocusEvents.at(-1)]);
     }void 0;`);
-  await js(`(() => {const field=document.createElement('textarea');field.id='browser-host-focus-fixture';field.value='host draft';document.body.append(field);field.focus();field.setSelectionRange(1,4)})()`);
+  await js(`(() => {const field=document.createElement('textarea');field.id='browser-host-focus-fixture';field.value='host draft';document.body.append(field);field.focus();field.setSelectionRange(1,4);field.onblur=()=>field.dataset.blurred='yes'})()`);
   let failure, browserHost;
   const screenshot = BrowserHost.prototype.screenshot;
   BrowserHost.prototype.screenshot = async function (...args) {
@@ -100,9 +101,127 @@ module.exports = async ({api, js, waitFor, click, check, window, sessionID, repo
   assert.deepEqual(await guest.executeJavaScript('[document.querySelector("#focus-type").value,document.querySelector("#focus-select").value,formInputStates]'),['changed','b',[
     ['focus-type',true,true,'focus-type'],['focus-select',true,true,'focus-select'],
   ]]);
-  assert.deepEqual(await js(`(() => {const field=document.getElementById('browser-host-focus-fixture');return [document.activeElement===field,field.value,field.selectionStart,field.selectionEnd]})()`),[true,'host draft',1,4]);
+  const draft = () => js(`(() => {const field=document.getElementById('browser-host-focus-fixture');return [document.activeElement===field,field.value,field.selectionStart,field.selectionEnd,!!field.dataset.blurred]})()`);
+  assert.deepEqual(await draft(),[true,'host draft',1,4,false]);
+  check('form input waits for the real renderer acknowledgement and leaves the host draft focused after success or failure');
+
+  await guest.executeJavaScript(`document.getElementById('focus-type').onmousedown = event => window.nativePress = event.isTrusted;void 0`);
+  await browserHost.click({sessionID,tabID:tab.id,selector:'#focus-type'});
+  assert.equal(await guest.executeJavaScript("window.nativePress"), true);
+  assert.deepEqual(await draft(), [true,'host draft',1,4,false]);
+  check('a native click in a manually opened, visible tab leaves the composer focused');
+
+  const background = {sessionID,tabID:backgroundTabID};
+  const taskURL = url + '&background=1';
+  const activeTab = () => js(`import('/src/state/workspaceStore.ts').then(m => m.getWorkspaceSessionUI(${JSON.stringify(sessionID)}).activeTab)`);
+  await browserHost.loadURL({...background,url:taskURL});
+  const worker = browserHost.getSlot(background).webContents;
+  await waitFor(() => worker.getURL() === taskURL && !worker.isLoading(), 'background tab attached');
+  await worker.executeJavaScript(`document.body.innerHTML='<input id="worker"><div id="rich" contenteditable="true">original</div><button id="action">Run</button>';
+    window.pointerEvents=[];
+    for (const name of ['mousedown','mouseup','click']) document.getElementById('action').addEventListener(name,e=>pointerEvents.push([name,e.isTrusted]));
+    document.getElementById('action').onclick=e=>window.clicked=e.isTrusted; void 0`);
+  assert.equal(await activeTab(), `browser:${tab.id}`);
+  const {frames} = await browserHost.observe({...background,include:'text'});
+  const mainFrameID = frames.find(frame => frame.main).frameID;
+  await browserHost.type({...background,selector:'#worker',text:'hello',clear:true});
+  await browserHost.pressKey({...background,selector:'#worker',key:'Backspace'});
+  const selectAll = (selector, frameID) => browserHost.pressKey({...background,selector,frameID,key:'a',modifiers:['ControlOrMeta']});
+  await worker.executeJavaScript(`window.keys=[]; const field=document.querySelector('#worker');
+    field.onkeydown=e=>{e.stopPropagation();keys.push([e.type,e.isTrusted])};
+    field.onkeyup=e=>keys.push([e.type,e.isTrusted]); void 0`);
+  await selectAll('#worker', mainFrameID);
+  await waitFor(() => worker.executeJavaScript('keys.length===2'), 'background select-all delivered');
+  assert.deepEqual(await worker.executeJavaScript('[keys,field.selectionStart,field.selectionEnd]'),[[['keydown',true],['keyup',true]],0,4]);
+  await worker.executeJavaScript('field.setSelectionRange(1,2); field.onkeydown=e=>e.preventDefault(); void 0');
+  await selectAll('#worker');
+  await waitFor(() => worker.executeJavaScript('keys.length===3'), 'page intercepts select-all');
+  assert.deepEqual(await worker.executeJavaScript('[field.selectionStart,field.selectionEnd]'),[1,2]);
+  assert.deepEqual(await draft(),[true,'host draft',1,4,false]);
+  await worker.executeJavaScript(`const embedded=document.createElement('iframe');document.body.append(embedded);
+    embedded.contentDocument.body.innerHTML='<input id="embeddedField" value="inside">';void 0`);
+  await selectAll('#embeddedField');
+  assert.deepEqual(await worker.executeJavaScript(`(() => {
+    const input=embedded.contentDocument.activeElement;return [input.id,input.selectionStart,input.selectionEnd];
+  })()`), ['embeddedField',0,6]);
+  check('background select-all works in the focused document and respects cancellation without requiring bubbling');
+  await browserHost.type({...background,frameID:mainFrameID,selector:'#rich',text:'task',clear:true});
+  assert.deepEqual(await worker.executeJavaScript('[document.querySelector("#worker").value,document.querySelector("#rich").innerText]'),['hell','task']);
+  assert.deepEqual(await draft(),[true,'host draft',1,4,false]);
+  await js(`document.activeElement.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))`);
+  try {
+    await assert.rejects(browserHost.click({...background,selector:'#action'}), /user is typing/);
+    assert.equal(await worker.executeJavaScript('window.clicked'), undefined);
+    assert.deepEqual(await draft(),[true,'host draft',1,4,false]);
+  } finally {
+    await js(`document.getElementById('browser-host-focus-fixture').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))`);
+  }
+  await browserHost.click({...background,selector:'#action'});
+  assert.deepEqual(await worker.executeJavaScript('pointerEvents.splice(0)'),[['mousedown',true],['mouseup',true],['click',true]]);
+  assert.deepEqual(await draft(),[true,'host draft',1,4,false], 'no transient host blur, including during the mouse press');
+  await js('document.activeElement.setSelectionRange(10,10)');
+  let typed = 0;
+  const typeChar = () => { window.webContents.sendInputEvent({type:'char',keyCode:'x'}); typed++; };
+  typeChar();
+  await waitFor(async () => (await draft())[1] === 'host draftx', 'shell receives native typing');
+  const timer = setInterval(typeChar, 35);
+  try {
+    await browserHost.click({...background,selector:'#worker'});
+  } finally {
+    clearInterval(timer);
+  }
+  const expected = 'host draft' + 'x'.repeat(typed);
+  assert.deepEqual(await draft(), [true,expected,expected.length,expected.length,false]);
+  assert.equal(await worker.executeJavaScript('document.activeElement.id'), 'worker');
+  assert.equal(await worker.executeJavaScript('field.value'), 'hell');
+  await worker.executeJavaScript('window.clicked=undefined');
+  check('a native background click reaches the page exactly once without a single host blur event');
   await js(`document.getElementById('browser-host-focus-fixture').remove()`);
-  check('form input waits for the real renderer focus acknowledgement and restores host focus and selection after success or failure');
+  guest.focus();
+  await waitFor(() => guest.executeJavaScript('document.hasFocus()'), 'user webpage focused');
+  await guest.executeJavaScript(`document.querySelector('#focus-type').focus();document.querySelector('#focus-type').setSelectionRange(1,3);
+    window.inputBlurs=0;document.querySelector('#focus-type').onblur=()=>inputBlurs++;void 0`);
+  await browserHost.click({...background,selector:'#action'});
+  assert.equal(await worker.executeJavaScript('window.clicked'),true);
+  assert.equal(await activeTab(), `browser:${tab.id}`);
+  assert.equal(await guest.executeJavaScript('document.hasFocus()'), true, 'user webpage still focused');
+  assert.deepEqual(await guest.executeJavaScript('[document.activeElement.id,document.activeElement.value,document.activeElement.selectionStart,document.activeElement.selectionEnd]'),['focus-type','changed',1,3]);
+  assert.equal(await guest.executeJavaScript('inputBlurs'), 0, 'the other tab never lost its input focus');
+  check('background navigation, reading, editing and clicking preserve the active tab, chat draft and selected page text');
+  const openFromChat = async label => {
+    await clickText(label, 'a[role="link"]');
+    await waitFor(() => presented(worker), 'chat link reveals background tab');
+    assert.equal(await activeTab(), `browser:${background.tabID}`);
+    assert.equal(await worker.executeJavaScript('document.querySelector("#worker").value'), 'hell');
+    assert.equal((await api(route)).tabs.length, 2);
+  };
+  const returnToOriginal = async () => {
+    await click(`[data-workspace-tab-key="browser:${tab.id}"] [aria-pressed]`);
+    await waitFor(() => presented(guest), 'return to original tab');
+  };
+  await openFromChat('Task page');
+  await returnToOriginal();
+  // After a same-document navigation both tabs have the same URL. An ID
+  // still identifies the draft without reloading it or choosing the first tab.
+  await guest.executeJavaScript(`history.replaceState(null, '', ${JSON.stringify(taskURL)})`);
+  await waitFor(async () => (await api(route)).tabs.every(entry => entry.url === taskURL), 'both tabs at same address');
+  await openFromChat('Review draft');
+  // Hide the panel so we know the ordinary link has finished resolving when
+  // it reopens. It should keep the second draft even if the first matches.
+  await js(`import('/src/state/workspaceStore.ts').then(m => m.setWorkspaceOpen(${JSON.stringify(sessionID)}, false))`);
+  await waitFor(async () => !await presented(worker), 'hide active draft');
+  await waitFor(() => js(`document.querySelector('.pudding-workspace-stage')?.dataset.transition === 'idle'`), 'chat links settled after closing the panel');
+  await openFromChat('Task page');
+  await returnToOriginal();
+  // End the second tab's independent background paints before measuring the
+  // single-tab hidden-window lifecycle below.
+  await api(`${route}/${background.tabID}/release`, 'POST');
+  await waitFor(() => worker.isDestroyed() && window.webContents.getBackgroundThrottling(), 'background webview released its shared paint lease');
+  await clickText('返回草稿', 'a[role="link"]');
+  await waitFor(() => js(`import('/src/i18n/index.ts').then(({translate})=>document.body.innerText.includes(translate('browser.tabUnavailable')))`), 'closed tab notice');
+  assert.deepEqual((await api(route)).tabs.map(entry => entry.id), [tab.id]);
+  assert.equal(await activeTab(), `browser:${tab.id}`);
+  check('ordinary chat URLs reuse open pages and tab links target a specific draft until closed');
   window.hide();await visibility('hidden');
   try {
     await browserHost.type({sessionID,tabID:tab.id,selector:'#focus-type',text:'background',clear:true});
@@ -141,7 +260,7 @@ module.exports = async ({api, js, waitFor, click, check, window, sessionID, repo
   await waitFor(wideContentReady, 'visible 1920×1080 viewport and resized content');
   await js(`import('/src/main.tsx').then(({router}) => router.navigate({to:'/',search:{view:'projects'}}))`);
   window.setContentSize(900, 700);
-  const hostElement = `Array.from(document.querySelectorAll('webview')).find(view => view.getWebContentsId() === ${guest.id})?.closest('.pudding-browser-runtime-host')`;
+  const hostElement = `document.querySelector('[data-browser-view="${guest.id}"]')?.closest('.pudding-browser-runtime-host')`;
   await waitFor(() => js(`(${hostElement})?.dataset.anchored === 'false'`), 'browser tab in background');
   await waitFor(wideContentReady, 'retained 1920×1080 viewport and resized content');
   await guest.executeJavaScript(`document.getElementById('edge').onclick = e => { window.edgeClick = {x:e.clientX, y:e.clientY, trusted:e.isTrusted}; }; void 0`);

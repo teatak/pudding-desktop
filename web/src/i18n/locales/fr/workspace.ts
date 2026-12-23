@@ -2,7 +2,6 @@ export default {
   "workspace.overview.empty": "Aucun contenu pour le moment",
   "workspace.overview.quickAccess": "Accès rapide",
   "workspace.overview.justNow": "À l’instant",
-  "workspace.overview.project": "Projet actuel",
   "workspace.overview.session": "Conversation en cours",
   "workspace.overview.finished": "Tâches terminées",
   "workspace.overview.search": "Rechercher des tâches, des fichiers, du contenu Studio et des pages web ou saisir une URL",

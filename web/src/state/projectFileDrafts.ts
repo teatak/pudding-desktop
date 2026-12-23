@@ -4,6 +4,8 @@ import { newClientID } from "@/lib/id";
 import { apiURL } from "./apiBase";
 import { usesCookieAuthentication } from "./apiTransport";
 
+export const UNTITLED_ROOT = "untitled";
+
 const schema = z.object({
   id: z.string(), sessionID: z.string(), rootID: z.string(), path: z.string(),
   baseContent: z.string(), baseRevision: z.string(), content: z.string(),
@@ -21,7 +23,7 @@ export function putProjectFileDraft(sessionID: string, file: Selection, content?
   const key = projectFileDraftKey(sessionID, file);
   useProjectFileDrafts.setState(state => {
     const current = state.drafts[key];
-    const next = content && needsRecovery(content) ? { ...content, ...file, sessionID, id: current?.id ?? newClientID() } : undefined;
+    const next = content && (file.rootID === UNTITLED_ROOT || needsRecovery(content)) ? { ...content, ...file, sessionID, id: current?.id ?? newClientID() } : undefined;
     if (!next && !current) return state;
     if (next && current && Object.keys(next).every(k => next[k as keyof ProjectFileDraft] === current[k as keyof ProjectFileDraft])) return state;
     const drafts = { ...state.drafts };
@@ -30,7 +32,8 @@ export function putProjectFileDraft(sessionID: string, file: Selection, content?
   });
 }
 export function clearProjectFileDrafts() { useProjectFileDrafts.setState({ drafts: {} }); }
-export const hasProjectFileDrafts = () => Object.keys(useProjectFileDrafts.getState().drafts).length > 0;
+export const hasUnsavedChanges = (draft: ProjectFileDraft) => draft.rootID !== UNTITLED_ROOT || draft.content !== "";
+export const hasProjectFileDrafts = () => Object.values(useProjectFileDrafts.getState().drafts).some(hasUnsavedChanges);
 
 let disposeCurrent: (() => void) | undefined;
 // Local storage is already isolated by the desktop user-data profile. Do not
@@ -50,7 +53,7 @@ export function startProjectFileDraftPersistence() {
       if (!key?.startsWith(prefix)) continue;
       try {
         const draft = schema.parse(JSON.parse(storage.getItem(key) || "null"));
-        if (needsRecovery(draft) && prefix + projectFileDraftKey(draft.sessionID, draft) === key) drafts[key.slice(prefix.length)] = draft;
+        if ((draft.rootID === UNTITLED_ROOT || needsRecovery(draft)) && prefix + projectFileDraftKey(draft.sessionID, draft) === key) drafts[key.slice(prefix.length)] = draft;
       } catch { /* A damaged buffer cannot hide other valid drafts. */ }
     }
   } catch { return () => {}; }

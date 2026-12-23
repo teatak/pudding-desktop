@@ -536,23 +536,23 @@ test('a popup can recover when a crash interrupts its initial frame tracking set
     'frame tracking must finish on the recovered popup');
 });
 
-test('a popup end from a failed generation cannot restore the next operation\'s host window', async t => {
+test('popup automation never activates or restores windows and an old end cannot release new input', async t => {
   const {host,slot}=await recoveryFixture(t);
   const contents=new FakeWebContents(904),window=new FakeBrowserWindow(contents);
-  window.isMinimized=()=>false;window.focus=()=>{};window.isFocused=()=>true;contents.focus=()=>{};
+  const focusChanges=[];
+  window.isMinimized=()=>true;window.isFocused=()=>true;
+  window.restore=()=>focusChanges.push('restore');
+  window.focus=()=>focusChanges.push('popup');
+  contents.focus=()=>focusChanges.push('contents');
   host.bindPopupWindow(slot,window,{url:'https://popup.test/'});
   const popup=[...host.popupTargets.values()][0];
-  const restored=[];
-  let owner='first';
-  host.getFocusedWindow=()=>{const id=owner;return {isDestroyed:()=>false,focus:()=>restored.push(id)};};
   const old=host.createAutomation(popup,'type');host.noteAutomationStart(popup,old);
   contents.emit('unresponsive');contents.emit('responsive');
-  owner='second';
   const next=host.createAutomation(popup,'type');host.noteAutomationStart(popup,next);
   host.noteAutomationEnd(popup,old,false);
-  assert.deepEqual(restored,[]);assert.equal(popup.automatedInputDepth,1);
+  assert.deepEqual(focusChanges,[]);assert.equal(popup.automatedInputDepth,1);
   host.noteAutomationEnd(popup,next,true);
-  assert.deepEqual(restored,['second']);assert.equal(popup.automatedInputDepth,0);
+  assert.deepEqual(focusChanges,[]);assert.equal(popup.automatedInputDepth,0);
 });
 
 test("waits for a renderer webview and navigates it through persistent CDP", async () => {
@@ -750,6 +750,7 @@ test("keeps a managed tab while Electron replaces its webview guest", async () =
   assert.equal(pending[0].status, "pending");
   assert.notEqual(updates.at(-1).status, "lost");
   assert.ok(required.at(-1).requestID);
+  assert.notEqual(required.at(-1).requestID, required[0].requestID, 'replacing native contents remounts the view');
 
   const replacementGuest = new FakeWebContents(145);
   const restored = await host.registerWebContents(required.at(-1), replacementGuest);
@@ -1502,6 +1503,16 @@ test("keeps background link targets inactive", async () => {
   }), { action: "deny" });
   const background = host.listTabs({ sessionID: "session-background-tab" }).tabs.find((tab) => tab.tabID !== "tab-opener");
   assert.equal(background.activate, false);
+  const source = host.getSlot({sessionID:'session-background-tab',tabID:'tab-opener'});
+  const click = host.createAutomation(source, 'click');
+  host.noteAutomationStart(source, click);
+  const link = {url: 'https://example.com/from-model', frameName: '_blank', disposition: 'foreground-tab'};
+  assert.deepEqual(webContents.windowOpenHandler(link), {action:'deny'});
+  assert.equal(host.listTabs(source).tabs.find(tab=>tab.url===link.url).activate, false);
+  const popup = webContents.windowOpenHandler({...link, features:'popup,width=420'});
+  assert.equal(popup.overrideBrowserWindowOptions.show, false);
+  host.noteAutomationEnd(source, click, true);
+  assert.equal(webContents.windowOpenHandler({...link, features:'popup,width=420'}).overrideBrowserWindowOptions.show, true);
   host.closeAll();
 });
 
@@ -1606,6 +1617,19 @@ test("allows real child windows when native WindowProxy semantics are required",
   await host.closeSession(ownerRequest);
   assert.equal(popupWindow.isDestroyed(), true);
   assert.throws(() => host.requireLiveSlot(popupRequest), /popup not found/);
+});
+
+test("the native view picks up a URL changed between creation and attachment", async () => {
+  let required;
+  const host = new BrowserHost(undefined, undefined, undefined, request => { required = request; });
+  const target = {sessionID: 'pending', tabID: 'changed'};
+  host.createTab({...target, url: "https://initial.test/"});
+  await new Promise(resolve => setImmediate(resolve));
+  host.createTab({...target, url: "https://latest.test/"});
+  const contents = new FakeWebContents(145);
+  await host.registerWebContents({...target, requestID: required.requestID}, contents);
+  assert.equal(contents.getURL(), "https://latest.test/");
+  host.closeAll();
 });
 
 test("rejects a stale renderer registration", async () => {
@@ -3344,8 +3368,16 @@ async function popupFixture(t, markup, {frame = false} = {}) {
   const send = debug.sendCommand.bind(debug);
   let emulated = false, hostFocus = 'composer';
   const ended = [];
+  contents.sendInputEvent = event => {
+    assert.equal(hostFocus, 'composer');
+    assert.equal(emulated, true);
+    if (event.type !== 'char') {
+      const code = ['Up','Down','Left','Right'].includes(event.keyCode) ? 'Arrow' + event.keyCode : event.keyCode;
+      document.activeElement.dispatchEvent(new window.KeyboardEvent(event.type.toLowerCase(), {key:event.keyCode, code, bubbles:true}));
+    }
+  };
   host.onAutomationStart = event => {
-    if (['click', 'hover', 'press-key'].includes(event.action)) hostFocus = 'webview';
+    if (event.needsHostFocus) hostFocus = 'webview';
     return true;
   };
   host.onAutomationEnd = event => {
@@ -3361,7 +3393,7 @@ async function popupFixture(t, markup, {frame = false} = {}) {
       if (!emulated) window.dispatchEvent(new window.Event('blur'));
     }
     if (method === 'Input.dispatchMouseEvent') {
-      assert.equal(hostFocus, 'webview');
+      assert.equal(hostFocus, 'composer');
       assert.equal(emulated, true);
       const x = params.x - (iframe?.getBoundingClientRect().left ?? 0);
       const target = document.elementFromPoint(x, params.y);
@@ -3951,6 +3983,8 @@ test("contenteditable type sends the entire replacement as one native edit witho
   const opening = host.ensure({ sessionID: "session-ce", tabID: "tab-ce", url: "about:blank" });
   await new Promise((resolve) => setImmediate(resolve));
   const webContents = new FakeWebContents(51);
+  const edits = [];
+  webContents.insertText = async text => { edits.push(text); };
   await host.registerWebContents(required, webContents);
   await opening;
   webContents.debugger.commands = [];
@@ -3963,8 +3997,7 @@ test("contenteditable type sends the entire replacement as one native edit witho
   await host.type({ sessionID: "session-ce", tabID: "tab-ce", selector: "#composer", text: "line1\r\nline2", clear: true });
 
   const inputCommands = webContents.debugger.commands.filter(({ method }) => method.startsWith("Input."));
-  assert.deepEqual(inputCommands, [
-    { method: "Input.insertText", params: { text: "line1\nline2" } },
-  ]);
+  assert.deepEqual(edits, ["line1\nline2"]);
+  assert.deepEqual(inputCommands, [], "CDP keyboard input could edit the user's focused control");
   host.closeAll();
 });

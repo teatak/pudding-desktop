@@ -116,6 +116,7 @@ export default {
   "browser.permissionsResetFailed": "Impossible de réinitialiser l’autorisation. La page a peut-être été fermée ; actualisez et réessayez.",
 
   "browser.newTab": "Nouvel onglet",
+  "browser.tabUnavailable": "Cet onglet est introuvable dans cette conversation. Il a peut-être été fermé.",
   "browser.openURL": "Ouvrez l' URL",
   "browser.back": "Précédent",
   "browser.forward": "Suivant",

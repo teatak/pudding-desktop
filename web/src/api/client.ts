@@ -672,6 +672,17 @@ function mutateProjectGitBranch(
   });
 }
 
+export function createProjectFile(
+  token: string,
+  sessionID: string,
+  body: { rootID: string; parentPath: string; name: string; content: string },
+): Promise<ProjectEntryMutation> {
+  return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/file`, projectEntryMutation, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function createProjectEntry(
   token: string,
   sessionID: string,

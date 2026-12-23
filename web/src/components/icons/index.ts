@@ -74,6 +74,8 @@ export {
   Code2,
   Component,
   Columns2,
+  ClipboardPaste,
+  Scissors,
   Copy,
   CornerDownLeft,
   Crown,

@@ -6,9 +6,9 @@ const { showBrowserPrompt } = require('./browser-prompt.cjs');
 const { BrowserWebAuthn, browserInteractionGate } = require('./browser-webauthn.cjs');
 const { showWebAuthnAccounts } = require('./browser-webauthn-picker.cjs');
 const { checkCancellation, markInputDispatched, interruptOnDialog, interruptible, operationDelay, subscribeCancellation } = require('./browser-operation.cjs');
-const {acquireBrowserCaptureAwake, waitForBrowserPaint} = require('./browser-presentation.cjs');
+const {acquireBrowserCaptureAwake, waitForBrowserPaint, browserOwner} = require('./browser-presentation.cjs');
 const { keyDefinition, pressKey, checkPopupFocus, validateWait, waitForCondition, waitConditionScript } = require('./browser-actions.cjs');
-const { frameContext, listFrames, evaluateFrameWait } = require('./browser-page-context.cjs');
+const { frameContext, listFrames, evaluateFrameWait, targetsSubframe } = require('./browser-page-context.cjs');
 const { BrowserFileContexts, BrowserDownloads, uploadFiles } = require('./browser-files.cjs');
 const {BrowserPermissions} = require('./browser-permissions.cjs');
 const {showBrowserPermission} = require('./browser-permission-prompt.cjs');
@@ -52,7 +52,6 @@ class BrowserHost {
     this.onAutomationEnd = typeof onAutomationEnd === "function" ? onAutomationEnd : () => {};
     this.confirmLeave = typeof windowHooks?.confirmLeave === "function" ? windowHooks.confirmLeave : () => false;
     this.popupWindowOptions = typeof windowHooks?.options === "function" ? windowHooks.options : () => ({});
-    this.getFocusedWindow = windowHooks?.getFocusedWindow || (() => null);
     this.resolveFavicon = typeof windowHooks?.resolveFavicon === "function" ? windowHooks.resolveFavicon : async () => "";
     this.onPopupCreated = typeof windowHooks?.created === "function" ? windowHooks.created : () => {};
     this.onBlockedWindowNavigation = typeof windowHooks?.blockedNavigation === "function" ? windowHooks.blockedNavigation : () => false;
@@ -141,7 +140,8 @@ class BrowserHost {
   }
 
   async loadURL(request) {
-    const slot = this.ensureSlot(request);
+    // Automation opens in the background. User navigation has its own IPC path.
+    const slot = this.ensureSlot({activate: false, ...request});
     const url = normalizeURL(request.url, slot.fileRoots);
     if (!url) {
       throw navigationNotAllowedError(request.url);
@@ -650,6 +650,7 @@ class BrowserHost {
     return this.runInputCommand(slot, async () => {
       let succeeded = false;
       const automation = this.createAutomation(slot, "type");
+      automation.needsHostFocus = targetsSubframe(slot.webContents, request.frameID);
       try {
         const prepared = await this.noteAutomationStart(slot, automation);
         if (prepared === false) throw new Error('browser_webview_not_ready: input focus preparation failed');
@@ -657,8 +658,13 @@ class BrowserHost {
         const expectation = await evaluateJSON(page, typePrepareScript(request));
         markInputDispatched();
         try {
-          if (expectation.isContentEditable) await performContentEditableInput(page, request, expectation);
-          else await evaluateJSON(page, typeTargetInputScript(request, expectation));
+          if (expectation.isContentEditable) {
+            // CDP Input.insertText can edit the focused host control instead
+            // of a background guest. Target the webContents directly here.
+            const insert = automation.needsHostFocus || slot.popupWindow ? undefined : text =>
+              withTimeout(slot.webContents.insertText(text), cdpCommandTimeoutMS, 'insertText timed out');
+            await performContentEditableInput(page, request, expectation, insert);
+          } else await evaluateJSON(page, typeTargetInputScript(request, expectation));
         } catch (error) {
           if (!error?.code && String(error?.message || "").includes("input outcome unknown after typing")) {
             error.code = "browser_action_outcome_unknown";
@@ -768,11 +774,16 @@ class BrowserHost {
     return this.runInputCommand(slot, async trackPopup => {
       let succeeded = false;
       const automation = this.createAutomation(slot, 'press-key');
+      // Direct events reach the main widget. Subframes still need CDP routing.
+      automation.needsHostFocus = targetsSubframe(slot.webContents, request.frameID);
       try {
         const prepared = await this.noteAutomationStart(slot, automation);
         if (prepared === false) throw new Error('browser_webview_not_ready: keyboard focus preparation failed');
         const page = await frameContext(slot, request.frameID);
-        const result = await pressKey(page, request, definition, !slot.popupWindow);
+        const result = await pressKey(page, request, definition, {
+          trackPopup: !slot.popupWindow,
+          direct: !slot.popupWindow && !automation.needsHostFocus,
+        });
         trackPopup(page, result);
         succeeded = true;
         return {tab: snapshot(slot), action: 'press-key', result};
@@ -1432,8 +1443,8 @@ class BrowserHost {
       const unsubscribe = interactions?.subscribe(error => {
         if (['browser_dialog_open','browser_authentication_required','browser_permission_required'].includes(error?.code)) reportDialog(error);
       });
-      // Host focus is restored after every action. Only the guest's emulated
-      // focus can span actions on a menu or popover that closes on window blur.
+      // Only the guest's emulated focus can span actions on a menu or popover
+      // that closes on window blur.
       const loaderID = slot.mainFrameLoaderID;
       const continuing = takePopupFocus(slot);
       const canKeepFocus = () => !slot.popupWindow && !slot.loading &&
@@ -2115,6 +2126,7 @@ class BrowserHost {
         rejectWebviewWaiters(slot, new Error("browser tab destroyed"));
         rejectNavigationWaiter(slot, new Error("browser tab destroyed"));
         if (!slot.disposed && !slot.closing) {
+          slot.webviewRequestID = "";
           this.requestWebview(slot);
           this.noteUpdated(slot);
         }
@@ -2139,7 +2151,7 @@ class BrowserHost {
       });
       next.openerTabID = slot.tabID;
       next.openerWindowID = slot.windowID || '';
-      next.activateOnCreate = String(details.disposition || "") !== "background-tab";
+      next.activateOnCreate = !slot.automatedInputDepth && details.disposition !== "background-tab";
       next.pendingOpenNavigation = windowOpenNavigation(details, managedTargetURL, slot.fileRoots);
       markSlotNavigationIntent(next, managedTargetURL);
       next.userNavigationGeneration = next.navigationGeneration;
@@ -2158,7 +2170,7 @@ class BrowserHost {
       action: "allow",
       outlivesOpener: windowOpenHasFeature(details, "noopener") || windowOpenHasFeature(details, "noreferrer"),
       overrideBrowserWindowOptions: {
-        show: true,
+        show: !slot.automatedInputDepth,
         autoHideMenuBar: true,
         ...applicationOptions,
         webPreferences: {
@@ -2253,6 +2265,13 @@ class BrowserHost {
       tabID: slot.tabID,
       details,
     });
+    if (details.options?.show === false) {
+      // A named window needs its native opener and must remain accessible for
+      // manual sign-in. Show it behind the user's current window.
+      const foreground = require('electron').BrowserWindow.getFocusedWindow();
+      window.showInactive();
+      if (foreground) foreground.moveAbove(window.getMediaSourceId());
+    }
   }
 
   noteUpdated(slot, options) {
@@ -2289,19 +2308,12 @@ class BrowserHost {
       slot.automatedInputDepth += 1;
       slot.credentialUserGestureAt = 0;
     }
-    if (slot.popupWindow) {
-      if (automationCanProduceInput(action)) {
-        automation.restoreWindow = this.getFocusedWindow();
-        if (slot.popupWindow.isMinimized()) slot.popupWindow.restore();
-        slot.popupWindow.focus();
-        slot.webContents.focus();
-      }
-      return true;
-    }
+    if (slot.popupWindow) return true;
     return this.onAutomationStart({
       sessionID: slot.sessionID,
       tabID: slot.tabID,
       action,
+      ...(automation.needsHostFocus ? {needsHostFocus:true} : {}),
       operationID,
       version: slot.version,
       createdAt: new Date().toISOString(),
@@ -2317,12 +2329,7 @@ class BrowserHost {
     if (current && automationCanProduceInput(action)) {
       slot.automatedInputDepth = Math.max(0, slot.automatedInputDepth - 1);
     }
-    if (slot.popupWindow) {
-      const restoreWindow=automation.restoreWindow;
-      if (current && restoreWindow && !restoreWindow.isDestroyed() &&
-          (slot.popupWindow.isDestroyed() || slot.popupWindow.isFocused())) restoreWindow.focus();
-      return;
-    }
+    if (slot.popupWindow) return;
     const event = {
       sessionID: slot.sessionID,
       tabID: slot.tabID,
@@ -2349,7 +2356,7 @@ class BrowserHost {
     // CDP coordinates belong to the guest page; the overlay is drawn in the
     // embedding renderer. Their zoom factors can differ. A PiP transform is
     // shared by the guest and overlay, so it must not be applied a second time.
-    const scale = slot.webContents.getZoomFactor() / slot.webContents.hostWebContents.getZoomFactor();
+    const scale = slot.webContents.getZoomFactor() / browserOwner(slot.webContents).getZoomFactor();
     this.onCursor({
       sessionID: slot.sessionID,
       tabID: slot.tabID,

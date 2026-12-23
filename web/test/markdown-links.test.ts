@@ -20,6 +20,16 @@ test("session links preserve the exact conversation ID for application navigatio
   }
 });
 
+test("browser tab links identify one existing tab without exposing a native URL", () => {
+  const href = "browser-tab://tab_aB3-9";
+  assert.deepEqual(resolveMarkdownLink(href), { kind: "browser-tab", tabID: "tab_aB3-9" });
+  assert.equal(markdownLinkHref(href), undefined);
+  assert.equal(extractFilePathFromHref(href), undefined);
+  for (const target of ["", "tab_", "other/tab_1", "tab_1/extra", "tab_a?session=other", "tab_a#fragment", "tab_a%2Fb", "user@tab_a"]) {
+    assert.equal(resolveMarkdownLink("browser-tab://" + target, documentBase).kind, "invalid", target);
+  }
+});
+
 test("source-relative and native absolute paths identify a single file", () => {
   for (const [href, path] of [
     ["guide.md", "/work/front/docs/guide.md"],

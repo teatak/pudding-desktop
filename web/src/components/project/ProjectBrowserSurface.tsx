@@ -1,4 +1,6 @@
-import { useProjectFileDrafts, putProjectFileDraft } from "@/state/projectFileDrafts";
+import { desktopBridge } from "@/lib/desktopBridge";
+import { isPrimaryModifier } from "@/lib/keyboardShortcuts";
+import { type ProjectFileDraft, UNTITLED_ROOT, getProjectFileDraft, hasUnsavedChanges, useProjectFileDrafts, putProjectFileDraft } from "@/state/projectFileDrafts";
 import { fileManagerLabels } from "@/lib/fileManager";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { ActionFeedback, useActionFeedback } from "@/components/ActionFeedback";
@@ -11,8 +13,10 @@ import type { PanelImperativeHandle } from "react-resizable-panels";
 import { toast } from "@/lib/notifications";
 
 import {
+  APIError,
   copyProjectEntry,
   createProjectEntry,
+  createProjectFile,
   deleteProjectEntry,
   getProjectGitStatus,
   moveProjectEntry,
@@ -33,7 +37,7 @@ import { consumeProjectFileReveal, useProjectFileReveal } from "@/state/projectR
 import { addProjectReferenceToSessionDraft } from "@/state/sessionDraftStore";
 import type { UIContextPart } from "@/state/uiContextStore";
 
-import { ProjectDeleteDialog, ProjectMoveDialog, ProjectNameDialog, ProjectUnsavedCloseDialog } from "./ProjectDialogs";
+import { ProjectSaveAsDialog, type SaveDestination, ProjectDeleteDialog, ProjectMoveDialog, ProjectNameDialog, ProjectUnsavedCloseDialog } from "./ProjectDialogs";
 import { ProjectFileViewer } from "./ProjectFileViewer";
 import type { ProjectEditorSelection } from "./ProjectEditor";
 import { ProjectGitSection } from "./git/ProjectGitSection";
@@ -96,6 +100,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
   const fileReveal = useProjectFileReveal(sessionID);
   const currentSessionIDRef = useRef(sessionID);
   currentSessionIDRef.current = sessionID;
+  const [saveAs, setSaveAs] = useState<{ selection: ProjectSelection; closeKeys?: string[] }>();
   const [nameRequest, setNameRequest] = useState<NameRequest>();
   const [deleteTarget, setDeleteTarget] = useState<ProjectEntryTarget>();
   const [pendingCloseKeys, setPendingCloseKeys] = useState<string[]>([]);
@@ -158,7 +163,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     };
   }, [active]);
 
-  const dirtyKeys = useMemo(() => new Set(Object.values(fileDrafts).filter(draft => draft.sessionID === sessionID).map(projectSelectionKey)), [fileDrafts, sessionID]);
+  const dirtyKeys = useMemo(() => new Set(Object.values(fileDrafts).filter(draft => draft.sessionID === sessionID && hasUnsavedChanges(draft)).map(projectSelectionKey)), [fileDrafts, sessionID]);
   const dirtyRootIDs = useMemo(() => new Set(workspace.tabs.flatMap((tab) => (
     !isProjectGitTab(tab) && dirtyKeys.has(projectSelectionKey(tab)) ? [tab.rootID] : []
   ))), [dirtyKeys, workspace.tabs]);
@@ -250,7 +255,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       };
     }
     const selected = workspace.selected;
-    if (!selected) {
+    if (!selected || selected.rootID === UNTITLED_ROOT) {
       return { type: "ui_context", surface: "project" };
     }
     const commit = isProjectGitCommitTab(selected);
@@ -282,6 +287,8 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     if (narrow || imageOnly) setNarrowPane(activePreview || workspace.selected ? "viewer" : "tree");
   }, [activePreview?.id, activePreview?.openedAt, imageOnly, narrow, sessionID, workspace.activeKey]);
   useEffect(() => {
+    setSaveAs(undefined);
+    setEditorReveal(undefined);
     setNameRequest(undefined);
     setDeleteTarget(undefined);
     setPendingCloseKeys([]);
@@ -364,6 +371,91 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     const statuses = await Promise.all(uniqueRootIDs.map((rootID) => getProjectGitStatus(token, targetSessionID, rootID)));
     statuses.forEach((status) => queryClient.setQueryData(queryKeys.projectGitStatus(targetSessionID, status.rootID), status));
   };
+  function newFile() {
+    let index = 1;
+    const selection = { rootID: UNTITLED_ROOT, path: "" };
+    do {
+      selection.path = `${t("project.untitled")}-${index++}`;
+    } while (getProjectFileDraft(sessionID, selection));
+    putProjectFileDraft(sessionID, selection, { baseRevision: "", baseContent: "", content: "" });
+    onDeactivatePreview();
+    setSidebarView("files");
+    setNarrowPane("viewer");
+    workspace.openPinned(selection);
+  }
+
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    if (!active || !surface) return;
+    const handleNewFile = (event: Event) => {
+      event.preventDefault();
+      newFile();
+    };
+    surface.addEventListener("pudding:new-file", handleNewFile);
+    return () => surface.removeEventListener("pudding:new-file", handleNewFile);
+  });
+
+  function showCreatedFile(entry: ProjectSelection) {
+    onDeactivatePreview();
+    setSearchQuery("");
+    setSidebarView("files");
+    setNarrowPane("viewer");
+    setTreeReveal({ ...entry, sessionID, scrollOnly: true });
+  }
+
+  const nativeSave = capabilities.nativeActions ? desktopBridge()?.saveNewFile : undefined;
+  type SaveRequest = { draft: ProjectFileDraft; closeKeys?: string[] } & (
+    | { destination: SaveDestination }
+    | { pick: NonNullable<typeof nativeSave> }
+  );
+  const saveAsMutation = useMutation({
+    mutationFn: async (request: SaveRequest) => {
+      const { draft } = request;
+      const destination = "pick" in request
+        ? await request.pick({ sessionID: draft.sessionID, filename: draft.path + ".md", content: draft.content })
+        : { kind: "workspace" as const, ...request.destination };
+      if (destination.kind !== "workspace") return destination;
+      const { rootID, parentPath, name } = destination;
+      const entry = await createProjectFile(token, draft.sessionID, { rootID, parentPath, name, content: draft.content });
+      return { kind: "workspace" as const, entry };
+    },
+    onSuccess: async (result, { draft, closeKeys }) => {
+      if (result.kind === "canceled") return;
+      if (result.kind === "exists") {
+        toast.error(t("project.browserEntryExists"));
+        return;
+      }
+      if (result.kind === "workspace") await invalidateProject(draft.sessionID);
+      else toast.success(t("project.browserSaved"), { description: result.path });
+      const current = getProjectFileDraft(draft.sessionID, draft);
+      if (current?.id !== draft.id || current.content !== draft.content) return;
+      if (currentSessionIDRef.current === draft.sessionID) setSaveAs(undefined);
+      if (closeKeys || result.kind === "external") {
+        discardAndClose(draft.sessionID, closeKeys ?? [projectSelectionKey(draft)]);
+      } else {
+        const { entry } = result;
+        workspace.replaceUntitled(draft.sessionID, draft, entry);
+        putProjectFileDraft(draft.sessionID, draft);
+        if (currentSessionIDRef.current === draft.sessionID) showCreatedFile(entry);
+      }
+    },
+    onError: error => toast.error(error instanceof APIError ? projectBrowserError(error, t) : t("project.saveFailed")),
+  });
+
+  function requestSaveAs(selection: ProjectSelection, closeKeys?: string[]) {
+    if (saveAsMutation.isPending) return;
+    if (nativeSave) {
+      const draft = getProjectFileDraft(sessionID, selection);
+      if (draft) saveAsMutation.mutate({ draft, closeKeys, pick: nativeSave });
+    } else {
+      setSaveAs({ selection, closeKeys });
+    }
+  }
+
+  const closingDirtyKeys = pendingCloseKeys.filter(key => dirtyKeys.has(key));
+  const closingDraft = closingDirtyKeys.length === 1
+    ? workspace.tabs.find(tab => tab.rootID === UNTITLED_ROOT && projectTabKey(tab) === closingDirtyKeys[0])
+    : undefined;
   const createMutation = useMutation({
     mutationFn: ({ name, request, targetSessionID }: { name: string; request: NameRequest; targetSessionID: string }) => createProjectEntry(token, targetSessionID, {
       rootID: request.target.rootID,
@@ -378,6 +470,10 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       void invalidateProject(variables.targetSessionID);
       if (entry.type === "file") {
         workspace.openPinnedInSession(variables.targetSessionID, entry);
+        if (currentSessionIDRef.current === variables.targetSessionID) {
+          showCreatedFile(entry);
+          setEditorReveal({ key: projectSelectionKey(entry), line: 1, serial: ++searchRevealSerial.current, focus: true });
+        }
       }
     },
     onError: (error) => toast.error(projectBrowserError(error, t)),
@@ -477,8 +573,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       setPendingCloseKeys(keys);
       return;
     }
-    workspace.closeKeys(keys);
-    activateRemainingPreviewAfterClose(sessionID, keys);
+    discardAndClose(sessionID, keys);
   };
 
   const requestRename = (target: ProjectEntryTarget) => {
@@ -663,7 +758,16 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
             onCopyAbsolutePath={copyAbsolutePath}
             onCopyEntry={copyEntry}
             onCopyPath={copyPath}
-            onCreate={(target, type) => setNameRequest({ mode: type === "dir" ? "newFolder" : "newFile", target })}
+            newFile={nameRequest?.mode === "newFile" ? {
+              target: nameRequest.target,
+              pending: namePending,
+              cancel: () => setNameRequest(undefined),
+              submit: name => createMutation.mutate({ name, request: nameRequest, targetSessionID: sessionID }),
+            } : undefined}
+            onCreate={(target, type) => {
+              if (type === "file") workspace.expandTo({ rootID: target.rootID, path: target.path === "." ? "new" : target.path + "/new" });
+              setNameRequest({ mode: type === "dir" ? "newFolder" : "newFile", target });
+            }}
             onCutEntry={cutEntry}
             onDelete={setDeleteTarget}
             onDuplicate={duplicateEntry}
@@ -757,6 +861,13 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       onMoveTab={workspace.moveTab}
       onReference={referenceSelection}
       onRequestClose={requestClose}
+      onDropFile={selection => {
+        onDeactivatePreview();
+        workspace.openPinned(selection);
+        setNarrowPane("viewer");
+      }}
+      onNewFile={newFile}
+      onSaveAs={requestSaveAs}
       onReveal={revealInTree}
       onShowFiles={narrow && hasSidebar && !imageOnly ? () => setNarrowPane("tree") : undefined}
     />
@@ -764,6 +875,14 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
   return (
     <div
       ref={surfaceRef}
+      tabIndex={-1}
+      onKeyDownCapture={event => {
+        if (active && !event.shiftKey && isPrimaryModifier(event) && event.key.toLowerCase() === "n") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) newFile();
+        }
+      }}
       aria-hidden={!active}
       data-project-workspace
       className={cn("absolute inset-0 z-20 flex min-h-0 flex-col overflow-hidden bg-[var(--workspace-panel-background)] text-card-foreground", !active && "hidden")}
@@ -810,8 +929,8 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
 
       <ProjectNameDialog
         initialName={nameRequest?.mode === "rename" ? nameRequest.target.name : ""}
-        mode={nameRequest?.mode || "newFile"}
-        open={Boolean(nameRequest)}
+        mode={nameRequest?.mode === "rename" ? "rename" : "newFolder"}
+        open={Boolean(nameRequest && nameRequest.mode !== "newFile")}
         pending={namePending}
         onOpenChange={(open) => !open && setNameRequest(undefined)}
         onSubmit={(name) => {
@@ -846,8 +965,22 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
           targetSessionID: sessionID,
         })}
       />
+      {saveAs && <ProjectSaveAsDialog
+        roots={roots}
+        initialName={saveAs.selection.path}
+        pending={saveAsMutation.isPending || rootsQuery.isLoading}
+        onCancel={() => setSaveAs(undefined)}
+        onSave={destination => {
+          const draft = getProjectFileDraft(sessionID, saveAs.selection);
+          if (draft) saveAsMutation.mutate({ draft, destination, closeKeys: saveAs.closeKeys });
+        }}
+      />}
       <ProjectUnsavedCloseDialog
-        count={pendingCloseKeys.filter((key) => dirtyKeys.has(key)).length}
+        onSave={closingDraft ? () => {
+          requestSaveAs(closingDraft, pendingCloseKeys);
+          setPendingCloseKeys([]);
+        } : undefined}
+        count={closingDirtyKeys.length}
         open={pendingCloseKeys.length > 0}
         onCancel={() => setPendingCloseKeys([])}
         onDiscard={() => {

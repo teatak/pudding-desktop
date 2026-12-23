@@ -116,6 +116,7 @@ export default {
   "browser.permissionsResetFailed": "重置权限失败，页面可能已关闭，请刷新后重试。",
 
   "browser.newTab": "新标签页",
+  "browser.tabUnavailable": "当前会话中找不到这个标签页，可能已关闭。",
   "browser.openURL": "打开 URL",
   "browser.back": "后退",
   "browser.forward": "前进",

@@ -15,7 +15,7 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window, ses
   };
   const shown = tab => waitFor(() => js(`(() => {
     const selected = document.querySelector('[data-workspace-tab-key="browser:${tab.id}"][data-selected="true"]');
-    const view = Array.from(document.querySelectorAll('webview')).find(view => view.getWebContentsId() === ${tab.guestID});
+    const view = document.querySelector('[data-browser-view="${tab.guestID}"]');
     return !!selected && view?.closest('.pudding-browser-runtime-host')?.dataset.presentation === 'visible';
   })()`), `browser ${tab.id} painted and visible`);
   const settled = () => waitFor(() => js(`document.querySelector('.pudding-workspace-stage')?.dataset.transition === 'idle'`), 'workspace transition settled');
@@ -39,7 +39,7 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window, ses
     await api(`${route}/${tab.id}/open`,'POST',{url});
     let guest;
     await waitFor(() => {
-      guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview' && contents.getURL() === url);
+      guest = webContents.getAllWebContents().find(contents => contents.getURL() === url);
       return !!guest;
     }, 'sizing guest attached');
     tab.guestID = guest.id;
@@ -64,24 +64,34 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window, ses
 
   await js(`(() => {
     window.browserGeometryFrames=[];
-    window.browserContentFrames=[];
-    window.browserContentPending=[];
     window.browserGeometrySampling=true;
     const sample=()=>{
       if(!window.browserGeometrySampling)return;
       const placeholder=document.querySelector('.pudding-browser-workspace-surface:not(.invisible) .pudding-browser-viewport-placeholder')?.getBoundingClientRect();
       for(const host of window.browserGeometryRecording ? document.querySelectorAll('.pudding-browser-runtime-host[data-presentation="visible"][data-interactive="true"]') : []){
-        const view=host.querySelector('webview'),rect=view.getBoundingClientRect();
-        if(window.browserGeometryTarget && window.browserGeometryTarget!==view.getWebContentsId())continue;
-        window.browserGeometryFrames.push({id:view.getWebContentsId(),width:rect.width,height:rect.height,expectedWidth:placeholder?.width,expectedHeight:placeholder?.height});
-        window.browserContentPending.push(view.executeJavaScript('contentGeometry()').then(content=>window.browserContentFrames.push(content)));
+        const view=host.querySelector('[data-browser-view]'),rect=view.getBoundingClientRect();
+        const id=Number(view.dataset.browserView);
+        if(window.browserGeometryTarget && window.browserGeometryTarget!==id)continue;
+        window.browserGeometryFrames.push({id,width:rect.width,height:rect.height,expectedWidth:placeholder?.width,expectedHeight:placeholder?.height});
+        console.debug("sample-browser-tab:"+id);
       }
       requestAnimationFrame(sample);
     };requestAnimationFrame(sample);
   })()`);
 
+  // Sample the real page for each visible shell frame. Native views can only
+  // be addressed by the main process, not directly from the renderer.
+  const pending = [];
+  function sampleContent({message}) {
+    if (!message.startsWith('sample-browser-tab:')) return;
+    const id = Number(message.slice('sample-browser-tab:'.length));
+    const guest = guests.find(page => page.id === id);
+    pending.push(guest.executeJavaScript('contentGeometry()'));
+  }
+  window.webContents.on('console-message', sampleContent);
   for (const hostZoom of [1,1.25]) {
     window.webContents.setZoomFactor(hostZoom);
+    await waitFor(() => js(`Math.abs(innerWidth * ${hostZoom} - 1800) <= 1`), 'renderer applied native zoom before locating tabs');
     for (const mode of ['standard','focused']) {
       await state(mode);
       await settled();
@@ -152,13 +162,13 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window, ses
   }
 
   await js('window.browserGeometrySampling=false');
-  await js('Promise.all(window.browserContentPending)');
+  window.webContents.off('console-message', sampleContent);
   const samples = await js('window.browserGeometryFrames');
   assert.ok(samples.length>10 && frames.length>10, 'sample real visible frames and native paints');
   for (const sample of samples) {
     assert.ok(Math.abs(sample.width-sample.expectedWidth)<=1 && Math.abs(sample.height-sample.expectedHeight)<=1, `visible frame size jump: ${JSON.stringify(sample)}`);
   }
-  const contentSamples = await js('window.browserContentFrames');
+  const contentSamples = await Promise.all(pending);
   fs.writeFileSync(path.join(reportDir,'resize-frames.json'), JSON.stringify({nativeFrames:frames, viewportFrames:samples, contentFrames:contentSamples},null,2));
   assert.ok(contentSamples.length > 10);
   for (const sample of contentSamples) {

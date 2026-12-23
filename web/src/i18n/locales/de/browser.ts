@@ -116,6 +116,7 @@ export default {
   "browser.permissionsResetFailed": "Berechtigung konnte nicht zurückgesetzt werden. Die Seite wurde eventuell geschlossen. Aktualisieren und erneut versuchen.",
 
   "browser.newTab": "Neuer Tab",
+  "browser.tabUnavailable": "Dieser Tab ist in diesem Chat nicht verfügbar. Er wurde möglicherweise geschlossen.",
   "browser.openURL": "Öffnen Sie die URL",
   "browser.back": "Zurück",
   "browser.forward": "Vorwärts",

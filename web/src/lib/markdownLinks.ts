@@ -1,6 +1,7 @@
 export type MarkdownLink =
   | { kind: "file"; absolutePath: string; anchor?: string }
   | { kind: "session"; sessionID: string }
+  | { kind: "browser-tab"; tabID: string }
   | { kind: "web" | "external"; url: string }
   | { kind: "browser-file"; url: string }
   | { kind: "invalid"; reason: "invalid" | "unsupported" | "missing_source" };
@@ -18,6 +19,10 @@ export function resolveMarkdownLink(raw: string, base?: MarkdownLinkBase): Markd
     if (/^session:/i.test(value)) {
       const match = /^session:\/\/([a-z\d_-]+)$/i.exec(value);
       return match ? { kind: "session", sessionID: match[1] } : { kind: "invalid", reason: "invalid" };
+    }
+    if (/^browser-tab:/i.test(value)) {
+      const match = /^browser-tab:\/\/(tab_[a-z\d_-]+)$/i.exec(value);
+      return match ? { kind: "browser-tab", tabID: match[1] } : { kind: "invalid", reason: "invalid" };
     }
     if (/^(https?:|\/\/)/i.test(value)) {
       const url = new URL(value.startsWith("//") ? `https:${value}` : value);
@@ -116,7 +121,7 @@ export function localFileBrowserURL(absolutePath: string, anchor?: string) {
 export function extractFilePathFromHref(href?: string): string | undefined {
   if (!href) return undefined;
   const trimmed = href.trim();
-  if (/^(https?:|\/\/|mailto:|session:|#)/i.test(trimmed)) return undefined;
+  if (/^(https?:|\/\/|mailto:|session:|browser-tab:|#)/i.test(trimmed)) return undefined;
   let cleanPath = trimmed.split(/[?#]/, 1)[0];
   if (/^file:\/\//i.test(cleanPath)) {
     try {

@@ -21,7 +21,7 @@ type DiffPreview = {
   selectedFileChangeID?: string;
 };
 
-export type FilePreviewInput = { path: string; sessionID: string } & (TextPreview | DiffPreview | { source: "image"; image: File });
+export type FilePreviewInput = { path: string; sessionID: string } & (TextPreview | DiffPreview | { source: "image"; image: File } | { source: "pdf"; file: File });
 export type FilePreview = FilePreviewInput & { id: string; openedAt: number };
 
 type FilePreviewReveal = {

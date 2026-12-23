@@ -2,6 +2,7 @@ require('./content-smoke-compat.cjs').normalizeContentSmokeEnvironment(process.e
 require("../widget-protocol.cjs");
 // Exercise the real desktop shell, renderer and daemon with disposable data.
 const assert = require("node:assert/strict");
+const {viewOwners} = require("../browser-presentation.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -52,7 +53,7 @@ fs.mkdirSync(process.env.PUDDING_ELECTRON_USER_DATA_DIR, { recursive: true });
 app.setPath("userData", process.env.PUDDING_ELECTRON_USER_DATA_DIR);
 process.env.PUDDING_DAEMON_BIN ||= path.join(repo, "bin", process.platform === 'win32' ? 'puddingd.exe' : 'puddingd');
 process.env.PUDDING_DEV_REGISTER_OAUTH = '0';
-if (['project-markdown', 'project-recovery'].includes(process.env.PUDDING_SMOKE_SCENARIO) || (widgetScenario?.mockDaemon || ['session-restart', 'assistant-delete', 'assistant-workspace', 'assistant-setup', 'assistant-halloween', 'conversation-feedback', 'transcript-selection', 'floating-baseline', 'studio-workspace', 'library-search', 'batch-close', 'canvas-migration', 'studio-appearance', 'studio-archive', 'studio', 'catalog-preview', 'extension-compatibility', 'pocket-studio-layout', 'pocket-studio-files', 'conversation-restore', 'conversation-resize', 'conversation-markdown-resize', 'workspace-collapse', 'split-focus', 'native-ime', 'computer-preview', 'project-activity', 'markdown-links', 'chat-image-links', 'browser-local-navigation', 'browser-tab-sizing', 'browser-screenshot', 'browser-link-loading', 'overview'].includes(process.env.PUDDING_SMOKE_SCENARIO))) {
+if (['project-markdown', 'project-recovery', 'project-create-file'].includes(process.env.PUDDING_SMOKE_SCENARIO) || (widgetScenario?.mockDaemon || ['session-restart', 'assistant-delete', 'assistant-workspace', 'assistant-setup', 'assistant-halloween', 'conversation-feedback', 'transcript-selection', 'floating-baseline', 'studio-workspace', 'library-search', 'batch-close', 'canvas-migration', 'studio-appearance', 'studio-archive', 'studio', 'catalog-preview', 'extension-compatibility', 'pocket-studio-layout', 'pocket-studio-files', 'conversation-restore', 'conversation-resize', 'conversation-markdown-resize', 'workspace-collapse', 'split-focus', 'native-ime', 'computer-preview', 'project-activity', 'markdown-links', 'chat-image-links', 'browser-local-navigation', 'browser-tab-sizing', 'browser-screenshot', 'browser-link-loading', 'overview'].includes(process.env.PUDDING_SMOKE_SCENARIO))) {
   const wrapper = path.join(home, "mock-daemon");
   const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
   fs.writeFileSync(wrapper, `#!/bin/sh\nexec ${quote(process.env.PUDDING_DAEMON_BIN)} -mock "$@"\n`, { mode: 0o755 });
@@ -270,7 +271,7 @@ async function verifyNativeIme(primaryID, secondaryID) {
     await pinyin();
     await waitFor(()=>js('window.__nativeComposing'),'browser real composition starts');
     await js(`window.__addressSubmits=0; document.querySelector(${JSON.stringify(address)}).form.addEventListener('submit',()=>window.__addressSubmits++);`);
-    const browserContents = () => webContents.getAllWebContents().filter(contents=>contents.getType()==='webview');
+    const browserContents = () => webContents.getAllWebContents().filter(contents=>viewOwners.has(contents));
     const urls = browserContents().map(contents=>contents.getURL());
     await nativeInput('key',36);
     await waitFor(()=>js('!window.__nativeComposing'),'address candidate Return');
@@ -686,7 +687,7 @@ async function measureMemory(label) {
   // once via app metrics, and record guests separately from process memory.
   await delay(1500);
   const metrics = app.getAppMetrics();
-  const guests = webContents.getAllWebContents().filter(c => c.getType() === "webview");
+  const guests = webContents.getAllWebContents().filter(c => viewOwners.has(c) || c.getType() === "webview");
   const guestPIDs = new Set(guests.map(c => c.getOSProcessId()));
   const sample = {
     label,
@@ -772,7 +773,7 @@ async function verifyEmptyWorkspace(projectID) {
   assert.equal(await js(`document.querySelector('[data-workspace-add]').getAttribute('aria-label')`), '新建标签页');
   assert.equal(await js(`getComputedStyle(document.querySelector('[data-workspace-library]')).backgroundColor === getComputedStyle(document.querySelector('.pudding-workspace-pane')).backgroundColor`), true, "new tab uses workspace background");
   await waitFor(() => js(`document.querySelector('[data-workspace-library]').getAttribute('aria-busy') === 'false'`), "empty start page loaded");
-  const projectTitle = await js("import('/src/i18n/index.ts').then(m => m.translate('workspace.overview.project'))");
+  const projectTitle = await js("import('/src/i18n/index.ts').then(m => m.translate('project.browserFiles'))");
   assert.ok(await js(`(() => {
     const page=document.querySelector('[data-workspace-library]'), project=page.querySelector('[data-workspace-project-open]');
     const rect=project.getBoundingClientRect(), results=page.querySelector('[data-overview-results]').getBoundingClientRect();
@@ -2065,9 +2066,27 @@ async function verifyAutomationPresentation(sessionID, otherSessionID) {
     await settle();
     assert.equal((await state()).presentation, "hidden");
   };
-  const revealBrowser = async (tabID, explicit = false) => {
-    await js(`import('/src/state/browserRevealStore.ts').then(m => m.${explicit ? 'openBrowserReveal' : 'requestBrowserReveal'}(${JSON.stringify(sessionID)}, ${JSON.stringify(tabID)}))`);
-    await waitFor(() => js(`import('/src/state/browserRevealStore.ts').then(m => !m.useBrowserRevealStore.getState().latest)`), "browser reveal consumed");
+  // Deliver a result through the normal session handler after a manual tab change.
+  const completeBrowserTool = async (tab) => {
+    const event = {kind:"turn.tool", sessionID, turnID:"browser-turn", callID:"read-page", name:"builtin_browser_observe",
+      phase:"ok", ok:true, content:JSON.stringify({observation:{tab}})};
+    await js(`(async () => {
+      const {openSessionEventSource} = await import('/src/hooks/useSessionEvents.ts');
+      const {router} = await import('/src/main.tsx');
+      const {initialToken} = await import('/src/state/token.ts');
+      const queryClient = router.options.context.queryClient;
+      const NativeSource = window.EventSource;
+      let source, stream;
+      try {
+        window.EventSource = class extends EventTarget { constructor() { super(); stream = this; } close() {} };
+        source = openSessionEventSource({queryClient, sessionID:${JSON.stringify(sessionID)}, token:initialToken(), syncMessages:true, applyEvent() {}});
+        stream.dispatchEvent(new MessageEvent('turn.tool', {data:${JSON.stringify(JSON.stringify(event))}}));
+      } finally {
+        window.EventSource = NativeSource;
+        source?.close();
+      }
+    })()`);
+    await settle();
   };
   // Same save, query invalidation and reveal sequence used by widget MCP tools.
   const generateWidget = async (id, targetSessionID = sessionID) => {
@@ -2095,11 +2114,11 @@ async function verifyAutomationPresentation(sessionID, otherSessionID) {
     const rect = host?.getBoundingClientRect();
     return Boolean(rect && rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight);
   })()`), "real browser picture in picture visible within window");
-  await revealBrowser(tab.id);
+  await completeBrowserTool(tab);
   assert.equal((await state()).presentation, "hidden", "tool completion must not expand workspace");
   await api(`${route}/type`, "POST", { selector: 'input', text: 'Quiet automation', clear: true });
-  const guest = webContents.getAllWebContents().find(contents => contents.getType() === "webview" && contents.getURL().includes("automation=1"));
-  assert.ok(guest, "real browser webview exists");
+  const guest = webContents.getAllWebContents().find(contents => viewOwners.has(contents) && contents.getURL().includes("automation=1"));
+  assert.ok(guest, "real browser view exists");
   assert.equal(await guest.executeJavaScript('document.querySelector("input").value'), "Quiet automation");
   assert.equal((await state()).presentation, "hidden");
   await waitFor(() => js(`document.querySelector('.pudding-browser-runtime-host[data-pip="true"][data-anchored="true"]')?.dataset.presentation === 'visible'`), "PiP native frame prepared and visible");
@@ -2143,10 +2162,14 @@ async function verifyAutomationPresentation(sessionID, otherSessionID) {
   await generateWidget("automation-focused");
   assert.equal((await state()).presentation, "focused", "widget must preserve focus mode");
   await api(`${route}/open`, "POST", { url: `${process.env.PUDDING_DEV_URL}/__workspace_smoke?automation=2` });
+  await completeBrowserTool((await api(`/sessions/${sessionID}/browser/tabs`)).tabs.find(item => item.id === tab.id));
+  assert.equal((await state()).activeTab, "studio:automation-focused", "neither navigation nor a late result replaces the user's tab");
   assert.equal((await state()).presentation, "focused", "browser must preserve focus mode");
   assert.equal(await js(`document.querySelectorAll('.pudding-browser-pip').length`), 0, "expanded workspace has no duplicate PiP");
   check("explicit widget reveal opens workspace; subsequent widget and browser automation preserve focus mode");
 
+  await click('button[aria-label="退出专注"]');
+  await settle();
   await hide();
   await api(`${route}/open`, "POST", { url: `${process.env.PUDDING_DEV_URL}/__workspace_smoke?automation=3` });
   await generateWidget("automation-after-collapse");
@@ -2155,9 +2178,10 @@ async function verifyAutomationPresentation(sessionID, otherSessionID) {
   await generateWidget("automation-other-session", otherSessionID);
   assert.deepEqual(await state(), before, "background session cannot change current workspace");
   assert.equal((await state(otherSessionID)).presentation, "hidden");
-  await revealBrowser(tab.id, true);
+  await click(preview);
   await settle();
   assert.equal((await state()).presentation, "standard", "explicit browser reveal opens workspace");
+  assert.equal((await state()).activeTab, `browser:${tab.id}`);
   check("user collapse persists through later operations; background widget stays isolated; explicit browser reveal still opens");
 
   await selectSurface("总览");
@@ -2274,7 +2298,7 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   await activate('.',true);
   await waitFor(()=>js(`document.activeElement?.dataset.projectDirectoryPath === ${q(projectRoot)}`),'root link focuses file tree');
   await activate('page.html',true);
-  const guestFor = url => webContents.getAllWebContents().find(contents => contents.getType() === 'webview' && contents.getURL() === url);
+  const guestFor = url => webContents.getAllWebContents().find(contents => viewOwners.has(contents) && contents.getURL() === url);
   await waitFor(()=>guestFor(plainHTMLFile),'ordinary HTML path opens in browser');
   assert.equal(await guestFor(plainHTMLFile).executeJavaScript('document.querySelector("h1").textContent'),'HTML_SOURCE_ONLY');
   assert.equal(browserFileWarnings.length,0);
@@ -3147,10 +3171,10 @@ async function run() {
     assert.deepEqual(rendererErrors, [], 'Git/process recovery renderer errors');
     return;
   }
-  if (process.env.PUDDING_SMOKE_SCENARIO === 'project-recovery') {
+  if (['project-recovery', 'project-create-file'].includes(scenario)) {
     await prepareSmokeWindow();
-    phase = 'project recovery';
-    await require('./project-recovery.cjs')({ api, js, waitFor, click, clickText, input, check, screenshot, window, home, dialog, sessionID: primary.id, secondaryID: secondary.id, projectID: project.id, projectRoot });
+    phase = scenario;
+    await require('./' + scenario + '.cjs')({ api, js, waitFor, click, clickText, input, check, screenshot, window, home, dialog, sessionID: primary.id, secondaryID: secondary.id, projectID: project.id, projectRoot });
     assert.deepEqual(rendererErrors, [], 'project recovery renderer errors');
     return;
   }
@@ -3218,8 +3242,11 @@ with sqlite3.connect(sys.argv[1]) as db:
  for index,role,body in [(0,'user','Markdown link acceptance'),(1,'assistant',text)]:
   db.execute("INSERT INTO messages(id,session_id,turn_id,role,kind,text,parts,turn_index,created_at) VALUES(?,?,?,?,?,?,?,?,?)",('msg_link_'+role,session,turn,role,'text',body,json.dumps([{'type':'text','text':body}]),index,now+index))`,path.join(home,'data/pudding.db'),primary.id,text]);
   }
-  if (process.env.PUDDING_SMOKE_SCENARIO === 'browser-link-loading') {
-    const text = `[Chat web](${process.env.PUDDING_DEV_URL}/__workspace_smoke?from=markdown#intro)\n\n[Chat failed web](http://127.0.0.1:1/)`;
+  const backgroundTabID = 'tab_2222333344445555';
+  if (scenario === 'browser-link-loading' || scenario === 'browser-screenshot') {
+    const text = scenario === 'browser-screenshot'
+      ? `[Review draft](browser-tab://${backgroundTabID}) · [返回草稿](browser-tab://${backgroundTabID}) · [Task page](${process.env.PUDDING_DEV_URL}/__browser_sizing?screenshot=1&background=1)`
+      : `[Chat web](${process.env.PUDDING_DEV_URL}/__workspace_smoke?from=markdown#intro)\n\n[Chat failed web](http://127.0.0.1:1/)`;
     // Seed only this disposable fixture; browser UI checks need no model turn.
     await runFile('python3', ['-c', `import sqlite3,json,sys,time
 db=sqlite3.connect(sys.argv[1]); stamp=int(time.time()*1000)
@@ -3546,7 +3573,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   }
   if (process.env.PUDDING_SMOKE_SCENARIO === "browser-screenshot") {
     phase = "browser screenshot lifecycle";
-    await require('./browser-screenshot.cjs')({api, js, waitFor, click, check, window, sessionID:primary.id, reportDir});
+    await require('./browser-screenshot.cjs')({api, js, waitFor, click, clickText, check, window, sessionID:primary.id, backgroundTabID, reportDir});
     assert.deepEqual(rendererErrors, [], "browser screenshot renderer errors");
     return;
   }
@@ -3987,20 +4014,20 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   await waitFor(async () => (await tabs()).length === 20, "20 browser tabs in renderer");
   const denied = await fetch(`${apiBase}/sessions/${primary.id}/browser/tabs`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
   assert.equal(denied.status, 429);
-  const idsBefore = webContents.getAllWebContents().filter(c => c.getType() === "webview").map(c => c.id).sort();
+  const idsBefore = webContents.getAllWebContents().filter(c => viewOwners.has(c)).map(c => c.id).sort();
   assert.equal(idsBefore.length, 20);
   await selectTopTab(`browser:${browserTabs[19].id}`);
   await screenshot("browser-20");
   await verifyTabDrag("browser overflow");
   for (const label of ["项目", "Studio", "浏览器"]) await selectSurface(label);
-  assert.deepEqual(webContents.getAllWebContents().filter(c => c.getType() === "webview").map(c => c.id).sort(), idsBefore);
+  assert.deepEqual(webContents.getAllWebContents().filter(c => viewOwners.has(c)).map(c => c.id).sort(), idsBefore);
   check("20 loaded native browser tabs; 21st rejected; horizontal overflow and content switches preserve WebContents");
 
   phase = "hidden browser geometry during resize";
   window.setContentSize(1440, 920);
   await selectSurface("Studio");
   await delay(300);
-  const guests = webContents.getAllWebContents().filter(c => c.getType() === "webview");
+  const guests = webContents.getAllWebContents().filter(c => viewOwners.has(c));
   for (const guest of guests) {
     const geometry = await guest.executeJavaScript(`({width:innerWidth,height:innerHeight})`);
     assert.ok(geometry.width > 0 && geometry.height > 0);
@@ -4064,7 +4091,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
 
   phase = "browser release and memory";
   for (const tab of browserTabs) await api(`/sessions/${primary.id}/browser/tabs/${tab.id}/release`, "POST");
-  await waitFor(() => webContents.getAllWebContents().every(c => c.getType() !== "webview"), "destroy closed webviews");
+  await waitFor(() => webContents.getAllWebContents().every(c => !viewOwners.has(c)), "destroy closed webviews");
   await measureMemory("after-close-all");
   const replacement = await api(`/sessions/${primary.id}/browser/tabs`, "POST");
   await api(`/sessions/${primary.id}/browser/tabs/${replacement.id}/release`, "POST");

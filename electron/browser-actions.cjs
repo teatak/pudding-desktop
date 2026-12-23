@@ -1,6 +1,6 @@
 const { pageTargets, pagePopupFocus } = require('./page-targets.cjs');
 const { evaluateJSON, inputModifiers } = require('./page-operations.cjs');
-const { checkCancellation, operationDelay, releaseInput, interruptible } = require('./browser-operation.cjs');
+const { checkCancellation, markInputDispatched, operationDelay, releaseInput, interruptible } = require('./browser-operation.cjs');
 
 const keys = {
   Enter: 13, Tab: 9, Escape: 27, Backspace: 8, Delete: 46, Space: 32,
@@ -23,7 +23,36 @@ function keyDefinition(input, platform = process.platform) {
   return {key: printable, code, windowsVirtualKeyCode: keys[key] ?? key.toUpperCase().charCodeAt(0), modifiers: mask, text, commands};
 }
 
-function keyFocusScript(selector, trackPopup) {
+// Runs in the guest. sendInputEvent returns before Chromium has run the
+// page's handlers, including link activation on Enter and buttons on Space.
+function watchGuestKey(page, code, selectAll) {
+  const target = page.active();
+  const view = target ? page.viewOf(target) : window;
+  const guard = new AbortController();
+  const options = {capture:true, signal:guard.signal};
+  let down;
+  if (selectAll) view.addEventListener('keydown', event => { down = event; }, options);
+  page.state.keyDelivery = new Promise(resolve => {
+    const timer = setTimeout(() => {
+      guard.abort();
+      resolve({timedOut:true});
+    }, 1000);
+    // Tab can send keyup to a different frame after moving focus.
+    view.addEventListener(code === 'Tab' ? 'keydown' : 'keyup', event => {
+      if (event.code !== code) return;
+      guard.abort();
+      clearTimeout(timer);
+      // macOS direct events lack the native Select All editing command.
+      // Capture sees even stopped events. Only preventDefault cancels the edit.
+      if (down?.isTrusted && down.code === code && down.metaKey && !down.defaultPrevented
+          && page.active() === target) view.document.execCommand('selectAll');
+      // Finish after this event's handlers and default action have run.
+      setTimeout(() => resolve({received:true}), 0);
+    }, options);
+  });
+}
+
+function keyFocusScript(selector, trackPopup, directKey) {
   return `(async () => {
     const page = (${pageTargets.toString()})();
     const selector = ${JSON.stringify(selector || '')};
@@ -44,13 +73,47 @@ function keyFocusScript(selector, trackPopup) {
     } else {
       popupCandidate = popup?.prepare(page.active());
     }
+    ${directKey ? `(${watchGuestKey.toString()})(page, ${JSON.stringify(directKey.code)}, ${directKey.commands.includes('selectAll')});` : ''}
     return JSON.stringify({ok: true, popupCandidate});
   })()`;
 }
 
-async function pressKey(slot, input, definition = keyDefinition(input), trackPopup = false) {
-  const focused = await evaluateJSON(slot, keyFocusScript(input.selector, trackPopup && input.key !== 'Escape'));
+function sendGuestKey(contents, definition) {
+  // Electron addresses this event to the guest's main widget even when a
+  // different webview or the composer owns the host keyboard focus.
+  const {code, text, modifiers: mask} = definition;
+  const keyCode = code.replace(/^(Key|Digit|Arrow)/, '');
+  const modifiers = ['alt', 'control', 'meta', 'shift'].filter((_, i) => mask & (1 << i));
+  markInputDispatched();
+  contents.sendInputEvent({type: 'keyDown', keyCode, modifiers});
+  try {
+    if (text) contents.sendInputEvent({type: 'char', keyCode: text, modifiers});
+  } finally {
+    contents.sendInputEvent({type: 'keyUp', keyCode, modifiers});
+  }
+}
+
+async function pressKey(slot, input, definition = keyDefinition(input), {trackPopup = false, direct = false} = {}) {
+  const focused = await evaluateJSON(slot, keyFocusScript(input.selector, trackPopup && input.key !== 'Escape', direct && definition));
   checkCancellation();
+  if (direct) {
+    sendGuestKey(slot.webContents, definition);
+    try {
+      const delivery = await evaluateJSON(slot, "globalThis[Symbol.for('pudding.page.targets')]?.keyDelivery");
+      if (delivery.timedOut) {
+        throw Object.assign(new Error('Key delivery not confirmed; observe the page before retrying'), {code:'browser_action_outcome_unknown'});
+      }
+    } catch (error) {
+      // A key can navigate the document before its acknowledgement returns.
+      if (!pageContextChanged(error)) throw error;
+    }
+  } else await sendCDPKey(slot, definition);
+  checkCancellation();
+  return {key: input.key, modifiers: input.modifiers || [], delivered: true, effect: 'unverified',
+    ...(focused.popupCandidate ? {popupCandidate: focused.popupCandidate} : {})};
+}
+
+async function sendCDPKey(slot, definition) {
   const {text, commands, ...event} = definition;
   let pressed = false;
   try {
@@ -61,9 +124,10 @@ async function pressKey(slot, input, definition = keyDefinition(input), trackPop
   } finally {
     if (pressed) await releaseInput(() => slot.sendCDP('Input.dispatchKeyEvent', {...event, type: 'keyUp'}));
   }
-  checkCancellation();
-  return {key: input.key, modifiers: input.modifiers || [], delivered: true, effect: 'unverified',
-    ...(focused.popupCandidate ? {popupCandidate: focused.popupCandidate} : {})};
+}
+
+function pageContextChanged(error) {
+  return error.code === 'browser_frame_expired' || /browser frame document changed|Execution context was destroyed|Cannot find context with specified id|Cannot find default execution context/.test(error.message);
 }
 
 async function checkPopupFocus({page, id}, {candidate = false, previousID, settle = true} = {}) {
@@ -86,7 +150,7 @@ async function checkPopupFocus({page, id}, {candidate = false, previousID, settl
     return await evaluateJSON(page, script) === true;
   } catch (error) {
     // A delivered input can replace its document. Its popup cannot continue.
-    if (error.code === 'browser_frame_expired' || /browser frame document changed|Execution context was destroyed|Cannot find context with specified id|Cannot find default execution context/.test(error.message)) return false;
+    if (pageContextChanged(error)) return false;
     throw error;
   }
 }

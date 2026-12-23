@@ -65,7 +65,6 @@ export function WorkspaceLibrary({
   assistantTasks = [],
   assistantTasksQuery,
   hasProject,
-  projectName,
   browserTab,
   navigating,
   openedItemIDs,
@@ -88,7 +87,6 @@ export function WorkspaceLibrary({
   assistantTasks?: AssistantTask[];
   assistantTasksQuery?: LibraryQuery;
   hasProject?: boolean;
-  projectName?: string;
   browserTab?: ElectronBrowserSurfaceTab;
   navigating?: boolean;
   openedItemIDs?: ReadonlySet<string>;
@@ -175,14 +173,13 @@ export function WorkspaceLibrary({
       <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[58.5rem] px-3.5 pt-5 pb-10 @min-[32rem]:px-6">
         {files?.query.isError && <OverviewQueryStatus query={files.query} error={t("project.browserLoadFailed")} />}
-        {(hasProject || files?.available) && <button type="button" data-workspace-project-open onClick={() => onOpenTab("project")} disabled={navigating}
+        {(hasProject || files?.query.isSuccess) && <button type="button" data-workspace-project-open onClick={() => onOpenTab("project")} disabled={navigating}
           className="group mb-5 flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-border/80 px-3 py-2 text-left transition-colors hover:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring">
           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-info/10 text-info">
             <FolderClosed className="size-4" />
           </span>
           <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="max-w-full shrink-0 truncate text-sm font-medium">{t(hasProject ? "workspace.overview.project" : "workspace.sessionFiles")}</span>
-            {projectName && <span className="min-w-0 truncate text-[13px] text-muted-foreground" title={projectName}>{projectName}</span>}
+            <span className="max-w-full shrink-0 truncate text-sm font-medium">{t(hasProject ? "project.browserFiles" : "workspace.sessionFiles")}</span>
           </span>
           <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors group-hover:text-link group-focus-visible:text-link">
             {t("studio.hub.open")}<ChevronRight className="size-3.5" />

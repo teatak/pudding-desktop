@@ -101,6 +101,7 @@ export const SessionRail = memo(function SessionRail({
     () => capabilities.nativeActions ?
       onDesktopMenuCommand((command) => {
         if (command === "new-session") {
+          if (document.activeElement?.dispatchEvent(new Event("pudding:new-file", { bubbles: true, cancelable: true })) === false) return;
           openNewSession();
           return;
         }

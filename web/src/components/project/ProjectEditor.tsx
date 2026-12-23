@@ -92,6 +92,7 @@ type SelectionAction = {
 
 export function ProjectEditor({
   path,
+  autoFocus = false,
   readOnly = false,
   reveal,
   value,
@@ -102,6 +103,7 @@ export function ProjectEditor({
   onReferenceSelection,
 }: {
   path: string;
+  autoFocus?: boolean;
   readOnly?: boolean;
   reveal?: ProjectEditorReveal;
   value: string;
@@ -122,6 +124,7 @@ export function ProjectEditor({
   const readOnlyRef = useRef(readOnly);
   const wordWrapRef = useRef(wordWrap);
   const onChangeRef = useRef(onChange);
+  const focusOnMount = useRef(autoFocus);
   const onSaveRef = useRef(onSave);
   const onReferenceSelectionRef = useRef(onReferenceSelection);
   const revealRef = useRef(reveal);
@@ -218,6 +221,7 @@ export function ProjectEditor({
         wordWrap: wordWrapRef.current,
       });
       editorRef.current = editor;
+      if (focusOnMount.current) editor.focus();
       stopLayout = observeEditorLayout(hostRef.current, (size) => editor?.layout(size, true));
       const hideSelectionAction = () => {
         if (!selectionActionRef.current) return;

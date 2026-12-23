@@ -760,7 +760,7 @@ async function waitForScrollResult(slot, input, target, readOptions) {
   return latest;
 }
 
-async function performContentEditableInput(slot, input, expectation) {
+async function performContentEditableInput(slot, input, expectation, insertText = text => slot.sendCDP('Input.insertText', {text})) {
   const text = String(input.text || '').replace(/\r\n?/g, '\n');
   if (text || (input.clear && expectation.hasExistingText)) {
     checkCancellation();
@@ -795,7 +795,7 @@ async function performContentEditableInput(slot, input, expectation) {
       // Enter can send a message. Insert the entire edit (including newlines)
       // at once so an input handler cannot redirect the remaining lines.
       checkCancellation();
-      await slot.sendCDP('Input.insertText', { text });
+      await insertText(text);
     } finally {
       edit = await releaseInput(() => evaluateJSON(slot, `(() => {
         const state = globalThis[Symbol.for('pudding.page.targets')];

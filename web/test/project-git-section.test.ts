@@ -18,7 +18,12 @@ const server = await createTestViteServer({ plugins: [{
   // These tests exercise the real project surface, sidebar and Git controls.
   // File content rendering (Monaco and previews) is outside their interaction.
   load(id: string) {
-    if (id.endsWith('/components/project/ProjectFileViewer.tsx')) return 'export function ProjectFileViewer() { return null; }';
+    if (id.endsWith('/components/project/ProjectFileViewer.tsx')) return `
+      import { createElement } from 'react';
+      export function ProjectFileViewer({ selection, onSaveAs }) {
+        if (!selection) return null;
+        return createElement('button', { 'data-test-document': selection.path, onClick: () => onSaveAs(selection) }, selection.path);
+      }`;
   },
 }] });
 const { AppTooltipProvider } = await server.ssrLoadModule('/src/components/AppTooltip.tsx');
@@ -459,6 +464,11 @@ async function setupSurface(t: any, options: { upstream?: string; remote?: boole
   t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
     const address = new URL(String(url), 'http://localhost');
     const sessionID = decodeURIComponent(address.pathname.match(/\/sessions\/([^/]+)/)?.[1] || 'surface');
+    if (address.pathname.endsWith('/project/file') && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body));
+      calls.push({ ...body, operation: 'create', sessionID });
+      return Response.json({ rootID: body.rootID, path: body.parentPath + '/' + body.name, name: body.name, type: 'file' });
+    }
     if (address.pathname.endsWith('/project/tree')) {
       const rootID = address.searchParams.get('rootID');
       return Response.json(rootID ? { rootID, path: address.searchParams.get('path') || '.', entries: [], truncated: false } : { projectID: 'project', roots });
@@ -988,4 +998,35 @@ test('multi-repo list collapses with change badges and truncated file rows revea
     await new Promise(done => setTimeout(done, 20));
   });
   assert.equal(document.querySelector('[role="tooltip"]'), null);
+});
+
+test('workspace creates independent untitled files and saves one to the chosen project directory', async t => {
+  const ui = await setupSurface(t);
+  const surface = ui.container.querySelector('[data-project-workspace]')!;
+  await act(async () => { surface.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'n', ctrlKey: true, bubbles: true })); });
+  const first = translate('project.untitled') + '-1';
+  const second = translate('project.untitled') + '-2';
+  assert.ok(ui.button(first));
+  await act(async () => { assert.equal(surface.dispatchEvent(new Event('pudding:new-file', { bubbles: true, cancelable: true })), false); });
+  assert.ok(ui.button(second));
+  const file = { rootID: fileDrafts.UNTITLED_ROOT, path: second };
+  await act(async () => fileDrafts.putProjectFileDraft('surface', file, { baseContent: '', baseRevision: '', content: 'notes' }));
+  await ui.render({ sessionID: 'other' });
+  assert.equal(ui.button(second), undefined);
+  await ui.render({ sessionID: 'surface' });
+  await ui.click(second);
+  const form = document.querySelector<HTMLFormElement>('[role="dialog"] form')!;
+  const input = form.querySelector('input')!;
+  const select = form.querySelector('select')!;
+  await act(async () => {
+    select.value = 'root2';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(input, 'docs/note.md');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => form.requestSubmit());
+  await waitFor(() => !!ui.button('docs/note.md'), 'saved file replaces its draft');
+  assert.deepEqual(ui.calls, [{ operation: 'create', sessionID: 'surface', name: 'note.md', parentPath: 'docs', rootID: 'root2', content: 'notes' }]);
+  assert.equal(fileDrafts.getProjectFileDraft('surface', file), undefined);
+  assert.ok(fileDrafts.getProjectFileDraft('surface', { ...file, path: first }));
 });

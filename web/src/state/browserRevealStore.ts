@@ -44,10 +44,6 @@ export const useBrowserRevealStore = create<BrowserRevealState>((set) => ({
     }),
 }));
 
-export function requestBrowserReveal(sessionID: string, tabID?: string) {
-  useBrowserRevealStore.getState().requestReveal(sessionID, tabID);
-}
-
 export function openBrowserReveal(sessionID: string, tabID?: string) {
   useBrowserRevealStore.getState().requestReveal(sessionID, tabID);
   if (tabID) {

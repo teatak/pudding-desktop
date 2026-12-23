@@ -1,10 +1,11 @@
 const path=require('node:path');
+const { browserOwner } = require('./browser-presentation.cjs');
 const {nativeText}=require('./native-i18n.cjs');
 
 function showBrowserNetworkAuth(contents,data,signal,locale='en') {
   const {BrowserWindow,ipcMain}=require('electron');
   if(signal.aborted) return Promise.resolve({accept:false});
-  const parent=BrowserWindow.fromWebContents(contents.hostWebContents || contents);
+  const parent=BrowserWindow.fromWebContents(browserOwner(contents) || contents);
   const window=new BrowserWindow({width:540,height:620,show:false,parent:parent || undefined,
     modal:Boolean(parent),minimizable:false,maximizable:false,resizable:false,
     webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'browser-network-auth-preload.cjs')},

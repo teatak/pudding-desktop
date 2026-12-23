@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import type { ProjectBrowserRoot } from "@/api/client";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -29,7 +30,7 @@ import { useI18n } from "@/i18n";
 
 import type { ProjectEntryTarget } from "./types";
 
-const nameSchema = z.object({
+export const nameSchema = z.object({
   name: z.string().trim().min(1).refine((name) => name !== "." && name !== ".." && !/[\\/\0]/.test(name)),
 });
 
@@ -42,7 +43,7 @@ export function ProjectNameDialog({
   onSubmit,
 }: {
   initialName?: string;
-  mode: "newFile" | "newFolder" | "rename";
+  mode: "newFolder" | "rename";
   open: boolean;
   pending: boolean;
   onOpenChange: (open: boolean) => void;
@@ -58,9 +59,7 @@ export function ProjectNameDialog({
       form.reset({ name: initialName });
     }
   }, [form, initialName, open]);
-  const title = mode === "newFile"
-    ? t("project.browserNewFile")
-    : mode === "newFolder" ? t("project.browserNewFolder") : t("project.browserRename");
+  const title = mode === "newFolder" ? t("project.browserNewFolder") : t("project.browserRename");
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
       <DialogContent>
@@ -157,11 +156,13 @@ export function ProjectUnsavedCloseDialog({
   open,
   onCancel,
   onDiscard,
+  onSave,
 }: {
   count: number;
   open: boolean;
   onCancel: () => void;
   onDiscard: () => void;
+  onSave?: () => void;
 }) {
   const { t } = useI18n();
   return (
@@ -174,8 +175,57 @@ export function ProjectUnsavedCloseDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={onDiscard}>{t("project.browserDiscardAndClose")}</AlertDialogAction>
+          {onSave && <AlertDialogAction onClick={onSave}>{t("project.browserSave")}</AlertDialogAction>}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+export type SaveDestination = { rootID: string; parentPath: string; name: string };
+
+export function ProjectSaveAsDialog({ roots, initialName, pending, onCancel, onSave }: {
+  roots: ProjectBrowserRoot[];
+  initialName: string;
+  pending: boolean;
+  onCancel: () => void;
+  onSave: (destination: SaveDestination) => void;
+}) {
+  const { t } = useI18n();
+  const [chosenRoot, setRootID] = useState<string>();
+  const rootID = chosenRoot ?? (roots.find(root => !root.temporary) ?? roots[0])?.id ?? "";
+  const [path, setPath] = useState(initialName + ".md");
+  const parts = path.split("/").map(part => part.trim());
+  const name = parts.pop()!;
+  const valid = [...parts, name].every(part => nameSchema.safeParse({ name: part }).success);
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !pending) onCancel(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("project.saveAs")}</DialogTitle>
+          <DialogDescription>{t("project.relativeFilePath")} · <code>docs/note.md</code></DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={event => {
+          event.preventDefault();
+          if (valid && !pending) onSave({ rootID, name, parentPath: parts.join("/") || "." });
+        }}>
+          <label className="block text-sm">{t("project.location")}
+            <select className="mt-2 block h-9 w-full rounded-xl border bg-background px-3" value={rootID}
+              disabled={pending || roots.length < 2} onChange={event => setRootID(event.target.value)}>
+              {!roots.length && <option value="">{t("workspace.sessionFiles")}</option>}
+              {roots.map(root => <option key={root.id} value={root.id}>{root.temporary ? root.name : root.path}</option>)}
+            </select>
+          </label>
+          <Input autoFocus aria-label={t("project.browserEntryName")} value={path} disabled={pending}
+            onFocus={event => event.target.setSelectionRange(0, initialName.length)}
+            onChange={event => setPath(event.target.value)} />
+          {!valid && <p className="text-xs text-destructive">{t("project.browserInvalidName")}</p>}
+          <DialogFooter>
+            <DialogCancelButton type="button" disabled={pending} onClick={onCancel}>{t("common.cancel")}</DialogCancelButton>
+            <Button type="submit" disabled={!valid || pending}>{pending && <Spinner />}{t("project.browserSave")}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

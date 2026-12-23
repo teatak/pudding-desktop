@@ -37,7 +37,8 @@ module.exports = async ({ host, window, tab, waitUntil }) => {
       const action = host.hover({ ...target, selector: "#target-button" });
       try {
         await Promise.race([paused, action.then(() => assert.fail("input ended without reaching focus release"))]);
-        assert.equal(await js("document.activeElement?.tagName.toLowerCase()"), "webview");
+        assert.deepEqual(await js("(() => { const el = document.activeElement; return [el.id, el.selectionStart, el.selectionEnd] })()"),
+          ["host-composer", 2, 7], "hover must leave typing and its selection uninterrupted");
         const point = await js(`(() => {
           const rect = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();
           return {x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2)};

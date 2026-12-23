@@ -116,6 +116,7 @@ export default {
   "browser.permissionsResetFailed": "No se pudo restablecer el permiso. Es posible que la página se haya cerrado; actualiza e inténtalo de nuevo.",
 
   "browser.newTab": "Nueva pestaña",
+  "browser.tabUnavailable": "Esta pestaña no está disponible en esta conversación. Es posible que se haya cerrado.",
   "browser.openURL": "URL abierta",
   "browser.back": "Atrás",
   "browser.forward": "Adelante",

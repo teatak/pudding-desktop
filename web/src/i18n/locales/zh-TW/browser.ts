@@ -116,6 +116,7 @@ export default {
   "browser.permissionsResetFailed": "重設權限失敗，頁面可能已關閉，請重新整理後重試。",
 
   "browser.newTab": "新分頁",
+  "browser.tabUnavailable": "目前的對話中找不到這個分頁，可能已關閉。",
   "browser.openURL": "開啟 URL",
   "browser.back": "上一頁",
   "browser.forward": "下一頁",

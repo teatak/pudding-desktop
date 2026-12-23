@@ -86,7 +86,7 @@ export function BrowserFindBar({
   };
 
   return (
-    <div className="absolute top-2 right-3 z-40 flex h-10 w-[22rem] max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-lg border bg-popover px-2 text-popover-foreground shadow-lg">
+    <div className="pointer-events-auto flex h-10 shrink-0 items-center gap-1 border-b border-[var(--workspace-border)] bg-[var(--workspace-content-toolbar-background)] px-3 text-popover-foreground">
       <Search className="size-4 shrink-0 text-muted-foreground" />
       <Input
         ref={inputRef}

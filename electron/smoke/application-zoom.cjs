@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {Menu, webContents} = require('electron');
+const {app, Menu, webContents} = require('electron');
 
 module.exports = async ({api, js, waitFor, click, check, screenshot, window}) => {
   await api('/providers', 'POST', {id:'zoom-fixture',displayName:'Zoom fixture',protocol:'openai-compatible',baseURL:'http://127.0.0.1:9/v1',apiKey:'fixture',models:[{id:'fixture'}]});
@@ -13,13 +13,19 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window}) =>
   await api(`/sessions/${sessionID}/browser/tabs/${tab.id}/open`, 'POST', {url});
   let guest;
   await waitFor(() => {
-    guest = webContents.getAllWebContents().find(contents => contents.getType()==='webview' && contents.getURL()===url);
+    guest = webContents.getAllWebContents().find(contents => contents.getURL()===url);
     return !!guest;
   }, 'browser guest attached');
   const selectGuest = async () => {
     await click(`[data-workspace-tab-key="browser:${tab.id}"] .pudding-workspace-tab-select`);
-    await waitFor(() => js(`(() => {const view=[...document.querySelectorAll('webview')].find(view=>view.getWebContentsId()===${guest.id});return view?.closest('.pudding-browser-runtime-host')?.dataset.presentation==='visible';})()`), 'browser visible');
-    await js(`[...document.querySelectorAll('webview')].find(view=>view.getWebContentsId()===${guest.id}).focus()`);
+    await waitFor(() => js(`(() => {const view=document.querySelector('[data-browser-view="${guest.id}"]');return view?.closest('.pudding-browser-runtime-host')?.dataset.presentation==='visible';})()`), 'browser visible');
+    await waitFor(() => window.contentView.children.some(view => view.webContents === guest), 'native view attached');
+    if (!window.isFocused()) {
+      if (process.platform === 'darwin') app.focus({steal:true});
+      window.focus();
+      await waitFor(() => window.isFocused(), 'zoom test window active before focusing the page');
+    }
+    guest.focus();
     await waitFor(() => webContents.getFocusedWebContents()?.id===guest.id, 'browser guest focused');
   };
   const run = action => {
@@ -45,7 +51,33 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window}) =>
   check('browser page zoom can be adjusted without changing the application shell');
   run('reset');
   assert.equal(window.webContents.getZoomFactor(),1);
-  await js(`document.querySelector('textarea').focus()`);
+  guest.sendInputEvent({type:'mouseDown',x:12,y:22,button:'left',clickCount:1});
+  guest.sendInputEvent({type:'mouseUp',x:12,y:22,button:'left',clickCount:1});
+  const find = Menu.getApplicationMenu().items.flatMap(item => item.submenu?.items || [])
+    .find(item => item.accelerator === 'CmdOrCtrl+F');
+  find.click({}, window, webContents.getFocusedWebContents());
+  const findLabel = await js("import('/src/i18n/index.ts').then(({translate}) => translate('browser.findPlaceholder'))");
+  await waitFor(() => js(`document.hasFocus() && document.activeElement.getAttribute('aria-label') === ${JSON.stringify(findLabel)}`), 'page find owns real keyboard focus');
+  assert.equal(webContents.getFocusedWebContents()?.id, window.webContents.id);
+  window.webContents.sendInputEvent({type:'char',keyCode:'a'});
+  await waitFor(() => js("document.activeElement.value === 'a'"), 'typing reaches page find');
+  window.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+  window.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+  await waitFor(() => js(`!Array.from(document.querySelectorAll('input')).some(i => i.getAttribute('aria-label') === ${JSON.stringify(findLabel)})`), 'page find closes');
+  check('Find transfers keyboard input from the focused native page to the shell find bar');
+  await js(`(() => {
+    const composer = document.querySelector('textarea');
+    composer.focus();
+    window.composerBlurs = 0;
+    composer.addEventListener('blur', () => composerBlurs++);
+  })()`);
+  assert.equal(webContents.getFocusedWebContents()?.id, window.webContents.id);
+  await guest.executeJavaScript("document.querySelector('input').onclick = event => window.trustedClick = event.isTrusted; void 0");
+  await api(`/sessions/${sessionID}/browser/tabs/${tab.id}/click`, 'POST', {selector:'input'});
+  assert.equal(await guest.executeJavaScript('window.trustedClick'), true);
+  assert.equal(webContents.getFocusedWebContents()?.id, window.webContents.id);
+  assert.equal(await js('window.composerBlurs'), 0);
+  check('a native click in the zoomed page preserves real keyboard focus in the active application window');
   run('out');
   assert.ok(window.webContents.getZoomFactor()<1);
   run('reset');

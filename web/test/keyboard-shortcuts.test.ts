@@ -188,7 +188,7 @@ async function pressAddressKey(input: HTMLInputElement, key: string, modifiers: 
   return event;
 }
 
-test("the start page offers the bound project or accessible session files, never an empty scratch folder", async t => {
+test("the start page offers project files or session files even before the first file exists", async t => {
   setLocale("en");
   const query = { isLoading: false, isError: false, refetch: noop };
   const requests: string[] = [];
@@ -217,24 +217,20 @@ test("the start page offers the bound project or accessible session files, never
       await waitFor(() => !!ui.container.querySelector('[data-workspace-overview][aria-busy="false"]'), id);
       assert.equal(ui.container.querySelector('[role="alert"]'), null);
       const card = ui.container.querySelector<HTMLButtonElement>("[data-workspace-project-open]");
-      if (id === "empty" || id === "scratch") {
-        assert.equal(card, null, id);
-      } else {
-        assert.ok(card?.textContent?.includes(translate(id === "project" ? "workspace.overview.project" : "workspace.sessionFiles")), id);
-        await act(async () => card!.click());
-        assert.deepEqual(opened, ["project"]);
-        if (id === "files") {
-          const input = ui.container.querySelector<HTMLInputElement>('[role="combobox"]')!;
-          await editAddress(input, "note.md");
-          await waitFor(() => !!document.querySelector('[data-suggestion-id="file:/folder/note.md"]'), "cached session files are suggested");
-          assert.equal(document.querySelector('[data-suggestion-id="google"]'), null);
-          await pressAddressKey(input, "Enter", { ctrlKey: true });
-          assert.deepEqual(opened, ["project"], "the remote field cannot submit a web address");
-          await pressAddressKey(input, "Tab");
-          assert.equal(document.activeElement, input);
-          await pressAddressKey(input, "Enter");
-          assert.deepEqual(opened, ["project", "project"], "the selected file opens in the project");
-        }
+      assert.ok(card?.textContent?.includes(translate(id === "project" ? "project.browserFiles" : "workspace.sessionFiles")), id);
+      await act(async () => card!.click());
+      assert.deepEqual(opened, ["project"]);
+      if (id === "files") {
+        const input = ui.container.querySelector<HTMLInputElement>('[role="combobox"]')!;
+        await editAddress(input, "note.md");
+        await waitFor(() => !!document.querySelector('[data-suggestion-id="file:/folder/note.md"]'), "cached session files are suggested");
+        assert.equal(document.querySelector('[data-suggestion-id="google"]'), null);
+        await pressAddressKey(input, "Enter", { ctrlKey: true });
+        assert.deepEqual(opened, ["project"], "the remote field cannot submit a web address");
+        await pressAddressKey(input, "Tab");
+        assert.equal(document.activeElement, input);
+        await pressAddressKey(input, "Enter");
+        assert.deepEqual(opened, ["project", "project"], "the selected file opens in the project");
       }
     } finally { await ui.cleanup(); }
   }

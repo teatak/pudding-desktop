@@ -2304,3 +2304,22 @@ test("an assistant explicitly showing an inspection image in Markdown keeps it v
   assert.equal(fragment.querySelectorAll("img").length, 1);
   assert.equal(fragment.querySelector("img")?.closest("details"), null);
 });
+
+test("file start page creates by button or double click, Git start page stays separate", async context => {
+  const { host, root } = createImagePreviewRoot(context);
+  let created = 0;
+  const render = (sidebarView: string) => act(async () => root.render(createElement(ProjectFileViewer, {
+    active: true, sidebarView, sessionID: "empty", roots: [], tabs: [], openFiles: [], previewTabs: [], dirtyKeys: new Set(),
+    onNewFile: () => { created++; },
+  })));
+  await render("files");
+  const button = Array.from(host.querySelectorAll("button")).find(element => element.textContent?.includes(translate("project.browserNewFile")));
+  assert.ok(button);
+  await act(async () => button.click());
+  const doubleClick = () => act(async () => { host.querySelector("section")!.dispatchEvent(new dom.window.MouseEvent("dblclick", { bubbles: true })); });
+  await doubleClick();
+  assert.equal(created, 2);
+  await render("git");
+  await doubleClick();
+  assert.equal(created, 2);
+});

@@ -2,6 +2,7 @@ const { pageTargets } = require('./page-targets.cjs');
 const { checkCancellation } = require('./browser-operation.cjs');
 
 const frameID = frame => `frame:${frame.frameTreeNodeId}:${frame.processId}:${frame.routingId}`;
+const targetsSubframe = (contents, requestedID) => Boolean(requestedID && requestedID !== frameID(contents.mainFrame));
 const expired = () => Object.assign(new Error('browser frame expired or detached; observe again'), {code: 'browser_frame_expired'});
 
 function frames(contents) {
@@ -143,4 +144,4 @@ async function frameContext(page, requestedID) {
   };
 }
 
-module.exports = { frameContext, listFrames, evaluateFrameWait };
+module.exports = { frameContext, listFrames, evaluateFrameWait, targetsSubframe };

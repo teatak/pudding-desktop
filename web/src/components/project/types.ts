@@ -3,7 +3,7 @@ export type ProjectSelection = {
   path: string;
 };
 
-export type ProjectTreeReveal = ProjectSelection & { sessionID: string };
+export type ProjectTreeReveal = ProjectSelection & { sessionID: string; scrollOnly?: boolean };
 
 export type ProjectFileTab = ProjectSelection & {
   pinned: boolean;

@@ -11,16 +11,12 @@ export type ElectronBrowserRequest = {
   url?: string;
 };
 
-export type ElectronWebviewRegisterRequest = ElectronBrowserRequest & {
-  requestID?: string;
-  createdAt?: string;
-  webContentsID: number;
-};
-
 export type ElectronWebviewRequiredEvent = Required<Pick<ElectronBrowserRequest, "sessionID" | "tabID" | "url">> & {
   requestID: string;
   createdAt?: string;
 };
+
+export type BrowserViewBounds = { left: number; top: number; width: number; height: number; visible: boolean };
 
 export type ElectronBrowserSnapshot = {
   sessionID: string;
@@ -102,6 +98,7 @@ export type ElectronBrowserAutomationEvent = {
   /** Stable for the matching start/end pair; requestID only acknowledges an IPC event. */
   operationID: string;
   action: "back" | "click" | "forward" | "observe" | "open" | "reload" | "screenshot" | "scroll" | "select" | "type" | "press-key" | "hover" | "drag";
+  needsHostFocus?: boolean;
   ok?: boolean;
   requestID?: string;
   version?: number;
@@ -163,7 +160,10 @@ export type ElectronBrowserBridge = {
   ensure: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;
   createTab?: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;
   resolveFavicon?: (request: { url: string; pageURL: string }) => Promise<string>;
-  registerWebview: (request: ElectronWebviewRegisterRequest) => Promise<ElectronBrowserSnapshot>;
+  mountView: (request: { sessionID: string; tabID: string; requestID: string; geometry: BrowserViewBounds }) => Promise<number | undefined>;
+  layoutView: (request: { requestID: string; geometry: BrowserViewBounds }) => Promise<void>;
+  previewView: (requestID: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
+  inspectView: (requestID: string) => Promise<void>;
   preparePresentation: (request: {webContentsID: number; width: number; height: number}) => Promise<boolean>;
   loadURL: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;
   back: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;
@@ -202,7 +202,7 @@ export type ElectronBrowserBridge = {
 };
 
 export type ElectronBrowserPreparationDiagnostics = {
-  reason: "renderer_timeout";
+  reason: "renderer_timeout" | "host_input_active";
   visibility: DocumentVisibilityState;
   runtimeFound: boolean;
   viewportReady: boolean;
