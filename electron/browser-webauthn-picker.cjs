@@ -1,12 +1,11 @@
 const path = require('node:path');
-const { browserOwner } = require('./browser-presentation.cjs');
 const {nativeText} = require('./native-i18n.cjs');
 const {promptOrigin} = require('./browser-prompt-origin.cjs');
 
 function showWebAuthnAccounts(contents, data, signal, locale='en') {
   if (signal.aborted) return Promise.resolve();
   const {BrowserWindow, ipcMain} = require('electron');
-  const parent = BrowserWindow.fromWebContents(browserOwner(contents) || contents);
+  const parent = BrowserWindow.fromWebContents(contents.hostWebContents || contents);
   const window = new BrowserWindow({width:460, height:340, show:false, parent:parent || undefined,
     modal:Boolean(parent), minimizable:false, maximizable:false, resizable:false,
     webPreferences:{sandbox:true, contextIsolation:true, nodeIntegration:false,

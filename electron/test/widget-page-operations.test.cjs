@@ -1093,6 +1093,34 @@ test('optional inline links follow the rendered label, URL filter and Unicode te
   } finally { window.close(); }
 });
 
+test('inline links deduplicate per feed item before text search and paging, without removing labels', () => {
+  const {observeScript} = require('../page-operations.cjs');
+  const {window} = new JSDOM(`<base href="https://feed.example/"><body>
+    <article><a href="/comments/1">Title 🚲</a><section></section><a href="/comments/1#reply">Reply</a></article>
+    <div role="listitem"><a href="/comments/1">Repost</a><a href="/comments/1">Share</a></div>
+    <a href="/comments/1">Outside</a></body>`, {runScripts:'outside-only'});
+  window.Range.prototype.getClientRects = () => [{width:10, height:10}];
+  window.document.querySelector('section').attachShadow({mode:'open'}).innerHTML =
+    '<a href="https://feed.example/comments/1">Discuss</a>';
+  const read = (options = {}, limit = 6000) => JSON.parse(window.eval(
+    observeScript(limit, 30, 0, {structure:true, controls:false, linkFilter:'/comments/', ...options})));
+  try {
+    const url = ' <https://feed.example/comments/1>';
+    const full = read();
+    assert.deepEqual(full.text.match(/\w+(?: 🚲)? <[^>]+>/gu), [
+      'Title 🚲' + url, 'Reply <https://feed.example/comments/1#reply>', 'Repost' + url, 'Outside' + url,
+    ]);
+    assert.equal(full.text.replace(/ <[^>]+>/g, ''), read({linkFilter:''}).text);
+    const hit = read({query:'Discuss', wholeBlock:true});
+    assert.equal(hit.text.split(url).length, 2);
+    assert.match(hit.text, /Discuss/);
+    assert.doesNotMatch(hit.text, /Repost/);
+    const first = read({}, 68);
+    assert.equal(first.text + read({textOffset:first.nextTextOffset}).text, full.text);
+    assert.equal(full.textChars, [...full.text].length);
+  } finally { window.close(); }
+});
+
 test('main text and complete query hits keep a post together, exclude other items and page by Unicode characters', () => {
   const {observeScript} = require('../page-operations.cjs');
   const {window} = new JSDOM('<base href="https://feed.example/"><body><div>Outside</div><section></section></body>', {runScripts:'outside-only'});

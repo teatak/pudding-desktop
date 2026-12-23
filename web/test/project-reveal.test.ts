@@ -85,6 +85,21 @@ test("overlapping roots reuse an existing file identity, not a second draft", ()
   assert.deepEqual(resolveProjectFileReveal([...nested].reverse(), target, [existing]), existing);
 });
 
+test("Windows drops match drive and shared roots without crossing drive or share boundaries", () => {
+  const windows = [
+    { id: "drive", name: "Disk", path: "D:\\" },
+    { id: "notes", name: "Notes", path: "D:\\Work\\Notes" },
+    { id: "share", name: "Share", path: "\\\\Server\\Team\\Docs" },
+  ];
+  const open = (absolutePath: string) => resolveProjectFileReveal(windows, { absolutePath });
+  assert.deepEqual(open("d:\\work\\NOTES\\子目录\\记录.txt"), { rootID: "notes", path: "子目录/记录.txt" });
+  assert.deepEqual(open("d:\\other.txt"), { rootID: "drive", path: "other.txt" });
+  assert.deepEqual(open("\\\\server\\team\\docs\\A.md"), { rootID: "share", path: "A.md" });
+  assert.equal(open("\\\\server\\Team2\\Docs\\A.md"), undefined);
+  assert.equal(open("/Server/Team/Docs/A.md"), undefined);
+  assert.equal(open("E:\\Work\\Notes\\A.md"), undefined);
+});
+
 test("root directory and filesystem-root targets have valid tree selections", () => {
   assert.deepEqual(resolveProjectFileReveal(roots, { absolutePath: roots[0].path }), { rootID: roots[0].id, path: "." });
   assert.deepEqual(resolveProjectFileReveal([{ id: "all", name: "Disk", path: "/" }], { absolutePath: "/docs/a.md" }), { rootID: "all", path: "docs/a.md" });

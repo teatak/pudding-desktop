@@ -3,7 +3,10 @@ import type { ProjectFileReveal } from "@/state/projectRevealStore";
 
 import type { ProjectSelection } from "./types";
 
+export type ProjectCursor = { line: number; column: number };
+
 export type ProjectEditorReveal = {
+  source?: boolean;
   focus?: boolean;
   anchor?: string;
   column?: number;
@@ -85,11 +88,13 @@ function pathIsWithin(rootPath: string, absolutePath: string) {
 
 function comparablePath(value?: string) {
   const normalized = normalizedPath(value).replace(/\/$/, "");
-  return /^[a-z]:\//i.test(normalized) ? normalized.toLowerCase() : normalized;
+  return /^[a-z]:/i.test(normalized) || normalized.startsWith("//") ? normalized.toLowerCase() : normalized;
 }
 
 function normalizedPath(value?: string) {
-  return (value || "").trim().replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+  const path = (value || "").trim().replace(/\\/g, "/");
+  // Keep the UNC prefix distinct from a local Unix path.
+  return (path.startsWith("//") ? "/" : "") + path.replace(/\/{2,}/g, "/");
 }
 
 function normalizedRelativePath(value?: string) {

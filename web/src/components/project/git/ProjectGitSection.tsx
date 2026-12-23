@@ -118,6 +118,27 @@ function projectGitBranchStatusSuffix(status?: ProjectGitStatus): string {
   return "*";
 }
 
+function useGitCollapsed(section?: "repos" | "changes" | "commits") {
+  const key = section && `pudding.project.git.${section}Collapsed`;
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return key ? window.localStorage.getItem(key) === "true" : false;
+    } catch {
+      return false;
+    }
+  });
+  function toggle() {
+    setCollapsed(!collapsed);
+    if (!key) return;
+    try {
+      window.localStorage.setItem(key, String(!collapsed));
+    } catch {
+      // Keep the panel usable when local storage is unavailable.
+    }
+  }
+  return [collapsed, toggle] as const;
+}
+
 const GIT_REPOS_HEIGHT_KEY = "pudding.project.git.reposHeight";
 const GIT_COMMITS_HEIGHT_KEY = "pudding.project.git.commitsHeight";
 
@@ -184,8 +205,8 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
   const setCommitMessages = (update: (current: Record<string, string>) => Record<string, string>) => onUIStateChange((current) => ({ ...current, commitMessages: update(current.commitMessages) }));
   const setSelectedRootID = (rootID: string) => onUIStateChange((current) => ({ ...current, selectedRootID: rootID }));
   const [openBranchPickerRootID, setOpenBranchPickerRootID] = useState<string>();
-  const [reposCollapsed, setReposCollapsed] = useState(false);
-  const [commitsCollapsed, setCommitsCollapsed] = useState(false);
+  const [reposCollapsed, toggleRepos] = useGitCollapsed("repos");
+  const [commitsCollapsed, toggleCommits] = useGitCollapsed("commits");
   const [reposHeight, setReposHeight] = useState<number | undefined>(() => readStoredHeight(GIT_REPOS_HEIGHT_KEY));
   const [commitsHeight, setCommitsHeight] = useState<number>(() => readStoredHeight(GIT_COMMITS_HEIGHT_KEY) ?? 200);
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -478,7 +499,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
             <button
               type="button"
               aria-expanded={!reposCollapsed}
-              onClick={() => setReposCollapsed((value) => !value)}
+              onClick={toggleRepos}
               className="flex h-6 w-full shrink-0 items-center gap-1 pl-2 pr-3 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground select-none"
             >
               <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", !reposCollapsed && "rotate-90")} />
@@ -931,7 +952,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
                 loadingMore={logQuery.isFetching && !logQuery.isLoading}
                 pending={repositoryPending}
                 onLoadMore={() => setCommitLimit((current) => Math.min(50, current + 20))}
-                onToggleCollapsed={() => setCommitsCollapsed((value) => !value)}
+                onToggleCollapsed={toggleCommits}
                 onSelectCommit={(commit, pinned) => {
                   onOpenCommit?.({
                     rootID: repository.root.id,
@@ -987,14 +1008,15 @@ function ProjectGitChangeGroup({ files, group, label, pending, rootID, onDiscard
 }) {
   const { t } = useI18n();
   const { gitWrite } = useClientCapabilities();
-  const [open, setOpen] = useState(true);
+  const [collapsed, toggle] = useGitCollapsed(group === "working" ? "changes" : undefined);
+  const open = !collapsed;
   if (files.length === 0) return null;
   const staged = group === "staged";
   const paths = projectGitMutationPaths(files);
   return (
     <div>
       <div className="group/git-heading flex h-7 items-center hover:bg-accent">
-        <button className="flex h-full min-w-0 flex-1 items-center gap-1 px-2 text-left text-[11px] font-medium" type="button" onClick={() => setOpen((value) => !value)}>
+        <button className="flex h-full min-w-0 flex-1 items-center gap-1 px-2 text-left text-[11px] font-medium" type="button" aria-expanded={open} onClick={toggle}>
           <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
           <span className="min-w-0 truncate uppercase tracking-wide">{label}</span>
           <span className="text-muted-foreground">{files.length}</span>

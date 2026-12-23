@@ -6,7 +6,7 @@ const { showBrowserPrompt } = require('./browser-prompt.cjs');
 const { BrowserWebAuthn, browserInteractionGate } = require('./browser-webauthn.cjs');
 const { showWebAuthnAccounts } = require('./browser-webauthn-picker.cjs');
 const { checkCancellation, markInputDispatched, interruptOnDialog, interruptible, operationDelay, subscribeCancellation } = require('./browser-operation.cjs');
-const {acquireBrowserCaptureAwake, waitForBrowserPaint, browserOwner} = require('./browser-presentation.cjs');
+const {acquireBrowserCaptureAwake, waitForBrowserPaint} = require('./browser-presentation.cjs');
 const { keyDefinition, pressKey, checkPopupFocus, validateWait, waitForCondition, waitConditionScript } = require('./browser-actions.cjs');
 const { frameContext, listFrames, evaluateFrameWait, targetsSubframe } = require('./browser-page-context.cjs');
 const { BrowserFileContexts, BrowserDownloads, uploadFiles } = require('./browser-files.cjs');
@@ -2356,7 +2356,7 @@ class BrowserHost {
     // CDP coordinates belong to the guest page; the overlay is drawn in the
     // embedding renderer. Their zoom factors can differ. A PiP transform is
     // shared by the guest and overlay, so it must not be applied a second time.
-    const scale = slot.webContents.getZoomFactor() / browserOwner(slot.webContents).getZoomFactor();
+    const scale = slot.webContents.getZoomFactor() / slot.webContents.hostWebContents.getZoomFactor();
     this.onCursor({
       sessionID: slot.sessionID,
       tabID: slot.tabID,

@@ -141,12 +141,7 @@ export function ProjectTree({
   }, [expandedKeySet, listings, onToggle]);
   const creatingUnder = newFile && `${newFile.target.rootID}:${newFile.target.path}`;
   const rows = projectTreeRows(roots, expandedKeySet, listings, creatingUnder);
-  const parentIndex = creatingUnder ? rows.findIndex(row => row.kind === "entry" && row.key === creatingUnder) : -1;
-  const inputIndex = parentIndex < 0 ? -1 : parentIndex + 1;
-  if (inputIndex >= 0) {
-    const parent = rows[parentIndex];
-    rows.splice(inputIndex, 0, { kind: "newFile", key: parent.key, depth: parent.depth + 1, guides: parent.guides });
-  }
+  const inputIndex = creatingUnder ? rows.findIndex(row => row.kind === "newFile") : -1;
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
@@ -158,7 +153,7 @@ export function ProjectTree({
   useEffect(() => {
     if (inputIndex >= 0) virtualizer.scrollToIndex(inputIndex, { align: "auto" });
   }, [inputIndex, virtualizer]);
-  const currentReveal = active && reveal?.sessionID === sessionID ? reveal : undefined;
+  const currentReveal = !creatingUnder && active && reveal?.sessionID === sessionID ? reveal : undefined;
   const revealIndex = currentReveal
     ? rows.findIndex(row =>
         row.kind === "entry" &&

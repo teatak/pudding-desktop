@@ -1,8 +1,4 @@
 const captureAwakeLeases = new WeakMap();
-const viewOwners = new WeakMap();
-function browserOwner(guest) {
-  return viewOwners.get(guest) || guest.hostWebContents;
-}
 
 // Both the shell's preparation RAFs and the guest's compositor must run while
 // capturing or preparing input in a hidden window. Do not show/focus it or permanently disable saving
@@ -11,7 +7,7 @@ function acquireBrowserCaptureAwake(guest) {
   const releases = [];
   const release = () => { while (releases.length) releases.pop()(); };
   try {
-    for (const contents of new Set([browserOwner(guest), guest].filter(Boolean))) {
+    for (const contents of new Set([guest.hostWebContents, guest].filter(Boolean))) {
       let lease = captureAwakeLeases.get(contents);
       if (!lease) {
         lease = { count: 0, throttled: contents.getBackgroundThrottling() };
@@ -37,23 +33,11 @@ function waitForBrowserPaint(guest) {
   return guest.executeJavaScript("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))");
 }
 
-async function captureBrowserFrame(guest) {
-  try {
-    return await guest.capturePage(undefined, {stayHidden: true, stayAwake: true});
-  } catch (error) {
-    // Reparenting a view can invalidate a capture already in progress.
-    // Wait for the next frame instead of displaying an invalid surface.
-    if (error.message === "UnknownVizError" || guest.isDestroyed()) return;
-    throw error;
-  }
-}
-
 // A hidden guest can still have its old compositor frame after the embedding
 // element has resized. Request a real paint, then verify both layout and pixels
 // before the renderer makes it visible. No page focus or viewport is changed.
 async function prepareBrowserPresentation(sender, guest, {width, height}) {
-  if (!guest || guest.isDestroyed() || browserOwner(guest) !== sender ||
-      (!viewOwners.has(guest) && guest.getType() !== "webview")) {
+  if (!guest || guest.isDestroyed() || guest.getType() !== "webview" || guest.hostWebContents !== sender) {
     throw new Error("browser webview target not found");
   }
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
@@ -68,8 +52,16 @@ async function prepareBrowserPresentation(sender, guest, {width, height}) {
         // guest process the resize and its next layout frame before capture.
         await waitForBrowserPaint(guest);
         if (ended) return false;
-        const frame = await captureBrowserFrame(guest);
-        if (ended || !frame) return false;
+        let frame;
+        try {
+          frame = await guest.capturePage(undefined, {stayHidden: true, stayAwake: true});
+        } catch (error) {
+          // Switching presentation can invalidate an in-flight Viz surface.
+          // It is not a painted frame; the current presentation may retry.
+          if (error.message === "UnknownVizError") return false;
+          throw error;
+        }
+        if (ended) return false;
         const viewport = await guest.executeJavaScript("({width:innerWidth,height:innerHeight,devicePixelRatio})");
         const ratio = sender.getZoomFactor() / guest.getZoomFactor();
         const expectedWidth = width * ratio;
@@ -86,4 +78,4 @@ async function prepareBrowserPresentation(sender, guest, {width, height}) {
   } finally { ended = true; clearTimeout(timer); releaseAwake(); }
 }
 
-module.exports = {captureBrowserFrame, prepareBrowserPresentation, acquireBrowserCaptureAwake, waitForBrowserPaint, browserOwner, viewOwners};
+module.exports = {prepareBrowserPresentation, acquireBrowserCaptureAwake, waitForBrowserPaint};

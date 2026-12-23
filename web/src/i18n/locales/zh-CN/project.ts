@@ -179,6 +179,7 @@ export default {
   "project.browserLoadFailed": "项目文件加载失败。",
   "project.browserNoProject": "当前对话没有关联项目。",
   "project.browserNameHint": "名称不能包含 / 或 \\。",
+  "project.plainText": "纯文本",
   "project.untitled": "未命名",
   "project.saveFailed": "文件保存失败，草稿已保留。",
   "project.saveAs": "另存为",

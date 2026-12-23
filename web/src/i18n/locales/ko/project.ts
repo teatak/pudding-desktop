@@ -179,6 +179,7 @@ export default {
   "project.browserLoadFailed": "프로젝트 파일 로딩이 실패했습니다.",
   "project.browserNoProject": "이 대화는 프로젝트와 관련이 없습니다.",
   "project.browserNameHint": "이름에는 / 또는 \\가 포함될 수 없습니다.",
+  "project.plainText": "일반 텍스트",
   "project.untitled": "제목 없음",
   "project.saveFailed": "파일을 저장하지 못했습니다. 초안은 유지됩니다.",
   "project.saveAs": "다른 이름으로 저장",

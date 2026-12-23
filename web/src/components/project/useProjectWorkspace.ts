@@ -5,7 +5,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import type { ProjectBrowserRoot } from "@/api/client";
 
 import { projectPathContains, projectSelectionKey, projectTabKey, replaceProjectPath } from "./projectPaths";
-import { isProjectGitTab, type ProjectGitCommitSelection, type ProjectGitDiffSelection, type ProjectSelection, type ProjectTab } from "./types";
+import { DROPPED_ROOT, isProjectGitTab, type ProjectGitCommitSelection, type ProjectGitDiffSelection, type ProjectSelection, type ProjectTab } from "./types";
 
 type ProjectWorkspace = {
   activeKey?: string;
@@ -62,7 +62,8 @@ export function useProjectWorkspace(sessionID: string) {
       const tabs = [...current.tabs];
       const existingIndex = tabs.findIndex((tab) => projectTabKey(tab) === key);
       if (existingIndex >= 0) {
-        if (pinned && !tabs[existingIndex].pinned) {
+        if ("externalHandle" in candidate && candidate.externalHandle) tabs[existingIndex] = candidate;
+        else if (pinned && !tabs[existingIndex].pinned) {
           tabs[existingIndex] = { ...tabs[existingIndex], pinned: true };
         }
       } else {
@@ -194,7 +195,7 @@ export function useProjectWorkspace(sessionID: string) {
     openGitCommit: (selection: ProjectGitCommitSelection, pinned = false) => openTabInSession(sessionID, selection, pinned),
     removeUnavailableRoots: (roots: ProjectBrowserRoot[]) => {
       const retained = new Set(Object.values(drafts).filter(draft => draft.sessionID === sessionID).map(projectSelectionKey));
-      const allowed = new Set(roots.map((root) => root.id));
+      const allowed = new Set([DROPPED_ROOT, ...roots.map((root) => root.id)]);
       const expandedAvailable = workspace.expandedKeys.every((key) => allowed.has(key.slice(0, key.indexOf(":"))));
       if (workspace.tabs.every((tab) => allowed.has(tab.rootID) || retained.has(projectTabKey(tab))) && expandedAvailable) {
         return;
@@ -226,7 +227,7 @@ function expandedKeysForSelection(
   current: string[],
   selection: Pick<ProjectSelection, "path" | "rootID">,
 ) {
-  if (selection.rootID === UNTITLED_ROOT) return current;
+  if (selection.rootID === UNTITLED_ROOT || selection.rootID === DROPPED_ROOT) return current;
   const expanded = new Set(current);
   expanded.add(`${selection.rootID}:.`);
   const parents = selection.path.split("/").slice(0, -1);
@@ -244,7 +245,7 @@ function readProjectWorkspaces(): Record<string, ProjectWorkspace> {
     return Object.fromEntries(Object.entries(value).flatMap(([sessionID, raw]) => {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
       const candidate = raw as Partial<ProjectWorkspace>;
-      const tabs = Array.isArray(candidate.tabs) ? candidate.tabs.filter(isProjectTab).slice(-50) : [];
+      const tabs = Array.isArray(candidate.tabs) ? candidate.tabs.filter(isProjectTab).filter(tab => tab.rootID !== DROPPED_ROOT).slice(-50) : [];
       const expandedKeys = Array.isArray(candidate.expandedKeys)
         ? candidate.expandedKeys.filter((key): key is string => typeof key === "string").slice(-500)
         : [];

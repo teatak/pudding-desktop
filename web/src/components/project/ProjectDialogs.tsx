@@ -195,7 +195,7 @@ export function ProjectSaveAsDialog({ roots, initialName, pending, onCancel, onS
   const [chosenRoot, setRootID] = useState<string>();
   const rootID = chosenRoot ?? (roots.find(root => !root.temporary) ?? roots[0])?.id ?? "";
   const [path, setPath] = useState(initialName + ".md");
-  const parts = path.split("/").map(part => part.trim());
+  const parts = path.split(/[\\/]/).map(part => part.trim());
   const name = parts.pop()!;
   const valid = [...parts, name].every(part => nameSchema.safeParse({ name: part }).success);
   return (

@@ -153,7 +153,7 @@ function pageTargets() {
       if (value) onBlock(value);
       blockStart = parts.length;
     };
-    const read = (node, inheritedStyle, clip, inItem) => {
+    const read = (node, inheritedStyle, clip, itemLinks) => {
       const nodeType = property(node, 'nodeType');
       if (nodeType === 3) {
         if (['hidden','collapse'].includes(inheritedStyle.visibility)) return;
@@ -182,12 +182,15 @@ function pageTargets() {
       else children = property(node, 'shadowRoot')?.childNodes || property(node, 'childNodes');
       const cell = lines && style.display === 'table-cell';
       const block = !cell && style.display !== 'contents' && !style.display.startsWith('inline');
-      const item = onBlock && matches(node, 'article,li,[role=article],[role=listitem],[role=comment]');
-      const split = onBlock && !inItem && (item || block);
+      const item = (linkFilter || onBlock) && matches(node, 'article,li,[role=article],[role=listitem],[role=comment]');
+      const split = onBlock && !itemLinks && (item || block);
+      // Several labels can point to one post. Keep all labels, but annotate
+      // a destination only once per item, before search and pagination.
+      if (item) itemLinks = new Set();
       if (split) finishBlock();
       if (block) boundary = true;
       const start = parts.length;
-      for (const child of children) read(child, style, clip, inItem || item);
+      for (const child of children) read(child, style, clip, itemLinks);
       // Bind each destination to its own rendered label, even when several
       // posts share the same timestamp. Omit image-only and clipped links.
       if (linkFilter && parts.length > start && matches(node, 'a[href]')) {
@@ -195,7 +198,8 @@ function pageTargets() {
         const href = attr(node, 'href').trim();
         const url = label && href && href !== '#' && URL.parse(href, node.baseURI);
         if (url && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password &&
-            url.href !== label && (linkFilter === '*' || url.href.includes(linkFilter))) {
+            url.href !== label && (linkFilter === '*' || url.href.includes(linkFilter)) && !itemLinks?.has(url.href)) {
+          itemLinks?.add(url.href);
           parts.push(' <' + url.href + '>');
         }
       }
@@ -205,7 +209,7 @@ function pageTargets() {
     };
     const clip = viewport && viewport.childClip(parent(root));
     if (viewport && !clip) return '';
-    read(root, null, clip, false);
+    read(root, null, clip);
     if (onBlock) finishBlock();
     const value = parts.join('');
     return lines ? value.trim() : normalizeText(value);

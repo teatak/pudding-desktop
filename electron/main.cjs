@@ -50,8 +50,7 @@ const {
 } = require("./browser-credentials.cjs");
 const { resolveBrowserFavicon } = require("./browser-favicon.cjs");
 const { BrowserHost } = require("./browser-host.cjs");
-const { browserOwner, prepareBrowserPresentation } = require("./browser-presentation.cjs");
-const { createBrowserViews } = require("./browser-views.cjs");
+const { prepareBrowserPresentation } = require("./browser-presentation.cjs");
 const { configureManagedBrowserPermissions, managedBrowserPartition } = require("./browser-permissions.cjs");
 const { hardenManagedBrowserWebview } = require("./browser-webview-security.cjs");
 const { probePuddingDaemon, requireDaemonUI } = require("./daemon-health.cjs");
@@ -204,7 +203,7 @@ const browserHost = new BrowserHost(
     downloadsChanged:event=>broadcastToTrustedRenderers('pudding:browser:downloads-changed',event),
     chooseWebAuthnAccount: (contents, data, signal) => require('./browser-webauthn-picker.cjs').showWebAuthnAccounts(contents, data, signal, shellLocale),
     confirmLeave: (contents) => {
-      const owner = BrowserWindow.fromWebContents(browserOwner(contents) || contents) || mainWindow;
+      const owner = BrowserWindow.fromWebContents(contents.hostWebContents || contents) || mainWindow;
       const options = {
         type: "warning",
         title: nativeText(shellLocale, "browserLeaveTitle"),
@@ -627,7 +626,8 @@ function createMainWindow() {
       console.warn("[electron] blocked unmanaged browser webview attachment");
     }
   });
-  function bindGuestInput(guestContents) {
+  window.webContents.on("did-attach-webview", (_event, guestContents) => {
+    configureWidgetGuest(guestContents, widgetSession, openAllowedExternalURL);
     bindEditContextMenu(guestContents, window);
     const isBrowserGuest = guestContents.session === session.fromPartition(managedBrowserPartition);
     guestContents.on("before-input-event", (event, input) => {
@@ -665,12 +665,7 @@ function createMainWindow() {
         return;
       }
     });
-  }
-  window.webContents.on("did-attach-webview", (_event, guestContents) => {
-    configureWidgetGuest(guestContents, widgetSession, openAllowedExternalURL);
-    bindGuestInput(guestContents);
   });
-  window.browserViews = createBrowserViews(window, browserHost, browserPreloadPath, bindGuestInput);
 
   window.webContents.setWindowOpenHandler(({ url }) => {
     openAllowedExternalURL(url);
@@ -1090,9 +1085,6 @@ function sendDesktopMenuCommand(command) {
   }
   showMainWindow(window);
   if (isTrustedRendererURL(window.webContents.getURL())) {
-    // Find is a shell input. DOM focus alone cannot move keyboard events
-    // out of a focused WebContentsView.
-    if (command === "search-conversation") window.webContents.focus();
     window.webContents.send("pudding:desktop:menu-command", command);
   }
 }
@@ -1520,7 +1512,7 @@ function requestBrowserAutomationLifecycle(phase, event, target) {
     broadcastToTrustedRenderers(channel, rendererEvent);
     return undefined;
   }
-  const sender = target && browserOwner(target);
+  const sender = target?.hostWebContents;
   if (!sender || sender.isDestroyed() || !isTrustedRendererURL(sender.getURL())) {
     broadcastToTrustedRenderers(channel, rendererEvent);
     return false;
@@ -2084,16 +2076,13 @@ ipcMain.handle("pudding:browser:resolve-favicon", (event, request) => {
   return resolveCachedBrowserFavicon(request);
 });
 
-function browserViewsFor(event) {
-  const window = assertTrustedSender(event);
-  if (window.webContents !== event.sender || !window.browserViews) throw new Error("invalid browser owner");
-  return window.browserViews;
-}
-ipcMain.handle("pudding:browser:view-mount", (event, request) => browserViewsFor(event).mount(request));
-ipcMain.handle("pudding:browser:view-layout", (event, request) => browserViewsFor(event).layout(request));
-ipcMain.handle("pudding:browser:view-preview", (event, requestID) => browserViewsFor(event).preview(requestID));
-ipcMain.handle("pudding:browser:view-inspect", (event, requestID) => {
-  if (!app.isPackaged) browserViewsFor(event).inspect(requestID);
+ipcMain.handle("pudding:browser:webview-register", (event, request) => {
+  assertTrustedSender(event);
+  const target = webContents.fromId(Number(request?.webContentsID));
+  if (!target || target.getType() !== "webview" || target.hostWebContents !== event.sender) {
+    throw new Error("browser webview target not found");
+  }
+  return browserHost.registerWebContents(untrustedBrowserRequest(request), target);
 });
 
 ipcMain.handle("pudding:browser:automation-lifecycle-complete", (event, request) => {

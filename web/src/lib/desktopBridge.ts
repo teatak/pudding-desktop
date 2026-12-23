@@ -538,7 +538,8 @@ export function getDroppedFilePath(file: File) {
 export function getLocalFilePath(file: File | null) {
   const nativeFile = file as NativePathFile | null;
   const path = (file ? getDroppedFilePath(file) : "") || (typeof nativeFile?.path === "string" ? nativeFile.path.trim() : "");
-  if (/^\/[^/]/.test(path) || /^[A-Za-z]:[\\/]/.test(path)) {
+  const unc = /^\\\\(?![.?]\\)[^\\/]+\\[^\\/]+\\/.test(path);
+  if (/^\/[^/]/.test(path) || /^[A-Za-z]:[\\/]/.test(path) || unc) {
     return path;
   }
   return "";

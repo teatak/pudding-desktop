@@ -179,6 +179,7 @@ export default {
   "project.browserLoadFailed": "El archivo del proyecto no se cargó.",
   "project.browserNoProject": "Esta conversación no está asociada con un proyecto.",
   "project.browserNameHint": "Los nombres no pueden contener / o \\.",
+  "project.plainText": "Texto sin formato",
   "project.untitled": "Sin título",
   "project.saveFailed": "No se pudo guardar el archivo. Se conserva tu borrador.",
   "project.saveAs": "Guardar como",

@@ -9,6 +9,7 @@
 .pudding-editor-toolbar-scroll { display:flex; align-items:center; gap:12px; min-width:0; flex:1; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
 .pudding-editor-toolbar-scroll::-webkit-scrollbar { display:none; }
 .pudding-editor-toolbar.pudding-project-file-toolbar { height:36px; min-height:36px; gap:8px; }
+.pudding-editor-toolbar.pudding-project-file-toolbar button { border-radius: 50%; }
 .pudding-project-file-toolbar .pudding-editor-toolbar-scroll { overflow:hidden; }
 .pudding-editor-toolbar button {
   display:inline-flex; align-items:center; justify-content:center; gap:5px; flex-shrink:0; width:var(--toolbar-icon-button-size); min-width:var(--toolbar-icon-button-size); height:var(--toolbar-icon-button-size); min-height:var(--toolbar-icon-button-size);

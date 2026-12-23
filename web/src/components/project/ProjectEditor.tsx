@@ -14,7 +14,7 @@ import { observeEditorLayout } from "@/lib/editorLayout";
 import { useTheme } from "@/theme/theme";
 
 import { ProjectEditorFindBar } from "./ProjectEditorFindBar";
-import type { ProjectEditorReveal } from "./projectReveal";
+import type { ProjectCursor, ProjectEditorReveal } from "./projectReveal";
 
 type MonacoScope = typeof self & {
   MonacoEnvironment?: { getWorker: () => Worker };
@@ -90,9 +90,13 @@ type SelectionAction = {
   y: number;
 };
 
+export type ProjectHistory = { undo?: () => void; redo?: () => void };
+
 export function ProjectEditor({
+  onHistoryChange,
   path,
   autoFocus = false,
+  cursorRef,
   readOnly = false,
   reveal,
   value,
@@ -103,7 +107,9 @@ export function ProjectEditor({
   onReferenceSelection,
 }: {
   path: string;
+  onHistoryChange?: (history: ProjectHistory) => void;
   autoFocus?: boolean;
+  cursorRef?: React.RefObject<ProjectCursor>;
   readOnly?: boolean;
   reveal?: ProjectEditorReveal;
   value: string;
@@ -221,6 +227,11 @@ export function ProjectEditor({
         wordWrap: wordWrapRef.current,
       });
       editorRef.current = editor;
+      if (cursorRef) {
+        disposables.push(editor.onDidChangeCursorPosition(({ position }) => {
+          cursorRef.current = { line: position.lineNumber, column: position.column };
+        }));
+      }
       if (focusOnMount.current) editor.focus();
       stopLayout = observeEditorLayout(hostRef.current, (size) => editor?.layout(size, true));
       const hideSelectionAction = () => {
@@ -289,6 +300,16 @@ export function ProjectEditor({
       if (editorRef.current === editor) editorRef.current = null;
     };
   }, [path]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model || !onHistoryChange) return;
+    onHistoryChange({
+      undo: model.canUndo() ? () => runNativeEditorCommand(editor, "undo") : undefined,
+      redo: model.canRedo() ? () => runNativeEditorCommand(editor, "redo") : undefined,
+    });
+  }, [contentVersion, path, onHistoryChange]);
 
   useEffect(() => {
     if (!editorRef.current) return;

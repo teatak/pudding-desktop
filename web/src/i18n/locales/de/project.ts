@@ -179,6 +179,7 @@ export default {
   "project.browserLoadFailed": "Die Projektdatei wurde nicht geladen.",
   "project.browserNoProject": "Dieses Gespräch ist nicht mit einem Projekt verbunden.",
   "project.browserNameHint": "Namen können nicht / oder \\ enthalten.",
+  "project.plainText": "Nur Text",
   "project.untitled": "Unbenannt",
   "project.saveFailed": "Datei konnte nicht gespeichert werden. Dein Entwurf bleibt erhalten.",
   "project.saveAs": "Speichern unter",

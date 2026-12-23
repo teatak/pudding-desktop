@@ -1,12 +1,11 @@
 const path = require('node:path');
-const { browserOwner } = require('./browser-presentation.cjs');
 const { nativeText } = require('./native-i18n.cjs');
 const { promptOrigin } = require('./browser-prompt-origin.cjs');
 
 function showBrowserPrompt(contents, data, signal, locale = 'en') {
   const { BrowserWindow, ipcMain } = require('electron');
   if (signal.aborted) return Promise.resolve({accept:false});
-  const parent = BrowserWindow.fromWebContents(browserOwner(contents) || contents);
+  const parent = BrowserWindow.fromWebContents(contents.hostWebContents || contents);
   const height = data.confirmOnly ? (data.warning ? 320 : data.heading ? 276 : 260) : 220;
   const window = new BrowserWindow({width:440, height, show:false, parent:parent || undefined,
     modal:Boolean(parent), autoHideMenuBar:true, minimizable:false, maximizable:false, resizable:false,

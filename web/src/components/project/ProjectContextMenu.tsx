@@ -1,3 +1,4 @@
+import { DROPPED_ROOT } from "./types";
 import { fileManagerLabels } from "@/lib/fileManager";
 import { UNTITLED_ROOT } from "@/state/projectFileDrafts";
 import { MessageSquarePlus, Copy, Scissors, Files, ClipboardPaste, Pencil, FolderOpen, Link, FileText, FilePlus2, FolderPlus, LocateFixed, SquareTerminal, Trash2 } from "@/components/icons";
@@ -131,7 +132,7 @@ export function ProjectTabContextMenu({
         <ProjectMenuItem onSelect={() => onClose(tab)}>{t("project.browserCloseTab")}</ProjectMenuItem>
         <ProjectMenuItem onSelect={() => onCloseOthers(tab)}>{t("project.browserCloseOthers")}</ProjectMenuItem>
         <ProjectMenuItem onSelect={() => onCloseRight(tab)}>{t("project.browserCloseRight")}</ProjectMenuItem>
-        {tab.rootID !== UNTITLED_ROOT && <>
+        {tab.rootID !== UNTITLED_ROOT && tab.rootID !== DROPPED_ROOT && <>
           <ContextMenuSeparator />
           <ProjectMenuItem onSelect={() => { revealAfterClose.current = true; }}><LocateFixed />{t("project.browserRevealInTree")}</ProjectMenuItem>
         </>}

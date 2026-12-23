@@ -69,12 +69,19 @@ export function projectTreeRows(roots: ProjectBrowserRoot[], expanded: ReadonlyS
   const children = (root: ProjectBrowserRoot, path: string, depth: number, guides: number[]) => {
     const key = `${root.id}:${path}`;
     const listing = listings.get(key);
+    let insertFile = key === creatingUnder;
+    const addInput = () => rows.push({ kind: "newFile", key, depth, guides });
     if (listing?.error) {
+      if (insertFile) addInput();
       rows.push({ kind: "error", key: `${key}:error`, error: listing.error, depth, guides });
       return;
     }
     for (const entry of listing?.data?.entries || []) {
       if (entry.type !== "dir") {
+        if (insertFile) {
+          addInput();
+          insertFile = false;
+        }
         rows.push({ kind: "entry", key: `${root.id}:${entry.path}`, entry, root, depth, guides });
         continue;
       }
@@ -103,6 +110,7 @@ export function projectTreeRows(roots: ProjectBrowserRoot[], expanded: ReadonlyS
       });
       if (expanded.has(currentKey)) children(root, currentEntry.path, depth + 1, [...guides, depth]);
     }
+    if (insertFile) addInput();
     if (listing?.data?.truncated) rows.push({ kind: "truncated", key: `${key}:truncated`, depth, guides });
   };
   for (const root of roots) {

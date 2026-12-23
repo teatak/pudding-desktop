@@ -41,6 +41,12 @@ test('explicitly canceled creation, changed payload and different clients/auth h
  assert.equal(new Set(calls.map(v => v.clientRequestID)).size, 5);
 });
 
+test('Windows file drops retain local and shared paths and ignore device names', async () => {
+ const { getLocalFilePath } = await server.ssrLoadModule('/src/lib/desktopBridge.ts');
+ for (const path of ['C:\\项目\\文档.txt', '\\\\server\\share\\文档.txt']) assert.equal(getLocalFilePath({ path }), path);
+ assert.equal(getLocalFilePath({ path: '\\\\.\\pipe\\test' }), '');
+});
+
 const file = { rootID: 'root', path: 'file.txt' };
 const content = { baseContent: 'Original', baseRevision: 'hash', content: 'Unsaved' };
 function setupStorage() {
@@ -182,6 +188,10 @@ test('project tree compacts single-child directory chains like Java packages', a
   const creating = projectTreeRows(roots, expanded, listings, 'r:src/main');
   assert.equal(creating[1].key, 'r:src/main', 'inline creation stays under the requested directory');
   assert.equal(creating[2].depth, creating[1].depth + 1);
+  const layout = (parent: string) => projectTreeRows(roots, expanded, listings, parent)
+    .map((row: any) => row.kind === 'newFile' ? ['input', row.depth] : row.key);
+  assert.deepEqual(layout('r:.'), ['r:.', 'r:src/main/java/com/app', 'r:src/main/java/com/app/App.java', ['input', 1], 'r:pom.xml']);
+  assert.deepEqual(layout('r:src/main'), ['r:.', 'r:src/main', 'r:src/main/java/com/app', 'r:src/main/java/com/app/App.java', ['input', 2], 'r:pom.xml']);
   expanded.delete('r:src/main/java/com/app');
   const collapsed = projectTreeRows(roots, expanded, listings);
   assert.deepEqual(

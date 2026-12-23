@@ -2,7 +2,6 @@ require('./content-smoke-compat.cjs').normalizeContentSmokeEnvironment(process.e
 require("../widget-protocol.cjs");
 // Exercise the real desktop shell, renderer and daemon with disposable data.
 const assert = require("node:assert/strict");
-const {viewOwners} = require("../browser-presentation.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -271,7 +270,7 @@ async function verifyNativeIme(primaryID, secondaryID) {
     await pinyin();
     await waitFor(()=>js('window.__nativeComposing'),'browser real composition starts');
     await js(`window.__addressSubmits=0; document.querySelector(${JSON.stringify(address)}).form.addEventListener('submit',()=>window.__addressSubmits++);`);
-    const browserContents = () => webContents.getAllWebContents().filter(contents=>viewOwners.has(contents));
+    const browserContents = () => webContents.getAllWebContents().filter(contents=>contents.getType()==='webview');
     const urls = browserContents().map(contents=>contents.getURL());
     await nativeInput('key',36);
     await waitFor(()=>js('!window.__nativeComposing'),'address candidate Return');
@@ -687,7 +686,7 @@ async function measureMemory(label) {
   // once via app metrics, and record guests separately from process memory.
   await delay(1500);
   const metrics = app.getAppMetrics();
-  const guests = webContents.getAllWebContents().filter(c => viewOwners.has(c) || c.getType() === "webview");
+  const guests = webContents.getAllWebContents().filter(c => c.getType() === "webview");
   const guestPIDs = new Set(guests.map(c => c.getOSProcessId()));
   const sample = {
     label,
@@ -2117,8 +2116,8 @@ async function verifyAutomationPresentation(sessionID, otherSessionID) {
   await completeBrowserTool(tab);
   assert.equal((await state()).presentation, "hidden", "tool completion must not expand workspace");
   await api(`${route}/type`, "POST", { selector: 'input', text: 'Quiet automation', clear: true });
-  const guest = webContents.getAllWebContents().find(contents => viewOwners.has(contents) && contents.getURL().includes("automation=1"));
-  assert.ok(guest, "real browser view exists");
+  const guest = webContents.getAllWebContents().find(contents => contents.getType() === "webview" && contents.getURL().includes("automation=1"));
+  assert.ok(guest, "real browser webview exists");
   assert.equal(await guest.executeJavaScript('document.querySelector("input").value'), "Quiet automation");
   assert.equal((await state()).presentation, "hidden");
   await waitFor(() => js(`document.querySelector('.pudding-browser-runtime-host[data-pip="true"][data-anchored="true"]')?.dataset.presentation === 'visible'`), "PiP native frame prepared and visible");
@@ -2298,7 +2297,7 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   await activate('.',true);
   await waitFor(()=>js(`document.activeElement?.dataset.projectDirectoryPath === ${q(projectRoot)}`),'root link focuses file tree');
   await activate('page.html',true);
-  const guestFor = url => webContents.getAllWebContents().find(contents => viewOwners.has(contents) && contents.getURL() === url);
+  const guestFor = url => webContents.getAllWebContents().find(contents => contents.getType() === 'webview' && contents.getURL() === url);
   await waitFor(()=>guestFor(plainHTMLFile),'ordinary HTML path opens in browser');
   assert.equal(await guestFor(plainHTMLFile).executeJavaScript('document.querySelector("h1").textContent'),'HTML_SOURCE_ONLY');
   assert.equal(browserFileWarnings.length,0);
@@ -4014,20 +4013,20 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
   await waitFor(async () => (await tabs()).length === 20, "20 browser tabs in renderer");
   const denied = await fetch(`${apiBase}/sessions/${primary.id}/browser/tabs`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
   assert.equal(denied.status, 429);
-  const idsBefore = webContents.getAllWebContents().filter(c => viewOwners.has(c)).map(c => c.id).sort();
+  const idsBefore = webContents.getAllWebContents().filter(c => c.getType() === "webview").map(c => c.id).sort();
   assert.equal(idsBefore.length, 20);
   await selectTopTab(`browser:${browserTabs[19].id}`);
   await screenshot("browser-20");
   await verifyTabDrag("browser overflow");
   for (const label of ["项目", "Studio", "浏览器"]) await selectSurface(label);
-  assert.deepEqual(webContents.getAllWebContents().filter(c => viewOwners.has(c)).map(c => c.id).sort(), idsBefore);
+  assert.deepEqual(webContents.getAllWebContents().filter(c => c.getType() === "webview").map(c => c.id).sort(), idsBefore);
   check("20 loaded native browser tabs; 21st rejected; horizontal overflow and content switches preserve WebContents");
 
   phase = "hidden browser geometry during resize";
   window.setContentSize(1440, 920);
   await selectSurface("Studio");
   await delay(300);
-  const guests = webContents.getAllWebContents().filter(c => viewOwners.has(c));
+  const guests = webContents.getAllWebContents().filter(c => c.getType() === "webview");
   for (const guest of guests) {
     const geometry = await guest.executeJavaScript(`({width:innerWidth,height:innerHeight})`);
     assert.ok(geometry.width > 0 && geometry.height > 0);
@@ -4091,7 +4090,7 @@ db.close()`, path.join(home, "data/pudding.db"), primary.id, markdown]);
 
   phase = "browser release and memory";
   for (const tab of browserTabs) await api(`/sessions/${primary.id}/browser/tabs/${tab.id}/release`, "POST");
-  await waitFor(() => webContents.getAllWebContents().every(c => !viewOwners.has(c)), "destroy closed webviews");
+  await waitFor(() => webContents.getAllWebContents().every(c => c.getType() !== "webview"), "destroy closed webviews");
   await measureMemory("after-close-all");
   const replacement = await api(`/sessions/${primary.id}/browser/tabs`, "POST");
   await api(`/sessions/${primary.id}/browser/tabs/${replacement.id}/release`, "POST");

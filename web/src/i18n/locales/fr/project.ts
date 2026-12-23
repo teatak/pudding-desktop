@@ -179,6 +179,7 @@ export default {
   "project.browserLoadFailed": "Le fichier du projet n'a pas été chargé.",
   "project.browserNoProject": "Cette conversation n'est pas associée à un projet.",
   "project.browserNameHint": "Les noms ne peuvent contenir / ou \\.",
+  "project.plainText": "Texte brut",
   "project.untitled": "Sans titre",
   "project.saveFailed": "Impossible d’enregistrer le fichier. Le brouillon est conservé.",
   "project.saveAs": "Enregistrer sous",

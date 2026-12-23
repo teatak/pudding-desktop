@@ -23,7 +23,7 @@ export function putProjectFileDraft(sessionID: string, file: Selection, content?
   const key = projectFileDraftKey(sessionID, file);
   useProjectFileDrafts.setState(state => {
     const current = state.drafts[key];
-    const next = content && (file.rootID === UNTITLED_ROOT || needsRecovery(content)) ? { ...content, ...file, sessionID, id: current?.id ?? newClientID() } : undefined;
+    const next = content && (file.rootID === UNTITLED_ROOT || needsRecovery(content)) ? { ...content, rootID: file.rootID, path: file.path, sessionID, id: current?.id ?? newClientID() } : undefined;
     if (!next && !current) return state;
     if (next && current && Object.keys(next).every(k => next[k as keyof ProjectFileDraft] === current[k as keyof ProjectFileDraft])) return state;
     const drafts = { ...state.drafts };

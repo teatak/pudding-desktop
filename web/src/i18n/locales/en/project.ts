@@ -179,6 +179,7 @@ export default {
   "project.browserLoadFailed": "Project file failed to load.",
   "project.browserNoProject": "This conversation is not associated with a project.",
   "project.browserNameHint": "Names cannot contain / or \\.",
+  "project.plainText": "Plain text",
   "project.untitled": "Untitled",
   "project.saveFailed": "Could not save the file. Your draft is still available.",
   "project.saveAs": "Save as",

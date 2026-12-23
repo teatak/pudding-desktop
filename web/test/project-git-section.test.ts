@@ -85,6 +85,23 @@ async function setup(t: any, stagedCount = 0, repositoryCount = 1, projectID?: s
   return { textarea, requests, opened, container, client };
 }
 
+test('Git panel sections remember independent states across projects and remounts', async t => {
+  const sections = ['gitRepositories', 'gitChanges', 'gitRecentCommits'];
+  t.after(() => {
+    for (const section of ['repos', 'changes', 'commits']) localStorage.removeItem(`pudding.project.git.${section}Collapsed`);
+  });
+  const expanded = [true, true, true];
+  for (const [step, index] of [0, 1, 2, 0, 1, 2, -1].entries()) {
+    const { container } = await setup(t, 0, 2, 'project-' + step, 'session-' + step);
+    const toggles = sections.map(section => Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))
+      .find(button => button.textContent?.includes(translate('project.' + section)))!);
+    assert.deepEqual(toggles.map(button => button.getAttribute('aria-expanded')), expanded.map(String));
+    if (index < 0) break;
+    await act(async () => toggles[index].click());
+    expanded[index] = !expanded[index];
+  }
+});
+
 for (const mode of ['native', 'legacy', 'composition', 'composition-end', 'shift', 'plain', 'control', 'meta']) {
   test(`commit keyboard handling: ${mode}`, async t => {
     const { textarea, requests, container } = await setup(t);
@@ -1000,7 +1017,7 @@ test('multi-repo list collapses with change badges and truncated file rows revea
   assert.equal(document.querySelector('[role="tooltip"]'), null);
 });
 
-test('workspace creates independent untitled files and saves one to the chosen project directory', async t => {
+for (const destination of ['docs/note.md', 'docs\\note.md']) test('workspace creates independent untitled files and saves to ' + destination, async t => {
   const ui = await setupSurface(t);
   const surface = ui.container.querySelector('[data-project-workspace]')!;
   await act(async () => { surface.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'n', ctrlKey: true, bubbles: true })); });
@@ -1021,7 +1038,7 @@ test('workspace creates independent untitled files and saves one to the chosen p
   await act(async () => {
     select.value = 'root2';
     select.dispatchEvent(new Event('change', { bubbles: true }));
-    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(input, 'docs/note.md');
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(input, destination);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await act(async () => form.requestSubmit());

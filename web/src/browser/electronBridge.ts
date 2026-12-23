@@ -11,12 +11,16 @@ export type ElectronBrowserRequest = {
   url?: string;
 };
 
+export type ElectronWebviewRegisterRequest = ElectronBrowserRequest & {
+  requestID?: string;
+  createdAt?: string;
+  webContentsID: number;
+};
+
 export type ElectronWebviewRequiredEvent = Required<Pick<ElectronBrowserRequest, "sessionID" | "tabID" | "url">> & {
   requestID: string;
   createdAt?: string;
 };
-
-export type BrowserViewBounds = { left: number; top: number; width: number; height: number; visible: boolean };
 
 export type ElectronBrowserSnapshot = {
   sessionID: string;
@@ -160,10 +164,7 @@ export type ElectronBrowserBridge = {
   ensure: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;
   createTab?: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;
   resolveFavicon?: (request: { url: string; pageURL: string }) => Promise<string>;
-  mountView: (request: { sessionID: string; tabID: string; requestID: string; geometry: BrowserViewBounds }) => Promise<number | undefined>;
-  layoutView: (request: { requestID: string; geometry: BrowserViewBounds }) => Promise<void>;
-  previewView: (requestID: string) => Promise<Uint8Array<ArrayBuffer> | undefined>;
-  inspectView: (requestID: string) => Promise<void>;
+  registerWebview: (request: ElectronWebviewRegisterRequest) => Promise<ElectronBrowserSnapshot>;
   preparePresentation: (request: {webContentsID: number; width: number; height: number}) => Promise<boolean>;
   loadURL: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;
   back: (request: ElectronBrowserRequest) => Promise<ElectronBrowserSnapshot>;

@@ -61,7 +61,7 @@ export function BrowserDownloads({active}:{active:boolean}) {
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
-            className={cn("pointer-events-none absolute inset-0.5 size-6 -rotate-90", progress===null && "animate-spin")}
+            className={cn("pointer-events-none absolute inset-0 m-auto size-6 -rotate-90", progress===null && "animate-spin")}
           >
             <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" className="opacity-20" />
             <circle

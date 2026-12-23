@@ -34,7 +34,7 @@ module.exports = async ({ api, js, waitFor, click, input, check, screenshot, hom
   await waitFor(() => js(`!Array.from(document.querySelectorAll('.pudding-workspace-stage')).some(el => ['opening', 'closing'].includes(el.dataset.transition))`), 'browser workspace entrance settled');
   const tabs = async () => (await api(route)).tabs;
   const originalIDs = (await tabs()).map(tab => tab.id).sort();
-  const guest = url => webContents.getAllWebContents().find(contents => contents.getURL() === url);
+  const guest = url => webContents.getAllWebContents().find(contents => contents.getType() === 'webview' && contents.getURL() === url);
   const submit = async value => {
     await input(address, value);
     await waitFor(() => js(`document.querySelector(${q(address)})?.value === ${q(value)}`), 'address draft updated');

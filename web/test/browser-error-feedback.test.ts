@@ -81,7 +81,7 @@ test("an unavailable native snapshot cannot silence a navigation failure", async
 
 test("renderer failure pages explain recovery and disable repeated reload while pending",async()=>{
   const {JSDOM}=await import("jsdom");
-  const dom=new JSDOM("<!doctype html><body><div id='root' class='pudding-browser-runtime-host'></div></body>",{url:"http://localhost"});
+  const dom=new JSDOM("<!doctype html><body><div id='root'></div></body>",{url:"http://localhost"});
   const names=["window","document","navigator","HTMLElement","Element","Node","IS_REACT_ACT_ENVIRONMENT"] as const;
   const previous=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
   for(const name of names) Object.defineProperty(globalThis,name,{configurable:true,value:name==="IS_REACT_ACT_ENVIRONMENT"?true:dom.window[name]});
@@ -111,10 +111,10 @@ test("renderer failure pages explain recovery and disable repeated reload while 
   }
 });
 
-test("browser view registration follows native identity and leaves navigation to the main process", async () => {
+test("webview registration follows runtime identity while navigation only updates the latest URL", async () => {
   const { JSDOM } = await import("jsdom");
-  const dom = new JSDOM("<!doctype html><body><div id='root' data-browser-runtime></div></body>", { url: "http://localhost" });
-  const names = ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Element", "Node", "MutationObserver", "getComputedStyle", "ResizeObserver", "IS_REACT_ACT_ENVIRONMENT"] as const;
+  const dom = new JSDOM("<!doctype html><body><div id='root'></div></body>", { url: "http://localhost" });
+  const names = ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Element", "Node", "IS_REACT_ACT_ENVIRONMENT"] as const;
   const previous = new Map(names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   for (const name of names) Object.defineProperty(globalThis, name, { configurable: true, value: name === "IS_REACT_ACT_ENVIRONMENT" ? true : dom.window[name] });
   const { act, createElement } = await import("react");
@@ -124,29 +124,12 @@ test("browser view registration follows native identity and leaves navigation to
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
   const container = document.getElementById("root")!, root = createRoot(container);
   const registrations: Record<string, unknown>[] = [];
-  Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: class {
-    observe() {}
-    disconnect() {}
-  } });
-  let frame = 0;
-  const frames = new Map<number, FrameRequestCallback>();
-  const paint = () => act(async () => {
-    const callbacks = [...frames.values()];
-    frames.clear();
-    callbacks.forEach(callback => callback(0));
-  });
-  let webContentsID = 42;
-  Object.assign(window, {
-    requestAnimationFrame: (cb: FrameRequestCallback) => { frames.set(++frame, cb); return frame; },
-    cancelAnimationFrame: (id: number) => frames.delete(id),
-    puddingElectronBrowser: {
-      mountView: async (request: Record<string, unknown>) => {
-        registrations.push(request);
-        return webContentsID;
-      },
-      layoutView: async () => {},
+  Object.assign(window, { puddingElectronBrowser: {
+    registerWebview: async (request: Record<string, unknown>) => {
+      registrations.push(request);
+      return { ...request, status: "detached", runtimeID: `webContents:${request.webContentsID}`, canGoBack: false, canGoForward: false };
     },
-  });
+  } });
   let activeTab = {
     id: "tab", sessionID: "session", webviewRequestID: "request-1", targetID: "pending:request-1",
     url: "https://initial.test/", title: "", loading: true, createdAt: "2026-11-15T00:00:00Z",
@@ -159,36 +142,36 @@ test("browser view registration follows native identity and leaves navigation to
   };
   try {
     await render();
-    const view = container.querySelector("[data-browser-view]")!;
-    assert.equal(registrations.length, 1, "a hidden window must register its tab even when animation frames are paused");
+    const webview = container.querySelector("webview")!;
+    let webContentsID = 42, currentURL = "about:blank";
+    Object.assign(webview, { getWebContentsId: () => webContentsID, getURL: () => currentURL });
     await render({ url: "https://latest.test/" });
-    await paint();
+    await act(async () => webview.dispatchEvent(new dom.window.Event("dom-ready")));
     assert.equal(registrations.length, 1);
-    assert.equal("url" in registrations[0], false, "delayed mounting cannot overwrite the host's latest URL");
-    assert.equal(view.getAttribute("data-browser-view"), "42");
-    for (const url of ["https://latest.test/page", "https://latest.test/page#section"]) {
+    assert.equal(registrations[0].url, activeTab.url, "initial readiness uses the latest desired URL");
+    for (const [event, url] of [
+      ["did-navigate", "https://latest.test/page"],
+      ["did-navigate-in-page", "https://latest.test/page#section"],
+    ]) {
+      currentURL = url;
       await render({ url });
-      await paint();
+      await act(async () => webview.dispatchEvent(new dom.window.Event(event)));
       assert.equal(registrations.length, 1, "navigation must not re-register the same runtime");
-      assert.equal(container.querySelector("[data-browser-view]"), view);
+      assert.equal(container.querySelector("webview"), webview);
     }
     await render({ webviewRequestID: "request-2" });
-    await paint();
     assert.equal(registrations.length, 2);
     assert.equal(registrations.at(-1)?.requestID, "request-2");
     await render({ id: "replacement-tab" });
-    await paint();
     assert.equal(registrations.length, 3);
     assert.equal(registrations.at(-1)?.tabID, "replacement-tab");
     await render({ sessionID: "replacement-session" });
-    await paint();
     assert.equal(registrations.length, 4);
     assert.equal(registrations.at(-1)?.sessionID, "replacement-session");
     webContentsID = 43;
-    await render({ webviewRequestID: "request-3" });
-    await paint();
+    await act(async () => webview.dispatchEvent(new dom.window.Event("dom-ready")));
     assert.equal(registrations.length, 5);
-    assert.equal(view.getAttribute("data-browser-view"), "43");
+    assert.equal(registrations.at(-1)?.webContentsID, 43);
   } finally {
     await act(async () => root.unmount());
     client.clear();

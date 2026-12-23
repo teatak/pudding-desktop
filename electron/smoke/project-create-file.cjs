@@ -60,31 +60,28 @@ module.exports = async ({ api, js, waitFor, click, dialog, check, window, home, 
     }
   }
   window.setContentSize(1440, 920);
-  fs.mkdirSync(path.join(projectRoot, 'notes'), { recursive: true });
+  fs.mkdirSync(path.join(projectRoot, 'notes', 'subfolder'), { recursive: true });
   await open(sessionID, ui.text.project);
-  // Measure Git glyphs.
-  const gitText = await require('./ui-text.cjs')(js, { git:'project.git',files:'project.browserFiles' });
-  await click('button'+gitText.aria.git);
-  const rootID = (await api('/sessions/'+sessionID+'/project/tree')).roots[0].id;
-  await js(`import('/src/main.tsx').then(({router})=>{
-    const qc=router.options.context.queryClient;
-    const key=['session',${q(sessionID)},'project','git','status',${q(rootID)}];
-    qc.setQueryData(key,{...qc.getQueryData(key), rootID:${q(rootID)},available:true,clean:true,branch:'main',upstream:'origin/main',files:[],fileCount:0,ahead:1,behind:9,stagedCount:0,unstagedCount:0,untrackedCount:0,conflictedCount:0});
-  })`);
-  await waitFor(()=>visible('[data-project-git-repo-behind] svg'),'Git arrows');
-  console.log('Git metrics',await js(`JSON.stringify(['ahead','behind'].map(direction=>{
-    const badge=document.querySelector('[data-project-git-repo-'+direction+']'),svg=badge.querySelector('svg');
-    const b=badge.getBoundingClientRect(),g=svg.getBoundingClientRect(),box=svg.getBBox(),m=svg.getScreenCTM();
-    return {direction,height:b.height,top:g.top-b.top,bottom:b.bottom-g.bottom,offset:(box.y+box.height/2)*m.d+m.f-b.top-b.height/2};
-  }))`));
-  await click('button'+gitText.aria.files);
-  // End Git measurement.
   await click('[data-project-workspace] button[aria-keyshortcuts]');
   const closeDraft = 'button[aria-label=' + q(ui.text.close + ' ' + ui.text.untitled + '-1') + ']';
   const emptyStart = '[data-project-workspace] button[aria-keyshortcuts]';
   for (const cleared of [false, true]) {
     await typeDraft(cleared ? 'temporary' : '');
     if (cleared) {
+      const toolbar = await require('./ui-text.cjs')(js, {undo:'editor.undo',redo:'editor.redo',wrap:'transcript.codeWrap',find:'browser.findPlaceholder',plain:'project.plainText'});
+      const action = name => '[data-project-workspace] [role=toolbar] button' + toolbar.aria[name] + ':enabled';
+      assert.ok(await js(`document.body.innerText.includes(${q(toolbar.text.plain)})`));
+      await click(action('undo'));
+      await waitFor(() => js(`${editor}.then(e=>e.getValue()==='')`), 'undo draft typing');
+      await click(action('redo'));
+      await waitFor(() => js(`${editor}.then(e=>e.getValue()==='temporary')`), 'redo draft typing');
+      await click(action('wrap'));
+      await waitFor(() => js(`${editor}.then(e=>e.getRawOptions().wordWrap==='on')`), 'toggle draft wrapping');
+      await click(action('find'));
+      await waitFor(() => js("document.activeElement.tagName==='INPUT'"), 'open draft search');
+      key('Escape');
+      await waitFor(() => js(`${editor}.then(e=>e.hasTextFocus())`), 'close draft search');
+      check('draft toolbar can undo, redo, wrap and search');
       await js(`${editor}.then(e=>e.setValue(''))`);
       await waitFor(() => js(`${editor}.then(e=>e.getValue()==='')`), 'draft cleared');
     }
@@ -121,6 +118,12 @@ module.exports = async ({ api, js, waitFor, click, dialog, check, window, home, 
   const row = name => `Array.from(document.querySelectorAll('[data-project-tree] button')).find(b=>b.textContent===${q(name)})`;
   const selected = name => waitFor(() => js(`${row(name)}?.getAttribute('aria-current')==='page'`), 'selected ' + name);
   await selected('other.txt');
+  await waitFor(() => js(`${editor}.then(e=>e?.getValue()===${q(text)})`), 'first save editor loaded');
+  assert.ok(await js(`${editor}.then(e=>e.hasTextFocus() && e.getPosition().column===${text.length + 1})`), 'first save retains typing position');
+  await wc.insertText('!');
+  key('S', [process.platform === 'darwin' ? 'meta' : 'control']);
+  await waitFor(() => fs.readFileSync(saved, 'utf8') === text + '!', 'continued editing saved');
+  check('first save keeps the editor ready for continued typing and saving');
   await js(`document.querySelector('button[aria-label=' + JSON.stringify(${q(ui.text.close + ' other.txt')}) + ']').click()`);
   await waitFor(() => visible('[data-project-workspace] button[aria-keyshortcuts]'), 'closed saved file');
   async function drop(files) {
@@ -140,15 +143,32 @@ module.exports = async ({ api, js, waitFor, click, dialog, check, window, home, 
   await waitFor(() => js(`Array.from(document.querySelectorAll('[data-sonner-toast]')).some(el=>el.textContent.includes(${q(ui.text.unsupported)}))`), 'unsupported drop feedback');
   assert.ok(await visible(emptyStart));
   const outside = path.join(home, 'drop.txt');
-  fs.writeFileSync(outside, 'outside preview');
+  const originalRoots = (await api('/sessions/' + sessionID + '/project/tree')).roots;
+  fs.writeFileSync(outside, '\uFEFFoutside preview');
   await drop([outside]);
-  await waitFor(() => js(`${editor}.then(e=>e?.getValue()==='outside preview' && e.getRawOptions().readOnly)`), 'read-only external drop');
+  await waitFor(() => js(`${editor}.then(e=>e?.getValue()==='outside preview' && !e.getRawOptions().readOnly)`), 'editable external drop');
+  await js(`${editor}.then(e=>{e.focus();e.setValue('edited outside')})`);
+  key('S', [process.platform === 'darwin' ? 'meta' : 'control']);
+  await waitFor(() => fs.readFileSync(outside, 'utf8') === '\uFEFFedited outside', 'write back with BOM');
+  await waitFor(() => js(`!document.querySelector('[data-project-document]:not([hidden]) button'+${q(ui.aria.save)}+':enabled')`), 'external save acknowledged');
+  await js(`${editor}.then(e=>{e.focus();e.setValue('keep my edits')})`);
+  fs.writeFileSync(outside, 'changed elsewhere');
+  key('S', [process.platform === 'darwin' ? 'meta' : 'control']);
+  const conflict = await require('./ui-text.cjs')(js, { overwrite: 'project.browserOverwriteExternal' });
+  const overwrite = `Array.from(document.querySelectorAll('[data-project-document] button')).find(b=>b.textContent===${q(conflict.text.overwrite)})`;
+  await waitFor(() => js(`!!${overwrite}`), 'external save conflict');
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'changed elsewhere');
+  assert.equal(await js(`${editor}.then(e=>e.getValue())`), 'keep my edits');
+  await js(`${overwrite}.click()`);
+  await waitFor(() => fs.readFileSync(outside, 'utf8') === 'keep my edits', 'explicit overwrite');
+  assert.deepEqual((await api('/sessions/' + sessionID + '/project/tree')).roots, originalRoots);
+  check('external edits save in place, preserve BOM and require confirmation on conflict');
   await js(`document.querySelector('button[aria-label=' + JSON.stringify(${q(ui.text.close + ' drop.txt')}) + ']').click()`);
   await waitFor(() => visible(emptyStart), 'closed external preview');
   await drop([saved]);
   await selected('other.txt');
-  check('file drops reject binary, preview external text and open project files');
-  await waitFor(() => js(`${editor}.then(e=>e?.getValue()===${q(text)})`), 'reopened content');
+  check('file drops reject binary, edit external text and open project files');
+  await waitFor(() => js(`${editor}.then(e=>e?.getValue()===${q(text + "!")})`), 'reopened content');
   check('saved file revealed, closed, reopened and verified');
   const folder = '[data-project-directory-path=' + q(path.dirname(saved)) + ']';
   await mouse(`document.querySelector(${q(folder)})`, 'right');
@@ -157,6 +177,13 @@ module.exports = async ({ api, js, waitFor, click, dialog, check, window, home, 
   await mouse(create, 'left');
   const inline = '[data-project-tree] input' + ui.aria.name;
   await waitFor(() => js(`document.activeElement?.matches(${q(inline)})`), 'inline name focused');
+  await waitFor(() => js(`(() => {
+    const dir = document.querySelector('[data-project-directory-path=' + JSON.stringify(${q(path.join(projectRoot, 'notes', 'subfolder'))}) + ']');
+    const input = document.querySelector(${q(inline)});
+    const first = ${row('other.txt')};
+    return dir && input && first && dir.getBoundingClientRect().bottom <= input.getBoundingClientRect().top &&
+      input.getBoundingClientRect().bottom <= first.getBoundingClientRect().top;
+  })()`), 'new file input below sibling folders and above files');
   await wc.insertText('inline.txt');
   key('Enter');
   await selected('inline.txt');

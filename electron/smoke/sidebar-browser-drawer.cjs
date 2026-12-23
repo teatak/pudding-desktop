@@ -14,16 +14,25 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window}) =>
   await api(`/sessions/${session.id}/browser/tabs/${tab.id}/open`, 'POST', {url});
   let guest;
   await waitFor(() => {
-    guest = webContents.getAllWebContents().find(w => w.getURL()===url);
+    guest = webContents.getAllWebContents().find(w => w.getType()==='webview' && w.getURL()===url);
     return !!guest;
   }, 'guest attached');
   await guest.executeJavaScript(`window.drawerResizes=[];window.drawerClicks=0;addEventListener('resize',()=>drawerResizes.push([innerWidth,innerHeight]));addEventListener('click',()=>drawerClicks++);void 0`);
-  const shown = () => waitFor(() => js(`(() => {const view=document.querySelector('[data-browser-view="${guest.id}"]');return view?.closest('.pudding-browser-runtime-host')?.dataset.presentation==='visible';})()`), 'guest visible');
+  const shown = () => waitFor(() => js(`(() => {const view=[...document.querySelectorAll('webview')].find(v=>v.getWebContentsId()===${guest.id});return view?.closest('.pudding-browser-runtime-host')?.dataset.presentation==='visible';})()`), 'guest visible');
   const escape = async () => {
     window.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});
     window.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
     await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
   };
+  const abovePage = selector => waitFor(() => js(`(() => {
+    const panel = document.querySelector(${q(selector)});
+    if (!panel) return false;
+    const view = [...document.querySelectorAll('webview')].find(v => v.getWebContentsId() === ${guest.id});
+    const page = view.getBoundingClientRect(), rect = panel.getBoundingClientRect();
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    return page.left < x && x < page.right && page.top < y && y < page.bottom &&
+      panel.contains(document.elementFromPoint(x,y));
+  })()`), `${selector} above the live page`);
   // Hover can replace the collapsed toggle with the one inside the drawer.
   // Let the hover commit before resolving the target of the actual press.
   const openDrawer = async () => {
@@ -40,7 +49,6 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window}) =>
   for (const zoom of [1,1.25]) {
     window.webContents.setZoomFactor(zoom);
     for (const mode of ['standard','focused']) {
-      // Focused mode only collapses the rail below the 720px breakpoint.
       const width = mode === 'focused' ? 700 : 1100;
       window.setContentSize(Math.round(width * zoom),860);
       await waitFor(() => js(`Math.abs(innerWidth - ${width}) < 2`), 'window resized');
@@ -49,38 +57,33 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window}) =>
       await click(`[data-workspace-tab-key="browser:${tab.id}"] .pudding-workspace-tab-select`);
       await shown();
       await waitFor(() => js(`document.querySelector('.pudding-workspace-stage')?.dataset.transition==='idle'`), 'workspace settled');
+      if (mode === 'focused') {
+        await abovePage('[data-focus-conversation] [data-studio-conversation-shell]');
+        const options = await js(`import('/src/i18n/index.ts').then(m => m.translate('browser.options'))`);
+        for (const [trigger, panel] of [
+          [`button[aria-label=${q(options)}]`, '[role="menu"]'],
+          ['[data-browser-site-info-trigger]', '[data-browser-site-info]'],
+        ]) {
+          await click(trigger);
+          await abovePage(panel);
+          await shown();
+          await escape();
+          await waitFor(() => js(`!document.querySelector(${q(panel)})`), 'browser overlay closed');
+        }
+        check(`focus conversation, menu and site info overlap the live webview at ${zoom*100}%`);
+      }
       for (const theme of ['light','dark']) {
         await js(`document.documentElement.classList.toggle('dark',${theme==='dark'})`);
-        // A hidden test window can pause the guest's resize and paint even
-        // after its native view has moved into the new workspace layout.
+        await shown();
+        // The smoke shell is hidden. Wake the independent compositor just for
+        // the two layout frames, as a normal screenshot would.
         const release = acquireBrowserCaptureAwake(guest);
-        try {
-          await waitFor(async () => {
-            const view = window.contentView.children.find(child => child.webContents === guest);
-            if (!view) return false;
-            const rect = await js(`document.querySelector('[data-browser-view="${guest.id}"]').getBoundingClientRect().toJSON()`);
-            const {width, height} = view.getBounds();
-            return (mode !== 'focused' || width === window.getContentSize()[0])
-              && width === Math.ceil(rect.width * zoom) && height === Math.ceil(rect.height * zoom)
-              && await guest.executeJavaScript(`innerWidth === ${width} && innerHeight === ${height}`);
-          }, 'native page matches the new workspace size before measuring drawer');
-          await waitForBrowserPaint(guest);
-        } finally {
-          release();
-        }
-        if (mode === 'focused') {
-          const chat = await js("document.querySelector('[data-focus-conversation] [data-studio-conversation-shell]').getBoundingClientRect().toJSON()");
-          const page = window.contentView.children.find(view => view.webContents === guest).getBounds();
-          assert.ok(page.x + page.width <= chat.left * zoom || page.x >= chat.right * zoom
-            || page.y + page.height <= chat.top * zoom || page.y >= chat.bottom * zoom,
-            'the foreground browser must leave the floating composer accessible');
-        }
+        try { await waitForBrowserPaint(guest); } finally { release(); }
         const before = await guest.executeJavaScript('({width:innerWidth,height:innerHeight,clicks:drawerClicks})');
         await guest.executeJavaScript('drawerResizes=[]');
         await openDrawer();
         await waitFor(() => js(`!!document.querySelector('[data-session-rail-drawer]')`), 'responsive drawer opens');
-        await waitFor(() => !window.contentView.children.some(view => view.webContents === guest), 'native browser moved behind drawer');
-        await waitFor(() => js(`document.querySelector('[data-browser-view="${guest.id}"]').naturalWidth > 0`), 'browser preview behind drawer');
+        await shown();
         const hit = await js(`(() => {
           const drawer=document.querySelector('[data-session-rail-drawer]'),r=drawer.getBoundingClientRect();
           return {width:r.width,height:r.height,bodyPortal:drawer.parentElement.parentElement===document.body,
@@ -98,7 +101,7 @@ module.exports = async ({api, js, waitFor, click, check, screenshot, window}) =>
         await waitFor(() => js(`!!document.querySelector('[data-session-rail-drawer]')`), 'drawer reopened');
         await click('.pudding-sidebar-backdrop');
         await waitFor(() => js(`!document.querySelector('[data-session-rail-drawer]')`), 'backdrop dismisses drawer');
-        await waitFor(() => window.contentView.children.some(view => view.webContents === guest), 'same native browser interactive again');
+        await shown();
         assert.deepEqual(await guest.executeJavaScript('({width:innerWidth,height:innerHeight,clicks:drawerClicks})'), before, 'drawer must not resize the page or leak clicks');
         assert.deepEqual(await guest.executeJavaScript('drawerResizes'), [], 'drawer must not dispatch guest resize');
       }

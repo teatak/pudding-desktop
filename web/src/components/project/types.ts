@@ -1,4 +1,7 @@
+export const DROPPED_ROOT = "dropped-file";
+
 export type ProjectSelection = {
+  externalHandle?: FileSystemFileHandle;
   rootID: string;
   path: string;
 };

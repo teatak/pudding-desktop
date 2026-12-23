@@ -1,11 +1,6 @@
 export type HostFocusSnapshot = {
   element: HTMLElement;
   contentSelection?: Range;
-  textSelection?: {
-    start: number;
-    end: number;
-    direction: "backward" | "forward" | "none";
-  };
 };
 
 export function captureHostFocusSnapshot(target?: HTMLElement, element = document.activeElement): HostFocusSnapshot | null {
@@ -18,15 +13,7 @@ export function captureHostFocusSnapshot(target?: HTMLElement, element = documen
     return null;
   }
   const snapshot: HostFocusSnapshot = { element };
-  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-    if (typeof element.selectionStart === "number" && typeof element.selectionEnd === "number") {
-      snapshot.textSelection = {
-        start: element.selectionStart,
-        end: element.selectionEnd,
-        direction: element.selectionDirection || "none",
-      };
-    }
-  } else if (element.isContentEditable) {
+  if (element.isContentEditable) {
     const selection = window.getSelection();
     if (selection?.rangeCount && element.contains(selection.anchorNode)) {
       snapshot.contentSelection = selection.getRangeAt(0).cloneRange();
@@ -56,8 +43,7 @@ export function watchHostFocusInteraction(
   };
   const onInteraction = (event: Event) => {
     if (event.composedPath().includes(webview)) return;
-    // Follow the user's choice while the guest is preparing its click. Read
-    // the final selection on blur so typing can continue until mouse-down.
+    // Follow the user's choice while the guest is preparing its click.
     if (event.target === current && event.type !== "focusin") return;
     window.clearTimeout(restoreTimer);
     current = trackHost && event.type === "focusin" ? ownerDocument.activeElement : null;
@@ -84,15 +70,15 @@ export function restoreHostFocusSnapshot(snapshot: HostFocusSnapshot) {
   if (activeElement === snapshot.element || (activeElement instanceof HTMLElement && isEditableHostElement(activeElement))) {
     return;
   }
+  // Release the other guest first. Otherwise the host can report the original
+  // webview as active while keyboard input still goes to the background page.
+  if (activeElement instanceof HTMLElement && activeElement.tagName === "WEBVIEW" && snapshot.element.tagName === "WEBVIEW") {
+    activeElement.blur();
+  }
+  // Inputs retain their own selection. A queued keystroke can advance it
+  // after blur, so replaying the selection captured on blur moves it back.
   snapshot.element.focus({ preventScroll: true });
-  if (snapshot.textSelection && (snapshot.element instanceof HTMLInputElement || snapshot.element instanceof HTMLTextAreaElement)) {
-    const textLength = snapshot.element.value.length;
-    snapshot.element.setSelectionRange(
-      Math.max(0, Math.min(snapshot.textSelection.start, textLength)),
-      Math.max(0, Math.min(snapshot.textSelection.end, textLength)),
-      snapshot.textSelection.direction,
-    );
-  } else if (snapshot.contentSelection?.commonAncestorContainer.isConnected) {
+  if (snapshot.contentSelection?.commonAncestorContainer.isConnected) {
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(snapshot.contentSelection);

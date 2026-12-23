@@ -13,7 +13,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { useWorkspacePresentation } from "@/state/workspaceStore";
+import { createPortal } from "react-dom";
 
 import {
   ElectronWebviewBrowser,
@@ -251,6 +251,7 @@ export function BrowserRuntimeProvider({
       if (runtimesRef.current.get(key) !== entry) {
         return;
       }
+      entry.handle.releaseAutomationFocus();
       runtimesRef.current.delete(key);
       const lease = automationLeasesRef.current.get(key);
       if (lease) {
@@ -387,8 +388,7 @@ export function BrowserRuntimeProvider({
       }
       void bridge.completeAutomationLifecycle?.({ requestID, ok, diagnostics }).catch(() => undefined);
     };
-    // Keep IME composition uninterrupted. Ordinary typing can continue
-    // during pointer actions because each tab owns its own focus tree.
+    // Don't move the caret while the user is composing text.
     let composing = false;
     const compositionStart = () => { composing = true; };
     const compositionEnd = () => { composing = false; };
@@ -422,6 +422,7 @@ export function BrowserRuntimeProvider({
       const previousLease = automationLeasesRef.current.get(key);
       if (previousLease) {
         window.cancelAnimationFrame(previousLease.frameID || 0);
+        runtimesRef.current.get(previousLease.key)?.handle.releaseAutomationFocus();
         completeAutomationLease(previousLease, false);
       }
       const lease: AutomationLease = {
@@ -449,10 +450,11 @@ export function BrowserRuntimeProvider({
           webviewReady: runtime?.handle.readyForCapture() || false,
         };
         automationLeasesRef.current.delete(key);
+        runtime?.handle.releaseAutomationFocus();
         applyPresentations();
         completeAutomationLease(lease, false, diagnostics);
       }, 1_200);
-      const prepareWhenReady = () => {
+      const focusWhenReady = () => {
         if (automationLeasesRef.current.get(key) !== lease) {
           return;
         }
@@ -461,14 +463,17 @@ export function BrowserRuntimeProvider({
         if (runtime && rect && rect.width > 0 && rect.height > 0 && !waitingForInput()) {
           if (!lease.presentationFrameReady) {
             lease.presentationFrameReady = true;
-          } else if (runtime.handle.readyForCapture()) {
+          } else if (lease.action === "screenshot" && runtime.handle.readyForCapture()) {
+            completeAutomationLease(lease, true);
+            return;
+          } else if (lease.action !== "screenshot" && runtime.handle.focusForAutomation(Boolean(event.needsHostFocus))) {
             completeAutomationLease(lease, true);
             return;
           }
         }
-        lease.frameID = window.requestAnimationFrame(prepareWhenReady);
+        lease.frameID = window.requestAnimationFrame(focusWhenReady);
       };
-      lease.frameID = window.requestAnimationFrame(prepareWhenReady);
+      lease.frameID = window.requestAnimationFrame(focusWhenReady);
     });
     const stopEnd = bridge.onAutomationEnd((event) => {
       const currentActivity = automationActivitiesRef.current[event.sessionID];
@@ -504,6 +509,7 @@ export function BrowserRuntimeProvider({
       ) {
         completeAutomationLease(lease, false);
         window.cancelAnimationFrame(lease.frameID || 0);
+        runtimesRef.current.get(lease.key)?.handle.releaseAutomationFocus();
         automationLeasesRef.current.delete(key);
         applyPresentations();
       }
@@ -518,6 +524,7 @@ export function BrowserRuntimeProvider({
       automationHideTimersRef.current.clear();
       automationLeasesRef.current.forEach((lease) => {
         window.cancelAnimationFrame(lease.frameID || 0);
+        runtimesRef.current.get(lease.key)?.handle.releaseAutomationFocus();
         completeAutomationLease(lease, false);
       });
       automationLeasesRef.current.clear();
@@ -586,47 +593,10 @@ export const BrowserViewportPlaceholder = memo(function BrowserViewportPlacehold
   tabID?: string;
 }) {
   const { registerViewport } = useBrowserRuntimeContext();
-  const focused = useWorkspacePresentation(sessionID) === "focused";
   const viewportID = useId();
   const elementRef = useRef<HTMLDivElement | null>(null);
   const key = tabID ? runtimeKey(sessionID, tabID) : "";
   const anchorName = tabID ? runtimeAnchorName(sessionID, tabID) : "--pudding-browser-none";
-
-  // The native page cannot be below a DOM overlay. In focus mode give it
-  // the largest remaining rectangle next to the movable conversation.
-  useLayoutEffect(() => {
-    const element = elementRef.current;
-    const area = element?.parentElement;
-    if (!element || !area || !active || !focused || !interactive) return;
-    const panel = document.querySelector<HTMLElement>("[data-focus-conversation] [data-studio-conversation-shell]");
-    if (!panel) return;
-    const fit = () => {
-      const page = area.getBoundingClientRect();
-      const chat = panel.getBoundingClientRect();
-      element.style.inset = "";
-      if (!chat.width || !chat.height || chat.left >= page.right || chat.right <= page.left
-        || chat.top >= page.bottom || chat.bottom <= page.top) return;
-      const edges = [
-        { side: "bottom", room: page.width * (chat.top - page.top), inset: page.bottom - chat.top },
-        { side: "top", room: page.width * (page.bottom - chat.bottom), inset: chat.bottom - page.top },
-        { side: "right", room: page.height * (chat.left - page.left), inset: page.right - chat.left },
-        { side: "left", room: page.height * (page.right - chat.right), inset: chat.right - page.left },
-      ] as const;
-      const best = edges.reduce((a, b) => a.room >= b.room ? a : b);
-      element.style.setProperty(best.side, `${Math.ceil(best.inset) + 8}px`);
-    };
-    const positions = new MutationObserver(fit);
-    positions.observe(panel, { attributes: true, attributeFilter: ["style"] });
-    const sizes = new ResizeObserver(fit);
-    sizes.observe(area);
-    sizes.observe(panel);
-    fit();
-    return () => {
-      positions.disconnect();
-      sizes.disconnect();
-      element.style.inset = "";
-    };
-  }, [active, focused, interactive]);
 
   useLayoutEffect(() => {
     const element = elementRef.current;
@@ -654,6 +624,32 @@ export const BrowserViewportPlaceholder = memo(function BrowserViewportPlacehold
       className="pudding-browser-viewport-placeholder absolute inset-0"
       style={{ "--pudding-browser-anchor": pip ? `${anchorName}-pip` : anchorName } as CSSProperties}
     />
+  );
+});
+
+export const BrowserViewportOverlay = memo(function BrowserViewportOverlay({
+  active,
+  children,
+  sessionID,
+  tabID,
+}: {
+  active: boolean;
+  children: ReactNode;
+  sessionID: string;
+  tabID?: string;
+}) {
+  if (!active || !tabID) {
+    return null;
+  }
+  const anchorName = runtimeAnchorName(sessionID, tabID);
+  return createPortal(
+    <div
+      className="pudding-browser-viewport-overlay pointer-events-none fixed z-40 overflow-visible"
+      style={{ "--pudding-browser-anchor": anchorName } as CSSProperties}
+    >
+      {children}
+    </div>,
+    document.body,
   );
 });
 
@@ -836,12 +832,11 @@ const BrowserRuntimeHost = memo(function BrowserRuntimeHost({
       return;
     }
     return registerRuntime(key, host, handle);
-  }, [key, registerRuntime, tab.webviewRequestID]);
+  }, [key, registerRuntime]);
 
   return (
     <div
       ref={hostRef}
-      data-browser-runtime=""
       className="pudding-browser-runtime-host pointer-events-none invisible fixed top-0 left-0 overflow-hidden opacity-0"
       onFocusCapture={activateContentPageFindRegion}
       onPointerDownCapture={activateContentPageFindRegion}
@@ -1055,14 +1050,14 @@ function applyRuntimePresentation(
     runtime.host.setAttribute("aria-hidden", "true");
     const prepare = async () => {
       runtime.presentationFrameID = undefined;
-      const size = runtime.host.querySelector("[data-browser-view]")?.getBoundingClientRect();
+      const size = runtime.host.querySelector("webview")?.getBoundingClientRect();
       if (!size || runtime.presentationVersion !== version) return;
       // Opacity stays zero, but visibility allows the guest's resize observers
       // and animation frames to run before its surface is presented.
       runtime.host.dataset.presentation = "preparing";
       const ready = await runtime.handle.prepareForPresentation();
       if (runtime.presentationVersion !== version) return;
-      const current = runtime.host.querySelector("[data-browser-view]")?.getBoundingClientRect();
+      const current = runtime.host.querySelector("webview")?.getBoundingClientRect();
       if (!ready || current?.width !== size.width || current?.height !== size.height) {
         schedulePreparation();
         return;

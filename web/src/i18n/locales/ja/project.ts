@@ -179,6 +179,7 @@ export default {
   "project.browserLoadFailed": "プロジェクトファイルが読み込めない",
   "project.browserNoProject": "この会話は プロジェクトとは関係ありません",
   "project.browserNameHint": "名前には / または \\ が含まれない.",
+  "project.plainText": "プレーンテキスト",
   "project.untitled": "無題",
   "project.saveFailed": "ファイルを保存できませんでした。下書きは保持されています。",
   "project.saveAs": "名前を付けて保存",

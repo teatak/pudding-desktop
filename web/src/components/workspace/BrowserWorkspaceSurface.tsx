@@ -7,7 +7,10 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/notifications";
 
 import { BrowserFindBar } from "@/browser/BrowserFindBar";
-import { BrowserViewportPlaceholder } from "@/browser/BrowserRuntimeProvider";
+import {
+  BrowserViewportOverlay,
+  BrowserViewportPlaceholder,
+} from "@/browser/BrowserRuntimeProvider";
 import { BrowserToolbar } from "@/browser/BrowserToolbar";
 import { electronBrowserBridge } from "@/browser/electronBridge";
 import {
@@ -119,15 +122,6 @@ export const BrowserWorkspaceSurface = memo(function BrowserWorkspaceSurface({
               onOpenFind={openBrowserFind}
             />
           </div> : null}
-          {active && activeTab ? (
-            <BrowserFindBar
-              key={`find:${browserKey}`}
-              open={findOpen}
-              sessionID={sessionID}
-              tabID={activeTab.id}
-              onOpenChange={changeBrowserFindOpen}
-            />
-          ) : null}
           <div className="relative min-h-0 flex-1 overflow-hidden">
             <BrowserViewportPlaceholder
               active={active && Boolean(activeTab)}
@@ -141,6 +135,21 @@ export const BrowserWorkspaceSurface = memo(function BrowserWorkspaceSurface({
           </div>
         </div>
       </div>
+      <BrowserViewportOverlay
+        active={active && Boolean(activeTab)}
+        sessionID={sessionID}
+        tabID={activeTab?.id}
+      >
+        <div className="pointer-events-auto">
+          <BrowserFindBar
+            key={`find:${browserKey}`}
+            open={findOpen}
+            sessionID={sessionID}
+            tabID={activeTab?.id}
+            onOpenChange={changeBrowserFindOpen}
+          />
+        </div>
+      </BrowserViewportOverlay>
     </>
   );
 });
