@@ -38,15 +38,17 @@ const apply=plan=>applyPlan(plan,{...idle,log:()=>{}});
 const history=(root,j)=>path.join(root,'dist/build-history',j.receipt.request.source.version,path.basename(j.directory));
 function retained(root) {
   job(root,'win-current','0.11.2',{platform:'windows'});
-  job(root,'win-previous','0.11.1',{platform:'windows'});
-  return [job(root,'current','0.11.2'),job(root,'previous','0.11.1')];
+  return [job(root,'current','0.11.2')];
 }
 
-test('keeps two versions of release files, trims all finished intermediates and consolidates superseded records',t=>{
-  const root=temporary(t),[current,previous]=retained(root);
+test('keeps only the latest release files, trims all finished intermediates and consolidates superseded records',t=>{
+  const root=temporary(t),[current]=retained(root);
+  const previous=job(root,'previous','0.11.1');
+  const priorWindows=job(root,'win-previous','0.11.1',{platform:'windows'});
+  write(path.join(previous.directory,'attempts/mac/retry/mac/artifacts/Pudding-0.11.1-arm64.zip'),'duplicate');
   const old=job(root,'old','0.11.0');
   const failed=job(root,'failed-old','0.10.0',{status:'failed'});
-  const retry=job(root,'failed-retained','0.11.1',{status:'failed'});
+  const retry=job(root,'failed-retained','0.11.2',{status:'failed'});
   const future=job(root,'new-unfinished','0.12.0',{status:'failed'});
   const running=job(root,'running','0.12.1',{status:'running'});
   const windows=job(root,'windows','0.11.2',{platform:'windows'});
@@ -62,16 +64,16 @@ test('keeps two versions of release files, trims all finished intermediates and 
     'Library/Caches/pudding-desktop-updater/update.zip','dist/builds/unknown/file'];
   for(const name of outside)write(path.join(root,name),'preserved');
   const plan=createPlan(root,idle);
-  assert.deepEqual(plan.versions,['0.11.2','0.11.1']);
+  assert.deepEqual(plan.versions,['0.11.2']);
   assert.ok(fs.existsSync(path.join(old.directory,'mac/source')),'planning is read-only');
   const result=apply(plan);assert.ok(result.skipped.some(s=>s.directory===running.directory));
   assert.ok(fs.existsSync(path.join(running.directory,'mac/source/fixture')));
-  for(const j of [current,previous,future]) {
+  for(const j of [current,future]) {
     assert.ok(!fs.existsSync(path.join(j.directory,'mac/source')));
     assert.equal(fs.readFileSync(path.join(j.directory,'store/packages.zip'),'utf8'),'store package');
     assert.ok(fs.existsSync(path.join(j.directory,'acceptance/report.json')));
   }
-  for(const j of [old,failed,retry]) {
+  for(const j of [previous,old,failed,retry]) {
     const archived=history(root,j);
     assert.ok(!fs.existsSync(j.directory));
     assert.ok(!fs.existsSync(path.join(archived,'mac/source')));
@@ -81,6 +83,11 @@ test('keeps two versions of release files, trims all finished intermediates and 
     assert.ok(fs.existsSync(path.join(archived,'build-result.json')));
     assert.ok(!fs.existsSync(path.join(archived,'build.lock')));
   }
+  for(const file of ['mac/artifacts/Pudding-0.11.1-x64.dmg','attempts/mac/retry/mac/artifacts/Pudding-0.11.1-arm64.zip']) {
+    assert.ok(!fs.existsSync(path.join(history(root,previous),file)));
+  }
+  assert.ok(!fs.existsSync(path.join(history(root,priorWindows),'windows/artifacts/x64/Pudding-0.11.1-windows-x64.appx')));
+  assert.ok(fs.existsSync(path.join(history(root,priorWindows),'build-result.json')));
   for(const {file,sha256} of plan.artifacts)assert.equal(sha256File(file),sha256);
   assert.ok(fs.existsSync(path.join(windows.directory,'windows/artifacts/x64/Pudding-0.11.2-windows-x64.appx')));
   for(const name of outside)assert.ok(fs.existsSync(path.join(root,name)));
@@ -93,9 +100,9 @@ test('numeric version ordering includes beta; failed versions do not evict recov
   const root=temporary(t);job(root,'one','0.11.1');const old=job(root,'failed','0.10.0',{status:'failed'});
   write(path.join(old.directory,'mac/source/file'),'retry');
   const plan=createPlan(root,idle);
-  assert.deepEqual(plan.versions,['0.11.1']);assert.deepEqual(plan.archive,[],'one recovery version is not enough to retire records');
+  assert.deepEqual(plan.versions,['0.11.1']);assert.equal(plan.archive.length,1);
   apply(plan);assert.ok(!fs.existsSync(path.join(old.directory,'mac/source')));
-  assert.ok(fs.existsSync(path.join(old.directory,'build-result.json')));
+  assert.ok(fs.existsSync(path.join(history(root,old),'build-result.json')));
 });
 test('single-architecture diagnostic builds do not evict a complete recovery version',t=>{
   const root=temporary(t);retained(root);
@@ -103,7 +110,7 @@ test('single-architecture diagnostic builds do not evict a complete recovery ver
   diagnostic.receipt.request.architectures=['x64'];
   diagnostic.receipt.results[0].result.artifacts=diagnostic.receipt.results[0].result.artifacts.filter(a=>a.path.startsWith('x64/'));
   write(path.join(diagnostic.directory,'build-result.json'),diagnostic.receipt);
-  assert.deepEqual(createPlan(root,idle).versions,['0.11.2','0.11.1']);
+  assert.deepEqual(createPlan(root,idle).versions,['0.11.2']);
 });
 test('platforms and stable/preview releases keep independent recovery versions, including partial platform success',t=>{
   const root=temporary(t),[macOld]=retained(root);
@@ -114,11 +121,18 @@ test('platforms and stable/preview releases keep independent recovery versions, 
   const previews=[job(root,'preview-1','0.13.0-beta.1'),job(root,'preview-2','0.13.0-beta.2')];
   const old=job(root,'old','0.10.0');write(path.join(old.directory,'mac/source/file'),'disposable');
   const plan=createPlan(root,idle);
-  assert.deepEqual(plan.retention,{'stable/windows':['0.11.2','0.11.1'],'stable/mac':['0.12.2','0.12.1'],'preview/mac':['0.13.0-beta.2','0.13.0-beta.1']});
+  assert.deepEqual(plan.retention,{'stable/windows':['0.11.2'],'stable/mac':['0.12.2'],'preview/mac':['0.13.0-beta.2']});
   apply(plan);
-  for(const directory of [macOld.directory,latestMac.directory,partial.directory,...previews.map(j=>j.directory),path.join(root,'dist/builds/win-current'),path.join(root,'dist/builds/win-previous')])assert.ok(fs.existsSync(path.join(directory,'build-result.json')));
+  for(const directory of [latestMac.directory,partial.directory,previews[1].directory,path.join(root,'dist/builds/win-current')])assert.ok(fs.existsSync(path.join(directory,'build-result.json')));
+  for(const j of [macOld,previews[0]])assert.ok(fs.existsSync(path.join(history(root,j),'build-result.json')));
+  const neededForResume='mac/artifacts/Pudding-0.12.1-arm64.zip';
+  assert.ok(fs.existsSync(path.join(partial.directory,neededForResume)),'retry verifies the passed Mac unit');
   for(const artifact of plan.artifacts)assert.equal(sha256File(artifact.file),artifact.sha256);
   assert.ok(!fs.existsSync(path.join(old.directory,'mac/source')));
+  job(root,'new-win','0.12.2',{platform:'windows'});
+  apply(createPlan(root,idle));
+  assert.ok(fs.existsSync(path.join(history(root,partial),'build-result.json')));
+  assert.ok(!fs.existsSync(path.join(history(root,partial),neededForResume)));
 });
 test('foreign-version installers and all acceptance/submission records in an old artifact directory are retained',t=>{
   const root=temporary(t);retained(root);const old=job(root,'old','0.10.0');
@@ -358,7 +372,7 @@ test('only registered, older, idle temporary workspaces are removed; mixed retai
   for(const dir of [old,latest,mixed,active,unknown])write(path.join(dir,'test-update-cache/archive.zip'),'test-only');
   registerTemporary(root,old,['0.10.0']);
   registerTemporary(root,latest,['0.11.2']);
-  registerTemporary(root,mixed,['0.10.0','0.11.1']);
+  registerTemporary(root,mixed,['0.10.0','0.11.2']);
   registerTemporary(root,active,['0.9.0']);
   const opts={...idle,inUse:dir=>dir===active};
   const plan=createPlan(root,opts);

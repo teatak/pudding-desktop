@@ -1,5 +1,6 @@
 .xmas-sleigh-svg {
-    --sleigh-stride: 1.05s;
+    --sleigh-stride: 1.18s;
+    --sleigh-twinkle: calc(4 * var(--sleigh-stride));
     --hoof-fill: var(--xmas-reindeer-near-hoof);
     display: block;
     width: 100%;
@@ -10,7 +11,8 @@
 
 .xmas-far-legs {
     --hoof-fill: var(--xmas-reindeer-hoof);
-    --leg-delay: calc(-0.125 * var(--sleigh-stride));
+    --knee-at-extension: 40deg;
+    --leg-delay: calc(-.14 * var(--sleigh-stride));
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -19,100 +21,88 @@
     .xmas-sleigh-driver { animation: sleigh-driver var(--sleigh-stride) ease-in-out infinite; }
     .xmas-sleigh-hat { animation: sleigh-hat var(--sleigh-stride) ease-in-out infinite; }
     .xmas-sleigh-reindeer { animation: reindeer-run var(--sleigh-stride) ease-in-out infinite; }
-    .xmas-reindeer-head { animation: reindeer-nod var(--sleigh-stride) ease-in-out infinite; }
+    .xmas-reindeer-head { animation: reindeer-nod var(--sleigh-twinkle) ease-in-out infinite; }
+    .xmas-reindeer-eye { animation: reindeer-blink var(--sleigh-twinkle) ease-in-out infinite; }
+    .xmas-scarf-tails { animation: reindeer-scarf var(--sleigh-stride) ease-in-out infinite; }
     .xmas-reindeer-tail { animation: reindeer-tail var(--sleigh-stride) ease-in-out infinite; }
 
     .xmas-foreleg { animation-name: reindeer-foreleg; }
     .xmas-fore-shin { animation-name: reindeer-fore-shin; }
     .xmas-hindleg { animation-name: reindeer-hindleg; }
-    .xmas-hind-shin { animation-name: reindeer-hind-shin; }
+    .xmas-hind-knee { animation-name: reindeer-hind-knee; }
+    .xmas-hock { animation-name: reindeer-hock; }
 
     .xmas-foreleg,
     .xmas-fore-shin,
     .xmas-hindleg,
-    .xmas-hind-shin {
+    .xmas-hind-knee,
+    .xmas-hock {
         animation-duration: var(--sleigh-stride);
         animation-delay: var(--leg-delay, 0s);
-        animation-timing-function: cubic-bezier(.35, .23, .65, .77);
+        animation-timing-function: cubic-bezier(.37, 0, .63, 1);
         animation-iteration-count: infinite;
     }
 
-    .xmas-sleigh-nose-glow { animation: sleigh-pulse 2.2s ease-in-out infinite; }
+    .xmas-sleigh-nose-glow { animation: sleigh-nose var(--sleigh-twinkle) ease-in-out infinite; }
     .xmas-sleigh-trail { animation: sleigh-trail 2.2s ease-out infinite; }
     .xmas-sleigh-sparkle { animation: sleigh-pulse 2.5s ease-in-out -.8s infinite; }
-    .xmas-sleigh-guide { animation: sleigh-pulse 1.9s ease-in-out -.3s infinite; }
+    .xmas-sleigh-guide { animation: sleigh-guide var(--sleigh-twinkle) ease-in-out infinite; }
 }
 
-/* Small vertical travel at the collar. The back takes the weight transfer. */
+/* Keep the collar nearly level. The chest dips on landing, then lifts at push-off. */
 @keyframes sleigh-pull {
-    0%, 100% { transform: rotate(.2deg); }
-    28% { transform: rotate(-.65deg); }
-    59% { transform: rotate(.6deg); }
+    0%, 100% { transform: rotate(-.38deg); }
+    30% { transform: rotate(.28deg); }
+    48% { transform: rotate(-.08deg); }
+    68% { transform: rotate(.21deg); }
 }
 
 @keyframes reindeer-run {
-    0%, 100% { transform: rotate(-1.4deg); }
-    31% { transform: rotate(2.5deg); }
-    56% { transform: rotate(.2deg); }
-    80% { transform: rotate(-2.8deg); }
+    0%, 100% { transform: rotate(-.3deg); }
+    32% { transform: rotate(1deg); }
+    67% { transform: rotate(-1deg); }
 }
 
-/* Reach forward, bear weight, then fold the front hoof back under the chest. */
+/* Reach, plant, then fold the front hooves under the chest. */
 @keyframes reindeer-foreleg {
-    0%, 100% { transform: rotate(-55deg); }
-    17% { transform: rotate(-32deg); }
-    38% { transform: rotate(11deg); }
-    46% { transform: rotate(17deg); }
-    56% { transform: rotate(-1deg); }
-    76% { transform: rotate(-62deg); }
-    85% { transform: rotate(-67deg); }
+    0%, 100% { transform: rotate(-69deg); }
+    52% { transform: rotate(6deg); }
 }
 
 @keyframes reindeer-fore-shin {
     0%, 100% { transform: rotate(14deg); }
-    26% { transform: rotate(22deg); }
-    39% { transform: rotate(17deg); }
-    46% { transform: rotate(35deg); }
-    57% { transform: rotate(76deg); }
-    70% { transform: rotate(97deg); }
-    77% { transform: rotate(77deg); }
-    89% { transform: rotate(25deg); }
+    35% { transform: rotate(21deg); }
+    72% { transform: rotate(98deg); }
 }
 
-/* Gather beneath the belly, plant, then extend the hock through push-off. */
+/* The knee folds first. The hock follows, opening as the hoof meets the snow. */
 @keyframes reindeer-hindleg {
-    0%, 100% { transform: rotate(34deg); }
-    16% { transform: rotate(6deg); }
-    31% { transform: rotate(-12deg); }
-    48% { transform: rotate(-8deg); }
-    64% { transform: rotate(24deg); }
-    72% { transform: rotate(38deg); }
-    83% { transform: rotate(67deg); }
-    88% { transform: rotate(68deg); }
+    0%, 100% { transform: rotate(39deg); }
+    47% { transform: rotate(-61deg); }
 }
 
-@keyframes reindeer-hind-shin {
-    0%, 100% { transform: rotate(-63deg); }
-    14% { transform: rotate(-67deg); }
-    30% { transform: rotate(-58deg); }
-    47% { transform: rotate(-31deg); }
-    63% { transform: rotate(-47deg); }
-    73% { transform: rotate(-33deg); }
-    82% { transform: rotate(-6deg); }
-    92% { transform: rotate(-55deg); }
+@keyframes reindeer-hind-knee {
+    0%, 100% { transform: rotate(var(--knee-at-extension, 25deg)); }
+    31% { transform: rotate(104deg); }
+}
+
+@keyframes reindeer-hock {
+    0%, 100% { transform: rotate(-11deg); }
+    34% { transform: rotate(-103deg); }
+    63%, 76% { transform: rotate(-40deg); }
 }
 
 /* Tension peaks as the hind legs push off. The driver's lean and hat follow a beat later. */
 @keyframes sleigh-rein {
     0%, 100% { transform: scaleY(.55); }
-    35% { transform: scaleY(1.1); }
-    75% { transform: scaleY(.16); }
+    42% { transform: scaleY(1.1); }
+    84% { transform: scaleY(.16); }
 }
 
 @keyframes sleigh-driver {
     0%, 100% { transform: rotate(1.4deg); }
     43% { transform: rotate(-2.5deg); }
-    82% { transform: rotate(2.5deg); }
+    88% { transform: rotate(2.5deg); }
 }
 
 @keyframes sleigh-hat {
@@ -120,16 +110,37 @@
     54% { transform: rotate(-6deg); }
 }
 
+/* The star rises before the deer looks up. */
+@keyframes sleigh-guide {
+    0%, 55%, 100% { opacity: .58; transform: translateY(.5px) scale(.8); }
+    68% { opacity: 1; transform: translateY(-4px) scale(1.22); }
+    79% { opacity: .86; transform: translateY(-3.5px); }
+}
+
 @keyframes reindeer-nod {
-    0%, 100% { transform: rotate(-1deg); }
-    28% { transform: rotate(2deg); }
-    64% { transform: rotate(-2deg); }
+    0%, 55%, 100% { transform: rotate(-2deg); }
+    74%, 81% { transform: rotate(-13deg); }
+}
+
+@keyframes reindeer-blink {
+    0%, 47%, 51%, 100% { transform: scaleY(1); }
+    49% { transform: scaleY(.09); }
+}
+
+@keyframes reindeer-scarf {
+    0%, 100% { transform: rotate(1deg); }
+    43% { transform: rotate(10deg); }
 }
 
 @keyframes reindeer-tail {
-    0%, 100% { transform: rotate(-5deg); }
-    43% { transform: rotate(9deg); }
-    80% { transform: rotate(-12deg); }
+    0%, 100% { transform: rotate(3deg); }
+    43% { transform: rotate(-5deg); }
+    86% { transform: rotate(5deg); }
+}
+
+@keyframes sleigh-nose {
+    0%, 54%, 100% { opacity: .35; transform: scale(.86); }
+    77% { opacity: .98; transform: scale(1.35); }
 }
 
 @keyframes sleigh-pulse {

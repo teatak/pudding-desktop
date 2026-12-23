@@ -29,8 +29,8 @@ called directly unless debugging the pipeline itself.
 | Prepare accepted Windows packages for submission | `make desktop-release-run BUILD_RESULT=/path/to/build-result.json RELEASE_ARGS='store-prepare --notes /path/to/notes.json --publish-mode Immediate'` |
 | Submit the prepared Windows candidate to certification | `make desktop-release-run BUILD_RESULT=/path/to/build-result.json RELEASE_ARGS=store-submit` |
 | Query Store certification/publication status | `make desktop-release-run BUILD_RESULT=/path/to/build-result.json RELEASE_ARGS=store-status` |
-| Preview local retention cleanup (two successful versions per platform/channel) | `make clean-preview` |
-| Trim finished build workspaces, retain release files and consolidate old records | `make clean` |
+| Preview cleanup from local receipts without connecting to the VM | `make clean-preview` |
+| Keep the latest successful release per platform and channel, archive records and retry published VM cleanup | `make clean` |
 | Register an owned temporary workspace and all versions it contains | `make clean-register-temp TEMP_DIR=/absolute/temporary/path TEMP_VERSIONS=0.11.1,0.11.2` |
 | Recheck existing stable artifacts | `make desktop-verify` |
 | Recheck existing preview artifacts | `make desktop-preview-verify` |
@@ -46,12 +46,15 @@ called directly unless debugging the pipeline itself.
 `package-desktop.cjs` is guarded by `PUDDING_PACKAGING_PIPELINE=1`; only the matching Make targets set it. The
 Electron Builder config has the same guard. This prevents packaging a stale daemon or skipping artifact checks.
 
-Successful isolated build/prepare Make targets run retention cleanup automatically; set `CLEAN_AFTER_BUILD=0`
-to opt out for one invocation. Plans, failed builds, publication and status queries do not trigger cleanup.
-The latest two successful versions per platform/channel retain installers, acceptance evidence and Store files.
-Idle finished candidates (including these versions and failed attempts) shed generated sources, dependencies and caches.
+Successful isolated build/prepare Make targets run cleanup automatically. Set `CLEAN_AFTER_BUILD=0`
+to opt out for one build. Plans, failed builds and publication commands leave local installers in place.
+The Mac keeps the latest successful dual-architecture version per platform and channel.
+Idle finished candidates shed generated sources, dependencies and caches.
 Superseded records move intact to `dist/build-history/<version>/<candidate>/`. Active/unfinished workspaces,
 pending Store packages and application update caches are protected.
+Once the Store confirms `Published` for a matching candidate, cleanup removes the two verified Windows VM
+packages and their private build workspaces. A new Store draft also checks the previous published submission.
+Run `make clean` to retry after a connection failure. The VM retains logs and receipts.
 See [cleanup scope and temporary registration](../docs/desktop-build.md#清理本机构建).
 
 The build and release stages are separate:

@@ -99,6 +99,6 @@ function readWindowsCandidate(file, projectRoot = path.resolve(__dirname,'..')) 
     assert.equal(sha256File(filePath),asset.sha256,'artifact checksum mismatch');
     return {name:path.basename(asset.path),filePath,size:asset.size,sha256:asset.sha256};
   });
-  return {receiptPath,source,tag:`v${source.version}`,channel:'windows-store',assets};
+  return {receiptPath,source,tag:`v${source.version}`,channel:'windows-store',assets,jobs:result.jobs};
 }
 module.exports = {readCandidate,readCandidateFromEnv,validateMacReceipt,readWindowsCandidate};

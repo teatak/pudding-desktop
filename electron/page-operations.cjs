@@ -732,7 +732,7 @@ function scrollResultScript(input, target) {
 })()`;
 }
 
-function scrollTextScript({maxTextChars, mainOnly, linkFilter}) {
+function scrollTextScript({maxTextChars, mainOnly, linkFilter, skipOverlap}) {
   return `(async () => {
     // Let scroll listeners render the new rows. Hidden views may not paint.
     await new Promise(resolve => {
@@ -741,7 +741,7 @@ function scrollTextScript({maxTextChars, mainOnly, linkFilter}) {
     });
     const page = (${pageTargets.toString()})();
     const viewport = (${browserViewport.toString()})(page);
-    return JSON.stringify((${browserPageText.toString()})(page, viewport, ${JSON.stringify(maxTextChars)}, 0, 'viewport', null, ${JSON.stringify({mainOnly, linkFilter})}));
+    return JSON.stringify((${browserPageText.toString()})(page, viewport, ${JSON.stringify(maxTextChars)}, 0, 'viewport', null, ${JSON.stringify({mainOnly, linkFilter, skipOverlap})}));
   })()`;
 }
 

@@ -1095,6 +1095,32 @@ async function checkBrowserObservation(tab, baseURL) {
   assert.equal((await host.scroll({...request,deltaY:-deltaY})).result.text, undefined);
   console.log("browser feed: scroll and read respects the updated viewport, main content, links and text cursor");
 
+  currentCheck = "skip previously read viewport blocks and resume at the original Unicode offset";
+  await guest.executeJavaScript(`
+    document.body.innerHTML = '<main style="height:300px;overflow:auto;line-height:20px">' +
+      [1,2,3,3,5,6].map(id => '<article style="height:100px;box-sizing:border-box;padding-top:8px">' +
+        '<a style="display:block;height:40px" href="/status/' + id + '">1h</a>' +
+        '<div>帖子🚲' + id + '</div></article>').join('') + '</main>';
+    scrollTo(0,0);`);
+  const label = id => '1h <' + new URL('/status/' + id, baseURL).href + '>';
+  const post = id => label(id) + '\n帖子🚲' + id;
+  const down = {...request, ...options, selector:'main', readText:true, skipOverlap:true};
+  assert.equal((await host.observe({...feed, ...options})).text, [1,2,3].map(post).join('\n'));
+  // The tail of post 2 and post 3 overlap. A different node with the
+  // exact same content as post 3 is new and must still be delivered.
+  const partial = (await host.scroll({...down, deltaY:135, maxTextChars:12})).result;
+  assert.equal(partial.textOffset, [...('帖子🚲2\n' + post(3) + '\n')].length);
+  assert.equal(partial.nextTextOffset, partial.textOffset + 12);
+  const restOfScreen = await host.observe({...feed, ...options, textOffset:partial.nextTextOffset});
+  assert.equal(partial.text + restOfScreen.text, post(3) + '\n' + label(5));
+  assert.equal((await host.scroll({...down, deltaY:65})).result.text, post(5));
+  await guest.executeJavaScript("document.querySelector('article:nth-child(4) a').href = '/status/44'");
+  const changed = label(44) + '\n帖子🚲3';
+  assert.equal((await host.scroll({...down, deltaY:100})).result.text, [changed, post(5), post(6)].join('\n'));
+  assert.equal((await host.scroll({...down, deltaY:-100})).result.text, [post(3), changed, post(5)].join('\n'));
+  assert.equal((await host.scroll({...down, deltaY:100, skipOverlap:false})).result.text, [changed, post(5), post(6)].join('\n'));
+  console.log("browser feed: overlapping rows, distinct identical posts, new link and viewport pagination");
+
   currentCheck = "search by order number and act on the matching row";
   await guest.executeJavaScript(`
     document.body.innerHTML='<table><caption>Orders</caption><tr><th>Order</th><th>Action</th></tr>' +

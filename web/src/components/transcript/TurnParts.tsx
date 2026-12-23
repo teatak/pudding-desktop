@@ -1457,7 +1457,8 @@ function ToolUsePart({
   const hasExecution = !mcpCall || part.id !== mcpCall.id;
   const observationDetails = useMemo(() => {
     if (!hasExecution || !result) return "";
-    if (toolName === "builtin_browser_observe" || toolName === "builtin_browser_scroll") return formatBrowserToolResult(result.value);
+    if (toolName === "builtin_browser_observe" || toolName === "builtin_browser_scroll" ||
+        toolName === "builtin_browser_open" || toolName === "builtin_browser_wait") return formatBrowserToolResult(result.value);
     if (!computerUseProcessToolNames.has(toolName)) return "";
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);

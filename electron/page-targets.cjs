@@ -146,12 +146,14 @@ function pageTargets() {
     };
     // Keep the author, permalink and paragraphs of a feed item together.
     // Outside items the rendered block boundaries delimit paragraphs.
-    let blockStart = 0;
+    let blockStart = 0, blockNode;
     const finishBlock = () => {
-      if (parts.length === blockStart) return;
-      const value = parts.slice(blockStart).join('').trim();
-      if (value) onBlock(value);
-      blockStart = parts.length;
+      if (parts.length > blockStart) {
+        const value = parts.slice(blockStart).join('').trim();
+        if (value) onBlock(value, blockNode);
+        blockStart = parts.length;
+      }
+      blockNode = undefined;
     };
     const read = (node, inheritedStyle, clip, itemLinks) => {
       const nodeType = property(node, 'nodeType');
@@ -161,6 +163,7 @@ function pageTargets() {
         range.selectNodeContents(node);
         if (!viewport && !range.getClientRects().length) return;
         const value = viewport ? viewport.read(range, clip) : node.data;
+        if (onBlock && value) blockNode ||= node;
         return append(lines && inheritedStyle.whiteSpaceCollapse === 'collapse' ? value.replace(/[ \t\n\r]+/g, ' ') : value);
       }
       if (nodeType !== 1) return;
@@ -187,7 +190,10 @@ function pageTargets() {
       // Several labels can point to one post. Keep all labels, but annotate
       // a destination only once per item, before search and pagination.
       if (item) itemLinks = new Set();
-      if (split) finishBlock();
+      if (split) {
+        finishBlock();
+        if (item) blockNode = node;
+      }
       if (block) boundary = true;
       const start = parts.length;
       for (const child of children) read(child, style, clip, itemLinks);

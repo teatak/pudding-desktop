@@ -2211,6 +2211,12 @@ for (const live of [false, true]) {
         controlTree: [{ depth: 0, role: "row", name: "E-2173 Lin" }, { depth: 1, elementIndex: 23 }],
         elements: [{ index: 23, tag: "button", accessibleName: "Edit", ref: "pudding-ref:second" }],
       } }, detail: "row · E-2173 Lin\n  #23 · button · Edit · pudding-ref:second\n\n[102] E-2173 Lin" },
+      { name: "builtin_browser_open", output: {
+        tab: { id: "post" }, textMode: "document", text: "Opening paragraph",
+      }, detail: "Opening paragraph" },
+      { name: "builtin_browser_wait", output: { action: { action: "wait", result: {
+        matched: true, textMode: "document", text: "Results loaded",
+      } } }, detail: "Results loaded" },
       { name: "builtin_browser_scroll", output: { action: { action: "scroll", result: {
         moved: true, textMode: "viewport", text: "Next post <https://feed.example/status/42>",
       } } }, detail: "Next post <https://feed.example/status/42>" },

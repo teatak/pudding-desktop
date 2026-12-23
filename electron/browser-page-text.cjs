@@ -67,13 +67,17 @@ function browserViewport(page) {
 
 // Offsets count Unicode code points, as does the Core model preview. Never
 // send the rest of a long document through CDP.
-function browserPageText(page, viewport, limit, offset, mode, keyword, {linkFilter, mainOnly, wholeBlock}) {
+function browserPageText(page, viewport, limit, offset, mode, keyword, {linkFilter, mainOnly, wholeBlock, skipOverlap}) {
   const main = mainOnly && page.query('main,[role=main]').find(el =>
     page.property(el, 'ownerDocument') === document && page.visible(el));
   const hits = [];
+  // Viewports and reads with links already walk the rendered tree. Leave
+  // plain document reads on the native innerText path.
+  const blocks = !keyword && (mode === 'viewport' || linkFilter) ? [] : null;
   let full = page.renderedText(main || document.body, {
     lines: true, viewport: mode === 'viewport' ? viewport : null, linkFilter, mainOnly,
-    onBlock: wholeBlock ? value => { if (keyword.test(value)) hits.push(value); } : null,
+    onBlock: wholeBlock ? value => { if (keyword.test(value)) hits.push(value); }
+      : blocks ? (value, node) => blocks.push({value, node}) : null,
   });
   if (wholeBlock) {
     full = hits.join('\n\n');
@@ -113,13 +117,47 @@ function browserPageText(page, viewport, limit, offset, mode, keyword, {linkFilt
     if (start >= 0) emit();
     full = excerpts.join('\n');
   }
-  let textChars = 0, start = 0, end = 0;
+  // Only remove a contiguous prefix. The first changed or new item and
+  // everything after it stay together, including their links and labels.
+  const last = page.state.lastRead;
+  const same = last && last.url === location.href && last.mainOnly === mainOnly && last.linkFilter === linkFilter;
+  const readFrom = same && last.mode === mode && last.next === offset ? last.readFrom : offset;
+  if (blocks) {
+    let cursor = 0;
+    for (const block of blocks) {
+      block.start = full.indexOf(block.value, cursor);
+      cursor = block.start + block.value.length;
+    }
+    if (skipOverlap && same && blocks.length) {
+      const firstNew = blocks.find(({value, node}) => {
+        const previous = last.seen.get(node);
+        if (previous === value) return false;
+        // A post partly above the viewport may show just its last lines.
+        return !(previous?.endsWith(value) && node.nodeType === 1 &&
+          page.localRect(node).top < viewport.childClip(page.parent(node)).top);
+      });
+      if (firstNew !== blocks[0]) offset = [...full.slice(0, firstNew?.start)].length;
+    }
+  }
+  let textChars = 0, from = 0, start = 0, end = 0;
   for (const character of full) {
+    if (textChars < readFrom) from += character.length;
     if (textChars < offset) start += character.length;
     if (textChars < offset + limit) end += character.length;
     textChars++;
   }
   const truncated = offset + limit < textChars;
+  if (blocks) {
+    // Keep just this read, keyed by actual nodes so two identical posts
+    // remain distinct. A partially returned item is still unread.
+    const seen = new WeakMap();
+    for (const {node, value, start} of blocks) {
+      if (node && start >= from && start + value.length <= end) seen.set(node, value);
+    }
+    page.state.lastRead = {url: location.href, mainOnly, linkFilter, mode, seen, readFrom, next: truncated ? offset + limit : null};
+  } else {
+    delete page.state.lastRead;
+  }
   // Defer a partial last hit to the next page. A single oversized hit
   // still advances by the ordinary character budget.
   let next = offset + limit;

@@ -23,7 +23,8 @@ function errorLine(error: unknown) {
 
 export function formatBrowserToolResult(output: unknown) {
   if (!isRecord(output)) return "";
-  if (isRecord(output.action) && output.action.action === "scroll" && isRecord(output.action.result)) {
+  if (typeof output.text === "string") return output.text;
+  if (isRecord(output.action) && (output.action.action === "scroll" || output.action.action === "wait") && isRecord(output.action.result)) {
     return typeof output.action.result.text === "string" ? output.action.result.text : "";
   }
   if (!isRecord(output.observation)) return "";

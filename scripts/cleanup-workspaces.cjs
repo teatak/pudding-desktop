@@ -20,7 +20,7 @@ function managedDirectory(root,relative) {
 }
 // Call again immediately before deletion. Never print process arguments (possibly credentials).
 function usageSnapshot({run=spawnSync}={}) {
-  assert.ok(['darwin','linux'].includes(process.platform),'cleanup requires lsof/ps on the local build coordinator; remote Windows VM files are not cleaned');
+  assert.ok(['darwin','linux'].includes(process.platform),'cleanup requires lsof/ps on the local build coordinator');
   const files=run('lsof',['-nP','-Fpn'],{encoding:'utf8',maxBuffer:100*1024*1024,timeout:15000});
   if(files.error||files.status!==0)throw files.error||Error('cannot inspect open files; cleanup stopped');
   const ps=run('ps',['-axo','pid=,ppid=,command='],{encoding:'utf8',maxBuffer:20*1024*1024,timeout:10000});

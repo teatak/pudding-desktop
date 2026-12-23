@@ -743,12 +743,14 @@ class BrowserHost {
 
   async scroll(request) {
     const slot = this.requireLiveSlot(request);
-    const {readText = false} = request;
+    const {readText = false, skipOverlap = false} = request;
     if (typeof readText !== 'boolean') throw new Error('invalid readText');
+    if (typeof skipOverlap !== 'boolean' || (skipOverlap && !readText)) throw new Error('skipOverlap requires readText');
     const options = textReadOptions(request, readText);
     if (!Number(request.deltaX) && !Number(request.deltaY)) {
       request.deltaY = 600;
     }
+    options.skipOverlap = skipOverlap && request.deltaY > 0 && !request.deltaX;
     return this.runInputCommand(slot, async () => {
       let succeeded = false;
       const automation = this.createAutomation(slot, "scroll");

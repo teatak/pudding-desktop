@@ -1,4 +1,4 @@
-// Keep two successful versions per platform/channel; prune only owned, idle workspaces.
+// Keep the latest successful version per platform/channel; prune only owned, idle workspaces.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -7,6 +7,7 @@ const {alive,lock,writeJSON} = require('./build-session.cjs');
 const {sha256File,expectedAssetNames} = require('./release-metadata.cjs');
 const {resolveReleaseChannel} = require('../packaging/release-channel.cjs');
 const {usageSnapshot,registerTemporary,temporaryPath,temporaryEntries,managedDirectory} = require('./cleanup-workspaces.cjs');
+const {storeRetention,cleanupPublishedWindows} = require('./windows-build-cleanup.cjs');
 const readJSON = file => JSON.parse(fs.readFileSync(file,'utf8'));
 const exists = file => !!fs.lstatSync(file,{throwIfNoEntry:false});
 function directories(directory) {
@@ -87,14 +88,13 @@ function retentionGroups(jobs) {
     if(result.status==='passed'&&['x64','arm64'].every(a=>job.receipt.request.architectures?.includes(a)))groups[key].push(job.version);
   }
   return Object.fromEntries(Object.entries(groups).map(([key,versions])=>
-    [key,[...new Set(versions)].sort((a,b)=>compareVersions(b,a)).slice(0,2)]));
+    [key,versions.sort((a,b)=>compareVersions(b,a)).slice(0,1)]));
 }
 function olderThanGroups(version,groups) {
-  return groups.length>0&&groups.every(versions=>versions.length===2&&compareVersions(version,versions[1])<0);
+  return groups.length>0&&groups.every(versions=>versions.length>0&&compareVersions(version,versions[0])<0);
 }
-function canPruneJob(job,plan) {
-  if(plan.versions.includes(job.version))return false;
-  return olderThanGroups(job.version,job.receipt.results.map(r=>plan.retention[job.receipt.request.source.channel+'/'+r.platform]||[]));
+function retainedVersions(job,plan,platform) {
+  return plan.retention[job.receipt.request.source.channel+'/'+platform]||[];
 }
 function canPruneTemporary(version,plan) {
   const channel=version.includes('-')?'preview':'stable';
@@ -102,6 +102,7 @@ function canPruneTemporary(version,plan) {
 }
 function verifyArtifacts(job,plan) {
   for(const result of job.receipt.results.filter(r=>r.status==='passed')) {
+    if(!retainedVersions(job,plan,result.platform).includes(job.version))continue;
     assert.ok(['mac','windows'].includes(result.platform),'unsupported build platform');
     assert.equal(result.result?.status,'passed','inconsistent passed receipt');
     assert.deepEqual(result.result.request,job.receipt.request,'artifact source mismatch');
@@ -116,15 +117,6 @@ function verifyArtifacts(job,plan) {
       plan.artifacts.push({file,sha256:entry.sha256});
     }
   }
-}
-function storePending(directory) {
-  const submission=path.join(directory,'store/submission.json');
-  if(!exists(submission))return false;
-  const status=path.join(directory,'store/status.json');
-  // Unknown, failed or in-flight submissions remain recoverable until confirmed finished.
-  if(!exists(status))return true;
-  const state=readJSON(submission),confirmed=readJSON(status);
-  return !state.submissionId||confirmed.submissionId!==state.submissionId||!['Published','Canceled'].includes(confirmed.status);
 }
 function createPlan(projectRoot,{isAlive=alive,inUse,confirmFinished=[]}={}) {
   const root=fs.realpathSync(projectRoot),builds=path.join(root,'dist/builds');
@@ -149,10 +141,20 @@ function createPlan(projectRoot,{isAlive=alive,inUse,confirmFinished=[]}={}) {
   plan.retention=retentionGroups(plan.jobs);
   plan.versions=[...new Set(Object.values(plan.retention).flat())].sort((a,b)=>compareVersions(b,a));
   for(const job of plan.jobs.filter(j=>plan.versions.includes(j.version)))verifyArtifacts(job,plan);
-  const add=(job,relative)=>{
+  const add=(job,relative,storePackage=false)=>{
     if(!exists(path.join(job.directory,relative)))return;
     const target=regularPath(job.directory,relative),stat=fs.lstatSync(target);
-    plan.remove.push({path:target,owner:job.directory,device:stat.dev,inode:stat.ino});
+    plan.remove.push({path:target,owner:job.directory,device:stat.dev,inode:stat.ino,storePackage});
+  };
+  const addInstallers=(job,folders,names,storePackage=false)=>{
+    for(const folder of folders) {
+      const directory=path.join(job.directory,folder);
+      if(!exists(directory))continue;
+      regularPath(job.directory,folder);
+      for(const entry of fs.readdirSync(directory,{withFileTypes:true})) {
+        if(entry.isFile()&&names.includes(entry.name))add(job,path.join(folder,entry.name),storePackage);
+      }
+    }
   };
   inUse ||= usageSnapshot();
   for(const job of plan.jobs) {
@@ -160,12 +162,15 @@ function createPlan(projectRoot,{isAlive=alive,inUse,confirmFinished=[]}={}) {
     catch(error){skip(job.directory,error.message);continue;}
     if(job.confirmedFinished)job.confirmation=completionSnapshot(job);
     for(const relative of ['mac/source','mac/go-cache','mac/apps','upgrade-check/core','upgrade-check/tmp','core.bundle','desktop.bundle'])add(job,relative);
+    const macFolders=['mac/artifacts'];
     for(const attempt of directories(path.join(job.directory,'attempts/mac'))) {
       for(const relative of ['mac/source','mac/go-cache'])add(job,path.relative(job.directory,path.join(attempt,relative)));
+      macFolders.push(path.relative(job.directory,path.join(attempt,'mac/artifacts')));
     }
-    const pending=storePending(job.directory);job.pendingStore=pending;
+    job.store=storeRetention(job.directory);
+    const {pending}=job.store;
     // Final assets follow version retention; disposable workspaces do not.
-    const prune=canPruneJob(job,plan);
+    const prune=olderThanGroups(job.version,job.receipt.results.map(r=>retainedVersions(job,plan,r.platform)));
     const supersededFailure=plan.versions.includes(job.version)&&job.receipt.results.every(r=>r.status==='failed');
     if((prune||supersededFailure)&&!pending) {
       const destination=managedDirectory(root,path.join('dist/build-history',job.version,path.basename(job.directory)));
@@ -173,19 +178,20 @@ function createPlan(projectRoot,{isAlive=alive,inUse,confirmFinished=[]}={}) {
       const stat=fs.lstatSync(job.directory);
       plan.archive.push({path:job.directory,destination,device:stat.dev,inode:stat.ino});
     }
-    if(!prune)continue;
-    if(pending)skip(path.join(job.directory,'store'),'Store submission not confirmed Published/Canceled; keep Store packages and Windows artifacts');
-    else add(job,'store/packages.zip');
-    for(const folder of ['mac/artifacts',...(!pending?['windows/artifacts','windows/artifacts/x64','windows/artifacts/arm64']:[])]) {
-      const directory=path.join(job.directory,folder);
-      if(!exists(directory))continue;
-      regularPath(job.directory,folder);
-      const names=new Set(folder.startsWith('mac/')?expectedAssetNames('v'+job.version,job.receipt.request.source.channel).filter(n=>!n.endsWith('.yml'))
-        : ['x64','arm64'].map(arch=>'Pudding-'+job.version+'-windows-'+arch+'.appx'));
-      for(const entry of fs.readdirSync(directory,{withFileTypes:true})) {
-        if(entry.isFile()&&names.has(entry.name))add(job,path.join(folder,entry.name));
-      }
+    // Resume verifies every passed unit before retrying any failed unit.
+    if(!prune&&job.receipt.results.some(r=>r.status==='failed'))continue;
+    // One platform can advance while the other still needs this candidate.
+    if(olderThanGroups(job.version,[retainedVersions(job,plan,'mac')])) {
+      addInstallers(job,macFolders,expectedAssetNames('v'+job.version,job.receipt.request.source.channel).filter(n=>!n.endsWith('.yml')));
     }
+    if(!olderThanGroups(job.version,[retainedVersions(job,plan,'windows')]))continue;
+    if(pending) {
+      skip(path.join(job.directory,'store'),'Store submission not confirmed Published/Canceled; keep Store packages and Windows artifacts');
+      continue;
+    }
+    add(job,'store/packages.zip',true);
+    addInstallers(job,['windows/artifacts','windows/artifacts/x64','windows/artifacts/arm64'],
+      ['x64','arm64'].map(arch=>'Pudding-'+job.version+'-windows-'+arch+'.appx'),true);
   }
   for(const entry of temporaryEntries(root)) {
     if(!entry.versions.every(v=>canPruneTemporary(v,plan))||!exists(entry.directory))continue;
@@ -202,12 +208,12 @@ function createPlan(projectRoot,{isAlive=alive,inUse,confirmFinished=[]}={}) {
   }
   return plan;
 }
-function applyPlan(plan,{isAlive=alive,inUse,snapshotUsage=usageSnapshot,acquireLock=lock,log=console.log}={}) {
-  if(!plan.remove.length&&!plan.archive.length)return;
+function applyPlan(plan,{isAlive=alive,inUse,snapshotUsage=usageSnapshot,acquireLock=lock,log=console.log,runCleanup}={}) {
+  if(!plan.remove.length&&!plan.archive.length&&!plan.jobs.some(job=>job.store?.cleanupId))return;
   const audit=managedDirectory(plan.root,'dist/cleanup-records');
   fs.mkdirSync(audit,{recursive:true});regularPath(plan.root,'dist/cleanup-records');
   const release=acquireLock(audit);
-  const record={versions:plan.versions,retention:plan.retention,confirmFinished:plan.confirmFinished,startedAt:new Date().toISOString(),removed:[],archived:[],skipped:[...plan.skipped]};
+  const record={versions:plan.versions,retention:plan.retention,confirmFinished:plan.confirmFinished,startedAt:new Date().toISOString(),removed:[],archived:[],windows:[],skipped:[...plan.skipped]};
   const receipt=path.join(audit,Date.now()+'-'+process.pid+'.json');
   try {
     for(const job of plan.jobs.filter(j=>j.kind==='build'&&plan.versions.includes(j.version))) {
@@ -217,7 +223,7 @@ function applyPlan(plan,{isAlive=alive,inUse,snapshotUsage=usageSnapshot,acquire
     for(const artifact of plan.artifacts)assert.equal(sha256File(artifact.file),artifact.sha256,'retained artifact changed after planning');
     for(const job of plan.jobs) {
       const targets=plan.remove.filter(t=>t.owner===job.directory),archive=plan.archive.find(a=>a.path===job.directory);
-      if(!targets.length&&!archive)continue;
+      if(!targets.length&&!archive&&!job.store?.cleanupId)continue;
       const locks=[],movedLocks=[];let moved=false;
       const takeLock=directory=>{
         locks.push(acquireLock(directory));
@@ -245,7 +251,7 @@ function applyPlan(plan,{isAlive=alive,inUse,snapshotUsage=usageSnapshot,acquire
           // A coordinator may have exited or launched detached workers while we waited for locks.
           assertIdle(job,isAlive,ownedLocks);
           assert.deepEqual(readJSON(path.join(job.directory,'build-result.json')),job.receipt,'build receipt changed');
-          assert.equal(storePending(job.directory),job.pendingStore,'Store submission changed after planning');
+          assert.deepEqual(storeRetention(job.directory),job.store,'Store submission changed after planning');
         }else {
           assert.ok(!isAlive(job.pid),'temporary workspace owner is still running');
           assert.equal(temporaryPath(job.directory),job.directory);
@@ -259,7 +265,21 @@ function applyPlan(plan,{isAlive=alive,inUse,snapshotUsage=usageSnapshot,acquire
       }catch(error){unlock();record.skipped.push({directory:job.directory,reason:error.message});log('Skipped '+job.directory+': '+error.message);continue;}
       try {
         let completed=true;
+        if(job.store?.cleanupId) {
+          try {
+            const done=cleanupPublishedWindows(job.directory,plan.root,{run:runCleanup});
+            log('Cleaned published Windows build jobs: '+done.jobs.join(', '));
+            record.windows.push(done);
+          }catch(error) {
+            // A retry needs the original Windows packages and receipts in place.
+            completed=false;
+            record.windows.push({submissionId:job.store.cleanupId,error:error.message});
+            const reason='Windows VM cleanup incomplete: '+error.message;
+            record.skipped.push({directory:job.directory,reason});log(reason);
+          }
+        }
         for(const target of targets) {
+          if(!completed&&target.storePackage)continue;
           // Earlier removals can take minutes. Never reuse a phase-wide process snapshot here.
           if((inUse||snapshotUsage())(job.directory)) {
             const reason='workspace became active before deletion';
@@ -318,9 +338,13 @@ function main(argv,projectRoot=path.resolve(__dirname,'..')) {
   for(const [group,versions] of Object.entries(plan.retention))console.log('Keep '+group+': '+(versions.join(', ')||'(no successful version; skip pruning)'));
   for(const {directory,reason} of plan.skipped)console.log('Skipped '+directory+': '+reason);
   if(argv.includes('--dry-run')) {
+    for(const job of plan.jobs)if(job.store?.cleanupId)console.log('Would verify and clean Windows VM jobs for published submission '+job.store.cleanupId+' in '+job.directory);
     for(const target of plan.remove)console.log('Would remove '+target.path);
     for(const entry of plan.archive)console.log('Would archive '+entry.path+' -> '+entry.destination);
-  }else applyPlan(plan);
+  }else {
+    const record=applyPlan(plan);
+    if(record?.windows.some(entry=>entry.error))throw Error('Windows VM cleanup pending. Retry with make clean.');
+  }
   console.log((argv.includes('--dry-run')?'Planned':'Processed')+' '+plan.remove.length+' cleanup targets, '+plan.archive.length+' history moves; '+plan.artifacts.length+' verified retained artifacts.');
 }
 if(require.main===module) {

@@ -76,6 +76,9 @@ make desktop-release-run BUILD_RESULT=/absolute/path/to/build-result.json RELEAS
 `CommitStarted` / `Certification` 只表示提交/审核中，只有 `Published` 表示微软端发布完成，
 各地区用户实际可见仍可能有传播延迟。
 
+带原候选 `BUILD_RESULT` 查询到 `Published` 后，脚本会自动清理该次发布在 PVE 的两份安装包和构建临时文件。
+漏查的上一版会在下次准备商店草稿时补清。清理失败可用 `make clean` 重试，详见 [PVE 发版后清理](desktop-build.md#pve-发版后清理)。
+
 首次 Store 写操作前，以及送审前，都会核对本地候选包的大小与 SHA-256。
 商店包由构建机直接上传微软。
 保留本地 `build-result.json`、安装包及 `store/` 回执，以便校验和续传。

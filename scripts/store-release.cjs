@@ -7,6 +7,8 @@ const {readWindowsCandidate}=require('./release-candidate.cjs');
 const {sha256File}=require('./release-metadata.cjs');
 const {lock,writeJSON}=require('./build-session.cjs');
 const {createZip}=require('./store-zip.cjs');
+const {cleanupPublishedWindows}=require('./windows-build-cleanup.cjs');
+const {managedDirectory}=require('./cleanup-workspaces.cjs');
 const apiModule=require('./store-api.cjs');
 const {applicationId,identityName,publisher,safeText}=apiModule;
 const appRoute=`/applications/${applicationId}`;
@@ -87,7 +89,7 @@ function verifyAssets(candidate) {
     assert.equal(sha256File(asset.filePath),asset.sha256,'Store package checksum changed');
   }
 }
-async function prepare({candidate,directory,config,notes,publishMode,recoverCreated,api}) {
+async function prepare({candidate,directory,config,notes,publishMode,recoverCreated,api,onPublishedBaseline}) {
   const stateFile=path.join(directory,'submission.json');
   const identity={applicationId,config,source:candidate.source,assets:candidate.assets.map(({name,size,sha256})=>({name,size,sha256}))};
   let state=fs.existsSync(stateFile)?JSON.parse(fs.readFileSync(stateFile)):undefined;
@@ -118,6 +120,7 @@ async function prepare({candidate,directory,config,notes,publishMode,recoverCrea
     assert.equal(baseline.status,'Published','latest Store baseline is not published');
     const payload=makePayload(baseline,candidate,notes,publishMode||'Manual');
     verifyAssets(candidate);
+    onPublishedBaseline?.(summarize(baselineId,baseline));
     state={formatVersion:1,identity,baselineId,baseline:metadata(baseline),notes,publishMode:publishMode||'Manual',payload,createIntent:true};
     writeJSON(stateFile,state);
     const created=await api.request('POST',`${appRoute}/submissions`);
@@ -191,6 +194,41 @@ function options(argv) {
 async function main(argv,env=process.env,projectRoot=root,deps={}) {
   const opt=options(argv),config=apiModule.readConfig(path.resolve(projectRoot,opt.config||'dist/store-config.json'));
   const api=deps.api||apiModule.client(config,{env});
+  function recordStatus(directory,result) {
+    writeJSON(path.join(directory,'status.json'),result);
+    if(!result.published)return;
+    try {
+      const done=cleanupPublishedWindows(path.dirname(directory),projectRoot,{env,run:deps.runCleanup});
+      if(done)console.error('Cleaned published Windows build jobs: '+done.jobs.join(', '));
+    }catch(error) {
+      console.warn('Store published. Windows VM cleanup incomplete, retry with make clean: '+error.message);
+    }
+  }
+  function refreshMatchingStatus(directory,result) {
+    const file=path.join(directory,'submission.json');
+    const matches=()=>fs.existsSync(file)&&JSON.parse(fs.readFileSync(file)).submissionId===result.submissionId;
+    if(!matches())return false;
+    const unlock=lock(directory);
+    try {
+      if(!matches())return false;
+      recordStatus(directory,result);
+      return true;
+    } finally {unlock();}
+  }
+  // The last release may have gone live without a final store-status call.
+  // Reuse Microsoft's already verified baseline, never guess by version.
+  function onPublishedBaseline(result) {
+    try {
+      const builds=managedDirectory(projectRoot,'dist/builds');
+      if(!fs.existsSync(builds))return;
+      for(const entry of fs.readdirSync(builds,{withFileTypes:true})) {
+        if(!entry.isDirectory()||!/^[a-f0-9]{8}-[a-f0-9]{12}$/.test(entry.name))continue;
+        if(refreshMatchingStatus(managedDirectory(builds,entry.name+'/store'),result))return;
+      }
+    }catch(error) {
+      console.warn('Could not refresh previous Store release. Retry its store-status: '+error.message);
+    }
+  }
   if(opt.command==='store-check') {
     const app=await api.request('GET',appRoute);checkApp(app);
     const baseline=await api.request('GET',submissionRoute(app.lastPublishedApplicationSubmission.id));
@@ -205,16 +243,7 @@ async function main(argv,env=process.env,projectRoot=root,deps={}) {
     if(!id) {const app=await api.request('GET',appRoute);checkApp(app);id=app.pendingApplicationSubmission?.id||app.lastPublishedApplicationSubmission.id;}
     const result=summarize(id,await api.request('GET',submissionRoute(id)+'/status'));
     // Retention needs the latest confirmed state, not the original CommitStarted receipt.
-    if(env.BUILD_RESULT) {
-      const directory=path.join(path.dirname(path.resolve(env.BUILD_RESULT)),'store');
-      const stateFile=path.join(directory,'submission.json');
-      if(fs.existsSync(stateFile)&&JSON.parse(fs.readFileSync(stateFile)).submissionId===id) {
-        const unlock=lock(directory);
-        try {
-          if(JSON.parse(fs.readFileSync(stateFile)).submissionId===id)writeJSON(path.join(directory,'status.json'),result);
-        } finally {unlock();}
-      }
-    }
+    if(env.BUILD_RESULT)refreshMatchingStatus(path.join(path.dirname(path.resolve(env.BUILD_RESULT)),'store'),result);
     console.log(JSON.stringify(result,null,2));if(failed.has(result.status)) process.exitCode=1;return result;
   }
   assert.ok(!env.PUDDING_APP_VERSION,'version overrides are unsupported');
@@ -222,10 +251,10 @@ async function main(argv,env=process.env,projectRoot=root,deps={}) {
   fs.mkdirSync(directory,{recursive:true,mode:0o700});
   const unlock=lock(directory);
   try {
-    const params={candidate,directory,config,api,
+    const params={candidate,directory,config,api,onPublishedBaseline,
       notes:opt.notes?JSON.parse(fs.readFileSync(path.resolve(projectRoot,opt.notes))):undefined,publishMode:opt.publishMode,recoverCreated:opt.recoverCreated,retryCommit:opt.retryCommit};
     const result=await (opt.command==='store-prepare'?prepare:submit)(params);
-    writeJSON(path.join(directory,'status.json'),result);console.log(JSON.stringify(result,null,2));
+    recordStatus(directory,result);console.log(JSON.stringify(result,null,2));
     if(failed.has(result.status)) process.exitCode=1;return result;
   } finally {unlock();}
 }
