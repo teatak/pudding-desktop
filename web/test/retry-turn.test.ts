@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import React from "react";
 import { renderToString } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { TestProviders } from "./transcript-providers.ts";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
@@ -34,7 +35,7 @@ function view(turns, pendingUsers = []) {
 }
 
 function turnHTML(turn) {
-  return renderToString(React.createElement(QueryClientProvider, { client: new QueryClient() },
+  return renderToString(React.createElement(TestProviders, { client: new QueryClient() },
     React.createElement(TooltipProvider, null, React.createElement(TranscriptTurn, { turn, sessionID, token: "" }))));
 }
 

@@ -8,9 +8,10 @@ const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost",
 for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Element", "Node", "DocumentFragment", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+Object.assign(globalThis, { self: dom.window, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
 const { createRoot } = await import("react-dom/client");
-const { QueryClient, QueryClientProvider, useQuery } = await import("@tanstack/react-query");
+const { QueryClient, useQuery } = await import("@tanstack/react-query");
+const { TestProviders } = await import("./transcript-providers.ts");
 const server = await createTestViteServer();
 const { toast } = await server.ssrLoadModule("/src/lib/notifications.ts");
 const { ComposerApprovalBar } = await server.ssrLoadModule("/src/components/ComposerApprovalBar.tsx");
@@ -63,7 +64,7 @@ async function panel(kind: "tool" | "capability" | "app" | "task" | "project" | 
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () => root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(View))));
+  await act(async () => root.render(createElement(TestProviders, { client: queryClient }, createElement(View))));
   const button = (action: "approve" | "deny") => {
     const buttons = [...container.querySelectorAll<HTMLButtonElement>(kind === "app" ? "button" : '[role="option"]')];
     return action === "approve" ? buttons[0] : buttons.at(-1)!;

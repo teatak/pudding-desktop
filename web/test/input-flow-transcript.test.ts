@@ -4,8 +4,8 @@ import { JSDOM } from "jsdom";
 import { createTestViteServer } from "./vite-test-server.ts";
 import React from "react";
 import { renderToString } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
+import { QueryClient } from "@tanstack/react-query";
+import { TestProviders } from "./transcript-providers.ts";
 import { readSessionCollaborationMessage, replaceSessionCollaborationPrompt } from "../src/lib/sessionCollaborationMessage.ts";
 
 const server = await createTestViteServer();
@@ -80,10 +80,6 @@ test("opening a background chat shows only the latest page until older turns are
 
 function bubbleHTML(user) {
   return renderToString(React.createElement(TooltipProvider, null, React.createElement(UserInput, { disclosureKey: "k", token: "", user })));
-}
-function TestProviders({ client, children }: { client: QueryClient; children?: React.ReactNode }) {
-  const [router] = React.useState(() => createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) }));
-  return React.createElement(RouterContextProvider, { router, children: React.createElement(QueryClientProvider, { client, children }) });
 }
 function renderTurn(turn, client = new QueryClient()) {
   try {

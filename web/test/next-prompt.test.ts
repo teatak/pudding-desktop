@@ -4,14 +4,15 @@ import { JSDOM } from "jsdom";
 import { act, createElement, useRef } from "react";
 import { renderToString } from "react-dom/server";
 import { useForm } from "react-hook-form";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { TestProviders } from "./transcript-providers.ts";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
 for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLTextAreaElement", "Element", "Node"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, { self: dom.window, IS_REACT_ACT_ENVIRONMENT: true });
 const { createRoot } = await import("react-dom/client");
 const server = await createTestViteServer();
 const { useOverlayStore: overlays } = await server.ssrLoadModule("/src/state/overlayStore.ts");
@@ -94,7 +95,7 @@ test("new canonical history can replace an already reconciled suggestion without
 
 test("suggestion calls and their results do not appear in the transcript", () => {
   const client = new QueryClient();
-  const html = renderToString(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+  const html = renderToString(createElement(TestProviders, { client }, createElement(TurnParts, {
     parts: partsFromMessages(turn().messages), token: "", disclosureRootKey: "one", showReasoningContent: false, showRawToolInfo: true,
   })));
   client.clear();
@@ -117,7 +118,7 @@ test("topic markers and suggestions can end together without showing either tool
     assert.equal(overlays.getState().nextPrompts.a.text, tip, "topic results cannot suppress the streamed suggestion");
     for (const view of [partsFromMessages(turn("one", parts).messages), partsFromOverlay(overlays.getState().assistants.one, answer.text)]) {
       const client = new QueryClient();
-      const html = renderToString(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+      const html = renderToString(createElement(TestProviders, { client }, createElement(TurnParts, {
         parts: view, token: "", disclosureRootKey: "topic", displaySettings: { showRawToolInfo: true },
       })));
       client.clear();
@@ -142,7 +143,7 @@ test("retired plans stay hidden in canonical history and streamed output", () =>
   const before = structuredClone(parts);
   for (const view of [partsFromMessages(turn("one", parts).messages), partsFromOverlay(overlays.getState().assistants.one, answer.text)]) {
     const client = new QueryClient();
-    const html = renderToString(createElement(QueryClientProvider, { client }, createElement(TurnParts, {
+    const html = renderToString(createElement(TestProviders, { client }, createElement(TurnParts, {
       parts: view, token: "", disclosureRootKey: "retired-plan", displaySettings: { showRawToolInfo: true },
     })));
     client.clear();

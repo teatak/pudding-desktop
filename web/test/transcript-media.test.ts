@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { act, createElement, useState, type ReactNode } from "react";
+import { act, createElement } from "react";
 import { flushSync } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterContextProvider, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { TestProviders } from "./transcript-providers.ts";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
@@ -35,11 +36,6 @@ const { useFilePreviews, closeFilePreview, clearFilePreviews } = await server.ss
 const { useWorkspaceSessionUI, getWorkspaceSessionUI, closeWorkspaceTab, setWorkspaceActiveTab, discardWorkspaceSession } = await server.ssrLoadModule("/src/state/workspaceStore.ts");
 const { ClientCapabilitiesContext, desktopCapabilities, remoteCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
 const pixelPNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jaysAAAAASUVORK5CYII=", "base64"));
-
-function TestProviders({ client, children }: { client: QueryClient; children?: ReactNode }) {
-  const [router] = useState(() => createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) }));
-  return createElement(RouterContextProvider, { router, children: createElement(QueryClientProvider, { client, children }) });
-}
 
 function previewWorkspace() {
   const previews = useFilePreviews("media");
