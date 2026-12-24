@@ -80,7 +80,7 @@ test("ACP summaries use operation targets and explicit results without counting 
   for (const name of Object.keys(acpToolDisplayMetadata)) {
     assert.equal(acpToolSummary(name, {}, { content: [{}], used: 1, size: 100 }, t), t("transcript.toolAgentReturned"), name);
   }
-  assert.equal(acpToolSummary("antigravity.run_command", {}, { exit_code: 0 }, t), t("transcript.codeExitCode").replace("{code}", "0"));
+  assert.equal(acpToolSummary("antigravity.run_command", {}, { exit_code: 0 }, t), t("transcript.codeSucceeded"));
   assert.equal(acpToolSummary("antigravity.command_status", {}, { exit_code: 7 }, t), t("transcript.codeExitCode").replace("{code}", "7"));
   assert.equal(acpToolSummary("antigravity.read_file", { Path: 42, path: "file.txt" }, null, t), "file.txt");
   const longPath = "/Users/test/workspace/github.com/example/project/.temp/acceptance/workspace/checkout.py";

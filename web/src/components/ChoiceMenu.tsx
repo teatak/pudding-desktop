@@ -141,11 +141,8 @@ export function ChoiceMenu<T>({
           "min-w-0 rounded-md px-2.5 py-1.5 text-left transition-opacity",
           disabled && "opacity-50",
           variant === "question" && "flex min-h-11 items-center px-2",
-          !item.noActiveStyle &&
-            "hover:bg-interactive-hover active:bg-interactive-pressed",
-          index === selectedIndex &&
-            !item.noActiveStyle &&
-            "bg-interactive-selected text-foreground hover:bg-interactive-selected",
+          !item.noActiveStyle && "active:bg-interactive-pressed",
+          index === selectedIndex && !item.noActiveStyle && "bg-interactive-selected text-foreground",
           item.className,
         );
         const commonProps = {

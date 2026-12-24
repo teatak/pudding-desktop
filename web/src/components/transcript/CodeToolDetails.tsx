@@ -22,7 +22,8 @@ import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
 import { HighlightedCode } from "./HighlightedCode";
 import { useVerticalScrollMask } from "@/hooks/useVerticalScrollMask";
 import { useI18n } from "@/i18n";
-import { backgroundProcessResultLabel, commandResultLabel, hasPipelineVerificationWarning, hasIncompleteTestVerification, hasProcessCleanupFailure, isBackgroundProcessStopped } from "@/lib/commandResult";
+import type { UnifiedDiffFile } from "@/lib/unifiedDiff";
+import { backgroundProcessResultLabel, commandResultLabel, hasNormalCommandExit, hasPipelineVerificationWarning, hasIncompleteTestVerification, hasProcessCleanupFailure, isBackgroundProcessStopped } from "@/lib/commandResult";
 import { formatBytes } from "@/lib/fileSize";
 import { isMissingPathResult } from "@/lib/fileResult";
 import { searchCoverageSummary } from "@/lib/searchCoverage";
@@ -65,6 +66,13 @@ type UnknownRecord = Record<string, unknown>;
 
 export function isCodeToolName(name: string) {
   return name === commandToolName || backgroundProcessToolNames.has(name) || languageCodeToolNames.has(name) || gitToolNames.has(name) || patchToolNames.has(name) || fileToolNames.has(name);
+}
+
+export function patchSummary(output: UnknownRecord | null, t: Translator, target?: string) {
+  const files = target || countSummary(output, "fileCount", "transcript.codeFiles", t, "transcript.codeFilesOne");
+  if (!files) return "";
+  const counts = diffLineLabels(readNumber(output, "additions") ?? 0, readNumber(output, "deletions") ?? 0);
+  return [files, counts.filter(Boolean).join(" ")].filter(Boolean).join(" · ");
 }
 
 export function codeToolSummary(name: string, args: unknown, result: unknown, t: Translator) {
@@ -113,10 +121,7 @@ export function codeToolSummary(name: string, args: unknown, result: unknown, t:
     return countSummary(output, "fileCount", "transcript.codeFiles", t, "transcript.codeFilesOne");
   }
   if (name === "builtin_git_diff" || patchToolNames.has(name)) {
-    const files = countSummary(output, "fileCount", "transcript.codeFiles", t, "transcript.codeFilesOne");
-    if (!files) return "";
-    const counts = diffLineLabels(readNumber(output, "additions") ?? 0, readNumber(output, "deletions") ?? 0);
-    return [files, counts.filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+    return patchSummary(output, t);
   }
   if (name === "builtin_git_log") {
     return countSummary(output, "count", "transcript.codeCommits", t);
@@ -159,6 +164,8 @@ export function CodeToolDetails({
   liveStderr,
   liveStdout,
   name,
+  nativeCommand,
+  nativeFiles,
   result,
   sessionID,
 }: {
@@ -167,15 +174,19 @@ export function CodeToolDetails({
   liveStderr?: string;
   liveStdout?: string;
   name: string;
+  nativeCommand?: UnknownRecord;
+  nativeFiles?: UnifiedDiffFile[];
   result: unknown;
   sessionID?: string;
 }) {
   const { locale, t } = useI18n();
   const input = toRecord(args);
   const output = toRecord(result);
-  const terminal = name === commandToolName || backgroundProcessToolNames.has(name);
+  const terminal = Boolean(nativeCommand) || name === commandToolName || backgroundProcessToolNames.has(name);
   let body: ReactNode;
-  if (terminal && output?.background === false && output?.running === false) {
+  if (nativeCommand) {
+    body = <CommandDetails input={null} output={nativeCommand} t={t} />;
+  } else if (terminal && output?.background === false && output?.running === false) {
     body = <CommandDetails callID={callID} input={input} output={output} sessionID={sessionID} t={t} />;
   } else if (name === commandToolName && readString(output, "processID")) {
     body = <BackgroundProcessDetails input={input} output={output} t={t} />;
@@ -193,8 +204,8 @@ export function CodeToolDetails({
     body = <GitLogDetails locale={locale} output={output} t={t} />;
   } else if (name === "builtin_git_stage" || name === "builtin_git_unstage" || name === "builtin_git_commit") {
     body = <GitWriteDetails name={name} output={output} t={t} />;
-  } else if (patchToolNames.has(name)) {
-    body = <PatchDetails output={output} sessionID={sessionID} t={t} />;
+  } else if (nativeFiles || patchToolNames.has(name)) {
+    body = <PatchDetails output={output} nativeFiles={nativeFiles} sessionID={sessionID} t={t} />;
   } else {
     body = <FileDetails callID={callID} input={input} name={name} output={output} locale={locale} sessionID={sessionID} t={t} />;
   }
@@ -203,7 +214,7 @@ export function CodeToolDetails({
 
 function backgroundProcessSummary(input: UnknownRecord | null, output: UnknownRecord | null, t: Translator) {
   const status = readString(output, "status");
-  if (output && status && !["running", "stopped", "session_closed", "daemon_closed"].includes(status)) {
+  if (output && (status || output.exitCode != null) && !["running", "stopped", "session_closed", "daemon_closed"].includes(status)) {
     return backgroundProcessResultLabel(output, t);
   }
   const processID = readString(output, "processID") || readString(input, "process_id");
@@ -213,26 +224,43 @@ function backgroundProcessSummary(input: UnknownRecord | null, output: UnknownRe
   return compactText(readString(input, "command"), 100);
 }
 
+function CommandStatus({ output, t }: { output: UnknownRecord | null; t: Translator }) {
+  const exitCode = readNumber(output, "exitCode");
+  const running = !output || output.running === true || output.status === "running";
+  const stopped = isBackgroundProcessStopped(output);
+  const cancelled = output?.cancelled === true || output?.reason === "cancelled" || output?.reason === "turn_finished";
+  const timedOut = output?.timedOut === true || output?.reason === "timed_out";
+  const { verificationWarning, unconfirmedTestCompletion, warningTestVerification } = resolveVerificationAttention(output);
+  const warning = output?.sandboxDenied === true || verificationWarning || warningTestVerification;
+  const exited = hasNormalCommandExit(output);
+  const failed = !running && !stopped && !cancelled && !exited && !warning &&
+    (timedOut || output?.ok === false || hasProcessCleanupFailure(output) || output?.signal || exitCode != null);
+  const Icon = running || timedOut || cancelled ? Clock3 : stopped ? CheckCircle2 : warning ? CircleAlert
+    : failed ? XCircle : unconfirmedTestCompletion ? Info : null;
+  const status = backgroundProcessResultLabel(output, t);
+  const code = exitCode == null || exitCode === 0 ? "" : replace(t("transcript.codeExitCode"), { code: String(exitCode) });
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-1", warning && "text-warning", failed && "text-destructive")}>
+      {Icon ? <Icon className="size-3.5" /> : null}
+      {status}
+      {code && code !== status ? ` · ${code}` : ""}
+    </span>
+  );
+}
+
 function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord | null; output: UnknownRecord | null; t: Translator }) {
-  if (!output || output.ok === false) {
+  const exited = hasNormalCommandExit(output);
+  if (!output || (output.ok === false && !exited)) {
     return <div className="p-2">{output ? <ErrorDetail output={output} t={t} /> : <EmptyLine>{t("transcript.codeWaitingResult")}</EmptyLine>}</div>;
   }
   const command = readString(output, "command") || readString(input, "command");
   const shell = resolveCommandShell(output);
   const chunks = readRecordArray(output, "output");
   const outputText = chunks.map((chunk) => readString(chunk, "content")).join("");
-  const status = readString(output, "status") || "running";
   const processID = readString(output, "processID") || readString(input, "process_id");
   const cwd = readString(output, "cwd");
-  const exitCode = readNumber(output, "exitCode");
-  const running = readBoolean(output, "running");
   const sandboxDenied = readBoolean(output, "sandboxDenied");
-  const stopped = isBackgroundProcessStopped(output);
-  const cleanupFailed = hasProcessCleanupFailure(output);
-  const signal = readString(output, "signal");
-  const { verificationWarning, incompleteTestVerification, unconfirmedTestCompletion, warningTestVerification } = resolveVerificationAttention(output);
-  const StatusIcon = running ? Clock3 : stopped ? CheckCircle2 : cleanupFailed || signal || (exitCode != null && exitCode < 0) ? XCircle : sandboxDenied || verificationWarning || warningTestVerification ? CircleAlert : unconfirmedTestCompletion ? Info : status === "exited" && exitCode === 0 ? CheckCircle2 : CircleAlert;
-  const statusText = backgroundProcessResultLabel(output, t);
+  const verificationWarning = hasPipelineVerificationWarning(output);
   return (
     <>
       <div className="pudding-transcript-card-header flex h-6.5 items-center justify-between gap-2 border-b border-transcript-divider px-3 text-[11px] font-medium text-muted-foreground">
@@ -260,17 +288,13 @@ function BackgroundProcessDetails({ input, output, t }: { input: UnknownRecord |
           <ToolHoverCopyButton className="absolute top-1.5 right-1.5 group-hover/process-copy:opacity-100" text={outputText} />
         </section>
       ) : null}
-      {readString(output, "error") ? <CodeOutput label={t("transcript.codeProcessError")} text={readString(output, "error")} /> : null}
+      {!exited && readString(output, "error") ? <CodeOutput label={t("transcript.codeProcessError")} text={readString(output, "error")} /> : null}
       {sandboxDenied ? <SandboxDeniedNotice t={t} /> : null}
       {verificationWarning ? <PipelineVerificationNotice t={t} /> : null}
       <div className="flex min-w-0 items-center gap-3 px-3 py-2 text-[11px] text-muted-foreground">
         {cwd ? <code className="min-w-0 flex-1 truncate font-mono">{cwd}</code> : <span className="flex-1" />}
         {processID ? <code className="max-w-48 shrink truncate font-mono">{processID}</code> : null}
-        <span className={cn("inline-flex shrink-0 items-center gap-1", (sandboxDenied || verificationWarning || warningTestVerification) && "text-warning", !sandboxDenied && !running && !stopped && (cleanupFailed || exitCode !== 0) && "text-destructive", !cleanupFailed && !sandboxDenied && !verificationWarning && !incompleteTestVerification && status === "exited" && exitCode === 0 && "text-success")}>
-          <StatusIcon className="size-3.5" />
-          {statusText}
-          {exitCode != null && (running || stopped || Boolean(signal) || sandboxDenied) ? ` · ${replace(t("transcript.codeExitCode"), { code: String(exitCode) })}` : ""}
-        </span>
+        <CommandStatus output={output} t={t} />
       </div>
     </>
   );
@@ -421,16 +445,16 @@ function LanguageCodeLocationList({ callID, items, sessionID, symbols, t }: { ca
   );
 }
 
-function PatchDetails({ output, sessionID, t }: { output: UnknownRecord | null; sessionID?: string; t: Translator }) {
+function PatchDetails({ output, nativeFiles, sessionID, t }: { output: UnknownRecord | null; nativeFiles?: UnifiedDiffFile[]; sessionID?: string; t: Translator }) {
   const [selectedPath, setSelectedPath] = useState<string | undefined>(undefined);
-  if (!output) {
+  if (!output && !nativeFiles) {
     return <EmptyLine>{t("transcript.codeWaitingResult")}</EmptyLine>;
   }
-  if (output.ok === false) {
+  if (output?.ok === false) {
     return <ErrorDetail output={output} t={t} />;
   }
-  const files = readRecordArray(output, "files");
-  const diff = readString(output, "diff");
+  const files = nativeFiles ?? readRecordArray(output, "files");
+  const diff = nativeFiles?.some(file => file.rawPatch) ? nativeFiles : readString(output, "diff");
   const projectRoot = readString(output, "scope") === "widget" ? "" : readString(output, "projectRoot");
   const activePath = selectedPath ?? (files.length > 0 ? readString(files[0], "path") : undefined);
   const onReveal = !diff && sessionID
@@ -517,7 +541,7 @@ function DiffFileList({
             </span>
             {noLineChanges && operation ? (
               <span className="shrink-0 text-[11px] text-muted-foreground">
-                {t(`transcript.codePatchOperation.${operation}`)}
+                {t(originalPath ? "turnFiles.renamed" : `transcript.codePatchOperation.${operation}`)}
               </span>
             ) : (
               <DiffLineCounts
@@ -600,9 +624,7 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
   const timedOut = readBoolean(output, "timedOut");
   const cancelled = readBoolean(output, "cancelled");
   const sandboxDenied = readBoolean(output, "sandboxDenied");
-  const verificationKind = readString(output, "verificationKind");
-  const verificationStatus = readString(output, "verificationStatus");
-  const { verificationWarning, unconfirmedTestCompletion, warningTestVerification } = resolveVerificationAttention(output);
+  const verificationWarning = hasPipelineVerificationWarning(output);
   const diagnostics = readRecordArray(output, "diagnostics");
   const testFailures = readRecordArray(output, "testFailures");
   const cleanupFailed = hasProcessCleanupFailure(output);
@@ -610,11 +632,6 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
   const commandFailed = processCompleted && (cleanupFailed || exitCode !== 0 || Boolean(readString(output, "signal")));
   const toolFailed = cleanupFailed || (output?.ok === false && !processCompleted) || (commandFailed && exitCode < 0);
   const terminalOutput = processOutput || ((toolFailed || commandFailed || timedOut || cancelled) ? readString(output, "detail") || readString(output, "error") || readString(output, "reason") : "");
-  const commandSucceeded = processCompleted && !commandFailed;
-  const verificationPassed = !verificationWarning && verificationStatus === "passed" && commandSucceeded;
-  const verificationFailed = verificationStatus === "failed" || (Boolean(verificationKind) && commandFailed);
-  const StatusIcon = timedOut || cancelled ? Clock3 : toolFailed ? XCircle : sandboxDenied || commandFailed || verificationWarning || warningTestVerification ? CircleAlert : unconfirmedTestCompletion ? Info : verificationPassed || commandSucceeded ? CheckCircle2 : output ? CircleAlert : Clock3;
-  const statusText = commandResultLabel(output, t);
   return (
     <>
       <div className="pudding-transcript-card-header flex h-6.5 items-center justify-between gap-2 border-b border-transcript-divider px-3 text-[11px] font-medium text-muted-foreground">
@@ -648,10 +665,7 @@ function CommandDetails({ callID, input, liveStderr = "", liveStdout = "", outpu
         {cwd ? <code className="min-w-0 flex-1 truncate font-mono">{cwd}</code> : <span className="flex-1" />}
         {readBoolean(output, "stdoutTruncated") || readBoolean(output, "stderrTruncated") ? <span className="shrink-0 text-warning">{t("transcript.codeTruncated")}</span> : null}
         {duration != null ? <span className="shrink-0">{formatDuration(duration)}</span> : null}
-        <span className={cn("inline-flex shrink-0 items-center gap-1", (sandboxDenied || verificationWarning || warningTestVerification) && "text-warning", !timedOut && !cancelled && !sandboxDenied && (toolFailed || commandFailed || verificationFailed) && "text-destructive", !sandboxDenied && !verificationWarning && (verificationPassed || (!verificationKind && commandSucceeded)) && "text-success")}>
-          <StatusIcon className="size-3.5" />
-          {!sandboxDenied && !verificationWarning && !verificationKind && commandSucceeded ? t("transcript.codeSucceeded") : statusText}
-        </span>
+        <CommandStatus output={output} t={t} />
       </div>
     </>
   );

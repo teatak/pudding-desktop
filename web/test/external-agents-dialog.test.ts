@@ -164,34 +164,61 @@ test("changing a generic ACP reviewer updates only the current session", async c
     });
   }
   const requests: unknown[] = [];
+  const firstSave = Promise.withResolvers<void>();
   context.mock.method(globalThis, "fetch", async (url: string, init: RequestInit = {}) => {
     const patch = JSON.parse(String(init.body));
     requests.push([init.method, new URL(url, "http://localhost").pathname, patch]);
+    if (requests.length === 1) await firstSave.promise;
     return Response.json({ ...session, ...patch });
   });
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const render = (current: unknown) => act(() => root.render(createElement(QueryClientProvider, { client },
     createElement(AppTooltipProvider, null, createElement(SessionApprovalPicker, { token: "", session: current })))));
+  const trigger = () => host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("composer.projectApproval")}:"]`)!;
+  const openSettings = async () => {
+    await act(() => trigger().click());
+    await act(() => document.querySelector<HTMLButtonElement>(`button[aria-haspopup="dialog"][aria-label="${t("composer.aiApproval")}"]`)!.click());
+  };
+  const assertClosed = () => {
+    assert.equal(trigger().getAttribute("aria-expanded"), "false");
+    assert.equal(document.querySelector('[role="radiogroup"]'), null);
+    assert.equal(document.querySelector('[role="listbox"]'), null);
+  };
   try {
     await render(session);
-    await act(() => host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("composer.projectApproval")}:"]`)!.click());
-    await act(() => document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.aiApproval")}"]`)!.click());
+    await openSettings();
     const option = (name: string) => document.querySelector<HTMLElement>(`[role="option"][aria-label="${name}"]`);
     assert.equal(option("Disabled reviewer"), null);
     assert.ok(document.body.textContent?.includes(offline.displayName));
     await act(async () => option("Reviewer")!.click());
     const reviewer = { enabled: true, provider: "api", model: "reviewer" };
     assert.deepEqual(requests, [["PATCH", "/sessions/first", { approvalModel: reviewer }]]);
+    assertClosed();
+    // Radix restores trigger focus on the next task, even with the save still in flight.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    assert.ok(document.activeElement === trigger());
+    await act(() => trigger().click());
+    assertClosed();
+    await act(async () => { firstSave.resolve(); });
     assert.deepEqual(client.getQueryData(queryKeys.sessions()), { sessions: [{ ...session, approvalModel: reviewer }, other] });
+    await render({ ...session, approvalModel: reviewer });
+    await openSettings();
+    await act(() => option("Reviewer")!.click());
+    assertClosed();
+    assert.equal(requests.length, 1, "choosing the current reviewer dismisses without another save");
+    await openSettings();
     await act(async () => option("Custom reviewer")!.click());
     const chosen = { enabled: true, provider: custom.id, model: "review" };
     assert.deepEqual(requests.at(-1), ["PATCH", "/sessions/first", { approvalModel: chosen }]);
     await render({ ...session, approvalModel: chosen });
+    await openSettings();
     await act(async () => document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.followConversationModel")}"]`)!.click());
+    assertClosed();
     assert.deepEqual(requests.at(-1), ["PATCH", "/sessions/first", { approvalModel: { enabled: true } }]);
     assert.deepEqual(client.getQueryData(queryKeys.sessions()), { sessions: [session, other] });
     await render(other);
+    await openSettings();
     assert.equal(document.querySelector('[role="switch"]')?.getAttribute("aria-checked"), "false");
     assert.equal(document.querySelector('[role="option"]'), null);
   } finally {
@@ -385,7 +412,14 @@ test("approval mode and background process controls stay active while idle-maske
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     assert.ok(options().some(option => option.textContent === "Flash"));
     const reviewOption = () => options().find(option => option.textContent === "Review")!;
+    const reopenSettings = async () => {
+      assert.equal(toggle(), null);
+      assert.equal(approvalTrigger()?.getAttribute("aria-expanded"), "false");
+      await act(() => approvalTrigger()!.click());
+      await hoverAuto();
+    };
     await changeReviewer(reviewOption(), reviewer);
+    await reopenSettings();
     assert.equal(reviewOption().dataset.checked, "true");
     await changeReviewer(toggle()!, { ...reviewer, enabled: false });
     assert.equal(options().length, 0);
@@ -393,6 +427,7 @@ test("approval mode and background process controls stay active while idle-maske
     assert.equal(reviewOption().dataset.checked, "true");
     const follow = document.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.followConversationModel")}"]`);
     await changeReviewer(follow!, { enabled: true });
+    await reopenSettings();
     assert.equal(reviewOption().dataset.checked, "false");
     await act(async () => autoOption().click());
     // Radix restores focus on the next task. Opening another popover before

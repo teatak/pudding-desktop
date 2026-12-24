@@ -29,12 +29,13 @@ const TAIL_ESTIMATED_HEIGHT_PX = 180;
 const TAIL_ITEM_KEY = "pudding-transcript-tail";
 const TURN_REVEAL_CLEAR_MS = 2400;
 const TURN_REVEAL_TOP_RATIO = 0.38;
-const TOUCH_SCROLL_SETTLE_MS = 160;
+const SCROLL_SETTLE_MS = 160;
 const JUMP_LATEST_MIN_DURATION_MS = 220;
 const JUMP_LATEST_MAX_DURATION_MS = 340;
 const JUMP_LATEST_MAX_DISTANCE_SCREENS = 2.5;
 const JUMP_LATEST_MIN_MAX_DISTANCE_PX = 1600;
 
+type FollowMode = "following" | "pending" | "reading";
 type HistoryLoadState = "idle" | "loading" | "settling";
 type ResizeAnchor = { index: number; key: VirtualItem["key"]; offset: number };
 
@@ -91,7 +92,7 @@ export const TranscriptList = memo(function TranscriptList({
   const [savedViewport] = useState(() => useTranscriptViewportStore.getState().viewports[viewportKey]);
   const activeSearchElementsRef = useRef<HTMLElement[]>([]);
   const activeSearchTargetRef = useRef("");
-  const followLatestRef = useRef(savedViewport?.atLatest ?? true);
+  const followModeRef = useRef<FollowMode>(savedViewport?.atLatest === false ? "reading" : "following");
   const jumpAnimationRef = useRef<{ cancel: () => void } | null>(null);
   const initialScrollCompleteRef = useRef(false);
   const isAtLatestRef = useRef(savedViewport?.atLatest ?? true);
@@ -113,9 +114,6 @@ export const TranscriptList = memo(function TranscriptList({
   const previousItemKeysRef = useRef(itemKeys);
   const turnCount = itemKeys.length - 1;
   const lastTurnKey = itemKeys[turnCount - 1] || "";
-  // 新 turn 到达时是否主动贴底只看 follow mode;上报给上层的 atLatest 是几何事实,
-  // 两者不能混用,否则折叠夹到末端后会被动跟随一次新 turn。
-  const shouldFollowTurnAppend = followLatestRef.current;
   const navigating = Boolean((turnReveal && turnRevealReady) || (searchState.target &&
     activeSearchTargetRef.current !== searchTargetKey(searchState.target, searchState.terms)));
   const navigationRef = useRef({ active: navigating, version: 0 });
@@ -174,7 +172,7 @@ export const TranscriptList = memo(function TranscriptList({
     const atLatest = isViewportAtLatest(scrollElement);
     // Following may still be settling a streaming resize. Reading mode must
     // report a collapse reaching the end even when scrollTop never changes.
-    if (atLatest || !followLatestRef.current) {
+    if (atLatest || followModeRef.current === "reading") {
       setLatestState(atLatest);
     }
   }, [scrollElement, setLatestState]);
@@ -236,7 +234,7 @@ export const TranscriptList = memo(function TranscriptList({
     const aboveReadingPosition = reflowAnchorIndexRef.current !== null
       ? item.index < reflowAnchorIndexRef.current
       : instance.itemSizeCache.has(item.key) ? item.end <= offset : item.start < offset;
-    if (aboveReadingPosition && touchAnchor.active && !followLatestRef.current) {
+    if (aboveReadingPosition && touchAnchor.active && followModeRef.current !== "following") {
       // Keep the measured content stationary without writing scrollTop during
       // a native fling. Include the offset in the range calculation as well.
       touchAnchor.padding -= delta;
@@ -269,7 +267,7 @@ export const TranscriptList = memo(function TranscriptList({
     flushSync(() => {
       virtualizer.resizeItem(index, measureTranscriptItem(node, undefined, virtualizer));
     });
-    if (followLatestRef.current && !navigating) {
+    if (followModeRef.current === "following" && !navigating) {
       virtualizer.scrollToEnd({ behavior: "auto" });
     }
     reportViewportState();
@@ -293,7 +291,7 @@ export const TranscriptList = memo(function TranscriptList({
         const adjusted = measureTranscriptItems(virtualizer, elements);
         if (viewport?.clientHeight && virtualizer.scrollElement === viewport &&
           !navigationRef.current.active && navigationRef.current.version === navigationVersion) {
-          if (followLatestRef.current) {
+          if (followModeRef.current === "following") {
             if (!isViewportAtLatest(viewport)) virtualizer.scrollToEnd({ behavior: "auto" });
           } else if (adjusted) {
             const target = virtualizer.scrollOffset ?? viewport.scrollTop;
@@ -363,12 +361,12 @@ export const TranscriptList = memo(function TranscriptList({
     }
     initialScrollCompleteRef.current = true;
     if (savedViewport && !savedViewport.atLatest) {
-      followLatestRef.current = false;
+      followModeRef.current = "reading";
       virtualizer.scrollToOffset(savedViewport.scrollOffset, { behavior: "instant" });
       setLatestState(false, true);
       return;
     }
-    followLatestRef.current = true;
+    followModeRef.current = "following";
     virtualizer.scrollToEnd({ behavior: "instant" });
     setLatestState(true, true);
   }, [itemKeys.length, savedViewport, scrollElement, searchState.target, setLatestState, turnReveal, virtualizer]);
@@ -376,12 +374,11 @@ export const TranscriptList = memo(function TranscriptList({
   useLayoutEffect(() => {
     const previousLastTurnKey = previousLastTurnKeyRef.current;
     previousLastTurnKeyRef.current = lastTurnKey;
-    if (!previousLastTurnKey || previousLastTurnKey === lastTurnKey || !shouldFollowTurnAppend) {
+    if (!previousLastTurnKey || previousLastTurnKey === lastTurnKey || followModeRef.current !== "following") {
       return;
     }
-    followLatestRef.current = true;
     virtualizer.scrollToEnd({ behavior: "auto" });
-  }, [lastTurnKey, shouldFollowTurnAppend, virtualizer]);
+  }, [lastTurnKey, virtualizer]);
 
   useLayoutEffect(() => {
     if (jumpLatestSignal === previousJumpLatestSignalRef.current) {
@@ -390,7 +387,7 @@ export const TranscriptList = memo(function TranscriptList({
     previousJumpLatestSignalRef.current = jumpLatestSignal;
     cancelJumpAnimation();
     if (!scrollElement) {
-      followLatestRef.current = true;
+      followModeRef.current = "following";
       virtualizer.scrollToEnd({ behavior: "instant" });
       return;
     }
@@ -405,7 +402,7 @@ export const TranscriptList = memo(function TranscriptList({
     scrollElement.scrollTop = savedScrollTop;
 
     const finishInstant = () => {
-      followLatestRef.current = true;
+      followModeRef.current = "following";
       virtualizer.scrollToEnd({ behavior: "instant" });
       setLatestState(true);
     };
@@ -440,7 +437,7 @@ export const TranscriptList = memo(function TranscriptList({
       JUMP_LATEST_MAX_DURATION_MS,
       Math.max(JUMP_LATEST_MIN_DURATION_MS, Math.round(animatedDistance * 0.22)),
     );
-    followLatestRef.current = false;
+    followModeRef.current = "reading";
     setLatestState(true);
 
     let rafID = 0;
@@ -456,7 +453,7 @@ export const TranscriptList = memo(function TranscriptList({
       const targetTop = Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight);
       if (progress >= 1 || targetTop - scrollElement.scrollTop <= 1) {
         jumpAnimationRef.current = null;
-        followLatestRef.current = true;
+        followModeRef.current = "following";
         virtualizer.scrollToEnd({ behavior: "instant" });
         setLatestState(true);
         return;
@@ -491,7 +488,7 @@ export const TranscriptList = memo(function TranscriptList({
         previousHeight = nextHeight;
         // The content has reflowed. Correct scrolling before this paint,
         // not on the next animation frame after the stale bottom was visible.
-        if (followLatestRef.current) {
+        if (followModeRef.current === "following") {
           virtualizer.scrollToEnd({ behavior: "auto" });
         }
       }
@@ -529,7 +526,7 @@ export const TranscriptList = memo(function TranscriptList({
         // while the width was settled, as the offset may already have moved for
         // this reflow; following re-anchors on the rows it is pinned to.
         const recorded = resizeAnchorRef.current;
-        const anchor = !followLatestRef.current && recorded && virtualizer.options.getItemKey(recorded.index) === recorded.key
+        const anchor = followModeRef.current !== "following" && recorded && virtualizer.options.getItemKey(recorded.index) === recorded.key
           ? recorded
           : resolveResizeAnchor(virtualizer, recorded);
         resizeAnchorRef.current = anchor;
@@ -549,24 +546,26 @@ export const TranscriptList = memo(function TranscriptList({
         // Those adjustments are relative to the offset they found, which the new
         // layout can have clamped before this observer ran. Place the anchor row
         // absolutely once every mounted row has its new height.
-        if (anchor && !followLatestRef.current && !touchAnchor.active) {
+        if (anchor && followModeRef.current !== "following" && !touchAnchor.active) {
           const target = resizeAnchorScrollOffset(virtualizer, anchor);
           if (Math.abs(scrollElement.scrollTop - target) >= 1) {
             scrollElement.scrollTop = target;
           }
         }
-      } else if (resumed && !followLatestRef.current && virtualizer.scrollOffset !== null) {
+      } else if (resumed && followModeRef.current !== "following" && virtualizer.scrollOffset !== null) {
         // Moving a hidden portal can reset the native scroll position even
         // when the transcript returns at exactly the same width.
         scrollElement.scrollTop = virtualizer.scrollOffset;
       }
-      if (followLatestRef.current) {
+      if (followModeRef.current === "following") {
         virtualizer.scrollToEnd({ behavior: "auto" });
       }
       reportViewportState();
       historyLoader.fillViewport();
     });
-    observer.observe(scrollElement, { box: "border-box" });
+    // A classic scrollbar changes clientWidth without changing the border box.
+    // Keep the reflow guard in sync so it still accepts the thumb's scrolls.
+    observer.observe(scrollElement);
     return () => {
       observer.disconnect();
       anchoredWidthRef.current = null;
@@ -576,21 +575,29 @@ export const TranscriptList = memo(function TranscriptList({
   useEffect(() => {
     const node = scrollElement;
     if (!node) return;
+    // scrollTop retains subpixels. Keep the last followed offset across small
+    // upward steps so neither rounding nor streamed content counts as input.
+    let followedTop = node.scrollTop;
+    let scrollbarPointer: number | undefined;
     let settleTimer: number | undefined;
     const scheduleSettle = () => {
-      if (!touchAnchor.active || touchAnchor.touching) return;
+      if (!touchAnchor.active && followModeRef.current !== "pending") return;
       window.clearTimeout(settleTimer);
+      if (touchAnchor.touching || scrollbarPointer !== undefined) return;
       settleTimer = window.setTimeout(() => {
-        if (!touchAnchor.active || touchAnchor.touching) return;
-        touchAnchor.active = false;
-        commitTouchOffset(node);
-      }, TOUCH_SCROLL_SETTLE_MS);
+        if (touchAnchor.active) {
+          touchAnchor.active = false;
+          commitTouchOffset(node);
+        }
+        if (followModeRef.current === "pending") {
+          followModeRef.current = "following";
+          if (!isViewportAtLatest(node)) virtualizer.scrollToEnd({ behavior: "auto" });
+        }
+      }, SCROLL_SETTLE_MS);
     };
-    const onScroll = () => {
-      settleAtHistoryStart(node);
-      scheduleSettle();
-    };
-    const beginTouch = () => {
+    let touchStart: Touch | undefined;
+    const onTouchStart = (event: TouchEvent) => {
+      touchStart = event.touches.length === 1 ? event.touches[0] : undefined;
       window.clearTimeout(settleTimer);
       touchAnchor.active = true;
       touchAnchor.touching = true;
@@ -600,25 +607,9 @@ export const TranscriptList = memo(function TranscriptList({
       touchAnchor.touching = false;
       scheduleSettle();
     };
-    node.addEventListener("touchstart", beginTouch, { passive: true });
-    node.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("touchend", endTouch, { capture: true, passive: true });
-    window.addEventListener("touchcancel", endTouch, { capture: true, passive: true });
-    return () => {
-      window.clearTimeout(settleTimer);
-      node.removeEventListener("touchstart", beginTouch);
-      node.removeEventListener("scroll", onScroll);
-      window.removeEventListener("touchend", endTouch, true);
-      window.removeEventListener("touchcancel", endTouch, true);
-    };
-  }, [commitTouchOffset, scrollElement, settleAtHistoryStart, touchAnchor]);
-
-  useEffect(() => {
-    const node = scrollElement;
-    if (!node) {
-      return;
-    }
     const onScroll = () => {
+      settleAtHistoryStart(node);
+      scheduleSettle();
       if (jumpAnimationRef.current) {
         return;
       }
@@ -631,12 +622,16 @@ export const TranscriptList = memo(function TranscriptList({
       }
       resizeAnchorRef.current = resolveResizeAnchor(virtualizer, resizeAnchorRef.current);
       const atLatest = isViewportAtLatest(node);
+      if (followModeRef.current === "pending" && !atLatest && followedTop - node.scrollTop > SCROLL_END_THRESHOLD_PX) {
+        followModeRef.current = "reading";
+      }
       // A narrower/shorter transcript can clamp scrollTop backwards to its end.
       // Only moving forward to the end resumes following latest messages.
-      if (atLatest && virtualizer.scrollDirection === "forward") {
-        followLatestRef.current = true;
+      if (atLatest && virtualizer.scrollDirection === "forward" && followModeRef.current === "reading") {
+        followModeRef.current = "following";
       }
-      if (atLatest || !followLatestRef.current) {
+      if (followModeRef.current === "following") followedTop = node.scrollTop;
+      if (atLatest || followModeRef.current === "reading") {
         setLatestState(atLatest);
       }
       // At the latest reply a short page can also be within 600px of the top.
@@ -644,12 +639,17 @@ export const TranscriptList = memo(function TranscriptList({
         historyLoader.request();
       }
     };
+    const beginReading = () => {
+      cancelJumpAnimation();
+      if (followModeRef.current === "following" && node.scrollHeight > node.clientHeight) {
+        followedTop = Math.max(followedTop, node.scrollTop);
+        followModeRef.current = "pending";
+      }
+      scheduleSettle();
+    };
     const readEarlier = (event: Event) => {
       if (!event.defaultPrevented && upwardInputReachesViewport(event.target, node)) {
-        cancelJumpAnimation();
-        if (node.scrollTop > 0 || hasMoreHistory) {
-          followLatestRef.current = false;
-        }
+        beginReading();
         historyLoader.request();
         return true;
       }
@@ -657,10 +657,6 @@ export const TranscriptList = memo(function TranscriptList({
     };
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY < 0) readEarlier(event);
-    };
-    let touchStart: Touch | undefined;
-    const onTouchStart = (event: TouchEvent) => {
-      touchStart = event.touches.length === 1 ? event.touches[0] : undefined;
     };
     const onTouchMove = (event: TouchEvent) => {
       const touch = event.touches[0];
@@ -681,13 +677,18 @@ export const TranscriptList = memo(function TranscriptList({
     };
     const onPointerDown = (event: PointerEvent) => {
       if (event.button === 0 && pointerHitsVerticalScrollbar(event, node)) {
-        cancelJumpAnimation();
-        followLatestRef.current = false;
+        scrollbarPointer = event.pointerId;
+        beginReading();
       }
+    };
+    const endScrollbarDrag = (event: PointerEvent) => {
+      if (scrollbarPointer !== event.pointerId) return;
+      scrollbarPointer = undefined;
+      scheduleSettle();
     };
     const onDetachFollow = () => {
       cancelJumpAnimation();
-      followLatestRef.current = false;
+      followModeRef.current = "reading";
     };
     node.addEventListener("scroll", onScroll, { passive: true });
     node.addEventListener("wheel", onWheel, { passive: true });
@@ -695,25 +696,35 @@ export const TranscriptList = memo(function TranscriptList({
     node.addEventListener("touchmove", onTouchMove, { passive: true });
     node.addEventListener("pointerdown", onPointerDown, { passive: true });
     node.addEventListener("transcript:detach-follow", onDetachFollow);
+    window.addEventListener("pointerup", endScrollbarDrag, true);
+    window.addEventListener("pointercancel", endScrollbarDrag, true);
+    window.addEventListener("touchend", endTouch, { capture: true, passive: true });
+    window.addEventListener("touchcancel", endTouch, { capture: true, passive: true });
     window.addEventListener("keydown", onKeyDown);
     reportViewportState();
     return () => {
+      window.clearTimeout(settleTimer);
+      if (followModeRef.current === "pending") followModeRef.current = "following";
       node.removeEventListener("scroll", onScroll);
       node.removeEventListener("wheel", onWheel);
       node.removeEventListener("touchstart", onTouchStart);
       node.removeEventListener("touchmove", onTouchMove);
       node.removeEventListener("pointerdown", onPointerDown);
       node.removeEventListener("transcript:detach-follow", onDetachFollow);
+      window.removeEventListener("pointerup", endScrollbarDrag, true);
+      window.removeEventListener("pointercancel", endScrollbarDrag, true);
+      window.removeEventListener("touchend", endTouch, true);
+      window.removeEventListener("touchcancel", endTouch, true);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [cancelJumpAnimation, hasMoreHistory, historyLoader, reportViewportState, scrollElement, setLatestState, virtualizer]);
+  }, [cancelJumpAnimation, commitTouchOffset, historyLoader, reportViewportState, scrollElement, setLatestState, settleAtHistoryStart, touchAnchor, virtualizer]);
 
   useLayoutEffect(() => {
     if (!scrollElement || !turnReveal || !turnRevealReady || revealedTurnSerialRef.current === turnReveal.serial) {
       return;
     }
     cancelJumpAnimation();
-    followLatestRef.current = false;
+    followModeRef.current = "reading";
     const turnIndex = turnIndexByID.get(turnReveal.turnID);
     if (turnIndex === undefined) {
       return;
@@ -775,7 +786,7 @@ export const TranscriptList = memo(function TranscriptList({
       return;
     }
     cancelJumpAnimation();
-    followLatestRef.current = false;
+    followModeRef.current = "reading";
     const turnIndex = turnIndexByID.get(target.turnID);
     if (turnIndex === undefined) {
       return;

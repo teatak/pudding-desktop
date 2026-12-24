@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseUnifiedDiffFiles, unifiedDiffExcerpts } from "../src/lib/unifiedDiff.ts";
+import { inlineDiffParts, parseUnifiedDiffFiles, unifiedDiffExcerpts } from "../src/lib/unifiedDiff.ts";
 
 test("distant hunks keep independent content and real line positions", () => {
   const excerpts = unifiedDiffExcerpts("--- a/src/app.ts\n+++ b/src/app.ts\n@@ -20,2 +20,2 @@\n keep\n-old\n+new\n@@ -300,1 +300,2 @@\n tail\n+added\n");
@@ -77,4 +77,28 @@ test("parseUnifiedDiffFiles groups multiple hunks per file with accurate line nu
       ["add", null, 42, "extra"],
     ],
   );
+});
+
+test("inline highlights keep the original text and align edits across an extra line and a newline marker", () => {
+  const [file] = parseUnifiedDiffFiles(
+    "--- a/notes.md\n+++ b/notes.md\n@@ -1,2 +1,3 @@\n-const a = true;\n-const b = 20;\n+const a = false;\n+extra()\n+const b = 30;\n" +
+    "@@ -20 +21 @@\n-\t等级 60 级：250 🥶\n\\ No newline at end of file\n+\t等级 60 级：50 👍\n",
+  );
+  const parts = inlineDiffParts(file.hunks);
+  const lines = file.hunks.flatMap(hunk => hunk.lines);
+  for (const line of lines) {
+    if (line.kind === "meta") assert.ok(!parts.has(line));
+    else assert.equal(parts.get(line)!.map(part => part.text).join(""), line.text);
+  }
+  assert.deepEqual(lines.flatMap(line => parts.get(line)?.filter(part => part.changed).map(part => part.text) ?? []),
+    ["true", "20", "false", "extra()", "30", "250", "🥶", "50", "👍"]);
+});
+
+test("inline comparisons stop at context and hunk boundaries and leave large changes line-only", () => {
+  const [file] = parseUnifiedDiffFiles(
+    "--- a/code.ts\n+++ b/code.ts\n@@ -1,2 +1,2 @@\n-old\n keep\n+new\n@@ -20 +20,0 @@\n-text\n@@ -32,0 +32 @@\n+edited\n" +
+    "@@ -60 +60 @@\n-" + "a".repeat(5000) + "\n+" + "b".repeat(5000) + "\n",
+  );
+  assert.equal(file.hunks.length, 4);
+  assert.equal(inlineDiffParts(file.hunks).size, 0);
 });

@@ -1811,6 +1811,22 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
     var(--menu-shadow);
 }
 
+/* Don't paint a newly saved selection in a fading copy of the list. */
+.pudding-model-select[data-state="closed"] {
+    animation: none;
+}
+
+/* Custom lists can have controls inside each row. Give the keyboard target,
+   hovered row and open submenu priority over the resting selection, in that order. */
+.pudding-menu-list:has(.pudding-menu-row:focus-visible, .pudding-menu-row :focus-visible)
+    .pudding-menu-row:not(:focus-within),
+.pudding-menu-list:has(.pudding-menu-row:hover)
+    .pudding-menu-row:not(:hover, :focus-visible, :has(:focus-visible)),
+.pudding-menu-list:has([data-submenu-open])
+    .pudding-menu-row:not([data-submenu-open], [data-submenu-open] *, :hover, :focus-visible) {
+    background-color: transparent;
+}
+
 .pudding-model-profile-menu[data-state="closed"] {
     pointer-events: none;
     animation: pudding-model-profile-menu-exit 40ms ease-out both;
@@ -1856,6 +1872,8 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
     font-weight: 400;
 }
 
+/* Radix can clear focus on wheel scroll. Fall back to :hover only if
+   no row is highlighted and no open submenu marks its parent row. */
 :is(
     [data-slot="dropdown-menu-item"],
     [data-slot="dropdown-menu-checkbox-item"],
@@ -1865,10 +1883,17 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
     [data-slot="context-menu-checkbox-item"],
     [data-slot="context-menu-radio-item"],
     [data-slot="context-menu-sub-trigger"],
-    [data-slot="select-item"],
-    [data-slot="command-item"]
-):is(:hover, :focus, [data-highlighted]) {
-  background-color: var(--interactive-hover);
+    [data-slot="select-item"]
+) {
+    &:is(:focus, [data-highlighted]),
+    :is([role="menu"], [role="listbox"]):not(:has([data-highlighted], [aria-haspopup="menu"][aria-expanded="true"])) &:hover {
+        background-color: var(--interactive-hover);
+
+        &[data-variant="destructive"] {
+            background-color: var(--dropdown-destructive-hover);
+            color: var(--destructive-foreground);
+        }
+    }
 }
 
 [data-slot="dropdown-menu-item"]:active,
@@ -1927,12 +1952,6 @@ html[data-agent-console-resizing="true"] :is(webview, iframe) {
 [data-slot="dropdown-menu-item"][data-variant="destructive"] svg,
 [data-slot="context-menu-item"][data-variant="destructive"] svg {
     color: currentColor;
-}
-
-[data-slot="dropdown-menu-item"][data-variant="destructive"]:is(:hover, :focus, [data-highlighted]),
-[data-slot="context-menu-item"][data-variant="destructive"]:is(:hover, :focus, [data-highlighted]) {
-    background-color: var(--dropdown-destructive-hover);
-    color: var(--destructive-foreground);
 }
 
 .pudding-composer-suggestion {

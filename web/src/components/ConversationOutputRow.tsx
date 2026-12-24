@@ -1,4 +1,4 @@
-import { FileDiff, Image } from "@/components/icons";
+import { ChevronRight, FileDiff, Image } from "@/components/icons";
 import { activityRowClass } from "@/components/ActivityGroup";
 import { needsFileManager, type ConversationOutput } from "@/components/conversationOutputs";
 import { DiffLineCounts } from "@/components/diff/DiffLineCounts";
@@ -20,24 +20,30 @@ import { cn } from "@/lib/utils";
 import { openTurnFileChanges } from "@/state/filePreviewStore";
 import { requestProjectFileReveal } from "@/state/projectRevealStore";
 
-export function ConversationOutputRow({ item, sessionID, token, onPreviewImage }: {
+export function ConversationOutputRow({ item, sessionID, token, onPreviewImage, outputTime }: {
   item: Exclude<ConversationOutput, { kind: "studio" }>;
   sessionID: string;
   token: string;
   onPreviewImage: (image: ImageLightboxItem) => void;
+  outputTime?: React.ReactNode;
 }) {
   const { t } = useI18n();
   const reveal = useRevealProjectResource(sessionID);
+  const rowClass = outputTime
+    ? "pudding-custom-radius h-10 w-full min-w-0 justify-start gap-2.5 rounded-lg px-2 text-left text-[13px]"
+    : activityRowClass;
+  const trailing = outputTime && <>{outputTime}<ChevronRight aria-hidden className="size-3.5 text-muted-foreground" /></>;
   if (item.kind === "changes") {
     const title = t(item.changes.length === 1 ? "transcript.turnFilesSummaryOne" : "transcript.turnFilesSummary")
       .replace("{count}", String(item.changes.length));
     return (
-      <ShellActionButton className={activityRowClass} size="sm" aria-label={t("transcript.turnFilesReview") + " · " + title}
+      <ShellActionButton className={rowClass} size="sm" aria-label={t("transcript.turnFilesReview") + " · " + title}
         onClick={() => reveal(() => openTurnFileChanges(sessionID, item.turnID, item.changes))}>
         <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground in-data-[overview-output]:rounded-full"><FileDiff className="size-4" /></span>
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <DiffLineCounts additions={item.changes.reduce((sum, change) => sum + change.additions, 0)}
           deletions={item.changes.reduce((sum, change) => sum + change.deletions, 0)} className="gap-1 text-[11px]" />
+        {trailing}
       </ShellActionButton>
     );
   }
@@ -55,34 +61,34 @@ export function ConversationOutputRow({ item, sessionID, token, onPreviewImage }
           {image ? <Image className="size-4" /> : <ProjectFileTypeIcon path={path} />}
         </span>}
     <span className="min-w-0 flex-1 truncate">{name}</span>
-    <span className="text-[11px] font-normal text-muted-foreground">{t(image ? "workspace.kind.image" : "workspace.kind.file")}</span>
+    {trailing ?? <span className="text-[11px] font-normal text-muted-foreground">{t(image ? "workspace.kind.image" : "workspace.kind.file")}</span>}
   </>;
   if (item.kind === "link" || item.kind === "file" && !projectFileSupportsPreview(path)) {
     const href = item.kind === "link" ? item.href : localFileBrowserURL(path);
     const external = needsFileManager(path) || (item.kind === "file" && item.change.binary);
-    return <OutputLink sessionID={sessionID} token={token} href={href} path={path} external={external}>{content}</OutputLink>;
+    return <OutputLink sessionID={sessionID} token={token} href={href} path={path} external={external} className={rowClass}>{content}</OutputLink>;
   }
   if (item.kind === "file") {
     return (
-      <ShellActionButton size="sm" className={activityRowClass} title={path} onClick={() => reveal(() =>
+      <ShellActionButton size="sm" className={rowClass} title={path} onClick={() => reveal(() =>
         requestProjectFileReveal({ sessionID, absolutePath: path, rootPath: item.change.rootPath, relativePath: item.change.path }))}>
         {content}
       </ShellActionButton>
     );
   }
   if (!image) {
-    return <ShellActionButton asChild size="sm" className={activityRowClass}>
+    return <ShellActionButton asChild size="sm" className={rowClass}>
       <a href={url} title={path} target="_blank" rel="noreferrer">{content}</a>
     </ShellActionButton>;
   }
-  return <ShellActionButton size="sm" className={activityRowClass} title={path}
+  return <ShellActionButton size="sm" className={rowClass} title={path}
     onClick={() => onPreviewImage({ id: item.attachment.id, name, size: item.attachment.size, url })}>
     {content}
   </ShellActionButton>;
 }
 
-function OutputLink({ href, path, sessionID, token, external, children }: {
-  href: string; path: string; sessionID: string; token: string; external: boolean; children: React.ReactNode;
+function OutputLink({ href, path, sessionID, token, external, children, className }: {
+  href: string; path: string; sessionID: string; token: string; external: boolean; children: React.ReactNode; className: string;
 }) {
   const { t } = useI18n();
   const { nativeActions } = useClientCapabilities();
@@ -90,7 +96,7 @@ function OutputLink({ href, path, sessionID, token, external, children }: {
   const open = useMarkdownLink({ sessionID, token, previewSessionImages: !revealInFileManager, revealInFileManager });
   const reveal = useRevealSessionWorkspace(sessionID);
   const activate = () => revealInFileManager ? open(href) : reveal(() => open(href));
-  return <ShellActionButton asChild size="sm" className={activityRowClass}>
+  return <ShellActionButton asChild size="sm" className={className}>
     <a href={markdownLinkHref(href)} role="link" tabIndex={0} data-chat-image-session={sessionID}
       title={revealInFileManager ? fileManagerLabels(t).reveal + " · " + path : path}
       data-chat-image-path={chatImageLinkPath(href)} data-chat-text-path={chatTextLinkPath(href)}

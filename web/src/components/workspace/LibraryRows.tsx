@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { listStudioItems, studioKeys } from "@/studio/client";
 import { isInstalledWidget, useRemoveStudioItem } from "@/studio/useRemoveStudioItem";
 import type { LibraryEntry } from "@/contracts/api";
@@ -20,11 +21,13 @@ export function LibraryRows({
   layout = "row",
   disabled,
   openedItemIDs,
+  outputTime,
 }: {
   entries: LibraryTile[];
   layout?: Exclude<LibraryResourceLayout, "visit">;
   disabled?: boolean;
   openedItemIDs?: ReadonlySet<string>;
+  outputTime?: ReactNode;
   token: string;
   sessionID: string;
   onOpen: (entry: LibraryEntry) => void;
@@ -40,6 +43,7 @@ export function LibraryRows({
     return (
       <LibraryResourceRow
         layout={layout}
+        outputTime={outputTime}
         key={entry.id}
         savedItemID={entry.savedItemID}
         starred={layout === "tile" && Boolean(entry.favoriteID)}

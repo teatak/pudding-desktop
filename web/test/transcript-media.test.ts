@@ -10,6 +10,7 @@ import { TestProviders } from "./transcript-providers.ts";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
+Object.defineProperty(dom.window, "matchMedia", { value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
 // jsdom has scroll offsets but doesn't implement Element.scrollTo.
 Object.defineProperty(dom.window.HTMLElement.prototype, "scrollTo", {
   value(this: HTMLElement, { left, top }: ScrollToOptions) {
@@ -611,7 +612,7 @@ test("thinking, file summaries, fallback phases and compaction share activity st
       check(translate(key, "en"), args.path);
     }
     const commandTitle = translate("transcript.toolCommandRun", "en");
-    const commandSummary = translate("transcript.codeExitCode", "en").replace("{code}", "0") + " · 441ms";
+    const exitLabel = translate("transcript.codeExitCode", "en").replace("{code}", "0");
     for (const wrapperFirst of [true, false]) {
       const args = { command: wrapperFirst ? "pwd" : "ls" };
       const execution = { kind: "turn.tool", callID: args.command, name: "builtin_command_run", argsText: JSON.stringify(args) };
@@ -620,13 +621,16 @@ test("thinking, file summaries, fallback phases and compaction share activity st
       if (wrapperFirst) send({ ...wrapper, phase: "running" });
       send({ ...execution, phase: "running" });
       send({ ...execution, phase: "ok", ok: true, content: JSON.stringify({ exitCode: 0, durationMs: 441 }) });
-      check(commandTitle, commandSummary);
+      check(commandTitle, args.command);
       if (!wrapperFirst) {
         send({ ...wrapper, phase: "running" });
-        check(commandTitle, commandSummary);
+        check(commandTitle, args.command);
       }
       send({ ...wrapper, phase: "ok", ok: true });
-      check(commandTitle, commandSummary);
+      check(commandTitle, args.command);
+      const details = activity(true);
+      assert.ok(details.textContent?.includes(translate("transcript.codeSucceeded", "en")) && details.textContent?.includes("441ms"));
+      assert.ok(!details.textContent?.includes(exitLabel));
       send({ kind: "turn.delta", part: "text", delta: "Command finished." });
       check(null);
     }
@@ -1232,12 +1236,57 @@ test("host calls that end before execution retain their status and MCP details w
 });
 
 for (const live of [false, true]) {
+  test(`${live ? "live" : "saved"} Codex commands show a neutral group, readable terminal output and the original exit codes`, () => {
+    const name = "codex.commandExecution";
+    const approval = { source: "user", status: "approved" };
+    const calls = [
+      { command: "pwd && git status --short && rg --files", exitCode: 128, aggregatedOutput: "/project\nfatal: not a git repository\n" },
+      { command: "ls -la", exitCode: 0, aggregatedOutput: "docs/" },
+      { command: "rg -n example docs", exitCode: 1, aggregatedOutput: "" },
+    ].map(({ command, exitCode, aggregatedOutput }, i) => {
+      const args = { command: `/bin/bash -lc "${command}"`, cwd: "/project" };
+      const content = JSON.stringify({ type: "commandExecution", ...args, commandActions: [{ type: "unknown", command }],
+        status: exitCode ? "failed" : "completed", exitCode, aggregatedOutput, durationMs: 2348 });
+      return { id: "codex:" + i, args, command, content, ok: exitCode === 0, exitCode, aggregatedOutput };
+    });
+    const parts = live ? partsFromOverlay({ sessionID: "s", turnID: "t", status: "streaming", text: "", parts: calls.map(call => ({
+      type: "tool", callID: call.id, name, phase: call.ok ? "ok" : "error", resultOk: call.ok, resultContent: call.content,
+      argsText: JSON.stringify(call.args), approval,
+    })) }, "") : partsFromMessages([{ id: "m", turnID: "t", role: "assistant", parts: calls.flatMap(call => [
+      { type: "tool_use", name, id: call.id, args: call.args },
+      { type: "tool_result", name, id: call.id, content: call.content, ok: call.ok, approval },
+    ]) }]);
+    const before = structuredClone(parts);
+    const t = (key: string) => translate("transcript." + key, "en");
+    const group = translate("transcript.processToolCount", { name: t("toolCommandRun"), count: 3 }, "en");
+    assert.equal(render(parts).querySelector("summary")?.textContent, group);
+    const expanded = render(parts, true, false);
+    assert.equal(expanded.querySelector("summary")?.textContent, group);
+    assert.equal(detailButtons(expanded, "transcript.audit.title").length, 3);
+    assert.equal(detailButtons(expanded, "transcript.codeRawData").length, 0);
+    assert.ok(!expanded.textContent?.includes("aggregatedOutput"));
+    for (const [i, call] of calls.entries()) {
+      const row = render([parts[i]], true, true);
+      const header = row.querySelector("summary")!;
+      assert.equal(header.textContent, t("toolCommandRun") + call.command);
+      assert.ok(!row.querySelector(`[role="img"][aria-label="${t("toolFailed")}"]`));
+      assert.ok(row.textContent?.includes(t("codeTerminal")));
+      assert.ok(row.textContent?.includes(call.args.command));
+      assert.ok(row.textContent?.includes(call.aggregatedOutput || t("codeNoOutput")));
+      assert.equal(row.textContent?.includes(t("codeExitCode").replace("{code}", String(call.exitCode))), call.exitCode !== 0);
+      assert.equal(row.textContent?.includes(t("codeSucceeded")), call.ok);
+      assert.equal(detailButtons(row, "transcript.codeRawData").length, 1);
+    }
+    assert.deepEqual(parts, before);
+  });
+
   test(`${live ? "live" : "canonical"} native ACP summaries describe results instead of counting protocol fields`, () => {
     const t = (key: string) => translate(key, "en");
     for (const call of [
-      { name: "codex.commandExecution", args: { command: "/usr/bin/false" }, output: { exitCode: 1 }, ok: false, label: "transcript.toolCommandRun", summary: t("transcript.codeExitCode").replace("{code}", "1") },
+      { name: "codex.commandExecution", args: { command: "/usr/bin/false" }, output: { exitCode: 1 }, ok: false, label: "transcript.toolCommandRun", summary: "/usr/bin/false", code: 1 },
       { name: "codex.fileChange", args: { changes: [{ path: "src/new.ts" }] }, output: { changes: [{ path: "src/new.ts" }] }, ok: true, label: "transcript.toolFilePatch", summary: "src/new.ts" },
-      { name: "antigravity.run_command", args: { CommandLine: "test-command" }, output: { exit_code: 7, output: "test failure" }, ok: true, label: "transcript.toolCommandRun", summary: t("transcript.codeExitCode").replace("{code}", "7") },
+      { name: "antigravity.run_command", args: { CommandLine: "test-command" }, output: { exit_code: 7, output: "test failure" }, ok: true, label: "transcript.toolCommandRun", summary: "test-command", code: 7 },
+      { name: "antigravity.run_command", args: { CommandLine: "test-command" }, output: { exit_code: 7, output: "test failure" }, ok: false, label: "transcript.toolCommandRun", summary: "test-command", code: 7 },
       { name: "antigravity.run_command", args: { CommandLine: "background-command" }, output: { task_id: "async-task" }, ok: true, label: "transcript.toolCommandRun", summary: t("transcript.toolAgentReturned") },
       { name: "antigravity.read_file", args: { Path: "src/example.ts" }, output: null, ok: true, label: "transcript.toolFileRead", summary: "src/example.ts" },
       { name: "antigravity.manage_task", args: { Action: "status", TaskId: "task-123" }, output: null, ok: true, label: "transcript.toolAgentTask", summary: "task-123" },
@@ -1267,12 +1316,134 @@ for (const live of [false, true]) {
       const header = output.querySelector("summary") ?? output;
       assert.ok(header.textContent?.includes(t(call.label)), `${call.name}: localized action`);
       assert.ok(header.textContent?.includes(call.summary), `${call.name}: ${call.summary}`);
+      if (call.code != null) {
+        assert.ok(output.textContent?.includes(t("transcript.codeExitCode").replace("{code}", String(call.code))));
+        assert.ok(!output.querySelector(`[role="img"][aria-label="${t("transcript.toolFailed")}"]`));
+        if (call.code === 7) assert.ok(output.textContent?.includes("test failure"));
+      }
       assert.ok(!output.textContent?.includes(t("transcript.toolReturnedItems").replace("{count}", "1")), "ACP content blocks are not retrieved data");
       assert.equal([...output.querySelectorAll("button")].filter(button => button.getAttribute("aria-label") === t("transcript.codeRawData")).length, 1, "original call remains inspectable");
       assert.deepEqual(parts, before, "formatting must not rename stored tools or change their results");
     }
   });
 }
+
+test("Codex edits use the patch file picker in live and saved transcripts and preserve the raw event", async (context) => {
+  const { host, root } = createImagePreviewRoot(context);
+  const client = new QueryClient();
+  context.after(() => client.clear());
+  const tool = "codex.fileChange";
+  const input = { changes: [
+    { path: "/docs/one.md", kind: { type: "update", move_path: null }, diff: "@@ -19 +19 @@\n-old heading\n+new heading\n@@ -61 +61 @@\n-old footer\n+new footer\n" },
+    { path: "/docs/two.md", kind: { type: "add" }, diff: "+literal plus\nsecond line\n" },
+    { path: "/docs/three.md", kind: { type: "delete" }, diff: "deleted text\n" },
+    { path: "/docs/old.md", kind: { type: "update", move_path: "/docs/four.md" }, diff: "" },
+  ] };
+  const output = { type: "fileChange", id: "edit", ...input, status: "completed" };
+  const result = JSON.stringify(output);
+  const live = partsFromOverlay({ sessionID: "edit", turnID: "t", status: "completed", text: "", parts: [
+    { type: "tool", callID: "edit", name: tool, argsText: JSON.stringify(input), phase: "ok", resultContent: result, resultOk: true },
+  ] }, "");
+  const saved = partsFromMessages([
+    { role: "assistant", parts: [{ type: "tool_use", id: "edit", name: tool, args: input }] },
+    { role: "tool", parts: [{ type: "tool_result", id: "edit", name: tool, ok: true, content: result, approval: { source: "user", status: "approved" } }] },
+  ]);
+  const t = (key: string) => translate("transcript." + key, "en");
+  for (const parts of [live, saved]) {
+    const header = render(parts).querySelector("summary")!;
+    assert.ok(header.textContent?.includes(t("toolFilePatch")));
+    assert.ok(header.textContent?.includes(t("codeFiles").replace("{count}", "4")));
+    assert.ok(header.textContent?.includes("+4 −3"));
+  }
+  await act(async () => root.render(createElement(TestProviders, { client }, createElement(TurnParts, {
+    parts: saved, token: "", disclosureRootKey: tool, displaySettings: { showRawToolInfo: true },
+  }))));
+  assert.equal(detailButtons(host, "transcript.audit.title").length, 1);
+  assert.equal(host.querySelectorAll("mark").length, 0);
+  await act(async () => host.querySelector("summary")!.click());
+  const files = [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")];
+  assert.equal(files.length, 4);
+  assert.equal(files[0].getAttribute("aria-pressed"), "true");
+  assert.match(host.textContent!, /old heading.*new heading.*old footer.*new footer/s);
+  assert.deepEqual([...host.querySelectorAll("mark")].map(mark => mark.textContent), ["old", "new", "old", "new"]);
+  assert.ok(!host.textContent?.includes("second line"));
+  await act(async () => files[1].click());
+  assert.equal(files[1].getAttribute("aria-pressed"), "true");
+  assert.match(host.textContent!, /\+literal plus.*second line/s);
+  assert.equal(host.querySelectorAll("mark").length, 0, "switching to a new file clears the previous inline highlights");
+  assert.ok(!host.textContent?.includes("new heading"));
+  await act(async () => files[2].click());
+  assert.ok(host.textContent?.includes("deleted text"));
+  assert.match(files[3].textContent!, /old\.md.*four\.md/);
+  assert.ok(files[3].textContent?.includes(translate("turnFiles.renamed", "en")));
+  await act(async () => files[3].click());
+  assert.ok(!host.textContent?.includes("deleted text"));
+  await act(async () => detailButtons(host, "transcript.codeRawData")[0].click());
+  const dialog = document.querySelector('[role="dialog"]')!;
+  assert.deepEqual(JSON.parse(dialog.querySelector("code")!.textContent!), { tool, input, output });
+  await act(async () => dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
+});
+
+test("failed, cancelled and pending Codex edits never show the proposed patch as applied", () => {
+  const changes = [{ path: "one.ts", kind: { type: "add" }, diff: "unapplied change\n" }];
+  const call = { type: "tool_use", id: "edit", name: "codex.fileChange", args: { changes } };
+  for (const state of [
+    { phase: "running" },
+    { phase: "error", resultOk: false, resultContent: JSON.stringify({ status: "failed", changes }) },
+    { phase: "error", resultOk: false, summaryKind: "cancelled", resultContent: "cancelled" },
+  ]) {
+    const row = render([{ ...call, ...state }], true);
+    assert.ok(!row.textContent?.includes("unapplied change"));
+    assert.ok(!row.textContent?.includes("+1"));
+  }
+});
+
+test("native terminal cards keep the exact original command and result in the raw-data dialog", async (context) => {
+  const { host, root } = createImagePreviewRoot(context);
+  const client = new QueryClient();
+  context.after(() => client.clear());
+  const input = { command: "wc -l demo.txt", description: "private" };
+  for (const [tool, output, text] of [
+    ["codex.commandExecution", { type: "commandExecution", status: "completed", exitCode: 0, aggregatedOutput: "42 demo.txt" }, "42 demo.txt"],
+    ["acp_custom.native_action", { sessionUpdate: "tool_call_update", status: "failed", rawOutput: { exit_code: 1, output: "missing" } }, "missing"],
+  ] as const) {
+    const parts = [{ type: "tool_use", id: tool, name: tool, toolKind: "execute", args: input, resultOk: output.status === "completed", resultContent: JSON.stringify(output) }];
+    await act(async () => root.render(createElement(TestProviders, { client }, createElement(TurnParts, {
+      parts, token: "", disclosureRootKey: tool, displaySettings: { showRawToolInfo: true },
+    }))));
+    await act(async () => host.querySelector("summary")!.click());
+    assert.ok(host.textContent?.includes(text));
+    assert.ok(!host.textContent?.includes("private"));
+    await act(async () => detailButtons(host, "transcript.codeRawData")[0].click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    assert.deepEqual(JSON.parse(dialog.querySelector("code")!.textContent!), { tool, input, output });
+    await act(async () => dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!.click());
+  }
+});
+
+test("command exits never mask execution errors, refused approvals, transport errors or other failed tools", () => {
+  const normal = { type: "tool_use", id: "done", name: "builtin_command_run", args: { command: "example" },
+    phase: "error", resultOk: false, resultContent: '{"reason":"non_zero_exit","exitCode":1}' };
+  const t = (key: string) => translate("transcript." + key, "en");
+  const failure = `[role="img"][aria-label="${t("toolFailed")}"]`;
+  assert.equal(render([normal]).querySelector(failure), null);
+  for (const extra of [
+    { name: "codex.commandExecution", resultContent: '{"status":"failed","exitCode":null}' },
+    { name: "antigravity.run_command", resultContent: '{"rawOutput":{"exit_code":-1}}' },
+    { name: "acp_custom.native", toolKind: "execute", resultContent: '{"rawOutput":{"exit_code":124,"timed_out":true}}' },
+    { name: "acp_custom.native", toolKind: "edit", resultContent: '{"rawOutput":{"exitCode":1}}' },
+    { resultContent: '{"exitCode":1,"reason":"start_failed"}' },
+    { resultContent: '{"exitCode":0,"reason":"process_cleanup_failed"}' },
+    { resultContent: '{"exitCode":1,"signal":"killed"}' },
+    { approval: { source: "user", status: "denied" }, resultContent: '{"ok":false,"status":"denied"}' },
+    { mcpCall: { type: "tool_use", id: "transport", name: "codex.run_tool", resultOk: false, resultContent: "delivery failed" } },
+  ]) {
+    const group = render([normal, { ...normal, id: "error", ...extra }], true);
+    assert.ok(group.querySelector("summary")?.textContent?.includes(t("processHasErrors")), JSON.stringify(extra));
+    assert.equal(group.querySelectorAll(failure).length, 1);
+    if (extra.approval) assert.equal(detailButtons(group, "transcript.audit.title").length, 1);
+  }
+});
 
 test("ACP operation, target and result survive live updates, reconnect and history without changing tool identity", async (context) => {
   const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
@@ -1282,7 +1453,7 @@ test("ACP operation, target and result survive live updates, reconnect and histo
   const cases = [
     { kind: "read", args: { file_path: "/very/long/path/to/an/isolated/workspace/documents/notes.txt" }, label: "toolFileRead", target: "notes.txt" },
     { kind: "search", args: { pattern: "acp_marker", path: "src" }, label: "toolAgentSearch", target: "acp_marker" },
-    { kind: "execute", args: { command: "wc -l demo.txt" }, label: "toolCommandRun", target: "wc -l demo.txt", output: { exit_code: 0 }, outcome: t("codeExitCode").replace("{code}", "0") },
+    { kind: "execute", args: { command: "wc -l demo.txt" }, label: "toolCommandRun", target: "wc -l demo.txt", output: { exit_code: 0 }, outcome: t("codeSucceeded") },
     { kind: "edit", args: { filePath: "src/page.ts" }, label: "toolFilePatch", target: "src/page.ts", output: { additions: 12, deletions: 3 }, outcome: "+12 −3" },
     { kind: "delete", args: { path: "old.md" }, label: "toolFileDelete", target: "old.md" },
     { kind: "move", args: { from: "old.md", to: "new.md" }, label: "toolFileMove", target: "old.md → new.md" },
@@ -1319,9 +1490,16 @@ test("ACP operation, target and result survive live updates, reconnect and histo
       assert.equal(parts[0].name, name);
       const text = render(parts).querySelector("summary")!.textContent!;
       assert.ok(text.includes(label) && text.includes(row.target), row.kind + " " + text);
-      if (row.outcome) assert.ok(text.includes(row.outcome), text);
-      assert.ok(!render(parts, true, false).textContent?.includes("private"));
-      assert.ok(render(parts, true, true).textContent?.includes("private"));
+      const details = render(parts, true, false);
+      assert.ok(!details.textContent?.includes("private"));
+      if (row.kind === "execute") {
+        assert.ok(details.textContent?.includes(row.outcome!));
+        assert.ok(!details.textContent?.includes(t("codeExitCode").replace("{code}", "0")));
+        assert.equal(detailButtons(render(parts, true, true), "transcript.codeRawData").length, 1);
+      } else {
+        if (row.outcome) assert.ok(text.includes(row.outcome), text);
+        assert.ok(render(parts, true, true).textContent?.includes("private"));
+      }
     }
   }
 });
@@ -1333,9 +1511,13 @@ test("ACP history uses explicit update kinds only, preserves cancellation and ke
   const legacy = (content: object) => partsFromMessages([{ id: "msg", turnID: "t", role: "assistant", parts: [
     { type: "tool_use", id, name, args }, { type: "tool_result", id, name, content: JSON.stringify(content), ok: false },
   ] }]);
-  const failed = legacy({ sessionUpdate: "tool_call_update", kind: "execute", rawOutput: { exitCode: 2 } });
-  const text = render(failed).textContent!;
-  for (const value of [t("toolCommandRun"), args.command, t("toolFailed"), t("codeExitCode").replace("{code}", "2")]) assert.ok(text.includes(value));
+  const exited = legacy({ sessionUpdate: "tool_call_update", kind: "execute", rawOutput: { exitCode: 2, stdout: "hello", stderr: "test output" } });
+  const text = render(exited, true).textContent!;
+  for (const value of [t("toolCommandRun"), args.command, t("codeExitCode").replace("{code}", "2"), "hello", "test output"]) assert.ok(text.includes(value));
+  assert.ok(!text.includes(t("toolFailed")));
+  const failed = legacy({ sessionUpdate: "tool_call_update", kind: "execute", rawOutput: { exitCode: 2, timedOut: true } });
+  const failure = render(failed).textContent!;
+  for (const value of [t("toolCommandRun"), args.command, t("toolFailed"), t("codeExitCode").replace("{code}", "2")]) assert.ok(failure.includes(value));
   assert.ok(render(legacy({ kind: "execute" })).textContent?.includes(t("toolAgentCall")));
   const cancelled = { type: "tool_use", name, id, args, toolKind: "execute", phase: "error", resultOk: false, summaryKind: "cancelled" };
   for (const parts of [[cancelled], [{ type: "thought", text: "test" }, cancelled]]) {
@@ -1345,6 +1527,7 @@ test("ACP history uses explicit update kinds only, preserves cancellation and ke
   }
   const special = { type: "tool_use", name: "antigravity.manage_task", toolKind: "edit", args: { TaskId: "task-42" }, resultOk: true };
   assert.ok(render([special]).textContent?.includes(t("toolAgentTask")));
+  assert.ok(!render([special, ...exited]).textContent?.includes(t("processHasErrors")));
   const grouped = render([special, ...failed]).querySelector("summary")!.textContent!;
   assert.ok(grouped.includes(t("toolCommandRun")) && grouped.includes(t("toolAgentTask")) && grouped.includes(t("processHasErrors")));
 });

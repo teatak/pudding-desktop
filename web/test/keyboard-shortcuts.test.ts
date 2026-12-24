@@ -171,7 +171,7 @@ async function mount(view: ReactNode, withRouter = false) {
   await act(async () => root.render(h(QueryClientProvider, { client }, h(ClientCapabilitiesContext.Provider, {
     value: { ...desktopCapabilities, workspace: false, modelSettings: false, voice: false, nativeActions: false, configuration: false },
   }, h(AppTooltipProvider, null, content)))));
-  return { container, cleanup: async () => { await act(async () => root.unmount()); client.clear(); container.remove(); } };
+  return { container, client, cleanup: async () => { await act(async () => root.unmount()); client.clear(); container.remove(); } };
 }
 
 async function editAddress(input: HTMLInputElement, text: string) {
@@ -235,6 +235,53 @@ test("the start page offers project files or session files even before the first
     } finally { await ui.cleanup(); }
   }
   assert.deepEqual(requests, ["empty", "scratch", "scratch/root", "files", "files/root", "grant"]);
+});
+
+test("start page keeps one recent output in the same list and expands only past three", async () => {
+  setLocale("en");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const query = { isLoading: false, isError: false, refetch: noop };
+  const searchRef = { current: null as HTMLInputElement | null };
+  const sessionID = "recent-outputs";
+  const ui = await mount(h(WorkspaceLibrary, {
+    active: true, sessionID, token: "", searchRef, entries: [], savedQuery: query, browserTabsQuery: query,
+    scheduledTasks: [], scheduledTasksQuery: query, childSessions: [], childrenQuery: query,
+    onOpenSaved: noop, onOpenBrowserURL: noop, onOpenTab: noop,
+  }), true);
+  const outputs = () => ui.container.querySelector("[data-overview-outputs]");
+  const rows = () => ui.container.querySelectorAll("[data-overview-output]");
+  const toggle = () => outputs()?.querySelector<HTMLButtonElement>("button[aria-expanded]");
+  const updatedAt = "2026-01-01T00:00:00.000Z";
+  const show = async (count: number) => {
+    await act(async () => {
+      ui.client.setQueryData(queryKeys.outputTurns(sessionID), Array.from({ length: count }, (_, id) => ({
+        id: String(id), updatedAt, messages: [{ role: "assistant", parts: [{ type: "text", text: `[file](/work/${id}.md)` }] }],
+      })));
+    });
+    await waitFor(() => count ? !!outputs()?.querySelector(`[data-chat-text-path="/work/${count - 1}.md"]`) : !outputs(), "output list updated");
+    assert.equal(rows().length, Math.min(3, count));
+    assert.equal(Boolean(toggle()), count > 3);
+  };
+  try {
+    await show(1);
+    assert.equal(outputs()?.querySelector("h2")?.textContent, translate("workspace.activity.recent"));
+    assert.equal(ui.container.querySelector("[data-overview-session]"), null);
+    assert.equal(outputs()?.querySelector("time")?.dateTime, updatedAt);
+    await show(3);
+    await show(4);
+    await act(async () => toggle()!.click());
+    assert.equal(rows().length, 4);
+    const oldest = outputs()!.querySelector<HTMLAnchorElement>('[data-chat-text-path="/work/0.md"]')!;
+    await act(async () => {
+      oldest.focus();
+      oldest.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    assert.equal(document.activeElement, searchRef.current);
+    await act(async () => toggle()!.click());
+    assert.equal(rows().length, 3);
+    await show(0);
+    assert.equal(outputs(), null);
+  } finally { await ui.cleanup(); }
 });
 
 test("start address keeps input focus, separates selection from search and completes only bare hostnames", async () => {

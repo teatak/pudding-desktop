@@ -91,7 +91,10 @@ export function useTranscriptViewModel({
   const visibleAssistantOverlays = useMemo(
     () => {
       const retried = new Set([...turns.map(turn => turn.retryOfTurnID), ...assistantOverlays.map(overlay => overlay.retryOfTurnID)]);
-      return assistantOverlays.filter(overlay => !completedCanonicalTurnIDs.has(overlay.turnID) || (!overlay.revealed && !retried.has(overlay.turnID)));
+      // After a missed terminal event a streaming overlay will never signal
+      // reveal completion. The finished snapshot already has the whole reply.
+      return assistantOverlays.filter(overlay => !completedCanonicalTurnIDs.has(overlay.turnID) ||
+        (overlay.status !== "streaming" && !overlay.revealed && !retried.has(overlay.turnID)));
     },
     [assistantOverlays, completedCanonicalTurnIDs, turns],
   );

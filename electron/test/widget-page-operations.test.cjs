@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const {operateWidgetGuest} = require('../widget-page-operations.cjs');
 const {JSDOM} = require('../../web/node_modules/jsdom');
+const {layoutFormControls} = require('./helpers/form-layout.cjs');
 const sender={}, session={};
 function guest() {
   const page=new EventEmitter();
@@ -788,8 +789,7 @@ test('action references track external names and button captions without locking
 test('typing rejects values the control would rewrite before touching the original or firing form events',()=>{
   const {typePrepareScript,typeTargetInputScript}=require('../page-operations.cjs');
   const {window}=new JSDOM('<input id="field">',{runScripts:'outside-only'});
-  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,width:100,height:20});
-  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  layoutFormControls(window);
   const field=window.document.querySelector('#field'),events=[];
   for(const name of ['beforeinput','input','change']) field.addEventListener(name,()=>events.push(name));
   const type=(text,clear=true)=>{
@@ -829,8 +829,7 @@ test('typing stops before editing a draft restored on focus or between preparati
   for(const clear of [false,true]) for(const control of ['input','textarea']) {
     const {window}=new JSDOM('<input><textarea></textarea>',{runScripts:'outside-only'});
     const field=window.document.querySelector(control),events=[];
-    field.getBoundingClientRect=()=>({x:0,y:0,width:100,height:20});
-    field.scrollIntoView=()=>{};
+    layoutFormControls(window);
     field.value='initial';
     for(const name of ['beforeinput','input','change']) field.addEventListener(name,()=>events.push(name));
     field.onfocus=()=>{
@@ -853,8 +852,7 @@ test('typing stops before editing a draft restored on focus or between preparati
 test('typing respects textarea UTF-16 limits, ignored maxlength on numbers and changes in beforeinput',()=>{
   const {typePrepareScript,typeTargetInputScript}=require('../page-operations.cjs');
   const {window}=new JSDOM('<textarea id="note" maxlength="3">a</textarea><input id="count" type="number" maxlength="1"><input id="short">',{runScripts:'outside-only'});
-  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
-  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  layoutFormControls(window);
   const type=(selector,text,clear=false)=>{
     const input={selector,text,clear};
     const expectation=JSON.parse(window.eval(typePrepareScript(input)));
@@ -885,8 +883,7 @@ test('form input never continues into a record or editable state changed by page
     ['select','focus','option-disabled'],['select','focus','option-value'],
   ]) {
     const {window}=new JSDOM('<body><div data-id="record-a"><input id="input" value="original"><select id="select"><option value="a">A</option><option value="b">B</option></select></div></body>',{runScripts:'outside-only'});
-    window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
-    window.HTMLElement.prototype.scrollIntoView=()=>{};
+    layoutFormControls(window);
     const el=window.document.querySelector(kind==='select'?'select':'input'),original=el.value,events=[];
     const page=window.eval(`(${pageTargets.toString()})()`),selector=page.ref(el);
     el.addEventListener(event,()=>{
@@ -919,8 +916,7 @@ test('form commits stop if input or change handlers recycle or remove their targ
   const {typePrepareScript,typeTargetInputScript,typeCommitScript,selectScript}=require('../page-operations.cjs');
   for(const kind of ['type','select']) for(const event of ['input','change']) for(const mutation of ['record','remove']) {
     const {window}=new JSDOM('<body><div data-id="record-a"><input value="original"><select><option value="a">A</option><option value="b">B</option></select></div></body>',{runScripts:'outside-only'});
-    window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
-    window.HTMLElement.prototype.scrollIntoView=()=>{};
+    layoutFormControls(window);
     const el=window.document.querySelector(kind==='select'?'select':'input'),events=[];
     const page=window.eval(`(${pageTargets.toString()})()`),selector=page.ref(el);
     for(const name of ['input','change','blur']) el.addEventListener(name,()=>{
@@ -1244,8 +1240,7 @@ test('typing validation and commit tolerate dynamic surrounding reflow on the sa
   const {pageTargets}=require('../page-targets.cjs');
   const {typePrepareScript,typeTargetInputScript,typeCommitScript,typeResultScript}=require('../page-operations.cjs');
   const {window}=new JSDOM('<body><div data-id="composer"><div id="row" role="listitem"><div id="editor" contenteditable="true" tabindex="0" aria-label="Post text"></div></div></div></body>',{runScripts:'outside-only'});
-  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
-  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  layoutFormControls(window);
   const editor=window.document.querySelector('#editor'), row=window.document.querySelector('#row');
   Object.defineProperty(editor,'isContentEditable',{value:true});
   const page=window.eval(`(${pageTargets.toString()})()`);
@@ -1320,8 +1315,7 @@ test('contenteditable prepare preserves nested editor blocks and validates multi
   const {pageTargets}=require('../page-targets.cjs');
   const {typePrepareScript,typeResultScript}=require('../page-operations.cjs');
   const {window}=new JSDOM('<body><div id="composer" contenteditable="true" tabindex="0"><div data-contents="true"><div data-block="true"><span data-offset-key="a"><span data-text="true">hello</span></span></div></div></div></body>',{runScripts:'outside-only'});
-  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
-  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  layoutFormControls(window);
   const editor=window.document.querySelector('#composer');
   const textLeaf=editor.querySelector('[data-text="true"]').firstChild;
   Object.defineProperty(editor,'isContentEditable',{value:true});
@@ -1351,8 +1345,7 @@ test('contenteditable prepare places caret inside empty Draft.js leaf span rathe
   const {pageTargets}=require('../page-targets.cjs');
   const {typePrepareScript}=require('../page-operations.cjs');
   const {window}=new JSDOM('<body><div id="composer" contenteditable="true" tabindex="0"><div data-contents="true"><div data-block="true"><span data-offset-key="empty-0-0"><br data-text="true"></span></div></div></div></body>',{runScripts:'outside-only'});
-  window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
-  window.HTMLElement.prototype.scrollIntoView=()=>{};
+  layoutFormControls(window);
   const editor=window.document.querySelector('#composer');
   const leafSpan=editor.querySelector('[data-offset-key="empty-0-0"]');
   Object.defineProperty(editor,'isContentEditable',{value:true});

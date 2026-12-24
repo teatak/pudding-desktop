@@ -363,6 +363,46 @@ for (const name of ["antigravity.ask_question", "acp.ask_question"]) {
     }
   });
 }
+
+test("joining a running conversation keeps the saved reply when the stream starts at a tool or resumes after it", () => {
+  const store = useOverlayStore.getState();
+  const reply = message("reply", "assistant", [{ type: "text", text: "Already saved." }]);
+  const saved = [initial, reply, tool, toolResult];
+  for (const start of ["replay", "tool", "delta", "partial", "full"]) {
+    store.clearSession(sessionID);
+    if (start === "replay") {
+      apply({ kind: "turn.started", seq: 1, userMessageID: "initial", clientMessageID: "initial", text: initial.parts[0].text });
+      assert.ok(renderTurn(view(saved)).textContent.includes("Already saved."));
+    }
+    if (start === "partial" || start === "full") {
+      apply({ kind: "turn.delta", part: "text", delta: start === "partial" ? "Already" : "Already saved." });
+    }
+    if (start === "tool" || start === "partial" || start === "full") {
+      apply({ kind: "turn.tool", callID: "question", name: "builtin_request_user_input", phase: "ok", ok: true, content: "{}" });
+    }
+    apply({ kind: "turn.delta", part: "text", delta: "Live continuation." });
+    const output = renderTurn(view(saved)).textContent;
+    assert.ok(output.includes("Already saved."), start);
+    assert.equal(output.split("Already").length, 2, start);
+    assert.equal(output.split("Live continuation.").length, 2, start);
+    assert.ok(output.indexOf("Live continuation.") > output.indexOf("Already saved."), start);
+  }
+  store.clearSession(sessionID);
+});
+
+test("a completed snapshot displays the full answer when the desktop missed the terminal event", () => {
+  const store = useOverlayStore.getState();
+  store.clearSession(sessionID);
+  apply({ kind: "turn.delta", part: "text", delta: "First part" });
+  const saved = [initial, message("reply", "assistant", [{ type: "text", text: "First part and last part" }])];
+  const output = renderTurn(view(saved, "completed")).textContent;
+  assert.ok(output.includes("First part and last part"));
+  assert.equal(output.split("First part").length, 2);
+  store.reconcileTurns(sessionID, [{ id: turnID, sessionID, status: "completed", messages: saved }], false);
+  assert.equal(useOverlayStore.getState().assistants[turnID], undefined, "a stale stream cannot reappear when history is paged out");
+  store.clearSession(sessionID);
+});
+
 test("the first output ID in a terminal event cannot retire a later live answer", () => {
   begin();
   const cached = [initial, tool, toolResult, answer];

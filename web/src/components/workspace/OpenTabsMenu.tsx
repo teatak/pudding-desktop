@@ -25,9 +25,9 @@ export function OpenTabsMenu({ tabs, activeID, onSelect }: { tabs: OpenTabEntry[
       </PopoverTrigger></AppTooltip>
       <AppPopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] gap-1 p-2">
         <div className="relative"><Search className="absolute top-2.5 left-2 size-4 text-muted-foreground" /><Input aria-label={t("workspace.searchTabs")} className="h-9 pl-8" placeholder={t("workspace.searchTabs")} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-        <div aria-label={label} className="max-h-80 overflow-y-auto" role="list">
+        <div aria-label={label} className="pudding-menu-list max-h-80 overflow-y-auto" role="list">
           {results.length === 0 ? <p className="p-4 text-center text-xs text-muted-foreground">{t("workspace.noResults")}</p> : results.map((tab) => (
-            <div key={tab.id} role="listitem"><button aria-current={tab.id === activeID ? "true" : undefined} className="flex w-full min-w-0 items-center gap-2 rounded-md p-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none" type="button" onClick={() => { onSelect(tab.id); setOpen(false); setSearch(""); }}>
+            <div key={tab.id} role="listitem"><button aria-current={tab.id === activeID ? "true" : undefined} className="pudding-menu-row flex w-full min-w-0 items-center gap-2 rounded-md p-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none" type="button" onClick={() => { onSelect(tab.id); setOpen(false); setSearch(""); }}>
               <span className="flex size-4 shrink-0 items-center justify-center">{tab.icon}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm">{tab.title}</span>{tab.description ? <span className="block truncate text-xs text-muted-foreground">{tab.description}</span> : null}</span>{tab.id === activeID ? <Check className="size-3.5 shrink-0" /> : null}
             </button></div>
           ))}

@@ -13,4 +13,43 @@ html[data-remote] #root { height: 100dvh; }
   }
   html[data-remote] input, html[data-remote] textarea { font-size: 16px; }
   html[data-remote] { --toolbar-icon-button-size: 2.5rem; }
+
+  /* Keep the scrolling text on an opaque surface. Paint the fades outside
+     the scroll layer so WebKit needn't remask it as tool rows expand. */
+  .pudding-remote .pudding-chat-pane .pudding-transcript-viewport {
+    background-color: var(--background);
+    mask-image: none;
+  }
+  .pudding-remote .pudding-chat-pane .pudding-transcript-shell::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--pudding-transcript-toolbar-inset)) 0 0;
+    pointer-events: none;
+    background: linear-gradient(
+      var(--background) var(--pudding-transcript-toolbar-inset),
+      transparent calc(var(--pudding-transcript-toolbar-inset) + 1.25rem),
+      transparent calc(100% - var(--pudding-composer-overlay-height) - var(--pudding-composer-mask-height)),
+      var(--background) calc(100% - var(--pudding-composer-overlay-height))
+    );
+  }
+
+  .pudding-remote .pudding-composer-model-picker,
+  html[data-remote] [data-model-option] {
+    touch-action: manipulation;
+    min-height: var(--toolbar-icon-button-size);
+  }
+  @container (max-width: 28rem) {
+    .pudding-remote [data-composer-toolbar-leading] { min-width: min-content; }
+    .pudding-remote .pudding-composer-model-picker:has(.pudding-composer-model-label) {
+      width: auto;
+      min-width: 2.75rem;
+      max-width: 11.5rem;
+      flex-shrink: 1;
+    }
+    /* The separate effort control is hidden at this breakpoint. The whole
+       compact trigger, including its icon, is a single tap target. */
+    .pudding-remote .pudding-composer-model-picker > * { pointer-events: none; }
+    .pudding-remote .pudding-composer-pair-detail { display: flex; }
+    .pudding-remote .pudding-composer-model-label { display: block; }
+  }
 }

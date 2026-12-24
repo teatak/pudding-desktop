@@ -36,6 +36,7 @@ function rendererFixture() {
   const h = React.createElement;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   let activeID, turns, select;
+  let seq = 0;
   function turn(id, index, parts) {
     const createdAt = new Date(Date.UTC(2026, 8, 23, 0, index)).toISOString();
     const text = '请执行工具并检查结果。';
@@ -83,7 +84,7 @@ function rendererFixture() {
     const [id, setID] = React.useState('');
     select = setID;
     return h('main', { style: { height: '100vh', display: 'flex', flexDirection: 'column', '--pudding-composer-mask-height': '24px', '--pudding-composer-overlay-height': '100px' } },
-      id ? h(Transcript, { key: id, sessionID: id, token: 'fixture-token', searchSlot: 'primary', searchState: { terms: [] } }) : null);
+      id ? h(Transcript, { key: id, sessionID: id, sessionRunning: id === 'long-stream', token: 'fixture-token', searchSlot: 'primary', searchState: { terms: [] } }) : null);
   }
   const root = createRootRoute();
   const route = createRoute({ getParentRoute: () => root, path: '/', component: Fixture });
@@ -94,6 +95,10 @@ function rendererFixture() {
     ready: () => Boolean(select),
     viewport: () => document.querySelector('[data-transcript-viewport]'),
     outer: () => document.querySelector('[data-transcript-turn-id="tool-turn"] details'),
+    stream: () => useOverlayStore.getState().applyEvent({
+      kind: 'turn.delta', sessionID: activeID, turnID: 'streaming-turn', seq: ++seq,
+      part: 'text', delta: '\n\n' + '正在生成的回复应当延续当前阅读位置。'.repeat(5),
+    }),
     append: async () => {
       turns.push(turn('appended-turn', turns.length, [{ type: 'text', text: '新到达的消息不应打断正在阅读的位置。\n\n'.repeat(80) }]));
       await refreshLatestTurns(client, 'fixture-token', activeID);
@@ -110,7 +115,7 @@ function rendererFixture() {
         tailGap: tail ? v.getBoundingClientRect().bottom - tailBottom : null,
         tailSizerGap: tail ? list.getBoundingClientRect().bottom - tailBottom : null,
         gridSizerGap: grid ? list.getBoundingClientRect().bottom - grid.getBoundingClientRect().bottom : null,
-        jump: Boolean(document.querySelector('.pudding-conversation-bottom-dock button')),
+        jump: Boolean(document.querySelector('[data-transcript-jump-latest]')),
         open: row?.open, summaryTop: row?.querySelector('summary').getBoundingClientRect().top - top,
         anchorID: anchor?.dataset.transcriptTurnId, anchorTop: selected ? selected.getBoundingClientRect().top - top : null };
     },
@@ -163,14 +168,15 @@ async function wheel(deltaY, expression = 'window.fixture.viewport()') {
   window.webContents.sendInputEvent({ type: 'mouseWheel', ...p, deltaX: 0, deltaY });
   await delay(250);
 }
-async function toggle(name, settle = 350) {
+async function toggle(name, settle = 350, details = 'window.fixture.outer()') {
   await js('window.fixture.watch()');
   const before = await js('window.fixture.sample()');
-  const p = await point('window.fixture.outer().querySelector("summary")');
+  const wasOpen = await js(details + '.open');
+  const p = await point(details + '.querySelector("summary")');
   window.webContents.sendInputEvent({ type: 'mouseMove', ...p });
   window.webContents.sendInputEvent({ type: 'mouseDown', ...p, button: 'left', clickCount: 1 });
   window.webContents.sendInputEvent({ type: 'mouseUp', ...p, button: 'left', clickCount: 1 });
-  await waitFor('window.fixture.outer().open === ' + !before.open, name + ' changed');
+  await waitFor(details + '.open === ' + !wasOpen, name + ' changed');
   if (settle) await delay(settle);
   const after = await js('window.fixture.sample()'), frames = await js('window.fixture.stop()');
   const result = { name, before, after, frames };
@@ -210,6 +216,7 @@ async function run() {
           import {Transcript} from '/src/components/Transcript.tsx';
           import {TooltipProvider} from '/src/components/ui/tooltip.tsx';
           import {refreshLatestTurns} from '/src/components/transcript/useTranscriptTurns.ts';
+          import {useOverlayStore} from '/src/state/overlayStore.ts';
           import {setLocale} from '/src/i18n/index.ts';
           import '/src/styles.css';
           (${rendererFixture.toString()})();`;
@@ -234,6 +241,48 @@ async function run() {
   await window.loadURL(url);
   assert.equal(window.webContents.getURL(), url);
   await waitFor('Boolean(window.fixture?.ready())', 'fixture ready');
+
+  await load('long-stream');
+  for (const distance of [1, 8]) {
+    const pinned = await js('fixture.sample()');
+    await wheel(distance);
+    const edge = await js('fixture.sample()');
+    assert.equal(pinned.top - edge.top, distance, 'native upward movement in pixels');
+    assert.equal(edge.jump, false, distance + 'px is still following');
+    await js('fixture.stream()');
+    await waitFor(`fixture.sample().height > ${edge.height} && fixture.sample().gap < 2 && !fixture.sample().jump`, 'output still follows after ' + distance + 'px');
+    await delay(300);
+  }
+
+  // Control the two steps in the renderer so the stream grows inside one gesture.
+  const gesture = await js(`(async () => {
+    const v = fixture.viewport();
+    const up = px => {
+      v.dispatchEvent(new WheelEvent('wheel', {deltaY: -px, bubbles: true}));
+      v.scrollTop -= px;
+    };
+    const start = fixture.sample();
+    up(4);
+    fixture.stream();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const during = fixture.sample();
+    up(5);
+    return {start, during};
+  })()`);
+  assert.ok(gesture.during.height > gesture.start.height, 'reply grew between upward steps');
+  assert.equal(gesture.start.top - gesture.during.top, 4, 'stream does not pull the reader down mid-gesture');
+  assert.equal(gesture.during.jump, false, 'stream growth does not count as upward movement');
+  await waitFor('fixture.sample().jump', 'cumulative 9px upward scroll releases following');
+  await js('fixture.stream()');
+  await delay(400);
+  const reading = await js('fixture.sample()');
+  assert.ok(reading.height > gesture.during.height && reading.jump, 'later output stays detached');
+  assert.equal(gesture.start.top - reading.top, 9, 'later output preserves the reading position');
+  await js('document.querySelector("[data-transcript-jump-latest]").click()');
+  await waitFor('fixture.sample().gap < 2 && !fixture.sample().jump', 'jump returns to latest');
+  await js('fixture.stream()');
+  await waitFor(`fixture.sample().height > ${reading.height} && fixture.sample().gap < 2 && !fixture.sample().jump`, 'jump restores following during streaming');
+  console.info('[stream] slight scroll, exact threshold and scrolling during output passed');
 
   for (const type of ['single', 'group']) {
     const initial = await load('short-' + type + '-wheel');
@@ -300,10 +349,9 @@ async function run() {
   assert.deepEqual(await images(), [{ name: 'photo.png', inside: false, loaded: true }], 'closed process hides screenshots and preserves the delivered photo');
   follows(await toggle('media-group-expand'));
   assert.deepEqual(await images(), [{ name: 'photo.png', inside: false, loaded: true }], 'group expansion keeps individual screenshot details collapsed');
-  const target = await point('window.fixture.outer().querySelector("details").querySelector("summary")');
-  window.webContents.sendInputEvent({ type: 'mouseMove', ...target });
-  window.webContents.sendInputEvent({ type: 'mouseDown', ...target, button: 'left', clickCount: 1 });
-  window.webContents.sendInputEvent({ type: 'mouseUp', ...target, button: 'left', clickCount: 1 });
+  // Image decoding can finish before the inner disclosure's height transition.
+  // Check its frames as well as the subsequent collapse of the whole group.
+  follows(await toggle('media-screenshot-expand', 350, 'window.fixture.outer().querySelector("details")'));
   await waitFor('window.fixture.outer().querySelector("img")?.naturalWidth > 0', 'expanded screenshot loads');
   assert.deepEqual(await images(), [
     { name: 'screenshot-0.png', inside: true, loaded: true }, { name: 'photo.png', inside: false, loaded: true },

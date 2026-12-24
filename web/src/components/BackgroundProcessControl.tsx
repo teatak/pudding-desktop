@@ -77,7 +77,7 @@ export function BackgroundProcessControl({ token, sessionID }: { token: string; 
         {running.length > 0 ? (
           <ProcessSectionLabel count={running.length} label={t("composer.backgroundProcessesRunning")} />
         ) : null}
-        <div className="max-h-72 overflow-y-auto">
+        <div className="pudding-menu-list max-h-72 overflow-y-auto">
           {running.map((process) => (
             <BackgroundProcessRow
               key={process.processID}

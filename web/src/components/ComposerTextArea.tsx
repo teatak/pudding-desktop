@@ -171,9 +171,8 @@ function SlashCommandMenu({
           aria-selected={index === selectedIndex}
           aria-label={`${command.label} ${command.description}`}
           className={cn(
-            "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[12px] hover:bg-interactive-hover active:bg-interactive-pressed",
-            index === selectedIndex &&
-              "bg-interactive-selected text-foreground hover:bg-interactive-selected",
+            "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[12px] active:bg-interactive-pressed",
+            index === selectedIndex && "bg-interactive-selected text-foreground",
           )}
           role="option"
           type="button"

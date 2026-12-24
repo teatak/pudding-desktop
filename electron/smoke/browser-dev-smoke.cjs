@@ -1271,6 +1271,50 @@ async function checkBrowserActionSafety(tab, baseURL) {
   await click((await observe()).elements.find(el=>el.selector==='#enable').ref);
   assert.equal(await guest.executeJavaScript('document.querySelector("#enable").checked'),false);
 
+  currentCheck = "keep visible controls in place and reveal covered or offscreen targets";
+  await seed('<div style="height:300vh"></div>' +
+    '<div style="position:absolute;top:165vh;left:20px;height:36px;display:flex">' +
+    '<button id="probe">Probe</button><input id="field">' +
+    '<select id="choice"><option value="a">A</option><option value="b">B</option></select></div>' +
+    '<header style="position:fixed;inset:0 0 auto;height:64px"></header>', `
+    scrollTo(0, innerHeight);
+    document.body.onclick = event => actionHits.push([event.target.id, event.isTrusted]);
+  `);
+  const {viewport, elements} = await observe();
+  const probe = elements.find(el => el.selector === '#probe');
+  const field = elements.find(el => el.selector === '#field');
+  const choice = elements.find(el => el.selector === '#choice');
+  const assertInPlace = async action => assert.equal(await guest.executeJavaScript('scrollY'), viewport.scrollY, action);
+  assert.ok(probe.bounds.y > viewport.height / 2 && probe.bounds.y + probe.bounds.height < viewport.height);
+  await host.hover({...request, selector:probe.ref});
+  await assertInPlace('hover');
+  await click(probe.ref);
+  await assertInPlace('click');
+  await host.type({...request, selector:field.ref, text:'one'});
+  await assertInPlace('type by ref');
+  await host.type({...request, text:' two'});
+  await assertInPlace('type in focused field');
+  await host.select({...request, selector:choice.ref, value:'b'});
+  await assertInPlace('select');
+  await host.pressKey({...request, selector:probe.ref, key:'Enter'});
+  await assertInPlace('targeted key');
+  assert.deepEqual(await guest.executeJavaScript('[document.querySelector("#field").value, document.querySelector("#choice").value, actionHits]'),
+    ['one two', 'b', [['probe', true], ['probe', true]]]);
+  await guest.executeJavaScript('window.actionHits = []; scrollTo(0, 0)');
+  await host.type({...request, selector:'#field', text:' three'});
+  assert.ok(await guest.executeJavaScript('scrollY > 0 && document.querySelector("#field").value === "one two three"'));
+  assert.ok(await guest.executeJavaScript(`(() => {
+    const el = document.querySelector('#probe');
+    scrollBy(0, el.getBoundingClientRect().top - 10);
+    const {left, top, width, height} = el.getBoundingClientRect();
+    return document.elementFromPoint(left + width / 2, top + height / 2) === document.querySelector('header');
+  })()`));
+  await click(probe.selector);
+  await guest.executeJavaScript('scrollTo(0, 0)');
+  await click(probe.ref);
+  assert.deepEqual(await guest.executeJavaScript('window.actionHits'), [['probe', true], ['probe', true]]);
+  await guest.executeJavaScript('scrollTo(0, 0)');
+
   currentCheck = "safe points and occluded buttons";
   await seed('<button id="save" style="position:absolute;left:20px;top:20px;width:200px;height:80px">Save</button><span style="position:absolute;left:110px;top:50px;width:20px;height:20px;background:red;z-index:2">i</span>');
   await click('#save');
@@ -1611,7 +1655,7 @@ async function checkBrowserRowsAndScrolling(tab, baseURL, clickOnly = false) {
   assert.equal(await guest.executeJavaScript("window.reasonClicks"), 1, "an input must never replay a business action");
   if(clickOnly) return;
   await guest.executeJavaScript("window.reasonOpened = ''; void 0");
-  // Selector clicks center their target; preserve the resulting scroll position.
+  // A row may need revealing. Capturing it must preserve the resulting scroll position.
   const beforeScreenshot = await guest.executeJavaScript("[scrollY, document.getElementById('main').scrollTop, document.getElementById('nav').scrollTop]");
   assert.ok(beforeScreenshot[1] > 0);
   const shot = await host.screenshot(request);

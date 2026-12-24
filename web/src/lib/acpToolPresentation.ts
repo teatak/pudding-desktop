@@ -1,3 +1,4 @@
+import { createPatch } from "diff";
 import {
   ArrowLeftRight, BookOpen, BookOpenCheck, BotMessageSquare, Braces, Check, Clock3,
   FileCheck, FilePenLine, Globe, Image, Keyboard, Lightbulb, ListChecks, MoveRight,
@@ -6,7 +7,9 @@ import {
   type LucideIcon,
 } from "@/components/icons";
 import { diffLineLabels } from "@/components/diff/DiffLineCounts";
+import { commandExitCode, commandExitLabel } from "./commandResult";
 import { pathBasename } from "./displayPath";
+import { parseUnifiedDiffFiles } from "./unifiedDiff";
 
 const acpPrefix = /^(?:antigravity|qoder|qoder-cn|acp|acp_[a-z0-9]+)\./;
 
@@ -91,6 +94,7 @@ export const acpToolDisplayMetadata: Record<string, ACPToolDisplay> = {
 // ACP kinds are display hints. Keep the original tool identity, permission
 // handling and raw data independent of the compact transcript label.
 const fileFields = ["path", "file_path", "filePath", "Path", "AbsolutePath", "TargetFile", "targetFile", "File"];
+const commandFields = ["command", "cmd", "CommandLine", "commandLine"];
 type ACPOperation = ACPToolDisplay & { kind: string };
 const operations: ACPOperation[] = [
   { kind: "read", ...nativeTools.read_file, targetFields: fileFields },
@@ -98,7 +102,7 @@ const operations: ACPOperation[] = [
   { kind: "delete", icon: Trash2, nameKey: "transcript.toolFileDelete", targetFields: fileFields },
   { kind: "move", icon: MoveRight, nameKey: "transcript.toolFileMove", targetFields: ["source", "from", "from_path", "oldPath", ...fileFields] },
   { kind: "search", icon: SearchCode, nameKey: "transcript.toolAgentSearch", targetFields: ["query", "pattern", "Query", "Pattern"] },
-  { kind: "execute", ...nativeTools.run_command, targetFields: ["command", "cmd", "CommandLine", "commandLine"] },
+  { kind: "execute", ...nativeTools.run_command, targetFields: commandFields },
   { kind: "fetch", ...nativeTools.read_url_content, targetFields: ["url", "Url", "uri"] },
   { kind: "think", icon: Lightbulb, nameKey: "transcript.thought" },
   { kind: "switch_mode", icon: ArrowLeftRight, nameKey: "transcript.toolAgentSwitchMode", targetFields: ["mode", "modeId", "mode_id"] },
@@ -149,6 +153,61 @@ function fileTarget(path: string) {
   return path.length > 40 ? pathBasename(path) : path;
 }
 
+// Codex reports one patch per path. Updates contain unified hunks, while
+// additions and deletions contain the file text, including any leading +/-.
+export function nativeFilePatch(args: unknown, result: unknown) {
+  const output = record(result);
+  if (output?.status && output.status !== "completed") return;
+  const changes = output?.changes ?? record(args)?.changes;
+  if (!Array.isArray(changes)) return;
+  const files = changes.flatMap(value => {
+    const change = record(value);
+    if (typeof change?.path !== "string" || !change.path) return [];
+    const kind = record(change.kind);
+    const moved = firstField(kind, ["move_path", "movePath"]);
+    const path = moved || change.path;
+    const operation = kind?.type === "add" ? "create" : kind?.type === "delete" ? "delete" : "update";
+    const text = typeof change.diff === "string" ? change.diff : "";
+    const patch = !text || operation === "update" ? text
+      : createPatch(path, operation === "delete" ? text : "", operation === "create" ? text : "");
+    const [parsed] = parseUnifiedDiffFiles(patch);
+    return [{
+      path, originalPath: moved ? change.path : undefined, operation,
+      additions: parsed?.additions ?? 0, deletions: parsed?.deletions ?? 0,
+      hunks: parsed?.hunks ?? [], rawPatch: patch,
+    }];
+  });
+  if (!files.length) return;
+  return {
+    files, fileCount: files.length, target: files.length === 1 ? fileTarget(files[0].path) : undefined,
+    additions: files.reduce((total, file) => total + file.additions, 0),
+    deletions: files.reduce((total, file) => total + file.deletions, 0),
+  };
+}
+
+// Project only terminal fields. Native arguments, results and approval IDs
+// stay on the original tool, including the full shell invocation.
+export function nativeCommandPresentation(args: unknown, result: unknown, output: Record<string, unknown>) {
+  const response = record(result);
+  const input = record(args) ?? record(response?.rawInput);
+  const command = firstField(output, commandFields) || firstField(input, commandFields);
+  const actions = output.commandActions;
+  const preview = Array.isArray(actions) && actions.length === 1 ? firstField(record(actions[0]), ["command"]) : "";
+  const stdout = [output.aggregatedOutput, output.stdout, output.output].find(value => typeof value === "string");
+  const text = stdout ?? (!output.stderr && Array.isArray(response?.content) ? response.content.flatMap(item => {
+    const content = record(record(item)?.content);
+    return content?.type === "text" && typeof content.text === "string" ? [content.text] : [];
+  }).join("\n") : "");
+  return {
+    preview: compact(preview || command),
+    output: {
+      command, cwd: firstField(output, ["cwd", "Cwd"]) || firstField(input, ["cwd", "Cwd"]),
+      stdout: text, stderr: output.stderr, shell: output.shell, durationMs: output.durationMs,
+      exitCode: commandExitCode(output),
+    },
+  };
+}
+
 export function acpOperationSummary(display: ACPOperation, name: string, args: unknown, result: unknown, t: (key: string) => string) {
   const input = record(args);
   const response = record(result);
@@ -163,10 +222,7 @@ export function acpOperationSummary(display: ACPOperation, name: string, args: u
     return chars.length > 40 ? chars.slice(0, 37).join("") + "..." : preview;
   }
   if (display.kind === "execute") {
-    const code = output?.exitCode ?? output?.exit_code;
-    if (typeof code === "number" && Number.isInteger(code) && code >= 0) {
-      outcome = t("transcript.codeExitCode").replace("{code}", String(code));
-    }
+    outcome = commandExitLabel(commandExitCode(output), t);
   } else if (display.kind === "edit") {
     if (!target && Array.isArray(response?.content)) {
       target = firstField(record(response.content.find(item => record(item)?.type === "diff")), ["path"]);
@@ -200,16 +256,17 @@ export function markdownToolSummary(markdown: string) {
 export function acpToolSummary(name: string, args: unknown, output: unknown, t: (key: string) => string): string | undefined {
   if (!isACPTool(name) && !name.startsWith("codex.")) return undefined;
   const display = acpToolDisplayMetadata[name];
-  const exitCode = name === "codex.commandExecution" ? record(output)?.exitCode : record(output)?.exit_code;
+  const exitCode = commandExitCode(record(output));
   if (name === "codex.fileChange") {
     const changes = record(output)?.changes ?? record(args)?.changes;
     if (Array.isArray(changes)) {
+      if (changes.length > 1) return t("transcript.codeFiles").replace("{count}", String(changes.length));
       const path = compact(record(changes[0])?.path, true);
       if (path) return path;
     }
   }
-  if (display?.commandResult && typeof exitCode === "number" && Number.isInteger(exitCode) && exitCode >= 0) {
-    return t("transcript.codeExitCode").replace("{code}", String(exitCode));
+  if (display?.commandResult && exitCode != null) {
+    return commandExitLabel(exitCode, t);
   }
   const input = record(args);
   const steps = input?.steps;

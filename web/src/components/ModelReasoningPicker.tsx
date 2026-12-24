@@ -401,31 +401,42 @@ export function ModelReasoningPicker({
   const handleModelPick = useCallback(
     async (profile: ModelCatalogProfile, model: string, explicitReasoning?: string) => {
       setSelectedReasoning(null);
-      closeFlyoutNow();
       const nextSelection = resolveSelection(profile.id, model);
       if (!nextSelection) {
+        closeFlyoutNow();
         return;
       }
       const nextModelKey = modelSelectionKey(nextSelection);
+      const sameModel = catalogSelection?.provider === profile.id && catalogSelection.model === model;
       const preferredReasoning = explicitReasoning !== undefined
         ? explicitReasoning
-        : catalogSelection && modelSelectionKey(catalogSelection) === nextModelKey
+        : sameModel
           ? (editingExecution ? executionReasoning : reasoningValue)
           : useReasoningEffortPreferenceStore.getState().byModel[editingExecution ? `execution:${nextModelKey}` : nextModelKey] || "";
       const nextReasoning = resolveReasoningEffortForSelection(nextSelection, preferredReasoning);
-      if (editingExecution) {
-        const saved = await saveExecution({ provider: profile.id, model, reasoningEffort: nextReasoning || undefined });
-        if (!saved) return;
-      } else if (session && capabilities.modelSettings) {
-        try { await updateModelSettings({ provider: profile.id, model, reasoningEffort: nextReasoning }); }
-        catch { return; } // The mutation reports the failure; keep the catalog and previous selection.
-      } else {
-        onChange?.({ provider: profile.id, model });
-        onReasoningChange(nextSelection, nextReasoning);
+      // Re-selecting a paused executor still enables it. Compare the stored effort
+      // so an explicit choice can also retry a previously failed normalization.
+      const unchanged = sameModel && (editingExecution
+        ? executor && (executor.reasoningEffort || "") === nextReasoning
+        : reasoningValue === nextReasoning);
+      if (!unchanged) {
+        // Keep the active row and its effort flyout together until the save succeeds.
+        clearFlyoutTimers();
+        if (editingExecution) {
+          const saved = await saveExecution({ provider: profile.id, model, reasoningEffort: nextReasoning || undefined });
+          if (!saved) return;
+        } else if (session && capabilities.modelSettings) {
+          try { await updateModelSettings({ provider: profile.id, model, reasoningEffort: nextReasoning }); }
+          catch { return; } // The mutation reports the failure; keep the catalog and previous selection.
+        } else {
+          onChange?.({ provider: profile.id, model });
+          onReasoningChange(nextSelection, nextReasoning);
+        }
       }
+      closeFlyoutNow();
       setOpen(false);
     },
-    [capabilities.modelSettings, catalogSelection, closeFlyoutNow, editingExecution, executionReasoning, onChange, onReasoningChange, reasoningValue, resolveSelection, saveExecution, session, updateModelSettings],
+    [capabilities.modelSettings, catalogSelection, clearFlyoutTimers, closeFlyoutNow, editingExecution, executionReasoning, executor, onChange, onReasoningChange, reasoningValue, resolveSelection, saveExecution, session, updateModelSettings],
   );
 
   const handleSyncProfile = useCallback(
@@ -747,7 +758,7 @@ export function ModelReasoningPicker({
         align="end"
         className={cn(
           "max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 motion-reduce:animate-none!",
-          !showSlider && "sm:w-80",
+          !showSlider && "pudding-model-select sm:w-80",
         )}
         collisionPadding={8}
         side="top"
@@ -773,7 +784,7 @@ export function ModelReasoningPicker({
           }
         }}
         onCloseAutoFocus={(event) => {
-          if (onAfterClose) {
+          if (onAfterClose && capabilities.autoFocusComposer) {
             event.preventDefault();
             if (!interactedOutsideRef.current) {
               onAfterClose();
@@ -847,7 +858,7 @@ export function ModelReasoningPicker({
                   role="group"
                   aria-label={t("picker.sources")}
                   contentKey={selectableProfiles.length}
-                  className="hidden w-10 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/40 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex"
+                  className="pudding-menu-list hidden w-10 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/40 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex"
                 >
                   {selectableProfiles.map((profile, index) => <div key={profile.id} className={profile.localAgent && index > 0 && !selectableProfiles[index - 1].localAgent ? "mt-0.5 border-t border-border/50 pt-0.5" : undefined}>
                     <AppTooltip content={profile.displayName} side="right">
@@ -1220,7 +1231,7 @@ function ModelEffortFlyout({
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
     >
-      <div className="grid gap-0.5">
+      <div className="pudding-menu-list grid gap-0.5">
         {flyout.options.map((option, index) => {
           const selected = option === flyout.activeEffort;
           const effortColor = getEffortColor(index, flyout.options.length);
@@ -1290,7 +1301,7 @@ function ProfileModels({
   }
 
   return (
-    <div className="grid gap-0.5">
+    <div className="pudding-menu-list grid gap-0.5">
       {models.map((model) => {
         const configuration = model.configuration;
         const selected = isCurrentProfile && currentModel === model.id;
@@ -1316,6 +1327,7 @@ function ProfileModels({
           <button
             key={model.id}
             data-model-option={`${profile.id}:${model.id}`}
+            data-submenu-open={flyoutOpen ? "" : undefined}
             aria-busy={probingModel === rowModelKey || undefined}
             aria-current={selected ? "true" : undefined}
             className={cn(

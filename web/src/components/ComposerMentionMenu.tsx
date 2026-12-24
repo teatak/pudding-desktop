@@ -133,9 +133,8 @@ export function ComposerMentionMenu({
                   ref={index === selectedIndex ? selectedRef : undefined}
                   aria-selected={index === selectedIndex}
                   className={cn(
-                    "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left hover:bg-interactive-hover active:bg-interactive-pressed",
-                    index === selectedIndex &&
-                      "bg-interactive-selected text-foreground hover:bg-interactive-selected",
+                    "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left active:bg-interactive-pressed",
+                    index === selectedIndex && "bg-interactive-selected text-foreground",
                   )}
                   role="option"
                   type="button"

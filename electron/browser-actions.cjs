@@ -64,7 +64,7 @@ function keyFocusScript(selector, trackPopup, directKey) {
       if (!page.visible(el) || page.disabled(el)) throw new Error('target element is not interactable');
       const ref = page.ref(el);
       popupCandidate = popup?.prepare(el);
-      page.scroll(el); el.focus();
+      page.focus(el);
       // Let focus handlers finish before dispatching the key.
       await new Promise(resolve => setTimeout(resolve, 0));
       page.resolve(ref);

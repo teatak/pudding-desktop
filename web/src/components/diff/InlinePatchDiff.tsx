@@ -1,36 +1,42 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { HighlightedCode } from "@/components/transcript/HighlightedCode";
 import { useI18n } from "@/i18n";
-import { parseUnifiedDiffFiles } from "@/lib/unifiedDiff";
+import { inlineDiffParts, parseUnifiedDiffFiles, type UnifiedDiffFile } from "@/lib/unifiedDiff";
 import { cn } from "@/lib/utils";
+import { useTheme } from "@/theme/theme";
+import { diffColors } from "./diffColors";
 import { DiffLineCounts } from "./DiffLineCounts";
 
 const diffSectionClassName = "-mx-2 -mb-2 overflow-hidden border-t border-transcript-divider first:-mt-2 first:border-t-0";
 
-export function InlinePatchDiff({
+export const InlinePatchDiff = memo(function InlinePatchDiff({
   patch,
   selectedPath,
   showHeader = true,
   truncated = false,
 }: {
-  patch: string;
+  patch: string | UnifiedDiffFile[];
   selectedPath?: string;
   showHeader?: boolean;
   truncated?: boolean;
 }) {
   const { t } = useI18n();
-  const files = useMemo(() => parseUnifiedDiffFiles(patch), [patch]);
+  const { resolved } = useTheme();
+  const colors = diffColors[resolved];
+  const files = useMemo(() => typeof patch === "string" ? parseUnifiedDiffFiles(patch) : patch, [patch]);
   const activeFile = useMemo(() => {
     if (files.length === 0) return null;
     if (!selectedPath) return files[0];
     return files.find((file) => file.path === selectedPath || file.oldPath === selectedPath) ?? null;
   }, [files, selectedPath]);
+  const parts = useMemo(() => activeFile && inlineDiffParts(activeFile.hunks), [activeFile]);
 
-  if (files.length === 0 || (activeFile && !activeFile.hunks.length)) {
+  const raw = activeFile?.rawPatch ?? (typeof patch === "string" && !files.length ? patch : "");
+  if (raw && !activeFile?.hunks.length) {
     return (
       <div className={diffSectionClassName}>
         <div className="max-h-80 overflow-auto px-3 py-2 text-[11px] leading-[1.55]">
-          <HighlightedCode code={activeFile?.rawPatch ?? patch} lang="diff" />
+          <HighlightedCode code={raw} lang="diff" />
         </div>
         {truncated ? (
           <p className="border-t border-transcript-divider px-2.5 py-1 text-[11px] text-warning">{t("transcript.codeTruncated")}</p>
@@ -39,7 +45,7 @@ export function InlinePatchDiff({
     );
   }
 
-  if (!activeFile) {
+  if (!activeFile?.hunks.length) {
     return (
       <div className={cn(diffSectionClassName, "px-3 py-2 text-[11px] text-muted-foreground")}>
         {t("transcript.codeNoChanges")}
@@ -57,7 +63,8 @@ export function InlinePatchDiff({
           <DiffLineCounts additions={activeFile.additions} deletions={activeFile.deletions} className="text-[11px]" />
         </div>
       ) : null}
-      <div className="max-h-80 overflow-auto font-mono text-[11.5px] leading-[1.55]">
+      <div className="max-h-80 overflow-auto font-mono text-[11.5px] leading-[1.55]"
+        style={{ backgroundColor: colors.background, color: colors.lineNumber }}>
         {activeFile.hunks.map((hunk, hunkIndex) => (
           <div key={`${hunk.header}:${hunkIndex}`}>
             <div
@@ -72,17 +79,16 @@ export function InlinePatchDiff({
               {hunk.lines.map((line, lineIndex) => (
                 <div
                   key={lineIndex}
+                  style={{ backgroundColor: line.kind === "add" ? colors.addedLine : line.kind === "del" ? colors.removedLine : undefined }}
                   className={cn(
                     "grid grid-cols-[2.5rem_2.5rem_1rem_minmax(0,1fr)] items-start px-1.5",
-                    line.kind === "add" && "bg-git-added/10",
-                    line.kind === "del" && "bg-git-deleted/10",
                     line.kind === "meta" && "text-muted-foreground italic",
                   )}
                 >
-                  <span className="select-none pr-1.5 text-right text-[10.5px] text-muted-foreground/55">
+                  <span className="select-none pr-1.5 text-right text-[10.5px]">
                     {line.oldLine ?? ""}
                   </span>
-                  <span className="select-none pr-1.5 text-right text-[10.5px] text-muted-foreground/55">
+                  <span className="select-none pr-1.5 text-right text-[10.5px]">
                     {line.newLine ?? ""}
                   </span>
                   <span
@@ -95,8 +101,12 @@ export function InlinePatchDiff({
                   >
                     {line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}
                   </span>
-                  <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] pr-2 text-foreground/90">
-                    {line.text || "\u00A0"}
+                  <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] pr-2 text-foreground">
+                    {parts?.get(line)?.map((part, index) => part.changed ? (
+                      <mark key={index} className="text-inherit" style={{ backgroundColor: line.kind === "add" ? colors.addedText : colors.removedText }}>
+                        {part.text}
+                      </mark>
+                    ) : part.text) ?? (line.text || "\u00A0")}
                   </span>
                 </div>
               ))}
@@ -109,4 +119,4 @@ export function InlinePatchDiff({
       ) : null}
     </div>
   );
-}
+});

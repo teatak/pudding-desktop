@@ -548,7 +548,7 @@ test("ACP model changes save immediately and discover effort options independent
   assert.equal(executionChanges.length, 1);
 });
 
-test("a paired browser with only ACP loads the visible agent, its selected effort and quota without using desktop configuration", async t => {
+test("a paired touch browser loads the ACP agent, effort and quota without refocusing the composer or using desktop configuration", async t => {
   const { ClientCapabilitiesContext, remoteCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
   const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
   const { configureRemoteAPIBase, initAPIBase } = await server.ssrLoadModule("/src/state/apiBase.ts");
@@ -588,9 +588,10 @@ test("a paired browser with only ACP loads the visible agent, its selected effor
     unexpected.push(url);
     return Response.json({}, { status: 403 });
   });
+  const focusComposer = t.mock.fn();
   function Picker() {
     const [value, setValue] = useState({});
-    return createElement(ModelReasoningPicker, { token: "", allowLocalAgents: "acp", value, onChange: setValue, onReasoningChange() {} });
+    return createElement(ModelReasoningPicker, { token: "", allowLocalAgents: "acp", value, onChange: setValue, onAfterClose: focusComposer, onReasoningChange() {} });
   }
   const waitFor = async (selector: string) => {
     const end = Date.now() + 3000;
@@ -600,7 +601,7 @@ test("a paired browser with only ACP loads the visible agent, its selected effor
     return item;
   };
   await act(() => root.render(createElement(QueryClientProvider, { client },
-    createElement(ClientCapabilitiesContext.Provider, { value: remoteCapabilities }, createElement(AppTooltipProvider, null, createElement(Picker))))));
+    createElement(ClientCapabilitiesContext.Provider, { value: { ...remoteCapabilities, autoFocusComposer: false } }, createElement(AppTooltipProvider, null, createElement(Picker))))));
   await act(tick);
   assert.deepEqual(lookups, []);
   const open = () => act(() => container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click());
@@ -608,6 +609,8 @@ test("a paired browser with only ACP loads the visible agent, its selected effor
   const option = await waitFor(`[data-model-option="${provider}:flash"]`);
   await act(() => option.click());
   await waitFor("[data-effort-trigger]");
+  await waitFor('button[aria-haspopup="dialog"][aria-expanded="false"]:focus');
+  assert.equal(focusComposer.mock.callCount(), 0);
   assert.deepEqual(lookups, ["auto", "flash"]);
   assert.equal(readACPCatalogCache(provider).catalog.models[0].displayName, "Private desktop model");
   await open();

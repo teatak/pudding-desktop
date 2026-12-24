@@ -1,4 +1,4 @@
-import { parsePatch } from "diff";
+import { diffWordsWithSpace, parsePatch, type Change } from "diff";
 
 export type DiffExcerpt = {
   path: string;
@@ -29,6 +29,71 @@ export type UnifiedDiffFile = {
   hunks: UnifiedDiffHunk[];
   rawPatch: string;
 };
+
+type InlinePart = { text: string; changed: boolean };
+
+// Compare a replacement as a block so an inserted line doesn't shift every
+// following comparison. Preserve whitespace and leave the original rows intact.
+function splitInlineParts(lines: UnifiedDiffLine[], changes: Change[], result: Map<UnifiedDiffLine, InlinePart[]>) {
+  let row = 0;
+  for (const change of changes) {
+    if (lines[0].kind === "add" ? change.removed : change.added) continue;
+    const pieces = change.value.split("\n");
+    for (const [index, text] of pieces.entries()) {
+      if (index) row++;
+      if (!text) continue;
+      const line = lines[row];
+      const parts = result.get(line) ?? [];
+      parts.push({ text, changed: change.added || change.removed });
+      result.set(line, parts);
+    }
+  }
+}
+
+export function inlineDiffParts(hunks: UnifiedDiffHunk[]) {
+  const result = new Map<UnifiedDiffLine, InlinePart[]>();
+  // Keep big patches line-only. Many small rewrites can also be expensive,
+  // so bound total edit distance as well as the input size.
+  if (hunks.reduce((count, hunk) => count + hunk.lines.length, 0) > 600) return result;
+  let charsLeft = 12_000;
+  let editsLeft = 512;
+  for (const { lines } of hunks) {
+    for (let i = 0; i < lines.length;) {
+      if (lines[i].kind === "context") {
+        i++;
+        continue;
+      }
+      const removed: UnifiedDiffLine[] = [], added: UnifiedDiffLine[] = [];
+      let size = 0;
+      while (i < lines.length && lines[i].kind !== "context") {
+        const line = lines[i++];
+        // A missing-final-newline marker belongs to neither side.
+        if (line.kind === "meta") continue;
+        size += line.text.length + 1;
+        (line.kind === "del" ? removed : added).push(line);
+      }
+      if (!removed.length || !added.length || size > 4096) continue;
+      charsLeft -= size;
+      if (charsLeft < 0 || editsLeft <= 0) return result;
+      const maxEditLength = Math.min(editsLeft, 128);
+      const changes = diffWordsWithSpace(
+        removed.map(line => line.text).join("\n"),
+        added.map(line => line.text).join("\n"),
+        { maxEditLength },
+      );
+      if (!changes) {
+        editsLeft -= maxEditLength;
+        continue;
+      }
+      for (const change of changes) {
+        if (change.added || change.removed) editsLeft -= change.count;
+      }
+      splitInlineParts(removed, changes, result);
+      splitInlineParts(added, changes, result);
+    }
+  }
+  return result;
+}
 
 const gitEscapes: Record<string, string> = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", '"': '"', "\\": "\\" };
 

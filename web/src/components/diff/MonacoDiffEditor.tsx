@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { observeEditorLayout } from "@/lib/editorLayout";
 import { useTheme } from "@/theme/theme";
 import { monacoLanguageFromPath } from "../project/ProjectEditor";
+import { diffColors } from "./diffColors";
 
 const nlsDiffMessages: Record<string, Record<number, string>> = {
   "zh-CN": {
@@ -57,6 +58,20 @@ if (!(self as MonacoScope).MonacoEnvironment) {
 const lightTheme = "pudding-project-light";
 const darkTheme = "pudding-project-dark";
 
+function editorDiffColors(colors: typeof diffColors.light) {
+  return {
+    "editor.background": colors.background,
+    "editorGutter.background": colors.background,
+    "editorLineNumber.foreground": colors.lineNumber,
+    "diffEditor.insertedTextBackground": colors.addedText,
+    "diffEditor.removedTextBackground": colors.removedText,
+    "diffEditor.insertedLineBackground": colors.addedLine,
+    "diffEditor.removedLineBackground": colors.removedLine,
+    "diffEditorGutter.insertedLineBackground": colors.addedLine,
+    "diffEditorGutter.removedLineBackground": colors.removedLine,
+  };
+}
+
 monaco.languages.register({ id: "diff" });
 monaco.languages.setMonarchTokensProvider("diff", {
   tokenizer: { root: [
@@ -71,20 +86,12 @@ monaco.editor.defineTheme(lightTheme, {
   inherit: true,
   rules: [{ token: "diff.header", foreground: "0550ae" }, { token: "diff.add", foreground: "116329" }, { token: "diff.remove", foreground: "a40e26" }],
   colors: {
-    "editor.background": "#ffffff",
-    "editorGutter.background": "#ffffff",
+    ...editorDiffColors(diffColors.light),
     "editor.lineHighlightBackground": "#f5f5f5",
     "editor.selectionBackground": "#add6ff",
     "editor.inactiveSelectionBackground": "#add6ff",
     "editor.selectionHighlightBackground": "#00000000",
-    "editorLineNumber.foreground": "#737373",
     "editorLineNumber.activeForeground": "#262626",
-    "diffEditor.insertedTextBackground": "#22c55e36",
-    "diffEditor.removedTextBackground": "#ef444433",
-    "diffEditor.insertedLineBackground": "#22c55e1e",
-    "diffEditor.removedLineBackground": "#ef44441a",
-    "diffEditorGutter.insertedLineBackground": "#22c55e1e",
-    "diffEditorGutter.removedLineBackground": "#ef44441a",
     "diffEditor.diagonalFill": "#00000010",
     "diffEditorOverview.insertedForeground": "#16a34a66",
     "diffEditorOverview.removedForeground": "#dc262666",
@@ -96,20 +103,12 @@ monaco.editor.defineTheme(darkTheme, {
   inherit: true,
   rules: [{ token: "diff.header", foreground: "79c0ff" }, { token: "diff.add", foreground: "7ee787" }, { token: "diff.remove", foreground: "ffa198" }],
   colors: {
-    "editor.background": "#191919",
-    "editorGutter.background": "#191919",
+    ...editorDiffColors(diffColors.dark),
     "editor.lineHighlightBackground": "#ffffff08",
     "editor.selectionBackground": "#264f78",
     "editor.inactiveSelectionBackground": "#264f78",
     "editor.selectionHighlightBackground": "#00000000",
-    "editorLineNumber.foreground": "#a3a3a3",
     "editorLineNumber.activeForeground": "#e5e5e5",
-    "diffEditor.insertedTextBackground": "#22c55e2e",
-    "diffEditor.removedTextBackground": "#ef44442e",
-    "diffEditor.insertedLineBackground": "#16a34a2b",
-    "diffEditor.removedLineBackground": "#dc26262b",
-    "diffEditorGutter.insertedLineBackground": "#16a34a2b",
-    "diffEditorGutter.removedLineBackground": "#dc26262b",
     "diffEditor.diagonalFill": "#ffffff12",
     "diffEditorOverview.insertedForeground": "#22c55e66",
     "diffEditorOverview.removedForeground": "#ef444466",

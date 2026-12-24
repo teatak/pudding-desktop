@@ -295,8 +295,7 @@ module.exports = async function verifyContextCompaction({ api, js, waitFor, clic
       window.__compactFrame = requestAnimationFrame(frame);
     })()`);
     await waitFor(() => js(`window.__sampleCompact().bottom <= 8 && !window.__sampleCompact().jump`), 'manual starts pinned to bottom');
-    // A tiny upward wheel turns off follow mode but stays within the 8px
-    // geometric bottom threshold, so no jump button is visible to the user.
+    // A tiny upward scroll stays within the 8px follow threshold.
     await scrollUp(1);
     const beforePosition = await js(`window.__sampleCompact()`);
     assert.ok(beforePosition.bottom > 0 && beforePosition.bottom <= 8 && !beforePosition.jump, 'near-bottom upward scroll remains visually pinned');
@@ -326,7 +325,7 @@ module.exports = async function verifyContextCompaction({ api, js, waitFor, clic
     assert.equal(finalPosition.last.height, pendingPosition.last.height, 'pending and canonical rows have exactly the same height');
     const frames = await js(`window.__compactFrames`);
     assert.ok(frames.filter(frame=>frame.phase==='event-before-snapshot').every(frame=>frame.rows===pendingPosition.rows && Math.abs(frame.gap-pendingPosition.gap)<=1), 'every completion frame keeps the same row count and gap');
-    check('manual Enter restores follow after a near-bottom scroll; completion before the snapshot introduces no empty row, height or gap change');
+    check('manual Enter retains follow after a near-bottom scroll; completion before the snapshot introduces no empty row, height or gap change');
     const accepted = await api(`/sessions/${manual.id}/messages`);
     const acceptedMessages = Array.isArray(accepted) ? accepted : accepted.messages;
     const compactMessage = acceptedMessages.find(m => m.role === 'summary');

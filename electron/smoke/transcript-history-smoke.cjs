@@ -391,6 +391,10 @@ async function run() {
   assert.deepEqual(await js(`Array.from(document.querySelectorAll('.pudding-turn-navigation-marker')).map(b=>({label:b.getAttribute('aria-label'),top:b.getBoundingClientRect().top}))`), expandedBefore, 'expanded neighbors stay fixed across group boundaries');
   await js(`document.querySelector('[data-navigation-turn="turn-5"]').click()`);
   await waitFor(`window.fixture.atTurn('turn-5') && document.querySelector('[data-navigation-turn="turn-5"][aria-current="step"]')`, 'return within the same expanded window');
+  // A hidden macOS window can change activeElement without firing focus events.
+  // Keep keyboard navigation inside the fixture without taking desktop focus.
+  window.webContents.debugger.attach();
+  await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   await js(`document.querySelector('[data-navigation-turn="turn-5"]').focus()`);
   await waitFor(`document.querySelector('.pudding-turn-navigation-preview')?.innerText.includes('第 5 轮的历史回复')`, 'single turn answer preview');
   await js(`document.documentElement.classList.add('dark')`);
@@ -573,6 +577,7 @@ async function run() {
   await delay(250);
   assert.deepEqual(await js(`Array.from(document.querySelectorAll('.pudding-turn-navigation-marker')).map(b=>({label:b.getAttribute('aria-label'),top:b.getBoundingClientRect().top}))`),topicMarkers,'within-group navigation preserves every marker');
   assert.deepEqual(errors, []);
+  window.webContents.debugger.detach();
   await window.loadURL(url);
   await waitFor("window.fixture?.viewport()?.scrollTop > 500 && !window.fixture.sample().jump", "long transcript at latest for touch gestures");
   await verifyMobileJump();
@@ -739,10 +744,17 @@ async function verifyMobileJump() {
     const mouse = (type, y, buttons) => debuggerAPI.sendCommand('Input.dispatchMouseEvent', {
       type, x:thumb.x, y, button:'left', buttons, clickCount:1,
     });
-    await mouse('mousePressed', thumb.y, 1);
-    for (let dy=20; dy<=100; dy+=20) { await mouse('mouseMoved', thumb.y-dy, 1); await delay(12); }
-    await mouse('mouseReleased', thumb.y-100, 0);
-    await waitFor('window.fixture.sample().bottom >= 100 && window.fixture.sample().jump', 'scrollbar drag immediately after jump reads history');
+    for (const hold of [0, 300]) {
+      if (hold) {
+        await js(`document.querySelector('[data-transcript-jump-latest]').click()`);
+        await waitFor('window.fixture.sample().bottom < 2 && !window.fixture.sample().jump', 'reset before held drag');
+      }
+      await mouse('mousePressed', thumb.y, 1);
+      if (hold) await delay(hold);
+      for (let dy=20; dy<=100; dy+=20) { await mouse('mouseMoved', thumb.y-dy, 1); await delay(12); }
+      await mouse('mouseReleased', thumb.y-100, 0);
+      await waitFor('window.fixture.sample().bottom >= 100 && window.fixture.sample().jump', 'scrollbar drag after ' + hold + 'ms hold reads history');
+    }
   } finally {
     debuggerAPI.detach();
   }

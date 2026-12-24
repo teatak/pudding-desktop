@@ -86,6 +86,8 @@ export function BrowserSuggestionField({
   const selected = matches.findIndex(item => item.id === selectedID);
   const googleSelected = Boolean(google && selectedID === "google");
   const selectedIndex = googleSelected ? matches.length : selected;
+  // Keep Enter's target visible when keyboard navigation scrolls the list under the pointer.
+  const hoverClass = selectedIndex < 0 && "hover:bg-interactive-hover";
   const count = matches.length + Number(Boolean(google));
   const dismiss = () => {
     setEditing(false);
@@ -192,7 +194,7 @@ export function BrowserSuggestionField({
           {matches.map((match, index) => <div key={match.id} id={`${listID}-${index}`} role="option"
             data-suggestion-id={match.id} aria-selected={index === selected}
             ref={index === selected ? selectedRef : undefined} onClick={dismiss}
-            className={cn("group/option flex h-10 items-center rounded-lg hover:bg-interactive-hover aria-selected:bg-interactive-selected",
+            className={cn("group/option flex h-10 items-center rounded-lg aria-selected:bg-interactive-selected", hoverClass,
               "[&>:first-child]:mx-0 [&>:first-child]:h-full [&>:first-child]:min-w-0 [&>:first-child]:flex-1")}>
             {match.action()}
             {match.history && historyAction?.(match.history.id)}
@@ -203,7 +205,7 @@ export function BrowserSuggestionField({
           ref={googleSelected ? selectedRef : undefined} onClick={dismiss}
           className={cn("shrink-0", matches.length && "mt-1 border-t pt-1")}>
           <button type="button" tabIndex={-1} onClick={() => onSubmit(browserSearchURL(google))}
-            className={cn("flex h-9 w-full items-center gap-2 rounded-lg px-2 text-[13px] hover:bg-interactive-hover", googleSelected && "bg-interactive-selected")}>
+            className={cn("flex h-9 w-full items-center gap-2 rounded-lg px-2 text-[13px]", hoverClass, googleSelected && "bg-interactive-selected")}>
             <Search className="mx-0.5 size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{t("browser.searchGoogle", { query: google })}</span>
           </button>

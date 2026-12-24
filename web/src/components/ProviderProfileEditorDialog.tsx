@@ -701,7 +701,7 @@ function ProviderProfileEditor({
                           </div>
                         ) : null}
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                          <div className={cn("grid p-1", !filteredCandidates.length && "min-h-full")}>
+                          <div className={cn("pudding-menu-list grid p-1", !filteredCandidates.length && "min-h-full")}>
                             {candidatesLoading ? (
                               <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
                                 <Spinner className="size-4" />

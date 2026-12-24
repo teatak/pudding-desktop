@@ -904,10 +904,19 @@ export const useOverlayStore = create<OverlayState>((set) => ({
         ? nextPromptForTurn(turns.at(-1)) : currentPrompt;
       const samePrompt = currentPrompt?.turnID === nextPrompt?.turnID && currentPrompt?.text === nextPrompt?.text &&
         currentPrompt?.pendingSnapshot === nextPrompt?.pendingSnapshot;
-      if (samePrompt && currentRunningTurnID === runningTurnID && !settledPhase) {
+      // A stream without a terminal event never reaches markAssistantRevealed.
+      // Retire it when the corresponding finished turn arrives on reconnect.
+      let assistants = state.assistants;
+      for (const turn of turns) {
+        if (turn.status === "running" || assistants[turn.id]?.status !== "streaming") continue;
+        if (assistants === state.assistants) assistants = { ...assistants };
+        delete assistants[turn.id];
+      }
+      if (assistants === state.assistants && samePrompt && currentRunningTurnID === runningTurnID && !settledPhase) {
         return state;
       }
       return {
+        assistants,
         nextPrompts: samePrompt ? state.nextPrompts : { ...state.nextPrompts, [sessionID]: nextPrompt },
         runningTurns: { ...state.runningTurns, [sessionID]: runningTurnID },
         turnPhases: settledPhase ? { ...state.turnPhases, [sessionID]: undefined } : state.turnPhases,

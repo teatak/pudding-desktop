@@ -397,6 +397,17 @@ function pageTargets() {
     }
     return { x, y, left: x, top: y, right: x + width, bottom: y + height, width, height };
   };
+  const waitForStable = async (...refs) => {
+    const measure = () => refs.map(ref => bounds(resolve(ref)));
+    let previous = measure();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+      const next = measure();
+      if (next.every((r, i) => ['x','y','width','height'].every(key => Math.abs(r[key] - previous[i][key]) < .5))) return;
+      previous = next;
+    }
+    throw new Error('target element is moving; observe again');
+  };
   const visible = el => {
     for (let node = el; node; node = parent(node)) {
       const style = viewOf(node).getComputedStyle(node);
@@ -446,21 +457,37 @@ function pageTargets() {
     }
     return false;
   };
-  const point = (el, forClick = false) => {
+  const point = (el, {forClick = false, probe = false} = {}) => {
     const r = bounds(el), left = Math.max(0, r.left), top = Math.max(0, r.top);
     const right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom);
-    if (!visible(el) || right <= left || bottom <= top) throw new Error('target element is not visible');
+    if (right <= left || bottom <= top || !visible(el)) {
+      if (probe) return null;
+      throw new Error('target element is not visible');
+    }
     // Try the visible center first, then exposed portions of the same element.
     for (const [fx, fy] of [[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8],[.5,.2],[.5,.8],[.2,.5],[.8,.5]]) {
       const x = left + (right - left) * fx, y = top + (bottom - top) * fy;
       if (contains(el, hit(x, y), forClick)) return { x, y };
     }
+    if (probe) return null;
     throw new Error('target element is not hittable');
   };
-  const scroll = el => {
+  const scrollIfNeeded = (el, {forClick = false, forFocus = false} = {}) => {
+    if (point(el, {forClick, probe:true})) {
+      // An explicit frame only sees its own viewport. Pointer dispatch checks
+      // the parent separately, but focus must also reveal an offscreen frame.
+      if (forFocus && window !== window.top)
+        el.scrollIntoView({behavior:'instant',block:'nearest',inline:'nearest'});
+      return;
+    }
     el.scrollIntoView({behavior:'instant',block:'center',inline:'center'});
     for (let view = viewOf(el); view !== window; view = view.parent)
       view.frameElement.scrollIntoView({behavior:'instant',block:'center',inline:'center'});
+  };
+  const focus = el => {
+    scrollIfNeeded(el, {forFocus:true});
+    // Only positioning the target is ours. Edits and keys can still scroll normally.
+    el.focus({preventScroll:true});
   };
   const active = () => {
     let el = document.activeElement;
@@ -468,7 +495,7 @@ function pageTargets() {
       el = el.shadowRoot?.activeElement || el.contentDocument.activeElement;
     return el;
   };
-  return { state, attr, matches, property, viewOf, localRect, editingHost, parent, query, ref, resolve, resolveForWait, resolveAllForWait, bounds, visible, disabled, hit, contains, point, scroll, active, text, ariaName, accessibleName, actionInput, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation, hasAction };
+  return { state, attr, matches, property, viewOf, localRect, editingHost, parent, query, ref, resolve, resolveForWait, resolveAllForWait, bounds, waitForStable, visible, disabled, hit, contains, point, scrollIfNeeded, focus, active, text, ariaName, accessibleName, actionInput, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation, hasAction };
 }
 
 // The candidate and the currently tracked popup are separate. An action inside

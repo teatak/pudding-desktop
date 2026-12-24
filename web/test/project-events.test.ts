@@ -6,12 +6,14 @@ import { syncProjectFromEvent } from "../src/components/project/projectEvents.ts
 test("file mutations refresh open files and Git before the model finishes its turn", async () => {
   const client = new QueryClient();
   const file = ["session", "one", "project", "file", "root", "README.md"];
+  const tree = ["session", "one", "project", "tree", "root"];
   const git = ["session", "one", "project", "git", "root"];
   const other = ["session", "two", "project", "file", "root", "README.md"];
-  for (const name of ["builtin_file_write", "builtin_file_patch", "builtin_file_delete", "builtin_file_move", "builtin_file_copy", "builtin_attachment_export", "builtin_command_run", "builtin_git_checkout"]) {
-    for (const key of [file, git, other]) client.setQueryData(key, "current");
+  for (const name of ["builtin_file_write", "builtin_file_patch", "builtin_file_delete", "builtin_file_move", "builtin_file_copy", "builtin_attachment_export", "builtin_command_run", "builtin_git_checkout", "codex.fileChange"]) {
+    for (const key of [file, tree, git, other]) client.setQueryData(key, "current");
     syncProjectFromEvent(client, { kind: "turn.tool", sessionID: "one", turnID: "turn", callID: "call", name, phase: "ok" });
     assert.equal(client.getQueryState(file)?.isInvalidated, true, name);
+    assert.equal(client.getQueryState(tree)?.isInvalidated, true, name);
     assert.equal(client.getQueryState(git)?.isInvalidated, true, name);
     assert.equal(client.getQueryState(other)?.isInvalidated, false, "other sessions remain independent");
   }
@@ -36,7 +38,7 @@ test("partial failures and background command completion also reconcile file sna
 test("streamed tool arguments and read-only tools do not repeatedly reload editors", () => {
   const client = new QueryClient();
   const key = ["session", "one", "project", "file", "root", "README.md"];
-  for (const [name, phase] of [["builtin_file_patch", "streaming_args"], ["builtin_file_patch", "running"], ["builtin_file_read", "ok"], ["builtin_page_edit", "ok"]] as const) {
+  for (const [name, phase] of [["builtin_file_patch", "streaming_args"], ["builtin_file_patch", "running"], ["codex.fileChange", "running"], ["builtin_file_read", "ok"], ["builtin_page_edit", "ok"]] as const) {
     client.setQueryData(key, "current");
     syncProjectFromEvent(client, { kind: "turn.tool", sessionID: "one", turnID: "turn", callID: "call", name, phase });
     assert.equal(client.getQueryState(key)?.isInvalidated, false);

@@ -49,17 +49,36 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   assert.deepEqual(match.elements.map(el => el.ref), [button.ref]);
   await child.executeJavaScript(`document.querySelector('#go').onmouseenter=e=>{document.querySelector('#result').textContent=e.isTrusted?'hovered':'synthetic'}; void 0;`);
   await window.webContents.executeJavaScript('document.querySelector("#host-composer").focus(); void 0');
+  const parentY = await contents.executeJavaScript("document.body.style.minHeight='200vh'; scrollTo(0, 70); scrollY");
+  assert.ok(parentY > 0);
   await host.hover({...framed, selector:button.ref});
   await host.wait({...framed, condition:'text', selector:'#result', text:'hovered'});
   assert.equal(await child.executeJavaScript('window.clicks'), 0, 'hover never clicks');
   assert.equal(await window.webContents.executeJavaScript('document.activeElement.id'), 'host-composer');
   await host.click({...framed, selector:button.ref});
   assert.equal((await host.wait({...framed, condition:'text', selector:'#result', text:'trusted'})).result.matched, true);
+  assert.equal(await contents.executeJavaScript('scrollY'), parentY, 'a reachable frame button must not recenter its owner');
   await host.type({...framed, selector:'#name', text:'cross origin', clear:true});
   await host.pressKey({...framed, selector:'#name', key:'Enter'});
   await host.wait({...framed, condition:'text', text:'entered'});
   await host.select({...framed, selector:'#choice', value:'b'});
   assert.equal(await child.executeJavaScript('document.querySelector("#choice").value'), 'b');
+  assert.equal(await contents.executeJavaScript('scrollY'), parentY, 'visible frame inputs must not recenter their owner');
+  // Only the lower button is exposed in the parent. Both points are in the child viewport.
+  await child.executeJavaScript(`window.presses=0; document.onpointerdown=()=>presses++;
+    document.querySelector('#go').style.transform='translateY(180px)';void 0`);
+  const clippedY = await contents.executeJavaScript("scrollBy(0,document.querySelector('#cross').getBoundingClientRect().top+80);scrollY");
+  const drag = { ...framed, source:{selector:'#go'}, target:{selector:'#name'} };
+  await assert.rejects(host.drag(drag), {message:/browser frame is obscured/});
+  await assert.rejects(host.drag({...drag, source:drag.target, target:drag.source}), {message:/browser frame is obscured/});
+  assert.equal(await contents.executeJavaScript('scrollY'), clippedY);
+  assert.equal(await child.executeJavaScript('presses'), 0, 'a clipped drag must not press the mouse');
+  await child.executeJavaScript("document.onpointerdown=null; document.querySelector('#go').style.removeProperty('transform')");
+  assert.ok(await contents.executeJavaScript("scrollTo(0, innerHeight); document.querySelector('#cross').getBoundingClientRect().bottom < 0"));
+  await host.type({...framed, selector:'#name', text:'revealed', clear:true});
+  await waitUntil(() => contents.executeJavaScript("document.querySelector('#cross').getBoundingClientRect().bottom > 0"));
+  assert.equal(await child.executeJavaScript('document.querySelector("#name").value'), 'revealed');
+  await contents.executeJavaScript("scrollTo(0, 0); document.body.style.removeProperty('min-height')");
   await host.scroll({...framed, deltaY:450});
   assert.ok(await child.executeJavaScript('scrollY > 0'));
 

@@ -7,6 +7,7 @@ import {
 } from "@/components/AppMenu";
 import { StudioItemIcon } from "@/components/studio/StudioItemIcon";
 import {
+  ChevronRight,
   EllipsisVertical,
   Globe,
   Info,
@@ -30,7 +31,9 @@ import { cn } from "@/lib/utils";
 import { formatRelative } from "@/lib/time";
 import { shortcutSurfaceClassName, WorkspaceShortcutButton } from "./WorkspaceLibraryGrid";
 
-export type LibraryResourceLayout = "row" | "shortcut" | "card" | "tile" | "visit";
+export type LibraryResourceLayout = "row" | "output" | "card" | "tile" | "visit";
+
+const actionPlaceholderClass = "col-start-1 row-start-1 text-muted-foreground group-hover:invisible group-has-[:focus-visible]:invisible group-has-[[aria-haspopup=menu][aria-expanded=true]]:invisible";
 
 export function LibraryResourceIcon({
   entry,
@@ -44,7 +47,7 @@ export function LibraryResourceIcon({
     url?: string;
     faviconURL?: string;
   };
-  layout: LibraryResourceLayout;
+  layout: LibraryResourceLayout | "shortcut";
 }) {
   const compact = layout === "shortcut" || layout === "visit";
   const iconClass = compact ? "size-3.5" : "size-4";
@@ -89,6 +92,7 @@ export function LibraryResourceIcon({
 export function LibraryResourceRow({
   savedItemID,
   openedAt,
+  outputTime,
   title,
   description,
   icon,
@@ -106,6 +110,7 @@ export function LibraryResourceRow({
   starred?: boolean;
   savedItemID?: string;
   openedAt?: number;
+  outputTime?: ReactNode;
   title: string;
   description: string;
   icon: ReactNode;
@@ -121,6 +126,7 @@ export function LibraryResourceRow({
   const [showDetails, setShowDetails] = useState(false);
   const card = layout === "card";
   const tile = layout === "tile";
+  const output = layout === "output";
   const exactTime = new Date(date).toLocaleString(locale);
   return (
     <div
@@ -133,7 +139,8 @@ export function LibraryResourceRow({
           ? [shortcutSurfaceClassName, "has-[button:focus-visible]:bg-item-hover has-[[aria-haspopup=menu][aria-expanded=true]]:bg-item-hover"]
           : "transition-colors hover:bg-(--interactive-hover) has-[:focus-visible]:bg-(--interactive-hover) has-[[aria-haspopup=menu][aria-expanded=true]]:bg-(--interactive-hover)",
         layout === "row" && "min-h-14 rounded-lg px-3 py-2.5",
-        layout === "shortcut" && "w-full gap-1 rounded-lg border border-border/50 bg-muted/20 hover:border-border/80 px-1 py-0.5",
+        // 对齐文件行的 1px 透明边框，给 24px 菜单按钮留出居中显示箭头的位置。
+        output && "gap-[5px] rounded-lg pr-1 pl-[9px]",
         card && "min-h-14 w-full gap-1 rounded-xl border border-border/80 py-2 pr-1.5 pl-2.5 hover:border-border",
         layout === "visit" && "min-h-9 rounded-md px-2 py-1",
       )}
@@ -149,8 +156,7 @@ export function LibraryResourceRow({
           type="button"
           title={title}
           className={cn(
-            "flex min-w-0 flex-1 items-center rounded-md text-left after:absolute after:inset-0 disabled:opacity-50",
-            layout === "shortcut" ? "min-h-9 gap-2 px-1 py-1.5" : "min-h-10 gap-2.5 p-0",
+            "flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-md p-0 text-left after:absolute after:inset-0 disabled:opacity-50",
             card && "gap-2",
             layout === "visit" && "min-h-7",
           )}
@@ -168,12 +174,13 @@ export function LibraryResourceRow({
                 />
               ) : null}
             </span>
-            {layout !== "visit" && (layout !== "shortcut" || !available) ? (
+            {layout !== "visit" && (!output || !available) ? (
               <span className={cn("mt-0.5 block truncate text-xs leading-tight text-muted-foreground", card && "pr-7")}>
                 {available ? description : t("workspace.sourceUnavailable")}
               </span>
             ) : null}
           </span>
+          {outputTime}
           {layout === "visit" && (
             <span className="hidden w-32 shrink-0 truncate text-xs text-muted-foreground @min-[36rem]:block" title={description}>{description}</span>
           )}
@@ -181,11 +188,12 @@ export function LibraryResourceRow({
       )}
       <div className={cn("z-10 grid min-w-6 shrink-0 items-center justify-items-end",
         layout === "visit" && "min-w-10", card || tile ? "absolute" : "relative", card && "right-1.5 bottom-1", tile && "top-1 right-1")}>
+        {output && <ChevronRight aria-hidden className={cn(actionPlaceholderClass, "size-3.5 justify-self-center")} />}
         {layout === "row" || layout === "visit" ? (
           <time
             dateTime={date}
             aria-label={`${dateLabel} ${exactTime}`}
-            className="col-start-1 row-start-1 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground group-hover:invisible group-has-[:focus-visible]:invisible group-has-[[aria-haspopup=menu][aria-expanded=true]]:invisible"
+            className={cn(actionPlaceholderClass, "text-right text-xs whitespace-nowrap tabular-nums")}
           >
             {formatRelative(date, locale)}
           </time>

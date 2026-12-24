@@ -191,7 +191,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
                 </Button>
                 <Select value={model} onValueChange={id => update({ model: id, selectedModel: catalog.data?.find(m => m.id === id) })}>
                   <SelectTrigger className="max-w-56" title={model ? liveModelName(model) : undefined} aria-label={t("live.model")}><SelectValue placeholder={t("live.selectModel")} /></SelectTrigger>
-                  <AppSelectContent>{models.map(id =>
+                  <AppSelectContent className="pudding-model-select">{models.map(id =>
                     <AppSelectItem key={id} value={id}>{liveModelName(id)}</AppSelectItem>)}</AppSelectContent>
                 </Select>
               </div>
@@ -203,7 +203,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
             <span>{t("live.toolModel")}</span>
             <Select value={toolModel} onValueChange={id => update({ toolModel: id })}>
               <SelectTrigger className="max-w-56" aria-label={t("live.toolModel")}><SelectValue /></SelectTrigger>
-              <AppSelectContent>{toolModels.map(m =>
+              <AppSelectContent className="pudding-model-select">{toolModels.map(m =>
                 <AppSelectItem key={m.id} value={m.id}>{liveModelName(m.id)}</AppSelectItem>)}</AppSelectContent>
             </Select>
           </div>}
@@ -211,7 +211,7 @@ function CallSetup({ token, sessionID, direct, options, appearance }: {
             <span>{thinkingLabel}</span>
             <Select value={thinkingLevel} onValueChange={level => update({ thinkingLevel: level as CallOptions["thinkingLevel"] })}>
               <SelectTrigger aria-label={thinkingLabel}><SelectValue /></SelectTrigger>
-              <AppSelectContent>{levels.map(level =>
+              <AppSelectContent className="pudding-model-select">{levels.map(level =>
                 <AppSelectItem key={level} value={level}>{t(liveThinkingKey(level))}</AppSelectItem>)}</AppSelectContent>
             </Select>
           </div>}

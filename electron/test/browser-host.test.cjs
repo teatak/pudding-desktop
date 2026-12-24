@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const { pathToFileURL } = require("node:url");
+const { layoutFormControls } = require('./helpers/form-layout.cjs');
 
 const { BrowserHost } = require("../browser-host.cjs");
 const {runBrowserOperation,checkCancellation,markInputDispatched}=require('../browser-operation.cjs');
@@ -2173,8 +2174,7 @@ test('form commit does not publish a value rejected before or during input', asy
   try {
     for(const [rejection,text] of [['beforeinput','desired'],['beforeinput','original'],['input','desired'],['change','desired']]) {
       const {window}=new JSDOM('<input value="original">',{runScripts:'outside-only'});
-      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:100,bottom:20,width:100,height:20});
-      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      layoutFormControls(window);
       const el=window.document.querySelector('input'),commits=[];
       el.addEventListener(rejection,event=>{
         if(rejection==='beforeinput') event.preventDefault();
@@ -3067,8 +3067,7 @@ test('native select validates options and commits values without accepting ambig
   const {selectScript} = require('../page-operations.cjs');
   const dom = new JSDOM('<select id="dns"><option value="">Choose</option><option value="MX">Mail</option><option value="TLSA">TLS</option><option value="a">Same</option><option value="b">Same</option><option value="off" disabled>Disabled</option></select><div id="custom" role="combobox"></div>', {runScripts:'outside-only'});
   const w=dom.window, select=w.document.querySelector('select');
-  w.HTMLElement.prototype.getBoundingClientRect=()=>({x:10,y:10,width:100,height:30});
-  w.HTMLElement.prototype.scrollIntoView=()=>{};
+  layoutFormControls(w);
   const events=[];
   for(const type of ['input','change'])select.addEventListener(type,()=>events.push(type));
   const choose=async input=>w.eval(selectScript({selector:'#dns',...input}));
@@ -3826,7 +3825,7 @@ test('multiple selection replaces the complete set, clears it, and rejects inval
   const {selectScript}=require('../page-operations.cjs');
   const dom=new JSDOM('<select id="multi" multiple><option value="a">A</option><option value="b" disabled>B</option><option value="c">C</option></select>',{runScripts:'outside-only'});
   const w=dom.window,el=w.document.querySelector('select');
-  w.HTMLElement.prototype.getBoundingClientRect=()=>({x:1,y:1,width:100,height:40});w.HTMLElement.prototype.scrollIntoView=()=>{};
+  layoutFormControls(w);
   const events=[];for(const type of ['input','change']) el.addEventListener(type,()=>events.push(type));
   const choose=async input=>JSON.parse(await w.eval(selectScript({selector:'#multi',...input})));
   try {
@@ -3861,10 +3860,9 @@ test('drag cancellation after press releases the button, ends native dragging an
   for(const cancelAt of ['mousePressed','mouseMoved','native']) {
     const abort=new AbortController(),events=[],debug=new EventEmitter();
     debug.isAttached=()=>true;debug.sendCommand=async(method,params)=>{events.push({method,...params});};
-    let reads=0;
     const page={webContents:{isDestroyed:()=>false,debugger:debug},sendCDP:async(method,params,options={})=>{
       checkCancellation();
-      if(method==='Runtime.evaluate') return {result:{value:JSON.stringify(++reads===1?{ref:'start',x:10,y:10}:{ref:'end',x:50,y:50})}};
+      if(method==='Runtime.evaluate') return {result:{value:JSON.stringify({source:{ref:'start',x:10,y:10},target:{ref:'end',x:50,y:50}})}};
       options.onDispatch?.();events.push({method,...params});
       if(params.type==='mousePressed') markInputDispatched();
       if(cancelAt==='native' && params.type==='mouseMoved' && params.buttons===1) {debug.emit('message',{},'Input.dragIntercepted',{data:{items:[{mimeType:'text/plain',data:'test'}],dragOperationsMask:1}});abort.abort();}
@@ -3894,8 +3892,7 @@ test('host.type tolerates dynamic reflow after typing and reports browser_action
     // 1. Dynamic reflow (surrounding row text + aria-label mutation) between typing and commit/result succeeds.
     {
       const {window}=new JSDOM('<body><div data-id="draft-1"><div id="row" role="listitem"><textarea id="box" aria-label="Post"></textarea></div></div></body>',{runScripts:'outside-only'});
-      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
-      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      layoutFormControls(window);
       const el=window.document.querySelector('#box'), row=window.document.querySelector('#row');
       const ref=window.eval(`(${pageTargets.toString()})()`).ref(el);
       let evalCount=0;
@@ -3922,8 +3919,7 @@ test('host.type tolerates dynamic reflow after typing and reports browser_action
     // 2a. Removing the input during input dispatch after value was written yields browser_action_outcome_unknown.
     {
       const {window}=new JSDOM('<body><div data-id="draft-2"><textarea id="box"></textarea></div></body>',{runScripts:'outside-only'});
-      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
-      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      layoutFormControls(window);
       const el=window.document.querySelector('#box');
       const ref=window.eval(`(${pageTargets.toString()})()`).ref(el);
       el.addEventListener('input',()=>el.remove());
@@ -3938,8 +3934,7 @@ test('host.type tolerates dynamic reflow after typing and reports browser_action
     // 2b. Recycling data-id after typing yields browser_action_outcome_unknown rather than element_stale.
     {
       const {window}=new JSDOM('<body><div id="wrap" data-id="draft-3"><textarea id="box"></textarea></div></body>',{runScripts:'outside-only'});
-      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
-      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      layoutFormControls(window);
       const el=window.document.querySelector('#box'), wrap=window.document.querySelector('#wrap');
       const ref=window.eval(`(${pageTargets.toString()})()`).ref(el);
       let evalCount=0;
@@ -3959,8 +3954,7 @@ test('host.type tolerates dynamic reflow after typing and reports browser_action
     // 3. Stale ref before typing still fails without browser_action_outcome_unknown (stays element_stale).
     {
       const {window}=new JSDOM('<body><div id="wrap" data-id="draft-4"><textarea id="box"></textarea></div></body>',{runScripts:'outside-only'});
-      window.HTMLElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:200,bottom:40,width:200,height:40});
-      window.HTMLElement.prototype.scrollIntoView=()=>{};
+      layoutFormControls(window);
       const el=window.document.querySelector('#box'), wrap=window.document.querySelector('#wrap');
       const ref=window.eval(`(${pageTargets.toString()})()`).ref(el);
       wrap.dataset.id='draft-changed';

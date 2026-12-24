@@ -185,7 +185,7 @@ export function ProjectGitBranchPicker({
             )}
           </ShellActionButton>
         </PopoverTrigger>
-        <AppPopoverContent align="end" className="w-64 gap-1 p-1.5" onCloseAutoFocus={(event) => event.preventDefault()}>
+        <AppPopoverContent align="end" className="pudding-menu-list w-64 gap-1 p-1.5" onCloseAutoFocus={(event) => event.preventDefault()}>
           {pickingMerge ? (
             <div className="mb-1 flex items-center gap-1 px-0.5">
               <ShellActionButton

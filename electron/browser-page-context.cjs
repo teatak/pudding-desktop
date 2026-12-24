@@ -48,6 +48,10 @@ async function execute(frame, expression, userGesture = false) {
       frame.executeJavaScript(expression, userGesture),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('browser frame evaluation timed out')), 8000); }),
     ]);
+  } catch (error) {
+    // WebFrameMain rejects guest exceptions as strings. The bridge and drag
+    // cleanup read error.message to report what actually blocked the input.
+    throw typeof error === 'string' ? new Error(error) : error;
   } finally { clearTimeout(timer); }
 }
 
@@ -66,7 +70,6 @@ function ownerScript(index, point, scroll) {
       if ((el.tagName === 'IFRAME' || el.tagName === 'FRAME') && el.contentWindow === window.frames[${index}]) owner = el;
     }
     if (!owner) throw new Error('browser frame owner disappeared; observe again');
-    if (${scroll}) owner.scrollIntoView({behavior:'instant', block:'center', inline:'center'});
     for (let el = owner; el; el = parent(el)) {
       const style = getComputedStyle(el);
       if (style.rotate !== 'none' || style.perspective !== 'none' ||
@@ -79,17 +82,25 @@ function ownerScript(index, point, scroll) {
       }
       if (style.visibility !== 'visible' || style.display === 'none') throw new Error('browser frame is not visible');
     }
-    const r = owner.getBoundingClientRect(), sx = r.width / owner.offsetWidth, sy = r.height / owner.offsetHeight;
     const p = ${JSON.stringify(point)};
-    const x = r.left + (owner.clientLeft + p.x) * sx, y = r.top + (owner.clientTop + p.y) * sy;
-    let hit = document.elementFromPoint(x, y);
-    while (hit) {
-      const next = property(hit, 'shadowRoot')?.elementFromPoint(x,y);
-      if (!next || next === hit) break;
-      hit = next;
+    const mappedPoint = () => {
+      const r = owner.getBoundingClientRect(), sx = r.width / owner.offsetWidth, sy = r.height / owner.offsetHeight;
+      const x = r.left + (owner.clientLeft + p.x) * sx, y = r.top + (owner.clientTop + p.y) * sy;
+      let hit = document.elementFromPoint(x, y);
+      while (hit) {
+        const next = property(hit, 'shadowRoot')?.elementFromPoint(x,y);
+        if (!next || next === hit) break;
+        hit = next;
+      }
+      return hit === owner ? {x, y} : null;
+    };
+    let mapped = mappedPoint();
+    if (!mapped && ${scroll}) {
+      owner.scrollIntoView({behavior:'instant', block:'center', inline:'center'});
+      mapped = mappedPoint();
     }
-    if (hit !== owner) throw new Error('browser frame is obscured or outside the viewport');
-    return {x, y};
+    if (!mapped) throw new Error('browser frame is obscured or outside the viewport');
+    return mapped;
   })()`;
 }
 
@@ -121,6 +132,7 @@ async function frameContext(page, requestedID) {
   let pressedPoint;
   return {
     ...page, frameID: requestedID,
+    validateFramePoint: ({x,y}) => mapPoint({x,y}, false),
     sendCDP: async (method, params, options) => {
       if (method === 'Runtime.evaluate') {
         return {result: {value: await execute(frame, checked(params.expression), Boolean(params.userGesture))}};
@@ -129,7 +141,7 @@ async function frameContext(page, requestedID) {
         // Always release at the dispatched point, even if navigation/cancel
         // invalidates the frame between press and release.
         const point = ['mouseReleased','dragCancel'].includes(params.type) && pressedPoint
-          ? pressedPoint : await mapPoint(params, params.type === 'mouseMoved' && !params.buttons);
+          ? pressedPoint : await mapPoint(params, params.type === 'mouseMoved' && !params.buttons && options?.scrollFrame !== false);
         const result = await page.sendCDP(method, {...params, x:point.x, y:point.y}, {
           ...options, onDispatch: () => { if (params.type === 'mousePressed' || params.type === 'dragOver' || (params.type === 'mouseMoved' && params.buttons)) pressedPoint = point; options?.onDispatch?.(); },
         });

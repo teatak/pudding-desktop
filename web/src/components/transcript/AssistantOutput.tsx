@@ -18,6 +18,7 @@ import {
   isComposerOnlyPart,
   isToolActivityPhase,
   mergeHostToolParts,
+  mergeLiveParts,
   partsFromMessages,
   partsFromOverlay,
   TurnParts,
@@ -288,10 +289,14 @@ function LiveAssistantOutput({
               ? "streaming_tool_args"
               : "awaiting_model";
   const visibleActivePhaseName = activePhaseName;
-  const parts = useMemo(
-    () => mergeHostToolParts(partsFromOverlay(overlay, text, visibleActivePhaseName, assistant.messages)),
-    [overlay, text, visibleActivePhaseName, assistant.messages],
+  const saved = useMemo(
+    () => partsFromMessages(assistant.messages?.slice(projection.messages.length) ?? []),
+    [assistant.messages, projection.messages.length],
   );
+  const parts = useMemo(() => {
+    const live = partsFromOverlay(overlay, text, visibleActivePhaseName, assistant.messages);
+    return mergeHostToolParts(mergeLiveParts(saved, live));
+  }, [overlay, text, visibleActivePhaseName, assistant.messages, saved]);
   const visibleParts = useMemo(() => parts.filter((part) => !isComposerOnlyPart(part)), [parts]);
   const lastVisiblePart = visibleParts.at(-1);
   const hasVisibleActiveText = lastVisiblePart?.type === "text" ? lastVisiblePart.text.trim().length > 0 : hasVisibleText;

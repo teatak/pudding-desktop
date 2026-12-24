@@ -43,7 +43,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspacePresentation } from "@/state/workspaceStore";
 import { LibraryHistoryRows, useLibraryBrowserHistory } from "./LibraryHistory";
 import { LibraryRows } from "./LibraryRows";
-import { useLibraryColumns, WorkspaceLibraryGrid } from "./WorkspaceLibraryGrid";
+import { LibraryTime, useLibraryColumns, WorkspaceLibraryGrid } from "./WorkspaceLibraryGrid";
 import { WorkspaceRecentShortcuts } from "./WorkspaceRecentShortcuts";
 import { useSessionFiles } from "./useLibrary";
 
@@ -128,9 +128,9 @@ export function WorkspaceLibrary({
   const failed = savedQuery.isError || browserTabsQuery.isError || (embeddedBrowser && browser.history.isError);
   const hasChildren = childSessions.length || childrenQuery.isLoading || childrenQuery.isError;
   const hasSchedules = schedules.length || scheduledTasksQuery.isLoading || scheduledTasksQuery.isError;
-  const hasActivity = assistantTasks.length || assistantTasksQuery?.isError || hasChildren || hasSchedules || recent.length;
+  const hasTasks = assistantTasks.length || assistantTasksQuery?.isError || hasChildren || hasSchedules;
   const busy = loading || files?.query.isLoading;
-  const empty = !busy && !failed && !files?.query.isError && !hasActivity && !favorites.length && !studio.length && !history.length;
+  const empty = !busy && !failed && !files?.query.isError && !hasTasks && !recent.length && !favorites.length && !studio.length && !history.length;
   const navigateResults = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
       event.altKey || event.ctrlKey || event.metaKey || !["Escape", "ArrowDown", "ArrowUp"].includes(event.key)) return;
@@ -191,7 +191,7 @@ export function WorkspaceLibrary({
               expanded={shortcutsExpanded} onToggle={() => setShortcutsExpanded(value => !value)}
               pending={navigating} onOpenBrowserURL={onOpenBrowserURL} />
           )}
-          {active && Boolean(hasActivity) && (
+          {active && Boolean(hasTasks) && (
             <div data-overview-session role="group" aria-label={t("workspace.overview.session")}
               className="min-w-0 divide-y divide-border/60 rounded-xl border border-border/80">
               <AssistantTaskList token={token} tasks={current} presentation="overview"
@@ -210,8 +210,10 @@ export function WorkspaceLibrary({
                 <OverviewQueryStatus query={scheduledTasksQuery} error={t("workspace.overview.activityLoadFailed")} />
               </section>}
               <AssistantTaskList token={token} tasks={finished} presentation="finished" onRetry={() => void assistantTasksQuery?.refetch()} />
-              {recent.length > 0 && <RecentOutputs outputs={recent} {...savedProps} entries={entries} onPreviewImage={setImage} />}
             </div>
+          )}
+          {active && recent.length > 0 && (
+            <RecentOutputs outputs={recent} {...savedProps} entries={entries} onPreviewImage={setImage} />
           )}
           {failed ? (
             <div
@@ -377,23 +379,24 @@ function RecentOutputs({ outputs, entries, onPreviewImage, ...props }: SavedGrou
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  return <section data-overview-outputs className="p-1.5">
-    <div className="flex min-h-7 items-center justify-between px-2">
-      <h2 className="text-xs font-medium text-muted-foreground">{t("workspace.activity.recent")}</h2>
-      {outputs.length > 3 && <Button size="xs" variant="ghost" aria-expanded={expanded} className="text-xs text-muted-foreground"
-        onClick={() => setExpanded(value => !value)}>
-        {expanded ? t("session.showLess") : t("session.showMore", { count: outputs.length - 3 })}
-      </Button>}
-    </div>
-    <div className="grid grid-cols-1 gap-1 @min-[34rem]:grid-cols-2">
-      {(expanded ? outputs : outputs.slice(0, 3)).map(item =>
-        <div key={item.key} data-overview-output className="flex min-w-0 flex-col">
-          {item.kind === "studio"
-            ? <LibraryRows {...props} entries={entries.filter(entry => entry.savedItemID === item.itemID)} layout="shortcut" />
-            : <ConversationOutputRow item={item} token={props.token} sessionID={props.sessionID} onPreviewImage={onPreviewImage} />}
-        </div>)}
-    </div>
-  </section>;
+  return (
+    <WorkspaceLibraryGrid kind="outputs" title={t("workspace.activity.recent")} count={outputs.length}
+      columns={1} expanded={expanded} onToggle={() => setExpanded(value => !value)}>
+      {limit => outputs.slice(0, limit).map(item => {
+        const time = <LibraryTime timestamp={Date.parse(item.createdAt)}
+          className="shrink-0 text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums" />;
+        return (
+          <div key={item.key} data-overview-output className="flex min-w-0 flex-col">
+            {item.kind === "studio"
+              ? <LibraryRows {...props} entries={entries.filter(entry => entry.savedItemID === item.itemID)}
+                  layout="output" outputTime={time} />
+              : <ConversationOutputRow item={item} token={props.token} sessionID={props.sessionID}
+                  onPreviewImage={onPreviewImage} outputTime={time} />}
+          </div>
+        );
+      })}
+    </WorkspaceLibraryGrid>
+  );
 }
 
 function OverviewQueryStatus({ query, error }: { query: LibraryQuery; error: string }) {

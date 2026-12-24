@@ -178,6 +178,10 @@ async function run() {
 
   currentCheck = "session model transaction";
   await loadFixture("session-slow-usage");
+  await clickSelector(catalogTrigger);
+  await clickSelector('[data-model-option="anthropic-smoke:claude-opus-4-6"]');
+  await waitFor('!document.querySelector("[data-model-option]") && document.activeElement?.id === "composer-a"');
+  assert.deepEqual((await evaluate("window.modelReasoningSmoke.snapshot()")).patches, [], "reselecting the current model just closes the picker");
   await pickGoogleModel();
   await waitFor(`window.modelReasoningSmoke.snapshot().selection.model === "gemini-3.1-pro-preview"`);
   await frames();
@@ -361,6 +365,12 @@ async function run() {
   assert.equal(costAlignment.costVisible, true);
   assert.equal(costAlignment.costBetweenModelAndEffort, true, "cost fits between the model name and effort label");
   assert.equal(costAlignment.effortTrigger, true);
+  const otherRow = `document.querySelector('[data-model-option="buzzhive-smoke:glm-5.2"]')`;
+  window.webContents.sendInputEvent({ type: "mouseMove", ...await actionablePoint(otherRow, false) });
+  await waitFor(`${otherRow}.matches(":hover")`);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll("[data-model-option]"))
+    .filter(row => getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)")
+    .map(row => row.dataset.modelOption)`), ["buzzhive-smoke:glm-5.2"], "only the hovered model has a background");
   const selectedRow = 'document.querySelector(\'[data-model-option="buzzhive-smoke:gpt-5.5"]\')';
   window.webContents.sendInputEvent({ type: "mouseMove", ...await actionablePoint(selectedRow, false) });
   const flyout = 'document.querySelector(\'[data-model-effort-flyout="buzzhive-smoke:gpt-5.5"]\')';
@@ -870,10 +880,18 @@ async function run() {
   await clickSelector("[data-execution-picker]");
   const opus = "anthropic-smoke:claude-opus-4-6";
   const executorRow = `document.querySelector('[data-model-option="${opus}"]')`;
+  await evaluate("window.modelReasoningSmoke.respond({ hold: true })");
   window.webContents.sendInputEvent({ type: "mouseMove", ...await actionablePoint(executorRow, false) });
   await clickSelector(`[data-model-effort-option="${opus}:low"]`);
+  await waitFor("window.modelReasoningSmoke.snapshot().heldResponses === 1");
+  assert.equal(await evaluate(`document.querySelector('[data-model-effort-option="${opus}:low"]')?.disabled`), true,
+    "the effort flyout stays visible and disabled until the model is saved");
+  await evaluate("window.modelReasoningSmoke.respond({ hold: false }); window.modelReasoningSmoke.release()");
   await reopenAfterExecutorPick();
   assert.ok(await evaluate('Boolean(document.querySelector("[data-execution-effort]"))'));
+  await clickSelector("[data-execution-picker]");
+  await clickSelector(`[data-model-option="${opus}"]`);
+  await reopenAfterExecutorPick();
   const initial = await evaluate("window.modelReasoningSmoke.snapshot()");
   assert.deepEqual(initial.patches, [{ executionModel: { provider: "anthropic-smoke", model: "claude-opus-4-6", reasoningEffort: "low" } }]);
   assert.equal(initial.session.reasoningEffort, "max");

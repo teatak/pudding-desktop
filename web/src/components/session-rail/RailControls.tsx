@@ -160,7 +160,7 @@ export function CollapsibleSessionGroupLabel({
           <TooltipTrigger asChild>
             <RailIconAction
               aria-label={actionLabel || label}
-              className="mr-1 group-hover/project-label:opacity-100 group-has-[[data-state=open]]/project-label:opacity-100"
+              className="last:mr-1 group-hover/project-label:opacity-100 group-has-[[data-state=open]]/project-label:opacity-100"
               onClick={(event) => {
                 event.stopPropagation();
                 onAction();

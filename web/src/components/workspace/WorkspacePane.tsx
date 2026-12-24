@@ -17,7 +17,7 @@ import { useLibrary } from "./useLibrary";
 import { ShellActionButton } from "@/components/ShellActionButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Clock3, FolderClosed, Globe, Plus, Search, ShieldCheck } from "@/components/icons";
+import { ArrowLeft, Clock3, FolderClosed, LayoutGrid, Plus, Search, ShieldCheck } from "@/components/icons";
 import { ComputerAppGrantsDialog } from "@/components/session-rail/ComputerAppGrantsDialog";
 import { Button } from "@/components/ui/button";
 import { BrowserTabIcon } from "@/browser/BrowserTabIcon";
@@ -495,10 +495,11 @@ export const WorkspacePane = memo(function WorkspacePane({
     reconcileWorkspaceTabs(actorSessionID, "task", scheduledTasks.map((task) => scheduledTaskWorkspaceTabKey(task.id)));
   }, [actorSessionID, enabled, scheduledTasks, scheduledTasksQuery.isSuccess, scheduledTasksQuery.isFetching]);
 
+  const startTab: WorkspaceContentTab = {
+    id: "library", title: t("browser.newTab"), kind: "library", icon: <LayoutGrid className="size-4" />,
+  };
   const contentTabs: WorkspaceContentTab[] = [
-    ...(hasStartTab ? [{
-      id: "library" as const, title: t("browser.newTab"), kind: "library" as const, icon: <Globe className="size-4" />,
-    }] : []),
+    ...(hasStartTab ? [startTab] : []),
     ...(workspaceUI.tabOrder.includes("project") ? [{
       id: "project" as const, title: t(hasProject === false ? "workspace.sessionFiles" : "project.browserFiles"), kind: "project" as const, icon: <FolderClosed className="size-4" />,
     }] : []),
@@ -529,11 +530,15 @@ export const WorkspacePane = memo(function WorkspacePane({
         ),
       };
     }),
-    ...browserSurfaceTabs.map((tab) => ({
-        id: browserWorkspaceTabKey(tab.id), title: browserTabTitle(tab, t("browser.newTab"), t("browser.newTab")), kind: isBrowserStartTab(tab) ? "library" as const : "browser" as const,
-        closing: closingBrowserTabIDs.includes(tab.id),
+    ...browserSurfaceTabs.map((tab) => {
+      const id = browserWorkspaceTabKey(tab.id);
+      const closing = closingBrowserTabIDs.includes(tab.id);
+      if (isBrowserStartTab(tab)) return { ...startTab, id, closing };
+      return {
+        id, closing, title: browserTabTitle(tab, startTab.title), kind: "browser" as const,
         icon: <BrowserTabIcon className="size-4" faviconURL={browserTabFaviconURL(tab)} loading={tab.loading} pageURL={tab.url} />,
-      })),
+      };
+    }),
     ...openMounts.map((item) => ({
         id: studioWorkspaceTabKey(item.id), title: titleForStudioMount(item, t, locale), kind: "studio" as const,
         icon: <StudioItemIcon size="xs" kind={item.kind} icon={item.icon} iconColor={item.iconColor} />,

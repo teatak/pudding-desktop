@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { activityPreviewCount } from "@/components/ActivityGroup";
 import { AppTooltip } from "@/components/AppTooltip";
 import { ChevronDown, Star } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ export function useLibraryColumns(contentRef: RefObject<HTMLDivElement | null>, 
 }
 
 export function WorkspaceLibraryGrid({ kind, title, count, columns, expanded, onToggle, children }: {
-  kind: "shortcuts" | "favorites" | "studio";
+  kind: "shortcuts" | "favorites" | "studio" | "outputs";
   title: string;
   count: number;
   columns: number;
@@ -38,10 +39,12 @@ export function WorkspaceLibraryGrid({ kind, title, count, columns, expanded, on
   children: (limit: number) => ReactNode;
 }) {
   const { t } = useI18n();
-  const limit = columns * 2;
+  const outputs = kind === "outputs";
+  const limit = outputs ? activityPreviewCount : columns * 2;
   const shortcuts = kind === "shortcuts";
   return (
-    <section aria-label={title} data-library-shortcuts={kind !== "studio" || undefined}
+    <section aria-label={title} data-overview-outputs={outputs || undefined}
+      data-library-shortcuts={shortcuts || kind === "favorites" || undefined}
       data-library-favorites={kind === "favorites" || undefined} data-library-studio={kind === "studio" || undefined}>
       <div className="mb-2 flex min-h-7 items-center gap-2">
         <h2 className={cn("font-semibold", shortcuts ? "text-[17px]" : "text-[15px]")}>{title}</h2>
@@ -55,7 +58,7 @@ export function WorkspaceLibraryGrid({ kind, title, count, columns, expanded, on
         )}
       </div>
       <div className="grid"
-        style={{ gap: libraryGridGap, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        style={{ gap: outputs ? 2 : libraryGridGap, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {children(expanded ? count : limit)}
       </div>
     </section>
@@ -64,10 +67,11 @@ export function WorkspaceLibraryGrid({ kind, title, count, columns, expanded, on
 
 export const shortcutSurfaceClassName = "rounded-xl transition-colors hover:bg-item-hover focus-visible:bg-item-hover";
 
-function ShortcutTime({ openedAt }: { openedAt: number }) {
+export function LibraryTime({ timestamp, className }: { timestamp: number; className?: string }) {
   const { locale, t } = useI18n();
-  return <time dateTime={new Date(openedAt).toISOString()}>
-    {formatShortcutAge(Date.now() - openedAt, new Intl.RelativeTimeFormat(locale), t("workspace.overview.justNow"))}
+  if (!Number.isFinite(timestamp)) return null;
+  return <time dateTime={new Date(timestamp).toISOString()} className={className}>
+    {formatShortcutAge(Date.now() - timestamp, new Intl.RelativeTimeFormat(locale), t("workspace.overview.justNow"))}
   </time>;
 }
 
@@ -80,7 +84,7 @@ export function WorkspaceShortcutButton({ icon, label, openedAt, starred, childr
   const { t } = useI18n();
   return (
     <AppTooltip content={<span>{label} · {openedAt !== undefined && Number.isFinite(openedAt) && (
-      <><ShortcutTime openedAt={openedAt} /> · </>
+      <><LibraryTime timestamp={openedAt} /> · </>
     )}{children}</span>}>
       <button type="button" {...props}
         className={cn("flex w-full min-w-0 flex-col items-center justify-center rounded-xl px-1 py-2.5 focus-visible:ring-2 focus-visible:ring-ring", className)}>

@@ -4,6 +4,7 @@ import type { SessionEvent } from "@/contracts/events";
 const fileMutations = new Set([
   "builtin_file_write", "builtin_file_patch", "builtin_file_delete",
   "builtin_file_move", "builtin_file_copy", "builtin_attachment_export",
+  "codex.fileChange",
 ]);
 
 // File tools can finish well before the turn. Refresh file snapshots as well as

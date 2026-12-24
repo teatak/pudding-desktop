@@ -1,6 +1,25 @@
 type CommandResult = Record<string, unknown> | null;
 type Translator = (key: string) => string;
 
+export function commandExitCode(output: CommandResult | undefined) {
+  const code = output?.exitCode ?? output?.exit_code;
+  return typeof code === "number" && Number.isInteger(code) && code >= 0 ? code : undefined;
+}
+
+export function commandExitLabel(code: number | undefined, t: Translator) {
+  if (code == null) return "";
+  return code === 0 ? t("transcript.codeSucceeded") : t("transcript.codeExitCode").replace("{code}", String(code));
+}
+
+// Some agents mark the tool as failed for any non-zero process exit. Only
+// neutralize the exit itself, never an explicit execution or permission error.
+export function hasNormalCommandExit(output: CommandResult) {
+  return output != null && commandExitCode(output) != null &&
+    !output.running && !output.timedOut && !output.timed_out && !output.cancelled && !output.signal && !output.sandboxDenied &&
+    ["", "exited", "non_zero_exit"].includes(readString(output, "reason")) &&
+    ["", "exited", "non_zero_exit", "completed", "failed"].includes(readString(output, "status"));
+}
+
 // Tool completion is separate from process success. All command surfaces use
 // these facts and priorities, including explicit stops before their kill signal.
 export function commandResultLabel(output: CommandResult, t: Translator): string {
@@ -22,7 +41,7 @@ export function commandResultLabel(output: CommandResult, t: Translator): string
     const statusKey = effectiveStatus === "timed_out" ? "timedOut" : effectiveStatus;
     return t(`transcript.codeVerificationStatus.${statusKey}`).replace("{kind}", t(`transcript.codeVerificationKind.${kind}`));
   }
-  if (exitCode != null) return t("transcript.codeExitCode").replace("{code}", String(exitCode));
+  if (exitCode != null) return commandExitLabel(exitCode, t);
   if (output?.ok === false) return t("transcript.toolFailed");
   return output ? t("transcript.codeProcessStatus.exited") : t("transcript.codeRunning");
 }

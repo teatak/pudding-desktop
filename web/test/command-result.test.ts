@@ -193,16 +193,28 @@ test("timeout and cancellation keep priority over signal and sandbox evidence", 
   }
 });
 
-test("nonzero exit stays failed when ok or stale verification metadata says success", () => {
+test("ordinary nonzero exits are neutral and never claim success, including stale verification data", () => {
   for (const result of [
     { ok: true, exitCode: 7, stderr: "linker: malformed file" },
     { ok: true, exitCode: 7, verificationKind: "test", verificationStatus: "passed" },
   ]) {
-    const html = render(result);
-    assert.doesNotMatch(html, /lucide-clock|Tests passed|text-success/);
-    assert.match(html, /text-destructive/);
+    for (const html of [render(result), render({ ...result, status: "non_zero_exit", processID: "process", running: false }, "builtin_command_session")]) {
+      assert.doesNotMatch(html, /lucide-clock|Tests passed|text-success|text-destructive/);
+      assert.ok(html.includes(t("transcript.codeExitCode").replace("{code}", "7")));
+      assert.ok(!html.includes(t("transcript.codeSucceeded")));
+      if (result.verificationKind) assert.ok(html.includes(t("transcript.codeVerificationStatus.failed").replace("{kind}", t("transcript.codeVerificationKind.test"))));
+    }
   }
-  assert.match(render({ ok: true, exitCode: 0 }), /Success/);
+});
+
+test("a successful command shows success without repeating exit code zero", () => {
+  for (const name of ["builtin_command_run", "builtin_command_session"]) {
+    const output = { ok: true, exitCode: 0, running: false, status: "exited" };
+    assert.equal(codeToolSummary(name, args, output, t), t("transcript.codeSucceeded"));
+    const text = JSDOM.fragment(render(output, name)).textContent!;
+    assert.ok(text.includes(t("transcript.codeSucceeded")));
+    assert.ok(!text.includes(t("transcript.codeExitCode").replace("{code}", "0")));
+  }
 });
 
 test("generic EPERM is visible as the original error without a sandbox notice", () => {

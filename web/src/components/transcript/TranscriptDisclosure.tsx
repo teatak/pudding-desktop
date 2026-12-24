@@ -22,7 +22,7 @@ type TranscriptDisclosureProps = {
   children?: ReactNode;
   className?: string;
   contentClassName?: string;
-  failed?: boolean;
+  failure?: string;
   warning?: string;
   icon: ReactNode;
   iconClassName?: string;
@@ -76,7 +76,7 @@ export function TranscriptDisclosure({
   children,
   className,
   contentClassName,
-  failed,
+  failure,
   warning,
   icon,
   iconClassName,
@@ -105,10 +105,12 @@ export function TranscriptDisclosure({
       setVisualOpen(false);
       return;
     }
-    const reducedMotion =
+    // In a touch scroller, animating the row height can leave WebKit painting
+    // earlier positions of the text and tables below the disclosure.
+    const instant =
       typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reducedMotion || typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      window.matchMedia?.("(prefers-reduced-motion: reduce), (pointer: coarse)").matches;
+    if (instant || typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
       setMounted(resolvedOpen);
       setVisualOpen(resolvedOpen);
       return;
@@ -171,10 +173,10 @@ export function TranscriptDisclosure({
             </span>
           ) : null}
         </TranscriptActivityLabel>
-        {failed ? (
-          <CircleAlert className="size-3.5 shrink-0 text-destructive" />
-        ) : warning ? (
-          <span aria-label={warning} role="img"><CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" /></span>
+        {failure || warning ? (
+          <span aria-label={failure || warning} role="img">
+            <CircleAlert aria-hidden="true" className={cn("size-3.5 shrink-0", failure ? "text-destructive" : "text-warning")} />
+          </span>
         ) : null}
         {expandable ? (
           <span className="shrink-0">
@@ -208,7 +210,7 @@ export function TranscriptDisclosure({
       }}
     >
       <summary
-        className="group/disclosure grid h-6 w-fit max-w-full cursor-default list-none grid-cols-[18px_minmax(0,1fr)] items-center gap-1 pr-1 outline-none hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset [&::-webkit-details-marker]:hidden"
+        className="group/disclosure grid h-6 w-fit max-w-full cursor-default list-none grid-cols-[18px_minmax(0,1fr)] items-center gap-1 pr-1 outline-none hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset pointer-coarse:h-10 pointer-coarse:w-full pointer-coarse:touch-manipulation [&::-webkit-details-marker]:hidden"
         tabIndex={summaryTabIndex}
         onClick={(event) => {
           onSummaryClick?.(event);

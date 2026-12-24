@@ -163,7 +163,7 @@ export function SessionPluginsControl({ session, token }: { session: Session; to
         collisionPadding={8}
         className="max-h-(--radix-popover-content-available-height) w-48 max-w-(--radix-popover-content-available-width) overflow-y-auto p-1.5"
       >
-        <div className="grid grid-cols-1 gap-0.5">
+        <div className="pudding-menu-list grid grid-cols-1 gap-0.5">
           {popoverPluginIDs.map((pluginID) => {
             const plugin = pluginsByID.get(pluginID);
             const name = plugin ? pluginDisplayName(plugin, t, locale, catalogByID.get(pluginID)) : pluginID;

@@ -256,21 +256,14 @@ function clickTargetScript(input, method, trackPopup = false) {
     ? `page.validateObservation(${JSON.stringify(input.observationID || '')}, x, y)` : 'page.hit(x, y)'};
   if (!el) throw new Error("target element not found");
   if (${method !== 'hover'} && page.disabled(el)) throw new Error("target element is not interactable");
-  if (selector) page.scroll(el);
+  // Pick the actual input point again after layout settles.
+  if (selector) page.scrollIfNeeded(el, {forClick});
   const ref = page.ref(el);
-  let previous = page.bounds(el), stable = false;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 25));
-    page.resolve(ref);
-    const rect = page.bounds(el);
-    if (["x","y","width","height"].every(key => Math.abs(rect[key] - previous[key]) < .5)) { stable = true; break; }
-    previous = rect;
-  }
-  if (!stable) throw new Error("target element is moving; observe again");
-  const point = selector ? page.point(el, forClick) : {x,y};
+  await page.waitForStable(ref);
+  const point = selector ? page.point(el, {forClick}) : {x,y};
   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new Error("target coordinates not found");
   if (!page.visible(el) || !page.contains(el, page.hit(point.x, point.y), forClick)) throw new Error("target element is not hittable");
-  if (${method !== 'hover'}) {
+  if (forClick) {
     page.state.click = {ref, rect: page.bounds(el), ...point, forClick};
   }
   const popupCandidate = ${trackPopup ? `(${pagePopupFocus.toString()})(page).prepare(el)` : 'undefined'};
@@ -355,8 +348,7 @@ function typePrepareScript(input) {
   // Take the baseline before focus handlers can restore a different draft.
   const contentEditable = !isTextInput(el) && Boolean(el.isContentEditable);
   const originalValue = contentEditable ? editableText(el) : el.value;
-  page.scroll(el);
-  el.focus();
+  page.focus(el);
   page.resolve(ref);
   if (page.active() !== el) throw new Error("target input could not be focused");
   if (!contentEditable && el.value !== originalValue) throw new Error("target reference expired: input value changed on focus; observe again");
@@ -480,7 +472,7 @@ function typeTargetInputScript(input, expectation) {
     probe.value = nextValue;
     if (probe.value !== nextValue) throw new Error("invalid input: target would discard or change the supplied value");
   };
-  if (selector && (page.active() !== el || !el.ownerDocument.hasFocus())) el.focus();
+  if (selector && (page.active() !== el || !el.ownerDocument.hasFocus())) el.focus({preventScroll:true});
   validate();
   const inputEvent = (type, cancelable) => {
     let event;
@@ -610,7 +602,7 @@ function selectScript(input) {
   const expected=all.filter(option=>chosen.includes(option));
   const values=expected.map(option=>option.value),labels=expected.map(option=>option.label);
   const ref=page.ref(el);
-  page.scroll(el);el.focus();
+  page.focus(el);
   await Promise.resolve();
   page.resolve(ref);
   if (!page.visible(el) || page.disabled(el)) throw new Error('target element is not interactable');

@@ -63,7 +63,7 @@ import { cn } from "@/lib/utils";
 import type { AssistantOverlay, AssistantOverlayPart, TurnPhaseState } from "@/state/overlayStore";
 import { NEXT_PROMPT_TOOL, TURN_TOPIC_TOOL } from "@/state/nextPrompt";
 
-import { CodeToolDetails, codeToolSummary, isCodeToolName } from "./CodeToolDetails";
+import { CodeToolDetails, codeToolSummary, isCodeToolName, patchSummary } from "./CodeToolDetails";
 import { formatBrowserToolResult, formatComputerToolResult } from "./computerToolResult";
 import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
@@ -73,7 +73,8 @@ import { useLocalDisclosure } from "./useLocalDisclosure";
 import { isTurnPlanToolName } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
 import { currentDisplayToolName, genericACPToolDisplay, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolDisplayNameKey, toolIcon } from "@/lib/toolPresentation";
-import { acpOperationSummary, acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPQuestion, isACPTool, markdownToolSummary } from "@/lib/acpToolPresentation";
+import { acpOperationSummary, acpToolDisplayMetadata, acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPQuestion, isACPTool, markdownToolSummary, nativeCommandPresentation, nativeFilePatch } from "@/lib/acpToolPresentation";
+import { commandExitCode, commandExitLabel, hasNormalCommandExit } from "@/lib/commandResult";
 import { isMissingPathResult } from "@/lib/fileResult";
 import {InputFlowToolAction} from "./InputFlowToolAction";
 
@@ -584,6 +585,15 @@ function acpOperation(part: Extract<TurnPartVM, { type: "tool_use" }>) {
   return genericACPToolDisplay(part.name || part.resultName || "", part.argsText || part.args, part.toolKind);
 }
 
+function completedCommand(part: ProcessTool, value: unknown) {
+  const name = part.name || part.resultName || "";
+  const builtin = name === "builtin_command_run" || name === "builtin_command_session";
+  if (!builtin && !acpToolDisplayMetadata[name]?.commandResult && !acpOperation(part)?.commandResult) return;
+  const result = asPlainRecord(value);
+  const output = result && "rawOutput" in result ? asPlainRecord(normalizeRawToolValue(result.rawOutput)) : result;
+  if (output && hasNormalCommandExit(output)) return output;
+}
+
 function toolPartIcon(part: Extract<TurnPartVM, { type: "tool_use" }>): TranscriptIcon {
   return acpOperation(part)?.icon ?? toolIcon(part.name || part.resultName, part.argsText || part.args, part.toolKind);
 }
@@ -695,6 +705,45 @@ export function assistantTextFromMessages(messages: Message[]) {
     }
   }
   return textParts.join("\n\n");
+}
+
+// A subscription can start halfway through a turn. Only lifecycle events
+// replay, so the live parts can start at a later tool or text segment.
+export function mergeLiveParts(saved: TurnPartVM[], live: TurnPartVM[]): TurnPartVM[] {
+  if (!saved.length) return live;
+  if (!live.length) return saved;
+  const calls = new Map(live.flatMap((part, index) =>
+    part.type === "tool_use" && part.id ? [[part.id, index] as const] : [],
+  ));
+  const merged: TurnPartVM[] = [];
+  let next = 0;
+  for (const [index, part] of saved.entries()) {
+    if (part.type === "tool_use" && part.id) {
+      const match = calls.get(part.id);
+      if (match !== undefined && match >= next) {
+        // Keep in-flight command output and approvals attached to the same call.
+        const call = live[match];
+        const missedResult = part.resultOk !== undefined && call.type === "tool_use" && call.resultOk === undefined;
+        merged.push(...live.slice(next, match), missedResult ? part : call);
+        next = match + 1;
+        continue;
+      }
+    }
+    const current = live[next];
+    if ((part.type === "text" || part.type === "thought") && current?.type === part.type) {
+      // A newer stream may extend the last saved paragraph. An earlier
+      // paragraph followed by a tool belongs to a separate step.
+      if (current.text === part.text || (index === saved.length - 1 && current.text.startsWith(part.text))) {
+        merged.push(current);
+        next++;
+        continue;
+      }
+      if (part.text.startsWith(current.text) || part.text.endsWith(current.text)) next++;
+    }
+    merged.push(part);
+  }
+  merged.push(...live.slice(next));
+  return prepareTranscriptParts(dedupeAttachmentParts(merged), false);
 }
 
 export function isToolActivityPhase(phase: TurnPhaseState["phase"] | undefined) {
@@ -1272,7 +1321,7 @@ function processCompactLabel({ tools, groups, counted }: ReturnType<typeof group
     if (fileLabel) return fileLabel;
   }
   return Array.from(groups, ([key, { name, count }]) => {
-    if (counted) return t("transcript.processToolCount", { name, count });
+    if (counted || (key === "transcript.toolCommandRun" && count > 1)) return t("transcript.processToolCount", { name, count });
     if (key === "transcript.toolAgentCall" && count > 1) return t("transcript.processMultipleTools");
     return name;
   }).join(" · ");
@@ -1448,9 +1497,14 @@ function ToolUsePart({
   const elapsed = useElapsedDuration(part.startedAt, locale);
   const Icon = toolPartIcon(part);
   const appID = computerToolAppID(part);
-  const title = toolTitle(part, liveResult, elapsed, t, markdown);
+  const failed = toolFailed(part, result);
+  const patch = useMemo(() => {
+    if (toolName !== "codex.fileChange" || !part.resultOk || failed) return;
+    return nativeFilePatch(normalizeRawToolValue(part.argsText || part.args), result?.value);
+  }, [toolName, part.resultOk, failed, part.argsText, part.args, result]);
+  const title = toolTitle(part, liveResult, elapsed, t, markdown, failed, patch);
+  const showCodeDetails = codeTool || Boolean(title.nativeCommand || title.nativeFiles);
   const activityActive = isExecutingTool(part) || (showActivitySpinner ?? part.active ?? false);
-  const failed = toolFailed(part);
   const missingPath = codeTool && isMissingPathResult(result?.value);
   const warning = part.summaryKind === "handoff_decision" ? t("transcript.handoffDecision") : missingPath ? t("transcript.codePathNotFound") : undefined;
   let inputAction: ReactNode;
@@ -1462,7 +1516,7 @@ function ToolUsePart({
     if (!computerUseProcessToolNames.has(toolName)) return "";
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);
-  const showDetails = title.genericACP || codeTool || hasMediaPreview || Boolean(observationDetails) || Boolean(markdown);
+  const showDetails = title.genericACP || showCodeDetails || hasMediaPreview || Boolean(observationDetails) || Boolean(markdown);
   const nativeQuestionPending = isACPQuestion(toolName) && part.resultOk === undefined && !result && !failed;
   if ((toolName === "builtin_request_user_input" || nativeQuestionPending) && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
@@ -1490,7 +1544,7 @@ function ToolUsePart({
   const disclosure = !showDetails ? (
     <TranscriptDisclosure
       action={headerAction}
-      failed={failed}
+      failure={failed ? t("transcript.toolFailed") : undefined}
       warning={warning}
       icon={<ToolActivityGlyph active={activityActive} appID={appID} icon={Icon} />}
       shimmerTitle={activityActive}
@@ -1500,13 +1554,13 @@ function ToolUsePart({
   ) : (
     <TranscriptDisclosure
       action={headerAction}
-      failed={failed}
+      failure={failed ? t("transcript.toolFailed") : undefined}
       warning={warning}
       icon={<ToolActivityGlyph active={activityActive} appID={appID} icon={Icon} />}
       open={open}
       shimmerTitle={activityActive}
       summary={title.summary || undefined}
-      summaryTabIndex={markdown || title.genericACP ? 0 : undefined}
+      summaryTabIndex={markdown || title.genericACP || title.nativeFiles ? 0 : undefined}
       title={title.label}
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
@@ -1524,13 +1578,15 @@ function ToolUsePart({
           <pre className={cn("pudding-transcript-card min-w-0 max-h-64 overflow-auto p-2 font-mono text-xs",
             toolName === "builtin_computer_observe" || toolName === "builtin_browser_observe" ? "whitespace-pre" : "whitespace-pre-wrap break-words")}>{observationDetails}</pre>
         ) : null}
-        {codeTool ? (
+        {showCodeDetails ? (
           <CodeToolDetails
             args={part.argsText || part.args}
             callID={part.id}
             liveStderr={part.liveStderr}
             liveStdout={part.liveStdout}
             name={toolName}
+            nativeCommand={title.nativeCommand}
+            nativeFiles={title.nativeFiles}
             result={liveResult?.value}
             sessionID={sessionID}
           />
@@ -2258,15 +2314,24 @@ function toolTitle(
   elapsed: string,
   t: (key: string) => string,
   markdown?: string,
+  failed = toolFailed(part, result),
+  patch?: ReturnType<typeof nativeFilePatch>,
 ) {
   const name = part.name || part.resultName || "";
   const operation = acpOperation(part);
+  const command = result && !failed && !acpToolCancelled(part) && completedCommand(part, result.value);
+  if (command && !isCodeToolName(name)) {
+    const terminal = nativeCommandPresentation(normalizeRawToolValue(part.argsText || part.args), result.value, command);
+    const label = operation ? t(operation.nameKey) : toolDisplayName(name, t("transcript.tool"), t);
+    const summary = terminal.preview || commandExitLabel(terminal.output.exitCode, t);
+    return { label, summary, nativeCommand: terminal.output };
+  }
   if (operation) {
     const unknownACP = operation.kind === "other";
     const label = t(operation.nameKey);
     const target = acpOperationSummary(operation, name, normalizeRawToolValue(part.argsText || part.args), result?.value, t);
     const status = acpToolCancelled(part) ? t("transcript.codeCancelled")
-      : toolFailed(part) ? t("transcript.toolFailed")
+      : failed ? t("transcript.toolFailed")
       : part.phase === "running" ? elapsed : "";
     return {
       label: !unknownACP && part.phase === "running" ? t("transcript.toolRunningName").replace("{name}", label) : label,
@@ -2285,13 +2350,15 @@ function toolTitle(
     };
   }
   if (acpToolCancelled(part)) return { label: baseTitle, summary: t("transcript.codeCancelled") };
+  if (patch) return { label: baseTitle, summary: patchSummary(patch, t, patch.target), nativeFiles: patch.files };
+  if (command && name === "builtin_command_run") {
+    const input = asPlainRecord(normalizeRawToolValue(part.argsText || part.args));
+    const text = command.command || input?.command;
+    if (typeof text === "string" && text.trim()) return { label: baseTitle, summary: text.trim().replace(/\s+/g, " ").slice(0, 100) };
+  }
   if (name === "antigravity.ask_question" && (part.summaryKind === "question_asked" ||
     (part.resultOk && (result?.value as { status?: string } | undefined)?.status === "awaiting_user"))) {
     return { label: baseTitle, summary: t("transcript.toolQuestionAsked") };
-  }
-  const exitCode = (result?.value as { exitCode?: unknown } | undefined)?.exitCode;
-  if (name === "codex.commandExecution" && typeof exitCode === "number" && exitCode >= 0) {
-    return { label: baseTitle, summary: acpToolSummary(name, part.args, result?.value, t) };
   }
   if (currentDisplayToolName(name) === PUDDING_HANDOFF_EXECUTION || name === PUDDING_SUBMIT_REVIEW) {
     if (part.summaryKind === "handoff_unverified") return { label: baseTitle, summary: t("transcript.handoffUnverified") };
@@ -2299,11 +2366,11 @@ function toolTitle(
     if (notice) return { label: baseTitle, summary: t(notice) };
     const status = asPlainRecord(result?.value)?.status;
     if (status === "blocked") return { label: baseTitle, summary: t("transcript.handoffBlocked") };
-    if (status === "failed" || toolFailed(part)) return { label: baseTitle, summary: t(name === PUDDING_SUBMIT_REVIEW ? "transcript.toolFailed" : "transcript.handoffFailed") };
+    if (status === "failed" || failed) return { label: baseTitle, summary: t(name === PUDDING_SUBMIT_REVIEW ? "transcript.toolFailed" : "transcript.handoffFailed") };
     return { label: baseTitle, summary: markdown ? markdownToolSummary(markdown) : "" };
   }
   const semanticSummary = semanticToolSummary(part, result);
-  if (toolFailed(part)) {
+  if (failed) {
     const unknownName = unknownToolName(part, result);
     if (unknownName) {
       return { label: t("transcript.toolUnknown"), summary: unknownName };
@@ -2525,7 +2592,7 @@ function handoffNotice(part: Extract<TurnPartVM, { type: "tool_use" }>) {
   }
 }
 
-function toolFailed(part: Extract<TurnPartVM, { type: "tool_use" }>) {
+function toolFailed(part: ProcessTool, result?: ReturnType<typeof formatToolResult>): boolean {
   if (part.mcpCall && toolFailed(part.mcpCall)) {
     // Codex reports a non-OK review as a failed MCP call too. Only suppress
     // that duplicate when the wrapper actually delivered the same receipt.
@@ -2534,24 +2601,12 @@ function toolFailed(part: Extract<TurnPartVM, { type: "tool_use" }>) {
     const content = asPlainRecord(wrapper?.result)?.content;
     return Boolean(wrapper?.error) || !Array.isArray(content) || !content.some(item => item?.text === part.resultContent);
   }
+  if (part.resultOk !== false && part.phase !== "error") return false;
   if (part.summaryKind === "question_asked" || handoffNotice(part)) return false;
   if (toolMissingPath(part) || acpToolCancelled(part)) return false;
-  if ((part.name || part.resultName) === "builtin_command_run") {
-    const value = formatToolResult(part.resultContent)?.value;
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const record = value as Record<string, unknown>;
-      if (
-        record.reason === "non_zero_exit" &&
-        typeof record.exitCode === "number" &&
-        record.exitCode >= 0 &&
-        record.timedOut !== true &&
-        record.cancelled !== true
-      ) {
-        return false;
-      }
-    }
-  }
-  return part.resultOk === false || part.phase === "error";
+  if (part.approval && part.approval.status !== "approved") return true;
+  const command = completedCommand(part, result ? result.value : normalizeRawToolValue(part.resultContent));
+  return !command || commandExitCode(command) === 0;
 }
 
 function toolStructuralSummary(result: ReturnType<typeof formatToolResult>, t: (key: string) => string) {
