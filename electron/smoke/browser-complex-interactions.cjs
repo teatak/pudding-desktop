@@ -100,6 +100,8 @@ module.exports=async({host,target,contents,waitUntil,cancellation=false})=>{
     await setup(`document.body.insertAdjacentHTML('beforeend','<div style="height:300vh"></div>');
       Object.assign(document.querySelector('#board').style,{position:'fixed',top:'20px',width:'340px',height:'170px',overflow:'auto'});
       document.querySelector('#target').style.left='1300px';`);
+    // Let the fixture's scroll event fire before capturing viewport coordinates.
+    await contents.executeJavaScript('new Promise(requestAnimationFrame)');
     const {observationID}=await host.observe(target);
     await host.drag({...input,source:{x:50,y:80,observationID}});
     assert.deepEqual(await contents.executeJavaScript('[scrollY,document.querySelector("#board").scrollLeft>0,pointer.hit,pointer.up]'),
