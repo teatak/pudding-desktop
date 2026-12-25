@@ -328,7 +328,7 @@ test("approval mode and background process controls stay active while idle-maske
   });
 
   const patchBodies: unknown[] = [];
-  const reviewer = { enabled: true, provider: "local_agent:codex", model: "review" };
+  const reviewer = { enabled: true, provider: "local_agent:codex", model: "review", codexAccountID: "a" };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const { pathname: path, searchParams } = new URL(String(url), "http://localhost");

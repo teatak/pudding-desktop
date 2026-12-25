@@ -186,7 +186,13 @@ async function run() {
       assert.ok(!JSON.stringify(catalog).includes('never-forward'));
       await remote(`/api/sessions/${session.id}`,{method:'PATCH',body:{provider:'mock',model:'alternate',reasoningEffort:'high'}});
       assert.equal((await local(`/sessions/${session.id}`)).value.model,'alternate');
-      await remote(`/api/sessions/${session.id}`,{method:'PATCH',body:{approvalMode:'auto'},status:400});
+      const previousMode = (await local(`/sessions/${session.id}`)).value.approvalMode;
+      const approvalMode = previousMode === 'auto' ? 'ask' : 'auto';
+      const viaRelay = base === relayBase;
+      await remote(`/api/sessions/${session.id}`, {
+        method: 'PATCH', body: { approvalMode }, status: viaRelay ? 200 : 400,
+      });
+      assert.equal((await local(`/sessions/${session.id}`)).value.approvalMode, viaRelay ? approvalMode : previousMode);
       const document=(await remote('/api/studio/items',{method:'POST',body:{kind:'page',name:'Remote transport document'},status:201})).value;
       const content=(await remote(`/api/studio/items/${document.id}/content`)).value;
       const text=`Saved through ${base===relayBase?'relay':'LAN'}`;
@@ -196,7 +202,7 @@ async function run() {
       const apps=(await remote('/api/plugins')).value;
       assert.ok(apps.plugins.every(plugin=>!plugin.endpoints));
     }
-    console.log('STEP public models, scoped model PATCH and Studio writes through LAN and relay');
+    console.log('STEP public models, scoped model PATCH, Relay-only approval mode and Studio writes through LAN and relay');
 
     await jsonRequest(lanBase, '/api/sessions', { headers: { Cookie: relayPhone.cookie }, status: 401 });
     for (const base of [relayBase, lanBase]) for (const route of ['/', '/index.html', '/pair', `/s/${session.id}`]) {
