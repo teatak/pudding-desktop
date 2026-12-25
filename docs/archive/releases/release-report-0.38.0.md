@@ -26,6 +26,6 @@ This release follows 0.37.0. Desktop changes through `961f76e` use Core `1cbb7c8
 ## Verification
 
 - Apple Silicon checks passed for account selection and dispatch, project previews, model switching, both Web builds, TypeScript, the native helper in debug and release, and 291 targeted Electron tests.
-- The Web checks passed after updating the reviewer assertion to include its account. The local Core, gateway and Relay smoke verified approval changes over Relay, rejection over LAN, pairing, reconnection and revocation.
+- All 1,866 Web tests passed after updating the reviewer assertion to include its account. The window lifecycle checks passed with the media registry in their test environment. The local Core, gateway and Relay smoke verified approval changes over Relay, rejection over LAN, pairing, reconnection and revocation.
 - A disposable 0.37.0 database retained both messages, the private thread, and distinct main and executor accounts through upgrade and restart. The old binary rejected v82 and read the automatic v81 backup successfully.
 - Platform receipts record the full candidate checks. Windows ARM64 is cross-compiled on x64.

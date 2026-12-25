@@ -99,6 +99,7 @@ function desktopLifecycle({ isPackaged = false, env = {} } = {}) {
     mainWindow: null, windowsSessionEnding: false, storeUpdateActive: false, storeUpdateClosing: false, quitting: false, shutdownComplete: false, shutdownPromise: null,
     daemonProcess: child, scheduledTaskNotifier: null, updateManager: { stop() {} },
     projectFileWatcher: { closeAll() {} }, computerUsePreview: { stop() {} },
+    localMedia: require('../local-media.cjs').createLocalMedia(),
     remoteAccess: { stop }, browserBridgeServer: { stop }, widgetMCPBridge: { stop }, computerUseBridgeServer: { stop },
     computerUseHost: { stop }, pluginCredentialBridge: { stop }, setTimeout, clearTimeout, console,
   };
