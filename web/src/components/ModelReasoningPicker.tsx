@@ -55,6 +55,7 @@ type ModelReasoningPickerProps = {
   disabled?: boolean;
   token: string;
   session?: Session;
+  draftKey?: string;
   value?: { provider?: string; model?: string; codexAccountID?: string };
   allowExecution?: boolean;
   executionValue?: ExecutionModel;
@@ -72,6 +73,7 @@ export function ModelReasoningPicker({
   disabled = false,
   token,
   session,
+  draftKey,
   value,
   allowExecution = false,
   executionValue,
@@ -102,9 +104,11 @@ export function ModelReasoningPicker({
   const [hoveredFlyout, setHoveredFlyout] = useState<HoveredModelEffortFlyout | null>(null);
   const { sync: syncProfile, syncingIDs } = useProviderModelSync(token);
   const lastSyncedRef = useRef<Record<string, number>>({});
-  const { update: updateModelSettings, pending: savingSettings } = useSessionModelSettings(token, session?.id);
+  const { update: updateModelSettings, pending: savingSettings, mutationKey } = useSessionModelSettings(token, session?.id);
   const [previewAccount, setPreviewAccount] = useState<string>();
   const accountSwitch = useMutation({
+    // Sending must wait for the account catalog as well as the subsequent PATCH.
+    mutationKey: session ? mutationKey : ["draft-model-settings", draftKey],
     mutationFn: (id: string) => queryClient.fetchQuery(codexModelsQuery(token, id)),
     onError: error => {
       toast.error(t(codexErrorKey(error)));
@@ -380,7 +384,12 @@ export function ModelReasoningPicker({
     }
   }, [open, showSlider, sliderOptions.length]);
 
-  const saveExecution = useCallback(async (next: ExecutionModel) => {
+  const workerAccountID = workerCodex.active?.id;
+  const saveExecution = useCallback(async (selection: ExecutionModel) => {
+    // Older saved executors have no registration. Keep the account shown
+    // in their catalog when resuming them or changing their effort.
+    const next = "provider" in selection && selection.provider === codexProfileID && !selection.codexAccountID && workerAccountID
+      ? { ...selection, codexAccountID: workerAccountID } : selection;
     if (session) {
       const remotePair = remoteAgents && "provider" in next && next.provider.startsWith("local_agent:");
       try { await updateModelSettings({ executionModel: next, ...(remotePair ? { provider: session.provider, model: session.model, reasoningEffort: reasoningValue } : {}) }); }
@@ -392,7 +401,7 @@ export function ModelReasoningPicker({
       useReasoningEffortPreferenceStore.getState().setForModel(`execution:${modelSelectionKey(next)}`, next.reasoningEffort || "");
     }
     return true;
-  }, [onExecutionChange, reasoningValue, remoteAgents, session, updateModelSettings]);
+  }, [onExecutionChange, reasoningValue, remoteAgents, session, updateModelSettings, workerAccountID]);
 
   const toggleExecution = (enabled: boolean) => {
     if (!savedExecutor || !showSavedExecutor) {
@@ -441,7 +450,7 @@ export function ModelReasoningPicker({
         if (editingExecution && savedExecutor) {
           if (!await saveExecution({ ...savedExecutor, ...selection, reasoningEffort: effort || undefined })) return;
         } else if (session) {
-          try { await updateModelSettings({ ...selection, reasoningEffort: effort }); }
+          try { await updateModelSettings({ ...selection, reasoningEffort: effort }, { rememberModel: false }); }
           catch { return; } // The mutation reports the failure.
         } else {
           onChange?.(selection);

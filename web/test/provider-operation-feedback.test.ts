@@ -1034,8 +1034,8 @@ test("remote Antigravity quota opens the native popover over the remote API inst
   assert.deepEqual(quotaPaths, ["/d/fixture/api/remote/quota/antigravity", "/d/fixture/api/remote/quota/antigravity?refresh=1"]);
 });
 
-async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation, waitForApproval }: {
-  codex?: boolean; waitForCreation?: Promise<void>; waitForApproval?: Promise<void>;
+async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation, waitForApproval, waitForCatalog }: {
+  codex?: boolean; waitForCreation?: Promise<void>; waitForApproval?: Promise<void>; waitForCatalog?: Promise<void>;
 } = {}) {
   const { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } = await import("@tanstack/react-router");
   const { ChatPane } = await server.ssrLoadModule("/src/components/ChatPane.tsx");
@@ -1079,6 +1079,11 @@ async function setupVoiceDraft(t: TestContext, { codex = false, waitForCreation,
   const patches: { path: string; body: unknown }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url, "http://localhost").pathname;
+    if (path === "/desktop/codex/models" && waitForCatalog) {
+      assert.equal(new URL(url, "http://localhost").searchParams.get("account"), "work");
+      await waitForCatalog;
+      return Response.json(client.getQueryData(queryKeys.codexModels("personal")));
+    }
     if (path === "/settings/audio/runtime") {
       await runtime.promise;
       return Response.json({ ok: true, installed: true, running: false, state: "ready", release: "", profile: "", platformKey: "", required: [], missing: [] });
@@ -1180,7 +1185,8 @@ for (const { name, project, localExecutor } of [
     const toggle = document.querySelector<HTMLButtonElement>('[data-execution-actions] [role="switch"]');
     assert.equal(toggle?.getAttribute("aria-checked"), "false");
     await act(async () => { toggle!.click(); await tick(); });
-    assert.deepEqual(patches, [{ path: `/sessions/${session.id}`, body: { executionModel: executor } }]);
+    const expectedExecutor = localExecutor ? { ...executor, codexAccountID: "personal" } : executor;
+    assert.deepEqual(patches, [{ path: `/sessions/${session.id}`, body: { executionModel: expectedExecutor } }]);
     await render(false, "parent");
     assert.equal(picker().querySelector("[data-orchestration]"), null);
   });
@@ -1413,18 +1419,14 @@ test("Codex handles text-only rename and clear locally through Enter and the sen
   assert.deepEqual(patches, ["Keyboard review", "Button review"].map(title => ({ path: `/sessions/${session.id}`, body: { title } })));
 });
 
-test("Codex selections with the same model change only the requested account and role", async t => {
-  const { SessionApprovalPicker } = await server.ssrLoadModule("/src/components/ProjectComposerControls.tsx");
+async function setupCodexAccounts(t: TestContext, waitForCatalog?: Promise<void>) {
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
-  const { session, client, container, renderContent, picker, patches } = await setupVoiceDraft(t, { codex: true });
+  const ui = await setupVoiceDraft(t, { codex: true, waitForCatalog });
+  const { client } = ui;
   const accounts = ["personal", "work"].map(id => ({ id, email: id + "@example.test", signedIn: true, planEnabled: true }));
-  const accountState = { installed: true, active: "personal", accounts, pending: false };
-  const selection = { provider: session.provider, model: session.model, codexAccountID: "personal" };
-  const work = { ...selection, codexAccountID: "work" };
-  const target = { ...session, ...selection, executionModel: selection, approvalModel: { ...selection, enabled: true } };
   await act(async () => {
-    client.setQueryData(queryKeys.codexAccount(), accountState);
-    client.setQueryData(queryKeys.codexModels("work"), client.getQueryData(queryKeys.codexModels("personal")));
+    client.setQueryData(queryKeys.codexAccount(), { installed: true, active: "personal", accounts, pending: false });
+    if (!waitForCatalog) client.setQueryData(queryKeys.codexModels("work"), client.getQueryData(queryKeys.codexModels("personal")));
     await tick();
   });
   const chooseWork = async () => {
@@ -1435,10 +1437,62 @@ test("Codex selections with the same model change only the requested account and
     assert.ok(entry);
     await act(async () => { entry.click(); await tick(); });
   };
+  return { ...ui, chooseWork };
+}
+
+for (const kind of ["draft", "session"]) test(`a ${kind} waits for its selected Codex account before allowing send`, async t => {
+  const catalog = Promise.withResolvers<void>();
+  const { useDraftStore, defaultDraftKey } = await server.ssrLoadModule("/src/state/draftStore.ts");
+  const { container, picker, chooseWork, renderContent, session, patches } = await setupCodexAccounts(t, catalog.promise);
+  if (kind === "session") {
+    const { Composer } = await server.ssrLoadModule("/src/components/Composer.tsx");
+    const { useSessionDraftStore } = await server.ssrLoadModule("/src/state/sessionDraftStore.ts");
+    const { drafts } = useSessionDraftStore.getState();
+    t.after(() => useSessionDraftStore.setState({ drafts }));
+    useSessionDraftStore.getState().setText(session.id, "unsent");
+    await renderContent(createElement(Composer, { token: "", session: { ...session, codexAccountID: "personal" } }));
+  }
+  const send = () => container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("composer.send")}"]`)!;
+  assert.equal(send().disabled, false);
+  await act(() => picker().click());
+  try {
+    await chooseWork();
+    assert.equal(send().disabled, true);
+  } finally {
+    await act(async () => { catalog.resolve(); await tick(); });
+  }
+  if (kind === "draft") assert.equal(useDraftStore.getState().drafts[defaultDraftKey].codexModel?.codexAccountID, "work");
+  else assert.deepEqual(patches.at(-1)?.body, { provider: session.provider, model: session.model, codexAccountID: "work", reasoningEffort: "" });
+  assert.equal(send().disabled, false);
+});
+
+test("resuming a legacy Codex executor keeps the account displayed for that role", async t => {
+  const { session, renderContent, picker, patches } = await setupCodexAccounts(t);
+  const worker = { provider: session.provider, model: session.model };
+  const target = { ...session, codexAccountID: "work", executionModel: { ...worker, disabled: true } };
   await renderContent(createElement(ModelReasoningPicker, { token: "", session: target, allowExecution: true, reasoningValue: "", onReasoningChange() {} }));
+  await act(() => picker().click());
+  const toggle = document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${translate("picker.executor")}"]`)!;
+  assert.equal(toggle.getAttribute("aria-checked"), "false");
+  await act(async () => { toggle.click(); await tick(); });
+  assert.deepEqual(patches.at(-1)?.body, { executionModel: { ...worker, codexAccountID: "work" } });
+});
+
+test("Codex selections with the same model change only the requested account and role", async t => {
+  const { SessionApprovalPicker } = await server.ssrLoadModule("/src/components/ProjectComposerControls.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { session, client, container, renderContent, picker, patches, chooseWork } = await setupCodexAccounts(t);
+  const selection = { provider: session.provider, model: session.model, codexAccountID: "personal" };
+  const work = { ...selection, codexAccountID: "work" };
+  const target = { ...session, ...selection, executionModel: selection, approvalModel: { ...selection, enabled: true } };
+  await renderContent(createElement(ModelReasoningPicker, { token: "", session: target, allowExecution: true, reasoningValue: "", onReasoningChange() {} }));
+  const { useDraftStore } = await server.ssrLoadModule("/src/state/draftStore.ts");
+  const draftModel = { provider: profile.id, model: profile.models[0].id };
+  useDraftStore.setState({ model: draftModel });
   await act(() => picker().click());
   await chooseWork();
   assert.deepEqual(patches.at(-1), { path: "/sessions/voice", body: { ...work, reasoningEffort: "" } });
+  assert.deepEqual(useDraftStore.getState().model, draftModel);
   await act(() => document.querySelector<HTMLButtonElement>("[data-execution-picker]")!.click());
   await chooseWork();
   assert.deepEqual(patches.at(-1), { path: "/sessions/voice", body: { executionModel: work } });

@@ -16,7 +16,7 @@ const input = { text: "first message", parts: [{ type: "text", text: "first mess
 const draft = () => ({ text: input.text, attachments: [{ id: "upload", status: "uploaded", attachment, name: "note.txt", size: 4 }], localFolders: [], partOrder: [{ type: "attachment", id: "upload" }] });
 
 const faults = ["create-before", "create-lost", "patch-before", "patch-lost", "submit-rejected", "submit-lost", "submit-503"];
-for (const entry of ["desktop", "cookie", "widget", "local-agent", "relay", "codex"]) for (const fault of entry === "relay" || entry === "codex" ? ["create-lost"] : faults) {
+for (const entry of ["desktop", "cookie", "widget", "local-agent", "relay", "codex"]) for (const fault of entry === "relay" ? ["create-lost"] : entry === "codex" ? ["create-lost", "patch-lost", "patch-before"] : faults) {
   test(`${entry}: ${fault} retries the same session/message with its upload`, async () => {
     const remote = entry === "cookie" || entry === "relay";
     const payload = { ...input, ...(entry === "cookie" ? {} : { approvalMode: "ask" }), ...(entry === "widget" ? { widgetDraft: "new" } : {}), ...(entry === "local-agent" ? { provider: "local_agent:antigravity", model: "gemini-4-neon" } : {}) };
@@ -29,7 +29,7 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent", "relay", "cod
     if (entry === "codex") {
       const sameModel = { provider: "local_agent:codex", model: "fixture" };
       Object.assign(payload, sameModel, { codexAccountID: "primary",
-        executionModel: { ...sameModel, codexAccountID: "worker" },
+        executionModel: { ...sameModel, ...(fault !== "patch-before" && { codexAccountID: "worker" }), reasoningEffort: "low" },
         approvalModel: { ...sameModel, codexAccountID: "reviewer", enabled: true } });
     }
     const initialLocation = { draft: "1", project: "project", ...(payload.widgetDraft ? { widgetDraft: payload.widgetDraft } : {}) };
@@ -51,7 +51,9 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent", "relay", "cod
         if (!sessions.has(body.clientRequestID)) sessions.set(body.clientRequestID, { id: `session-${body.clientRequestID}`, title: "", provider: body.provider, model: body.model, codexAccountID: body.codexAccountID, projectID: body.projectID, activeMode: "chat", modeLease: "session", pinned: false, pinnedOrder: 0, createdAt: time, updatedAt: time, lastActivityAt: time, running: false, approvalMode: body.approvalMode || "auto", approvalModel: body.approvalModel, backgroundProcessCount: 0 });
         if ((entry === "desktop" || entry === "codex") && !sessions.get(body.clientRequestID).executionModel) {
           assert.deepEqual(body.executionModel, payload.executionModel);
-          sessions.get(body.clientRequestID).executionModel = body.executionModel;
+          // Old drafts omitted the account. Core resolves the default during creation.
+          sessions.get(body.clientRequestID).executionModel = entry === "codex" && !body.executionModel.codexAccountID
+            ? { ...body.executionModel, codexAccountID: "worker" } : body.executionModel;
         }
         if (fail && fault === "create-lost") { fail = false; throw new TypeError("creation response lost"); }
         return Response.json(sessions.get(body.clientRequestID));
@@ -110,7 +112,7 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent", "relay", "cod
           payload.approvalModel = { ...payload.approvalModel, enabled: false };
           payload.executionModel = { disabled: true };
         }
-        if (entry === "codex") {
+        if (entry === "codex" && fault === "create-lost") {
           payload.codexAccountID = "worker";
           payload.approvalModel.codexAccountID = "primary";
           payload.executionModel.codexAccountID = "reviewer";
@@ -128,7 +130,11 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent", "relay", "cod
       assert.equal([...sessions.values()][0].codexAccountID, payload.codexAccountID);
       assert.equal([...sessions.values()][0].approvalMode, payload.approvalMode || "auto");
       assert.deepEqual([...sessions.values()][0].approvalModel, entry === "relay" ? desktopReviewer : payload.approvalModel);
-      assert.deepEqual([...sessions.values()][0].executionModel, payload.executionModel);
+      if (entry === "codex" && fault !== "create-lost") {
+        assert.ok(requests.filter(request => request.method === "PATCH").every(request => !("executionModel" in request.body)));
+      }
+      const savedExecution = entry === "codex" && fault === "patch-before" ? { ...payload.executionModel, codexAccountID: "worker" } : payload.executionModel;
+      assert.deepEqual([...sessions.values()][0].executionModel, savedExecution);
       assert.equal(sessions.size, 1); assert.equal(messages.size, 1);
       assert.equal(location.session, [...sessions.values()][0].id);
       assert.equal(useDraftStore.getState().drafts[draftKey].text, "");

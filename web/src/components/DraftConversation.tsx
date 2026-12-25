@@ -63,7 +63,7 @@ import { AudioControlButtons, AudioRuntimeInstallDialog, audioAPIErrorMessage } 
 import { modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
 import { ProviderProfileEditorDialog } from "@/components/ProviderProfileEditorDialog";
 import { ProviderCustomCard, ProviderPresetCreateDialog, ProviderPresetGrid } from "@/components/ProviderPresetCreateDialog";
-import type { ApprovalMode, ApprovalModel } from "@/contracts/api";
+import type { ApprovalMode, ApprovalModel, ExecutionModel } from "@/contracts/api";
 import { DraftProjectName, ApprovalModePicker, SessionApprovalPicker } from "@/components/ProjectComposerControls";
 import { resolveReasoningEffortForSelection } from "@/lib/reasoningEffort";
 import { AppTooltip } from "@/components/AppTooltip";
@@ -181,6 +181,7 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
   const hasConfiguredModel = profiles.some((profile) => profile.models.some((model) => model.id));
   const modelStatus = draftModelStatus(providersQuery, modelValue);
   const draftModelIsValid = modelStatus === "available";
+  const switchingAccount = useIsMutating({ mutationKey: ["draft-model-settings", draftKey], exact: true }) > 0;
   const composerModelValue = draftModelIsValid ? modelValue : emptyDraftModel;
   const catalogLoading = modelValue.provider === codexProfileID
     ? providersQuery.codex.account.isFetching || providersQuery.codex.models.isFetching
@@ -349,7 +350,7 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
               approvalMode={approval.approvalMode}
               approvalModel={approval.approvalModel}
               modelValue={composerModelValue}
-              loading={modelStatus === "pending" && catalogLoading}
+              loading={switchingAccount || (modelStatus === "pending" && catalogLoading)}
               showPresetSetup={showPresetSetup}
               onCreated={onAgentSessionCreated}
             />
@@ -381,7 +382,7 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
           token={token}
           needsModelSetup={showPresetSetup}
           assistantAppearance={assistantAppearance}
-          modelReady={draftModelIsValid}
+          modelReady={draftModelIsValid && !switchingAccount}
           modelValue={providersQuery.pendingSelection ? modelValue : composerModelValue}
           onModelValueChange={setModelValue}
         />
@@ -389,6 +390,16 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
       {!showPresetSetup ? <DraftDropOverlay active={dragActive} /> : null}
     </div>
   );
+}
+
+function executionModelChanged(saved?: ExecutionModel, requested?: ExecutionModel) {
+  if (!requested) return false;
+  if (!saved || saved.disabled !== requested.disabled) return true;
+  if (!("provider" in requested)) return "provider" in saved;
+  // A legacy draft can omit the account that Core pinned on creation.
+  return !("provider" in saved) || saved.provider !== requested.provider || saved.model !== requested.model
+    || saved.reasoningEffort !== requested.reasoningEffort
+    || (!!requested.codexAccountID && saved.codexAccountID !== requested.codexAccountID);
 }
 
 export async function submitDraftConversation({
@@ -418,7 +429,7 @@ export async function submitDraftConversation({
     input.approvalModel.provider !== created.approvalModel?.provider ||
     input.approvalModel.model !== created.approvalModel?.model ||
     !!input.approvalModel.codexAccountID && input.approvalModel.codexAccountID !== created.approvalModel?.codexAccountID);
-  const executionChanged = input.executionModel && JSON.stringify(created.executionModel) !== JSON.stringify(input.executionModel);
+  const executionChanged = executionModelChanged(created.executionModel, input.executionModel);
   const localExecutor = input.executionModel && "provider" in input.executionModel && input.executionModel.provider.startsWith("local_agent:");
   const needsCodeMode = widgetDraft && created.activeMode !== "code";
   if (modelChanged || approvalChanged || reviewerChanged || needsCodeMode || executionChanged) {
@@ -1384,6 +1395,7 @@ function DraftComposer({
                 className="ml-auto min-w-0"
                 token={token}
                 disabled={draftVoiceBusy || !!draftVoiceSession}
+                draftKey={draftKey}
                 value={modelValue}
                 allowExecution={allowExecution}
                 executionValue={executionModel}

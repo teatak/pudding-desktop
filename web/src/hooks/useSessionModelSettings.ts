@@ -20,6 +20,7 @@ type SessionModelSettingsBody = {
 type SessionModelSettingsRequest = {
   sessionID: string | undefined;
   body: SessionModelSettingsBody;
+  rememberModel: boolean;
 };
 
 export function useSessionModelSettings(token: string, sessionID?: string) {
@@ -39,14 +40,14 @@ export function useSessionModelSettings(token: string, sessionID?: string) {
       }
       return updateSession(token, targetSessionID, body);
     },
-    onSuccess: (updated, { body }) => {
+    onSuccess: (updated, { body, rememberModel }) => {
       queryClient.setQueryData<{ sessions: Session[] }>(queryKeys.sessions(), (previous) =>
         previous
           ? { ...previous, sessions: previous.sessions.map((item) => item.id === updated.id ? updated : item) }
           : previous,
       );
       queryClient.setQueryData(queryKeys.session(updated.id), updated);
-      if ("executionModel" in body) return;
+      if ("executionModel" in body || !rememberModel) return;
       useDraftStore.getState().setModel({ provider: updated.provider, model: updated.model });
       useReasoningEffortPreferenceStore.getState().setForModel(
         modelSelectionKey(updated),
@@ -66,8 +67,8 @@ export function useSessionModelSettings(token: string, sessionID?: string) {
     },
   });
   const update = useCallback(
-    (body: SessionModelSettingsBody) => mutation.mutateAsync({ sessionID, body }),
+    (body: SessionModelSettingsBody, { rememberModel = true } = {}) => mutation.mutateAsync({ sessionID, body, rememberModel }),
     [mutation.mutateAsync, sessionID],
   );
-  return { update, pending };
+  return { update, pending, mutationKey };
 }
