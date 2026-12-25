@@ -51,6 +51,9 @@ desktop-dev-local:
 # 用同级 Core 构建并启动静态界面，修改源码时不触发热更新。
 desktop-local: export PUDDING_CORE_DIR := $(abspath ../pudding-core)
 desktop-local: desktop
+ifeq ($(shell uname -s),Darwin)
+	@$(MAKE) computer-use-helper-dev
+endif
 	@PUDDING_DEV_URL= npm --prefix web run desktop:dev
 
 .PHONY: windows-dev

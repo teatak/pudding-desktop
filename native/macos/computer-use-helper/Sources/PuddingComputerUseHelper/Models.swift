@@ -136,7 +136,19 @@ struct ActionSnapshot: Codable, Equatable {
   let elementID: String
   let action: ElementAction
   let completed: Bool
+  let effectVerified: Bool
   var focusAfter: FocusSnapshot?
+}
+
+// Counts only planned gesture events posted to the PID. A cleanup mouse-up
+// can also have an effect, but does not complete the interrupted gesture.
+struct PointerProgress: Codable, Equatable {
+  var eventsPosted: Int?
+  var eventsPlanned: Int?
+  var cleanupReleasePosted: Bool?
+  var appActiveBefore: Bool?
+  var appActiveAfter: Bool?
+  var windowState: String?
 }
 
 struct PointerSnapshot: Codable, Equatable {
@@ -154,6 +166,7 @@ struct PointerSnapshot: Codable, Equatable {
   let deltaY: Int?
   var delivery: String? = nil
   var focusAfter: FocusSnapshot?
+  var pointerProgress: PointerProgress?
 }
 
 enum ActionOutcome: String, Codable, Equatable {
@@ -167,6 +180,7 @@ struct ErrorDetail: Codable, Equatable {
   let permission: String?
   let retryable: Bool
   let outcome: ActionOutcome
+  var pointerProgress: PointerProgress?
 }
 
 struct ErrorSnapshot: Codable, Equatable {
@@ -176,6 +190,7 @@ struct ErrorSnapshot: Codable, Equatable {
   let permission: String?
   let retryable: Bool
   let outcome: ActionOutcome
+  var pointerProgress: PointerProgress?
 }
 
 enum HelperError: Error, LocalizedError {

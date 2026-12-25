@@ -6,8 +6,9 @@ import { clearFilePreviews } from "@/state/filePreviewStore";
 import { App } from "@/App";
 import { PairPage } from "./PairPage";
 import { Ellipsis } from "@/components/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { z } from "zod";
 import { queryKeys } from "@/api/queryKeys";
 import { AppToaster } from "@/components/AppToaster";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import { useAssistant } from "@/hooks/useAssistant";
 import { useHasHoverInput } from "@/hooks/use-hover-input";
 import { useI18n, setLocale, type Locale } from "@/i18n";
 import { setTheme, useTheme, type Theme } from "@/theme/theme";
-import { ClientCapabilitiesContext, remoteCapabilities } from "@/lib/clientCapabilities";
+import { browserCapabilities, ClientCapabilitiesContext } from "@/lib/clientCapabilities";
 import { refreshLatestTurns } from "@/components/transcript/useTranscriptTurns";
 import { useInputFlowStore } from "@/state/inputFlowStore";
 import { useDraftStore } from "@/state/draftStore";
@@ -54,8 +55,6 @@ function BrowserOptions({ onSignOut, signingOut }: { onSignOut?: () => void; sig
 }
 
 
-const touchCapabilities = { ...remoteCapabilities, autoFocusComposer: false };
-
 export function RemoteApp({ desktopID, initialCode }: { desktopID: string; initialCode: string }) {
   const { t } = useI18n();
   const hasHoverInput = useHasHoverInput();
@@ -85,7 +84,9 @@ export function RemoteApp({ desktopID, initialCode }: { desktopID: string; initi
   const queryClient = useQueryClient();
   const logout = useMutation({ mutationFn: () => logoutRemote(desktopID), onSuccess: () => window.dispatchEvent(new Event("pudding-remote-auth-expired")) });
   const [mode, setMode] = useState<RemoteMode>();
-  const [authenticated, setAuthenticated] = useState(false);
+  const [identity, setIdentity] = useState<z.infer<typeof remoteIdentity>>();
+  const authenticated = Boolean(identity);
+  const capabilities = useMemo(() => browserCapabilities(identity, hasHoverInput), [identity, hasHoverInput]);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -101,17 +102,17 @@ export function RemoteApp({ desktopID, initialCode }: { desktopID: string; initi
       try {
         const me = await remoteRequest(desktopID, "/me", remoteIdentity, undefined, abort.signal);
         if (me.desktopID !== desktopID) throw new Error(t("remote.identityMismatch"));
-        setAuthenticated(true);
+        setIdentity(me);
       } catch (failure) {
         if (!(failure instanceof RemoteError && failure.status === 401)) throw failure;
-        setAuthenticated(false);
+        setIdentity(undefined);
       }
     })().catch(failure => { if (!abort.signal.aborted) setError(failure instanceof RemoteProtocolError ? t("remote.upgradeRequired").replace("{page}", String(failure.pageProtocol)).replace("{desktop}", String(failure.desktopProtocol)) : failure.message); }).finally(() => { if (!abort.signal.aborted) setChecking(false); });
     return () => abort.abort();
   }, [desktopID, attempt]);
   useEffect(() => {
     const expired = () => {
-      setAuthenticated(false); queryClient.clear();
+      setIdentity(undefined); queryClient.clear();
       clearProjectFileDrafts();
       for (const id of Object.keys(usePageDrafts.getState().drafts)) discardPageDraft(id);
       for (const id of Object.keys(useSheetDrafts.getState().drafts)) discardSheetDraft(id);
@@ -161,7 +162,7 @@ export function RemoteApp({ desktopID, initialCode }: { desktopID: string; initi
   return <><main className="pudding-remote flex min-h-0 flex-col bg-background text-foreground">
     {!ready ? <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-4 text-sm"><span className="font-semibold">Pudding · {t(mode ? `remote.${mode}` : "settings.section.remote")}</span><BrowserOptions signingOut={false} /></header> : null}
     {logout.error ? <p role="alert" className="px-4 py-2 text-sm text-destructive">{logout.error.message}</p> : null}
-    {ready ? <ClientCapabilitiesContext.Provider value={hasHoverInput ? remoteCapabilities : touchCapabilities}>
+    {ready ? <ClientCapabilitiesContext.Provider value={capabilities}>
       {stream === "disconnected" ? <p role="status" className="bg-muted px-4 py-2 text-xs">{t("remote.disconnected")}</p> : null}
       <App connectionLabel={t(`remote.${mode!}`)} toolbarActions={<BrowserOptions onSignOut={() => logout.mutate()} signingOut={logout.isPending} />} />
     </ClientCapabilitiesContext.Provider> : checking ? <div className="m-auto"><Spinner /></div> : error ? <div role="alert" className="m-auto grid max-w-sm gap-3 p-4"><p>{error}</p><Button onClick={() => setAttempt(value => value + 1)}>{t("remote.reconnect")}</Button></div> : <PairPage desktopID={desktopID} initialCode={initialCode} onConnected={() => setAttempt(value => value + 1)} />}

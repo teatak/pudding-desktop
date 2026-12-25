@@ -11,6 +11,7 @@ import { useReasoningEffortPreferenceStore } from "@/state/reasoningEffortPrefer
 import { useDraftStore } from "@/state/draftStore";
 
 type SessionModelSettingsBody = {
+  codexAccountID?: string;
   provider: string;
   model: string;
   reasoningEffort: string;

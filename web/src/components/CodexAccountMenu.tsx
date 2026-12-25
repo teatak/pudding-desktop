@@ -10,7 +10,7 @@ import { useI18n } from "@/i18n";
 import { openExternalURL } from "@/lib/desktopBridge";
 
 type AccountControls = { catalog: ReturnType<typeof useCodexCatalog>; action: ReturnType<typeof useCodexAction>; manageAccounts: boolean };
-export function CodexAccountMenu({ catalog: { account, active }, action, manageAccounts }: AccountControls) {
+export function CodexAccountMenu({ catalog: { account, active }, action, manageAccounts, onSelectAccount, disabled }: AccountControls & { disabled: boolean; onSelectAccount: (id: string) => void }) {
   const { t } = useI18n();
   const state = account.data;
   if (!state?.accounts.length || account.isError) return <span className="truncate px-1.5">{t("codex.account")}</span>;
@@ -25,7 +25,7 @@ export function CodexAccountMenu({ catalog: { account, active }, action, manageA
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <button type="button" data-codex-account-trigger disabled={state.pending || action.isPending}
+        <button type="button" data-codex-account-trigger disabled={disabled || state.pending || action.isPending}
           aria-label={[t("codex.account"), activeLabel].filter(Boolean).join(" · ")}
           className="flex h-6 min-w-0 flex-1 items-center gap-1.5 pudding-round-action px-1.5 text-left hover:bg-interactive-hover hover:text-foreground focus-visible:bg-interactive-hover data-[state=open]:bg-interactive-hover">
           <Users aria-hidden className="size-3.5 shrink-0" />
@@ -37,7 +37,7 @@ export function CodexAccountMenu({ catalog: { account, active }, action, manageA
         <DropdownMenuRadioGroup value={signedIn?.id ?? ""} onValueChange={id => {
           if (id === signedIn?.id) return;
           const item = state.accounts.find(account => account.id === id);
-          if (item?.signedIn && item.planEnabled) action.mutate({ name: "select", id });
+          if (item?.signedIn && item.planEnabled) onSelectAccount(id);
           else if (manageAccounts) login(id);
         }}>
           {state.accounts.map(item => (
@@ -104,7 +104,7 @@ export function CodexAccountStatus({ catalog: { account, active, models }, actio
     const hint = message || (!active ? "codex.chooseAccount" : models.isLoading ? "common.loading" : modelsEmpty ? "picker.noModels" : "");
     return hint ? <p role="status" className="px-2 py-1 text-xs text-muted-foreground">{t(hint)}</p> : null;
   }
-  const needsLogin = state.installed && (!active?.planEnabled || modelError instanceof APIError && modelError.code === "codex_signed_out");
+  const needsLogin = state.installed && (!active?.signedIn || !active.planEnabled || modelError instanceof APIError && modelError.code === "codex_signed_out");
   return (
     <div data-codex-account className="grid min-w-0 gap-1 px-2 py-1 text-xs text-muted-foreground empty:hidden">
       {!state.installed && (

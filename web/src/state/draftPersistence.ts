@@ -12,6 +12,7 @@ const uploadedAttachment = z.object({
   status: z.literal("uploaded"), attachment,
 });
 const savedContent = z.object({
+  codexModel: z.object({ provider: z.string(), model: z.string(), codexAccountID: z.string().min(1) }).optional(),
   executionModel: executionModel.optional(),
   text: z.string(),
   attachments: z.array(uploadedAttachment),
@@ -25,7 +26,7 @@ const savedSession = sessionContent.extend({ submission: sessionContent.optional
 const savedDraft = savedContent.extend({ submission: z.object({
   clientRequestID: z.string().min(1), clientMessageID: z.string().min(1),
   input: z.object({
-    text: z.string(), parts: z.array(contentPart), provider: z.string(), model: z.string(),
+    text: z.string(), parts: z.array(contentPart), provider: z.string(), model: z.string(), codexAccountID: z.string().optional(),
     executionModel: executionModel.optional(),
     approvalMode: approvalMode.optional(), approvalModel: approvalModel.optional(),
     projectID: z.string().optional(), widgetDraft: z.string().optional(),
@@ -57,6 +58,7 @@ function projectContent(draft: Content): SavedContent {
     project_reference: new Set(projectReferences.map((item) => item.id)),
   };
   return savedContent.parse({
+    ...("codexModel" in draft && { codexModel: draft.codexModel }),
     ...("executionModel" in draft && { executionModel: draft.executionModel }),
     text: draft.text, attachments, localFolders: draft.localFolders, projectReferences,
     studioReferences: "studioReferences" in draft ? draft.studioReferences : [],
@@ -65,7 +67,7 @@ function projectContent(draft: Content): SavedContent {
 }
 
 function hasContent(draft: SavedContent) {
-  return !!draft.executionModel || draft.text !== "" || draft.attachments.length > 0 || draft.localFolders.length > 0 ||
+  return !!draft.codexModel || !!draft.executionModel || draft.text !== "" || draft.attachments.length > 0 || draft.localFolders.length > 0 ||
     draft.projectReferences.length > 0 || draft.studioReferences.length > 0;
 }
 
@@ -91,6 +93,9 @@ function encodeDraft(draft: DraftContent | undefined) {
 // matching entries after JSON decoding so unchanged retries keep their IDs and
 // acknowledgements still remove only the content actually submitted.
 function relinkSnapshot(current: SavedContent, snapshot: SavedContent) {
+  if (current.codexModel && JSON.stringify(snapshot.codexModel) === JSON.stringify(current.codexModel)) {
+    snapshot.codexModel = current.codexModel;
+  }
   if (current.executionModel && JSON.stringify(snapshot.executionModel) === JSON.stringify(current.executionModel)) {
     snapshot.executionModel = current.executionModel;
   }

@@ -21,6 +21,28 @@
 7. 当前能力不监听键盘或鼠标、不录制工作流；支持明确请求的物理按键、组合键、Unicode 文本输入及粘贴。
 8. 应用生命周期采用 session ownership:只有当前 session 新启动并取得 `launchID` 的进程才能普通退出;已运行应用永不归属,永不强杀。
 
+### 操作后观察与结果确认
+
+`builtin_computer_act` 可以在一批动作结束后读回同一窗口。例如自绘界面的按钮可以这样操作。
+
+```json
+{
+  "appID": "com.example.App",
+  "windowID": 42,
+  "actions": [{ "type": "click", "x": 0.8, "y": 0.9 }],
+  "observeAfter": true,
+  "includeAccessibility": false,
+  "includeScreenshot": true,
+  "waitForStableMs": 300
+}
+```
+
+- 省略 `observeAfter` 时，只有结果为 `unknown` 才自动读一次控件树。显式传 `true` 时，完成至少一步或结果不确定就观察。传 `false` 关闭。整批未开始、已取消或已知目标进程改变时不补观察。不会切换到其他窗口、激活应用或重放动作。
+- 开启观察后，默认读取控件树，支持和 `observe` 相同的 `query` 和 `maxElements`。截图需要显式请求。默认只读一次。设置 `waitForStableMs` 后按指定间隔（最多 2000 毫秒）读最多三次，只保存最后一次。相邻两次控件树（忽略时间戳）及所请求的截图一致时提前结束，`samplesMatched` 仅表示两次采样是否相同。
+- `completedCount` 统计已完成的动作。后台指针的 `pointerProgress` 分开记录已发出的事件数、计划事件数和是否补发鼠标松开。发生中断时检查 `result.failure.pointerProgress`。即使导入按钮收到了整次点击，弹窗消失也不能证明导入完成，需要检查实际产物。
+- `appActiveBefore` 和 `appActiveAfter` 是目标应用在采样时的前后台状态，无法据此判断是谁切换了应用。手势中检测到目标前后台切换时停止后续输入。窗口不可用、位置或大小改变、进程改变分别记录为 `unavailable`、`geometry_changed` 和 `process_changed`。
+- `effectVerified=true` 表示控件状态已读回核对，例如写入的文字与目标值一致。观察和截图的错误通过 `observationError`、`screenshotError` 独立返回。观察失败不改变动作结果，观察成功也不消除动作的 `unknown`。
+
 ### 网页编辑器中的草稿
 
 观察结果用 `index` 标出每个控件在本次 `elements` 数组中的下标，从 0 开始。`parentIndex` 指向同一次观察中的父控件。展开「查看应用窗口」可以看到带原始编号的控件树，从占位文字向上找到输入框，从联系人姓名向上找到列表项。根节点和父控件超出观察范围的节点省略 `parentIndex`，在详情中顶格显示。
@@ -167,7 +189,7 @@ PUDDING_COMPUTER_USE_HELPER_BIN=/absolute/current/PuddingComputerUseHelper \
 已接入当前源码的 `builtin_computer_act.actions[] → Go Manager → Electron bridge/权限协调 → Swift Helper → 同一可执行文件的短生命周期 worker`。这是现有生产代码路径的接入，不是已安装 release 的发布验收；没有替换或重启正在运行的开发/发布应用。
 
 - 每项 pointer 省略 `delivery` 或传 `delivery: "background"` 均走后台路径；只有显式 `delivery: "foreground"` 才走前台 HID 路径。Go action 规范化和原生 CLI/protocol 校验均落实此默认值，Electron 只透传、不引入另一套默认策略。后台支持左/右键单击、左键双击、左键拖拽和双轴像素滚动。已删除原系统计算器/邮件/日历兼容白名单；仍保留 session/App 审批、既有受保护 App 策略、真实 PID 启动标记及 bundle/可执行文件身份校验。没有自动前台 fallback；移除白名单不代表所有 App 都兼容。后台失败本身不证明必须前台：窗口失效先重新获取窗口，权限失败交由权限引导，效果未知先检查而非重放。键盘目前仍要求前台；可用后台 `set_value` 或其他后台动作完成时，不应为方便而切到键盘/前台。只有真正需要前台或用户明确要求时才使用前台路径，切换焦点需事先获准。这是工具默认值与模型行为约束，不新增第二套运行时授权状态。
-- 复用原有 session/App 审批、全局动作队列、`completedCount` / `failedIndex` / `outcome`，不增加工具名称、observationID、过期时间、单次消费或强制观察。观察仍由模型决定。结果中的 `delivery` 必须与请求匹配，不能把前台投递冒充后台成功。
+- 复用原有 session/App 审批、全局动作队列、`completedCount` / `failedIndex` / `outcome`。结果中的 `delivery` 必须与请求匹配，不能把前台投递冒充后台成功。批次后的只读检查见上文「操作后观察与结果确认」。
 - 事件使用窗口内坐标及 PID 定向投递，围绕确定的手势事件计划发送合成 AppKit 激活/去激活通知；不调用实际 activate/raise、全局鼠标移动或全局 HID。目标 App 仍可能自行激活；检测到目标真实前台状态变化后停止后续事件并返回不确定结果，用户切换其他应用不停止。不能承诺任意 App 都不置顶。它会临时影响目标内部 active/key 状态，不能表述为“内部焦点完全不变”。用户真正激活目标后，不反向去激活。
 - 每步检查进程启动标记、窗口身份/几何、权限及目标真实前台状态。检查的是执行时事实，不要求模型刷新快照。窗口内坐标依赖非公开 `CGEventSetWindowLocation`，符号缺失直接失败，不推断其他 macOS 版本兼容。
 - 操作开始时绑定 App 和真实窗口；执行及恢复中由 `proc_pidinfo` 启动标记和 `proc_pidpath` 可执行路径确认进程身份，不反复依赖 `NSRunningApplication` 的瞬时 App 元数据。身份读取失败不等于目标已退出，不能因此清空 journal；已确认 PID 消失或身份改变才跳过对旧目标的恢复。worker 向已退出父进程写回结果使用可抛 Swift I/O，不再因 broken pipe 触发未捕获的 Objective-C 异常。
@@ -306,7 +328,7 @@ make computer-use-helper-dev
 - Go `computer.Manager` 不保存 observation;所有 session 的写动作全局串行。
 - 内置 App ID 为 `computer-use`,包含 `list_apps`、`use_app`、`quit_app`、`observe`、`act` 五个 Work 模式工具。
 - 每个 session 首次访问一个 app 时统一审批观察和操作;同 session 后续访问同 app 不再重复审批,项目的“完全允许”模式也不能跳过首次审批。
-- 动作传输中断返回 `outcome=unknown` 且不可重试;动作成功后不自动观察,由模型按任务需要决定何时重新读取界面。
+- 动作传输中断返回 `outcome=unknown` 且不可重试，默认尝试读回原窗口。成功后可通过 `observeAfter=true` 读回。
 - transcript 已有可读显示名、图标、分组和简中/繁中/英文文案。
 
 当前已通过确定性 Fixture App 和 Calculator 验证真实 `press`/`set_value`/`select`/`submit`、session-owned quit 与已运行 App 非 ownership 分支。签名安装包和跨版本升级实测仍属于 C4。
@@ -341,7 +363,7 @@ MVP 支持:
 - 设置可编辑 AX 元素值。
 - 选择可选中的表格行或列表项。
 - 对支持 `AXConfirm` 的输入框执行确认提交。
-- observation 是按需读取的界面状态快照;动作后是否重新观察由模型根据任务需要决定。
+- observation 是按需读取的界面状态快照。动作后按 `observeAfter` 规则读取。
 - 用户可随时取消当前 turn,取消尚未开始的动作和正在等待的原生调用。
 
 产品级目标:
@@ -496,8 +518,8 @@ Helper 在观察、截图和操作目标窗口期间保持一个只针对该 `wi
 - 任一动作失败都不自动改用坐标、键盘、AppleScript 或剪贴板;坐标点击必须由模型显式选择。
 - 所有写操作执行前由 Helper 基于实时系统状态验证目标应用、窗口和元素。
 - 单次 `type_text` 绑定最初的焦点控件，每个字符前继续校验同一窗口与同一 AX 控件。同窗口内焦点切换也会停止输入；首字符前停止为 `not_started`，已发送前缀后停止为 `unknown`，不重放文本。后续独立输入请求可绑定新的控件。
-- 所有调用都传 `actions` 数组:单动作传 1 项,连续动作传 2–32 项。工具不自动观察,模型仅在目标未知、必须检查 UI 变化或结果不确定时调用 observe。
-- 每一步都针对实时 AX 树或窗口几何重新验证。语义动作只遍历身份字段,在目标上检查动作能力,不读取所有控件的 value、frame、selection 等完整观测数据;完整数据仅在显式 observe 时读取,不跨动作缓存 AX 对象。仅在目标均已知且中间状态无需检查时连续执行；前一步可能移动窗口或目标时不得批量执行后续 pointer 动作。
+- 所有调用都传 `actions` 数组，单动作传 1 项，连续动作传 2–32 项。先检查批次返回的快照，信息不足时再调用 observe。
+- 每一步都针对实时 AX 树或窗口几何重新验证。语义动作只遍历身份字段，在目标上检查动作能力。完整控件数据在观察阶段读取，不跨动作缓存 AX 对象。仅在目标均已知且中间状态无需检查时连续执行。前一步可能移动窗口或目标时不得批量执行后续 pointer 动作。
 - 多步调用不是事务:遇到首个失败立即停止,已完成动作不回滚、不重试。模型输入和结果项统一使用 `type`;结果返回 `completedCount`、从 0 开始的 `failedIndex` 和已确认动作。`result.failure.outcome` 保留失败项的真实状态;已完成前缀且失败项未执行时,工具顶层 `outcome=partial`、`retryable=false`,不能重放整个批次。
 
 ## 6. Observation 契约

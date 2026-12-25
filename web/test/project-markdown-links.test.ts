@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const server = await createTestViteServer();
-const { resolveProjectMarkdownLink, chatImageLinkPath } = await server.ssrLoadModule("/src/components/project/projectMarkdownLinks.ts");
+const { resolveProjectMarkdownLink, chatImageLinkPath, chatTextLinkPath } = await server.ssrLoadModule("/src/components/project/projectMarkdownLinks.ts");
+const { projectMediaKind, isSystemFile, projectFileSupportsSource, projectFileSupportsPreview } = await server.ssrLoadModule("/src/components/project/projectPreviewKinds.ts");
 
 const current = { rootID: "project", path: "docs/README.md" };
 const roots = [{ id: "project", name: "Project", path: "/work/project" }];
@@ -77,6 +78,29 @@ test("chat image links use project files first and can preview a session output 
   assert.deepEqual(resolveProjectMarkdownLink("poster.png", undefined, [...roots, { id: "other", name: "Other", path: "/other" }], true),
     { kind: "invalid", reason: "missing_source" });
   assert.deepEqual(resolveProjectMarkdownLink("/chat/note.txt", undefined, [], true), { kind: "invalid", reason: "outside_project" });
+});
+
+test("chat media and installers use the same file kinds and location rules as project tabs", () => {
+  for (const path of ["movie.MP4", "demo.mov", "clip.webm", "voice.wav", "podcast.mp3", "recording.m4a"]) {
+    assert.equal(projectMediaKind(path), /\.(wav|mp3|m4a)$/.test(path) ? "audio" : "video");
+    assert.equal(projectFileSupportsPreview(path), true);
+    assert.equal(projectFileSupportsSource(path), false);
+    assert.deepEqual(resolveProjectMarkdownLink(path, undefined, roots, true), file(path));
+  }
+  for (const name of ["setup.dmg", "Install.pkg", "setup.MSI", "movie.mp4.exe", "bundle.zip"]) {
+    assert.equal(projectMediaKind(name), undefined);
+    assert.equal(isSystemFile(name), true);
+    assert.equal(projectFileSupportsSource(name), false);
+  }
+  assert.equal(chatTextLinkPath("file:///C:/Downloads/Unity%20Hub.dmg"), "C:/Downloads/Unity Hub.dmg");
+  assert.equal(chatTextLinkPath("file:///Downloads/first%23clip.mov"), "/Downloads/first#clip.mov");
+  assert.equal(chatTextLinkPath("https://example.com/installer.exe"), undefined);
+  assert.equal(projectFileSupportsSource("video.mp4.ts"), true);
+  for (const path of ["note.md", "list.csv", "image.png", "doc.pdf"]) {
+    assert.equal(projectFileSupportsPreview(path), true);
+    assert.equal(projectMediaKind(path), undefined);
+    assert.equal(isSystemFile(path), false);
+  }
 });
 
 test("a chat image click identifies the linked local file before resolving its directory", () => {

@@ -69,6 +69,7 @@ module.exports = {
     "electron/startup-recovery.html",
     "electron/browser-webauthn-picker.html",
     "electron/locales.json",
+    "electron/local-file-types.json",
     "electron/locales/*.json",
     "electron/WidgetComponents.tsx",
     "web/contracts/runtime.json",

@@ -131,38 +131,40 @@ module.exports = async ({ api, js, waitFor, click, check, screenshot, window, se
   await screenshot('project-markdown-editor');
   check('project Markdown remains an ordinary file managed by Core file APIs');
 
-  // Only rich Markdown exposes editing actions. File modes keep save in the
-  // same place even when their left-hand controls change.
+  // Both editors have undo and redo. Only the Markdown toolbar offers
+  // a selection reference. The read-only table preview has none of these.
   const toolbar = `${doc} [role="toolbar"]`;
-  const editingButtons = [ui.aria.undo, ui.aria.redo, ui.aria.reference];
+  const editingButtons = { undo: ui.aria.undo, redo: ui.aria.redo, reference: ui.aria.reference };
   const toolbarGeometry = () => js(`(()=>{const bar=document.querySelector(${q(toolbar)}),save=document.querySelector(${q(save)});return {height:bar.getBoundingClientRect().height,saveRight:save.getBoundingClientRect().right}})()`);
-  const hasEditingButtons = () => js(`${q(editingButtons)}.some(selector=>document.querySelector(${q(toolbar)}).querySelector('button'+selector))`);
+  const toolbarActions = () => js(`Object.entries(${q(editingButtons)})
+    .filter(([, selector]) => document.querySelector(${q(toolbar)}).querySelector('button' + selector))
+    .map(([name]) => name)`);
   const markdownGeometry = await toolbarGeometry();
-  assert.equal(await hasEditingButtons(), true);
+  assert.deepEqual(await toolbarActions(), ['undo', 'redo', 'reference']);
   fs.writeFileSync(path.join(projectRoot, 'toolbar.go'), 'package toolbar\n\nfunc example() {}\n');
   await requestFile('toolbar.go');
   await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} .monaco-editor`)})?.checkVisibility())`), 'source toolbar mounted');
-  assert.equal(await hasEditingButtons(), false, 'source hides rich-text editing actions');
+  assert.deepEqual(await toolbarActions(), ['undo', 'redo'], 'source exposes history without rich-text actions');
   assert.deepEqual(await toolbarGeometry(), markdownGeometry);
   await screenshot('project-source-toolbar');
   // Tables offer both views. JSON opens directly in the source editor.
   fs.writeFileSync(path.join(projectRoot, 'toolbar.csv'), 'name,value\ntoolbar,42\n');
   await requestFile('toolbar.csv');
   await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} button${ui.aria.source}`)}))`), 'CSV preview toolbar mounted');
-  assert.equal(await hasEditingButtons(), false, 'preview hides editing actions');
+  assert.deepEqual(await toolbarActions(), [], 'preview hides editing actions');
   assert.deepEqual(await toolbarGeometry(), markdownGeometry);
   await screenshot('project-csv-preview-toolbar');
   await click(`${doc} button${ui.aria.source}`);
   await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} .monaco-editor`)})?.checkVisibility())`), 'CSV source mounted');
-  assert.equal(await hasEditingButtons(), false, 'CSV source hides rich-text editing actions');
+  assert.deepEqual(await toolbarActions(), ['undo', 'redo'], 'CSV source exposes history without rich-text actions');
   assert.deepEqual(await toolbarGeometry(), markdownGeometry);
   fs.writeFileSync(path.join(projectRoot, 'toolbar.json'), '{"name":"toolbar"}\n');
   await requestFile('toolbar.json');
   await waitFor(() => js(`Boolean(document.querySelector(${q(`${doc} .monaco-editor`)})?.checkVisibility())`), 'JSON source mounted');
-  assert.equal(await hasEditingButtons(), false, 'JSON source hides rich-text editing actions');
+  assert.deepEqual(await toolbarActions(), ['undo', 'redo'], 'JSON source exposes history without rich-text actions');
   assert.deepEqual(await toolbarGeometry(), markdownGeometry);
   await screenshot('project-json-source-toolbar');
-  check('only rich Markdown shows editing controls; source and table previews retain toolbar geometry and save position');
+  check('Markdown, source and table previews retain their own actions, toolbar geometry and save position');
 
   const originalSize = window.getContentSize();
   const originalTheme = await js(`import('/src/theme/theme.ts').then(m=>m.readStoredTheme())`);

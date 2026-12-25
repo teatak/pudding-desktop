@@ -159,8 +159,8 @@ export function DraftConversation({ token, projectID, widgetDraft, assistantSetu
   const [quickSubmit, setQuickSubmit] = useState<QuickSubmit | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [droppedFiles, setDroppedFiles] = useState<DroppedFilesBatch | null>(null);
-  const modelValue = useDraftStore((state) => state.model);
-  const setModelValue = useDraftStore((state) => state.setModel);
+  const modelValue = useDraftStore(state => state.drafts[draftKey]?.codexModel ?? state.model);
+  const setModelValue = useCallback((value: DraftModelValue) => useDraftStore.getState().setModel(value, draftKey), [draftKey]);
   const droppedFilesNonceRef = useRef(0);
   const providersQuery = useModelCatalog(token, true, false, modelValue);
   const starterPromptsQuery = useQuery({
@@ -401,30 +401,32 @@ export async function submitDraftConversation({
   navigate: ReturnType<typeof useNavigate>;
 }) {
   const { clientRequestID, clientMessageID, input } = submission;
-  const { provider, model, projectID, widgetDraft, title, reasoningEffort, text, parts } = input;
+  const { provider, model, codexAccountID, projectID, widgetDraft, title, reasoningEffort, text, parts } = input;
   if (!provider || !model) throw new APIError(400, "no_model");
   // Creation retries resolve to the current canonical session, including when
   // the first response was lost. Never delete it to roll back a transport error.
   let created = await createSession(token, {
-    clientRequestID, title, provider, model, projectID, executionModel: input.executionModel,
+    clientRequestID, title, provider, model, codexAccountID, projectID, executionModel: input.executionModel,
     approvalMode: input.approvalMode, approvalModel: input.approvalModel,
   });
   cacheCreatedSession(queryClient, created);
-  const modelChanged = created.provider !== provider || created.model !== model || (created.reasoningEffort || "") !== reasoningEffort;
+  const modelChanged = created.provider !== provider || created.model !== model || (codexAccountID && created.codexAccountID !== codexAccountID) || (created.reasoningEffort || "") !== reasoningEffort;
   const approvalChanged = input.approvalMode !== undefined && input.approvalMode !== created.approvalMode;
-  const reviewerChanged = input.approvalMode !== undefined && (
-    !!input.approvalModel?.enabled !== !!created.approvalModel?.enabled ||
-    input.approvalModel?.provider !== created.approvalModel?.provider ||
-    input.approvalModel?.model !== created.approvalModel?.model);
+  // A mode-only retry must leave the desktop's AI reviewer intact.
+  const reviewerChanged = input.approvalModel !== undefined && (
+    input.approvalModel.enabled !== !!created.approvalModel?.enabled ||
+    input.approvalModel.provider !== created.approvalModel?.provider ||
+    input.approvalModel.model !== created.approvalModel?.model ||
+    !!input.approvalModel.codexAccountID && input.approvalModel.codexAccountID !== created.approvalModel?.codexAccountID);
   const executionChanged = input.executionModel && JSON.stringify(created.executionModel) !== JSON.stringify(input.executionModel);
   const localExecutor = input.executionModel && "provider" in input.executionModel && input.executionModel.provider.startsWith("local_agent:");
   const needsCodeMode = widgetDraft && created.activeMode !== "code";
   if (modelChanged || approvalChanged || reviewerChanged || needsCodeMode || executionChanged) {
     created = await updateSession(token, created.id, {
       ...(executionChanged ? { executionModel: input.executionModel } : {}),
-      ...(modelChanged || (executionChanged && localExecutor) ? { provider, model, reasoningEffort } : {}),
+      ...(modelChanged || (executionChanged && localExecutor) ? { provider, model, codexAccountID, reasoningEffort } : {}),
       ...(approvalChanged ? { approvalMode: input.approvalMode } : {}),
-      ...(reviewerChanged ? { approvalModel: input.approvalModel ?? { enabled: false } } : {}),
+      ...(reviewerChanged ? { approvalModel: input.approvalModel } : {}),
       ...(needsCodeMode ? { activeMode: "code", modeLease: "session" } as const : {}),
     });
     cacheCreatedSession(queryClient, created);
@@ -498,7 +500,7 @@ function NewAgentSessionButton({ token, projectID, approvalMode, approvalModel, 
     const input = { clientRequestID: newClientID(), projectID, approvalMode, approvalModel };
     const { provider, model } = modelValue;
     setRequest(provider && model
-      ? { ...input, provider, model }
+      ? { ...input, provider, model, codexAccountID: modelValue.codexAccountID }
       : { ...input, externalAgent: true });
   }
 
@@ -804,6 +806,7 @@ function DraftComposer({
       draftVoiceRevealedRef.current = true;
       // The first spoken input consumes the model choice, but none of the typed draft.
       if (executionModel) setExecutionModel(draftKey, undefined);
+      if (created.codexAccountID) onModelValueChange({ provider: created.provider, model: created.model });
       cacheCreatedSession(queryClient, created);
       await navigate({
         to: "/",
@@ -823,7 +826,7 @@ function DraftComposer({
         queryClient.invalidateQueries({ queryKey: queryKeys.queuedInputs(created.id) }),
       ]);
     },
-    [draftKey, executionModel, navigate, queryClient, setExecutionModel],
+    [draftKey, executionModel, navigate, onModelValueChange, queryClient, setExecutionModel],
   );
 
   const draftVoiceInputMutation = useMutation({
@@ -853,9 +856,10 @@ function DraftComposer({
           title: "",
           provider: modelValue.provider,
           model: modelValue.model,
+          codexAccountID: modelValue.codexAccountID,
           executionModel,
           projectID,
-          approvalMode: capabilities.configuration ? approvalMode : undefined,
+          approvalMode: capabilities.sessionApprovalMode ? approvalMode : undefined,
           approvalModel: capabilities.configuration ? approvalModel : undefined,
         });
         if (mountedRef.current && activeReasoningEffort) {
@@ -1186,16 +1190,16 @@ function DraftComposer({
       }
       const submission = useDraftStore.getState().prepareSubmission(draftKey, {
         text, parts: buildDraftSubmitParts(text, attachmentItemsToSubmit, localFoldersToSubmit, partOrder),
-        provider: modelValue.provider!, model: modelValue.model!, projectID, widgetDraft,
+        provider: modelValue.provider!, model: modelValue.model!, codexAccountID: modelValue.codexAccountID, projectID, widgetDraft,
         executionModel,
-        approvalMode: capabilities.configuration ? approvalMode : undefined,
+        approvalMode: capabilities.sessionApprovalMode ? approvalMode : undefined,
         approvalModel: capabilities.configuration ? approvalModel : undefined,
         reasoningEffort: activeReasoningEffort,
         title: widgetDraft ? t(isNewWidgetDraftTarget(widgetDraft) ? "studio.newTitle" : "studio.editDraftTitle") : "",
       });
       submitMutation.mutate(submission);
     },
-    [approvalMode, approvalModel, capabilities.configuration, activeReasoningEffort, attachments, draftKey, executionModel, localFolders, modelReady, modelValue, partOrder, projectID, submitMutation, submitPending, t, widgetDraft],
+    [approvalMode, approvalModel, capabilities.sessionApprovalMode, capabilities.configuration, activeReasoningEffort, attachments, draftKey, executionModel, localFolders, modelReady, modelValue, partOrder, projectID, submitMutation, submitPending, t, widgetDraft],
   );
 
   useEffect(() => {
@@ -1366,7 +1370,7 @@ function DraftComposer({
                 onClick={openMentionMenuFromButton}
               />
               {capabilities.configuration && projectID ? <DraftProjectName projectID={projectID} token={token} /> : null}
-              {capabilities.configuration && (draftVoiceSession
+              {capabilities.sessionApprovalMode && (draftVoiceSession
                 ? <SessionApprovalPicker session={draftVoiceSession} token={token} onSaved={updated => {
                     // A save can finish after the microphone stopped or the draft changed projects.
                     if (!mountedRef.current || draftVoiceSessionRef.current?.id !== updated.id) return;

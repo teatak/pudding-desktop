@@ -83,12 +83,26 @@ function elementTree(value: unknown): string[] {
   return lines;
 }
 
+function pointerDetails(progress: unknown, locale: Locale) {
+  if (!isRecord(progress)) return "";
+  const { appActiveBefore, appActiveAfter, eventsPosted, eventsPlanned } = progress;
+  const state = (active: boolean) => translate(active ? "computer.action.foreground" : "computer.action.background", locale);
+  return line(
+    typeof eventsPosted === "number" && typeof eventsPlanned === "number"
+      ? translate("computer.action.events", locale).replace("{posted}", String(eventsPosted)).replace("{planned}", String(eventsPlanned)) : "",
+    progress.cleanupReleasePosted === true ? translate("computer.action.released", locale) : "",
+    typeof appActiveBefore === "boolean" && typeof appActiveAfter === "boolean"
+      ? `${state(appActiveBefore)} → ${state(appActiveAfter)}` : "",
+    progress.windowState,
+  );
+}
+
 export function formatComputerToolResult(output: unknown, locale: Locale) {
   if (!isRecord(output)) return "";
-  const data = output.observation ?? output.result;
   const lines: string[] = [];
 
-  if (isRecord(data)) {
+  for (const data of [output.result, output.observation]) {
+    if (!isRecord(data)) continue;
     lines.push(line(data.name, data.appID));
     for (const app of records(data.apps)) {
       lines.push(line(app.name, app.appID));
@@ -100,12 +114,20 @@ export function formatComputerToolResult(output: unknown, locale: Locale) {
     if (data.truncated === true) lines.push(translate("transcript.codeTruncated", locale));
     for (const action of records(data.actions)) {
       const point = typeof action.x === "number" && typeof action.y === "number" ? `(${action.x}, ${action.y})` : "";
-      lines.push(line(action.type, action.elementID, action.key, point, action.delivery));
+      lines.push(line(action.type, action.elementID, action.key, point, action.delivery,
+        action.effectVerified === true ? translate("computer.action.verified", locale) : "",
+        pointerDetails(action.pointerProgress, locale)));
     }
     if (data.closed === true) lines.push(translate("computer.preview.completed", locale));
     lines.push(errorLine(data.windowError));
-    if (!output.error) lines.push(errorLine(data.failure));
+    if (isRecord(data.failure)) {
+      lines.push(line(data.failure.outcome, pointerDetails(data.failure.pointerProgress, locale)));
+      if (!output.error) lines.push(errorLine(data.failure));
+    }
   }
-  lines.push(errorLine(output.observationError), errorLine(output.screenshotError), line(output.code, errorLine(output.error)));
+  if (typeof output.samplesMatched === "boolean") {
+    lines.push(translate(output.samplesMatched ? "computer.action.matched" : "computer.action.changing", locale));
+  }
+  lines.push(errorLine(output.observationError), errorLine(output.screenshotError), errorLine(output.stabilityError), line(output.code, errorLine(output.error)));
   return lines.filter(Boolean).join("\n");
 }

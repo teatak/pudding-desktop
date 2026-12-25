@@ -178,7 +178,7 @@ function observeScript(maxText, maxElements, offset = 0, {text = true, controls 
     const text = page.text(el).slice(0, 160);
     const href = typeof el.href === "string" ? el.href : typeof el.href?.baseVal === "string" ? el.href.baseVal : "";
     const ariaLabel = (page.attr(el, "aria-label") || "").trim().replace(/\\s+/g, " ").slice(0, 160);
-    const role = page.attr(el, "role") || (page.editingHost(el) ? 'textbox' : '');
+    const role = page.controlRole(el);
     const inputType = page.attr(el, "type");
     const disabled = page.disabled(el);
     const accessibleName = page.accessibleName(el).slice(0,160);

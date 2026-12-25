@@ -182,8 +182,10 @@ window.fetch = async (input, init) => {
     if (isCodexLogin) activeCodexAccount = account.id;
     return Response.json({});
   }
-  if (url.pathname === "/desktop/codex/models" && url.searchParams.get("account") === activeCodexAccount) {
-    return Response.json({ models: [{ id: activeCodexAccount + "-model", displayName: "Codex fixture model", canPlan: true, canExecute: true,
+  if (url.pathname === "/desktop/codex/models") {
+    const selected = codexAccounts.find(item => item.id === url.searchParams.get("account"));
+    if (!selected?.signedIn) return Response.json({ error: "codex_signed_out" }, { status: 409 });
+    return Response.json({ models: [{ id: selected.id + "-model", displayName: "Codex fixture model", canPlan: true, canExecute: true,
       reasoningOptions: [{ value: "low", name: "low" }, { value: "ultra", name: "ultra" }], defaultReasoning: "low" }] });
   }
   if (url.pathname === "/desktop/local-agent-quota") {

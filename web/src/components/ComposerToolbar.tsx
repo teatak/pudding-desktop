@@ -107,7 +107,7 @@ export function ComposerToolbar({
             onClick={onAddClick}
           />
         </div>
-        {capabilities.configuration && !inheritsApprovalMode ? <SessionApprovalPicker key={session.id} session={session} token={token} /> : null}
+        {capabilities.sessionApprovalMode && !inheritsApprovalMode ? <SessionApprovalPicker key={session.id} session={session} token={token} /> : null}
         {context ? (
           <div
             inert={inputDisabled || undefined}

@@ -22,6 +22,7 @@ export const queryKeys = {
   projects: () => ["projects"] as const,
   project: (projectID: string) => ["project", projectID] as const,
   projectBrowserRoots: (sessionID: string) => ["session", sessionID, "project", "roots"] as const,
+  projectEntry: (sessionID: string, rootID: string, path: string) => ["session", sessionID, "project", "entry", rootID, path] as const,
   projectTrees: (sessionID: string) => ["session", sessionID, "project", "tree"] as const,
   projectTree: (sessionID: string, rootID: string, path: string) => [...queryKeys.projectTrees(sessionID), rootID, path] as const,
   projectSearch: (sessionID: string, query: string) => ["session", sessionID, "project", "search", query] as const,

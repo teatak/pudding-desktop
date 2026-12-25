@@ -7,7 +7,7 @@ const { BrowserWebAuthn, browserInteractionGate } = require('./browser-webauthn.
 const { showWebAuthnAccounts } = require('./browser-webauthn-picker.cjs');
 const { checkCancellation, markInputDispatched, interruptOnDialog, interruptible, operationDelay, subscribeCancellation } = require('./browser-operation.cjs');
 const {acquireBrowserCaptureAwake, waitForBrowserPaint} = require('./browser-presentation.cjs');
-const { keyDefinition, pressKey, checkPopupFocus, validateWait, waitForCondition, waitConditionScript } = require('./browser-actions.cjs');
+const { keyDefinitions, pressKey, checkPopupFocus, validateWait, waitForCondition, waitConditionScript } = require('./browser-actions.cjs');
 const { frameContext, listFrames, evaluateFrameWait, targetsSubframe } = require('./browser-page-context.cjs');
 const { BrowserFileContexts, BrowserDownloads, uploadFiles } = require('./browser-files.cjs');
 const {BrowserPermissions} = require('./browser-permissions.cjs');
@@ -771,7 +771,7 @@ class BrowserHost {
   }
 
   async pressKey(request) {
-    const definition = keyDefinition(request);
+    const definitions = keyDefinitions(request);
     const slot = this.requireLiveSlot(request);
     return this.runInputCommand(slot, async trackPopup => {
       let succeeded = false;
@@ -782,11 +782,11 @@ class BrowserHost {
         const prepared = await this.noteAutomationStart(slot, automation);
         if (prepared === false) throw new Error('browser_webview_not_ready: keyboard focus preparation failed');
         const page = await frameContext(slot, request.frameID);
-        const result = await pressKey(page, request, definition, {
+        const result = await pressKey(page, request, definitions, {
           trackPopup: !slot.popupWindow,
           direct: !slot.popupWindow && !automation.needsHostFocus,
         });
-        trackPopup(page, result);
+        trackPopup(page, result, definitions.at(-1).code === 'Escape');
         succeeded = true;
         return {tab: snapshot(slot), action: 'press-key', result};
       } finally {
@@ -1452,8 +1452,9 @@ class BrowserHost {
       const canKeepFocus = () => !slot.popupWindow && !slot.loading &&
         loaderID === slot.mainFrameLoaderID && !slot.credentialUserGestureAt;
       let resetFocus = Boolean(continuing), keepFocus, callbackCompletion;
-      let candidate;
-      const trackPopup = (page, result) => {
+      let candidate, dismissed;
+      const trackPopup = (page, result, escape = false) => {
+        dismissed = escape;
         const id = result.popupCandidate;
         delete result.popupCandidate;
         if (id) candidate = {page, id};
@@ -1468,7 +1469,7 @@ class BrowserHost {
             const response = await operation(trackPopup);
             checkCancellation();
             let focus;
-            if (canKeepFocus() && !(response?.action === 'press-key' && response.result.key === 'Escape')) {
+            if (canKeepFocus() && !dismissed) {
               if (candidate && await checkPopupFocus(candidate, {candidate:true, previousID:continuing?.id})) {
                 focus = candidate;
               } else if (continuing && ['click', 'hover', 'press-key', 'type', 'select', 'scroll'].includes(response?.action) &&

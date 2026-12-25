@@ -33,6 +33,10 @@ html[data-remote] #root { height: 100dvh; }
     );
   }
 
+  .pudding-remote .pudding-composer-approval-control {
+    min-width: var(--toolbar-icon-button-size);
+  }
+  .pudding-remote .pudding-composer-approval-control,
   .pudding-remote .pudding-composer-model-picker,
   html[data-remote] [data-model-option] {
     touch-action: manipulation;

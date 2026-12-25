@@ -8,6 +8,38 @@ const { openSessionEventSource, reconcileBackgroundSessionTurn } = await server.
 const { useOverlayStore } = await server.ssrLoadModule("/src/state/overlayStore.ts");
 const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
 
+test("changing approval on another client refreshes the session without disturbing its running turn", async () => {
+  const sessionID = "paired-approval";
+  const client = new QueryClient();
+  const state = useOverlayStore.getState();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "EventSource");
+  const events = new EventTarget();
+  Object.defineProperty(globalThis, "EventSource", { configurable: true, value: class {
+    addEventListener = events.addEventListener.bind(events);
+    close() {}
+  } });
+  const snapshot = (approvalMode: string) => ({ sessions: [{ id: sessionID, approvalMode }] });
+  const observer = new QueryObserver(client, {
+    queryKey: queryKeys.sessions(), initialData: snapshot("ask"), staleTime: Infinity,
+    queryFn: async () => snapshot("full"),
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const source = openSessionEventSource({ queryClient: client, sessionID, token: "test", syncMessages: true, applyEvent: state.applyEvent });
+  try {
+    state.applyEvent({ kind: "turn.started", sessionID, seq: 1, turnID: "in-progress", clientMessageID: "input", userMessageID: "message" });
+    const kind = "session.approval.changed";
+    events.dispatchEvent(new MessageEvent(kind, { data: JSON.stringify({ kind, sessionID }) }));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(observer.getCurrentResult().data, snapshot("full"));
+    assert.equal(useOverlayStore.getState().runningTurns[sessionID], "in-progress");
+    assert.equal(useOverlayStore.getState().lastEventSeqs[sessionID], 1);
+  } finally {
+    source.close(); unsubscribe(); client.clear(); state.clearSession(sessionID);
+    if (previous) Object.defineProperty(globalThis, "EventSource", previous);
+    else Reflect.deleteProperty(globalThis, "EventSource");
+  }
+});
+
 test("a delayed completion snapshot cannot relight an acknowledged turn or retire its successor", () => {
   const sessionID = "late-completion";
   const client = new QueryClient();

@@ -1,4 +1,5 @@
 import { useClientCapabilities } from "@/lib/clientCapabilities";
+import { desktopBridge, type ProjectMediaResult } from "@/lib/desktopBridge";
 import { droppedHandles, readDroppedFile, saveDroppedFile } from "./droppedFile";
 import { dataTransferHasFiles, droppedLocalItemsFromDataTransfer } from "@/lib/localFolders";
 import { dataTransferHasProjectEntry, readProjectEntryDrag } from "@/lib/projectReferences";
@@ -16,7 +17,7 @@ import { Undo2, Redo2, Plus, AlertTriangle, Eye, FileCode2, FilePenLine, Folders
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { toast } from "@/lib/notifications";
 
-import { APIError, getProjectFile, projectResourceURL, saveProjectFile, type ProjectFile } from "@/api/client";
+import { APIError, getProjectEntry, getProjectFile, projectResourceURL, saveProjectFile, type ProjectFile } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { TurnFileDiffSurface } from "@/components/workspace/TurnFileDiffSurface";
 import { Spinner } from "@/components/Spinner";
@@ -32,6 +33,7 @@ import { formatBytes } from "@/lib/fileSize";
 import type { FilePreview } from "@/state/filePreviewStore";
 
 import { ProjectImagePreview } from "./ProjectImagePreview";
+import { FilePlayback } from "./FilePlayback";
 import { ProjectFileTabs } from "./ProjectFileTabs";
 import { ProjectFileToolbar } from "./ProjectFileToolbar";
 import { ProjectStartIllustration } from "./ProjectStartIllustration";
@@ -40,7 +42,7 @@ import { ProjectGitCommitDiffViewer } from "./git/ProjectGitCommitDiffViewer";
 import { ProjectGitDiffViewer } from "./git/ProjectGitDiffViewer";
 import { projectBrowserError } from "./projectErrors";
 import { projectSelectionKey, projectTabKey } from "./projectPaths";
-import { isProjectImagePath, isProjectPDFPath, isProjectSVGPath, projectDataPreviewKind } from "./projectPreviewKinds";
+import { isProjectImagePath, isProjectPDFPath, isProjectSVGPath, isSystemFile, projectDataPreviewKind, projectMediaKind } from "./projectPreviewKinds";
 import type { ProjectCursor, ProjectEditorReveal } from "./projectReveal";
 import { DROPPED_ROOT, isProjectGitCommitTab, isProjectGitDiffTab, isProjectGitTab, type ProjectSelection, type ProjectTab } from "./types";
 
@@ -153,6 +155,10 @@ export function ProjectFileViewer({
         continue;
       }
       const path = absolutePath || file.name;
+      if (projectMediaKind(path) || isSystemFile(path)) {
+        openFilePreview({ sessionID, path, source: "local-file", size: file.size, dropped: file });
+        continue;
+      }
       if (isProjectImagePath(path)) {
         openFilePreview({ sessionID, path, source: "image", image: file });
         continue;
@@ -305,6 +311,12 @@ export function ProjectFileViewer({
             return <UntitledDocument key={`${documentSessionID}:${key}`} sessionID={documentSessionID}
               selection={documentSelection} visible={selected} active={active && selected} onSave={cursor => onSaveAs(documentSelection, cursor)} />;
           }
+          if (!dirtyKeys.has(key) && (projectMediaKind(documentSelection.path) || isSystemFile(documentSelection.path))) {
+            return active && selected && absolutePath ? (
+              <ProjectFilePlayback key={`${sessionID}:${key}`} selection={documentSelection}
+                absolutePath={absolutePath} sessionID={sessionID} token={token} />
+            ) : null;
+          }
           return <ProjectFileDocument
             key={`${documentSessionID}:${key}`}
             active={active && selected}
@@ -324,6 +336,68 @@ export function ProjectFileViewer({
       </div>
     </div>
   );
+}
+
+function ProjectFilePlayback({ absolutePath, selection, sessionID, token }: {
+  absolutePath: string; selection: ProjectSelection; sessionID: string; token: string;
+}) {
+  const { t } = useI18n();
+  const { rootID, path } = selection;
+  const { nativeActions } = useClientCapabilities();
+  const media = projectMediaKind(path);
+  const openMedia = nativeActions && media ? desktopBridge()?.openProjectMedia : undefined;
+  // Native playback checks the entry in the main process, off the renderer's
+  // HTTP connection pool. Other previews still validate before offering OS actions.
+  const entry = useQuery({
+    queryKey: queryKeys.projectEntry(sessionID, rootID, path),
+    queryFn: () => getProjectEntry(token, sessionID, rootID, path),
+    enabled: !openMedia,
+    retry: false,
+  });
+  const [revision, setRevision] = useState(0);
+  const [local, setLocal] = useState<ProjectMediaResult | { reason: "failed" }>();
+  useEffect(() => watchElectronProjectFile(absolutePath, () => {
+    setRevision(value => value + 1);
+    if (openMedia) setLocal(undefined);
+    else void entry.refetch();
+  }), [absolutePath, entry.refetch, openMedia]);
+  useEffect(() => {
+    if (!openMedia) return;
+    // A URL belongs to this active preview only, even if the tab closes
+    // while Core is resolving the file.
+    let disposed = false;
+    let url: string | undefined;
+    void openMedia({ sessionID, rootID, path }).then(result => {
+      if ("src" in result) {
+        url = result.src;
+        if (disposed) void desktopBridge()?.releaseLocalMedia?.(url);
+      }
+      if (!disposed) setLocal(result);
+    }, () => {
+      if (!disposed) setLocal({ reason: "failed" });
+    });
+    return () => {
+      disposed = true;
+      if (url) void desktopBridge()?.releaseLocalMedia?.(url);
+    };
+  }, [openMedia, sessionID, rootID, path, revision]);
+  if (openMedia) {
+    if (local && "reason" in local) {
+      return <ProjectViewerStatus>{t({
+        denied: "project.browserFileAccessDenied",
+        unavailable: "project.browserFileUnavailable",
+        unsupported: "project.browserUnsupportedFile",
+        failed: "project.browserLoadFailed",
+      }[local.reason])}</ProjectViewerStatus>;
+    }
+    return <FilePlayback key={revision} path={path} absolutePath={local && absolutePath} src={local?.src} />;
+  }
+  if (entry.isError) return <ProjectViewerStatus>{projectBrowserError(entry.error, t)}</ProjectViewerStatus>;
+  if (entry.isPending) return <ProjectViewerStatus icon={<Spinner />}>{t("common.loading")}</ProjectViewerStatus>;
+  if (entry.data.type !== "file") return <ProjectViewerStatus>{t("project.browserFileUnavailable")}</ProjectViewerStatus>;
+  const url = media ? projectResourceURL(token, sessionID, rootID, path) : undefined;
+  const src = url && revision ? `${url}${url.includes("?") ? "&" : "?"}v=${revision}` : url;
+  return <FilePlayback key={revision} path={path} absolutePath={absolutePath} src={src} />;
 }
 
 function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, selection, sessionID, roots, token, reveal, requestedView, onPin, onReference }: {
@@ -528,6 +602,11 @@ function ProjectFileDocument({ active, accessAvailable, visible, absolutePath, s
   const controls = useSourceControls();
 
   if (!visited.current) return null;
+
+  if (active && accessAvailable && absolutePath && !draft && fileQuery.error instanceof APIError &&
+      (fileQuery.error.code === "project_file_not_text" || fileQuery.error.code === "project_file_too_large")) {
+    return <FilePlayback path={selection.path} absolutePath={absolutePath} tooLarge={fileQuery.error.code === "project_file_too_large"} />;
+  }
 
   const nextViewMode = fileViewMode === "preview" ? "source" : "preview";
   const viewModeLabel = t(nextViewMode === "source"

@@ -3159,7 +3159,7 @@ test('cancelled key and pointer presses still release input and report uncertain
   const {runBrowserOperation,markInputDispatched,checkCancellation}=require('../browser-operation.cjs');
   const {pressKey}=require('../browser-actions.cjs');
   const {dispatchMouseClick}=require('../page-operations.cjs');
-  for(const kind of ['key','pointer','right']) {
+  for(const kind of ['key','sequence','pointer','right']) {
     const abort=new AbortController(), events=[];
     const slot={sendCDP:async(method,params,options={})=>{
       checkCancellation();
@@ -3167,8 +3167,9 @@ test('cancelled key and pointer presses still release input and report uncertain
       options.onDispatch?.(); events.push(params.type);
       if(['keyDown','rawKeyDown','mousePressed'].includes(params.type)) {markInputDispatched();abort.abort();}
     }};
-    await assert.rejects(runBrowserOperation(abort.signal,()=>kind==='key'?pressKey(slot,{key:'Enter'}):dispatchMouseClick(slot,1,1,false,{button:kind==='right'?'right':'left'})),{code:'browser_action_outcome_unknown'});
-    assert.deepEqual(events,kind==='key'?['keyDown','keyUp']:['mousePressed','mouseReleased']);
+    const input = kind === 'key' ? {key:'Enter'} : kind === 'sequence' ? {sequence:[{text:'abc'},{key:'Enter'}]} : null;
+    await assert.rejects(runBrowserOperation(abort.signal,()=>input?pressKey(slot,input):dispatchMouseClick(slot,1,1,false,{button:kind==='right'?'right':'left'})),{code:'browser_action_outcome_unknown'});
+    assert.deepEqual(events,input?['keyDown','keyUp']:['mousePressed','mouseReleased']);
   }
 });
 
@@ -3192,11 +3193,19 @@ test('wait observes delayed results, times out, cancels promptly and preserves f
 });
 
 test('keyboard and wait arguments reject invalid requests', () => {
-  const {keyDefinition,validateWait}=require('../browser-actions.cjs');
+  const {keyDefinition,keyDefinitions,validateWait}=require('../browser-actions.cjs');
   assert.equal(keyDefinition({key:'a',modifiers:['ControlOrMeta']},'darwin').modifiers,4);
   assert.equal(keyDefinition({key:'a',modifiers:['ControlOrMeta']},'linux').modifiers,2);
   assert.equal(keyDefinition({key:'Tab',modifiers:['Shift']}).modifiers,8);
   for(const input of [{key:'bad'},{key:'Enter',modifiers:'Control'},{key:'a',modifiers:['Unknown']}]) assert.throws(()=>keyDefinition(input),/invalid/);
+  assert.equal(keyDefinitions({key:'Backspace',repeat:64}).length,64);
+  for (const input of [
+    {key:'a',repeat:0}, {key:'a',repeat:1.5}, {key:'a',repeat:65}, {sequence:[]},
+    {key:'a',sequence:[{key:'Enter'}]}, {modifiers:['Shift'],sequence:[{key:'a'}]},
+    {repeat:2,sequence:[{key:'a'}]}, {sequence:[{key:'Tab',repeat:-1}]},
+    {sequence:[{text:'hi',key:'a'}]}, {sequence:[{text:'hi',repeat:2}]},
+    {sequence:[{text:''}]}, {sequence:[{text:'字'}]}, {sequence:[{key:'a',repeat:63},{text:'bc'}]},
+  ]) assert.throws(()=>keyDefinitions(input),/invalid/);
   for(const input of [{condition:'bad'},{condition:'visible'},{condition:'text',text:''},{condition:'url'}, {condition:'text',text:'ok',url:'x'},{condition:'hidden',selector:'#x',timeoutMs:0},{condition:'hidden',selector:'#x',timeoutMs:15001}]) assert.throws(()=>validateWait(input),/invalid|required/);
 });
 
@@ -3490,6 +3499,20 @@ test('explicit frame clicks inside an outer dialog only retain focus for the fra
   assert.equal(menu.hidden, true);
   assert.equal(outerDialog.hidden, false);
   assert.deepEqual(focus(), [true, false, true, false]);
+  assertHostRestored();
+});
+
+test('a key sequence shares focus and releases a retained menu on final Escape', async t => {
+  const {host, request, document, open, menu, focus, ended, assertHostRestored} = await menuFixture(t);
+  await open();
+  const keys = [];
+  document.addEventListener('keydown', e => keys.push(e.key));
+  const {result} = await host.pressKey({...request, sequence:[{key:'ArrowDown',repeat:2},{key:'Escape'}]});
+  assert.deepEqual(keys, ['Down','Down','Escape']);
+  assert.deepEqual(result, {count:3, delivered:true, effect:'unverified'});
+  assert.deepEqual(ended, ['click', 'press-key']);
+  assert.equal(menu.hidden, true);
+  assert.deepEqual(focus(), [true,false]);
   assertHostRestored();
 });
 

@@ -15,14 +15,22 @@ const attachment = { type: "attachment", id: "file", attachmentKey: "draft-file"
 const input = { text: "first message", parts: [{ type: "text", text: "first message" }, attachment], provider: "mock", model: "mock", projectID: "project", reasoningEffort: "high", title: "" };
 const draft = () => ({ text: input.text, attachments: [{ id: "upload", status: "uploaded", attachment, name: "note.txt", size: 4 }], localFolders: [], partOrder: [{ type: "attachment", id: "upload" }] });
 
-for (const entry of ["desktop", "cookie", "widget", "local-agent"]) for (const fault of ["create-before", "create-lost", "patch-before", "patch-lost", "submit-rejected", "submit-lost", "submit-503"]) {
+const faults = ["create-before", "create-lost", "patch-before", "patch-lost", "submit-rejected", "submit-lost", "submit-503"];
+for (const entry of ["desktop", "cookie", "widget", "local-agent", "relay", "codex"]) for (const fault of entry === "relay" || entry === "codex" ? ["create-lost"] : faults) {
   test(`${entry}: ${fault} retries the same session/message with its upload`, async () => {
-    const remote = entry === "cookie";
-    const payload = { ...input, ...(remote ? {} : { approvalMode: "ask" }), ...(entry === "widget" ? { widgetDraft: "new" } : {}), ...(entry === "local-agent" ? { provider: "local_agent:antigravity", model: "gemini-4-neon" } : {}) };
+    const remote = entry === "cookie" || entry === "relay";
+    const payload = { ...input, ...(entry === "cookie" ? {} : { approvalMode: "ask" }), ...(entry === "widget" ? { widgetDraft: "new" } : {}), ...(entry === "local-agent" ? { provider: "local_agent:antigravity", model: "gemini-4-neon" } : {}) };
+    const desktopReviewer = { enabled: true, provider: "review", model: "safety" };
     const draftKey = payload.widgetDraft ? `widget:${payload.widgetDraft}` : "chat";
     if (entry === "desktop") {
       payload.executionModel = { provider: "work", model: "executor", reasoningEffort: "medium" };
-      payload.approvalModel = { enabled: true, provider: "review", model: "safety" };
+      payload.approvalModel = desktopReviewer;
+    }
+    if (entry === "codex") {
+      const sameModel = { provider: "local_agent:codex", model: "fixture" };
+      Object.assign(payload, sameModel, { codexAccountID: "primary",
+        executionModel: { ...sameModel, codexAccountID: "worker" },
+        approvalModel: { ...sameModel, codexAccountID: "reviewer", enabled: true } });
     }
     const initialLocation = { draft: "1", project: "project", ...(payload.widgetDraft ? { widgetDraft: payload.widgetDraft } : {}) };
     configureRemoteAPIBase("draft-recovery"); configureCookieAuthentication(remote);
@@ -36,10 +44,12 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent"]) for (const f
       const method = init?.method || "GET", path = String(url), body = init?.body ? JSON.parse(String(init.body)) : undefined;
       requests.push({ method, path, body, credentials: init?.credentials, authorization: new Headers(init?.headers).get("authorization") });
       if (path.endsWith("/sessions") && method === "POST") {
+        assert.equal(body.approvalMode, payload.approvalMode);
+        assert.equal(body.codexAccountID, payload.codexAccountID);
         assert.deepEqual(body.approvalModel, payload.approvalModel);
         if (fail && fault === "create-before") { fail = false; return Response.json({ error: "unavailable" }, { status: 503 }); }
-        if (!sessions.has(body.clientRequestID)) sessions.set(body.clientRequestID, { id: `session-${body.clientRequestID}`, title: "", provider: body.provider, model: body.model, projectID: body.projectID, activeMode: "chat", modeLease: "session", pinned: false, pinnedOrder: 0, createdAt: time, updatedAt: time, lastActivityAt: time, running: false, approvalMode: body.approvalMode || "auto", approvalModel: body.approvalModel, backgroundProcessCount: 0 });
-        if (entry === "desktop" && !sessions.get(body.clientRequestID).executionModel) {
+        if (!sessions.has(body.clientRequestID)) sessions.set(body.clientRequestID, { id: `session-${body.clientRequestID}`, title: "", provider: body.provider, model: body.model, codexAccountID: body.codexAccountID, projectID: body.projectID, activeMode: "chat", modeLease: "session", pinned: false, pinnedOrder: 0, createdAt: time, updatedAt: time, lastActivityAt: time, running: false, approvalMode: body.approvalMode || "auto", approvalModel: body.approvalModel, backgroundProcessCount: 0 });
+        if ((entry === "desktop" || entry === "codex") && !sessions.get(body.clientRequestID).executionModel) {
           assert.deepEqual(body.executionModel, payload.executionModel);
           sessions.get(body.clientRequestID).executionModel = body.executionModel;
         }
@@ -49,6 +59,7 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent"]) for (const f
       const session = [...sessions.values()].find(session => path.includes(session.id));
       assert.ok(session, `unknown session: ${path}`);
       if (method === "PATCH") {
+        if (entry === "relay") assert.equal("approvalModel" in body, false);
         if (fail && fault === "patch-before") { fail = false; return Response.json({ error: "unavailable" }, { status: 503 }); }
         Object.assign(session, body);
         if (fail && fault === "patch-lost") { fail = false; throw new TypeError("configuration response lost"); }
@@ -99,13 +110,24 @@ for (const entry of ["desktop", "cookie", "widget", "local-agent"]) for (const f
           payload.approvalModel = { ...payload.approvalModel, enabled: false };
           payload.executionModel = { disabled: true };
         }
+        if (entry === "codex") {
+          payload.codexAccountID = "worker";
+          payload.approvalModel.codexAccountID = "primary";
+          payload.executionModel.codexAccountID = "reviewer";
+        }
+        if (entry === "relay") {
+          // Desktop configured a reviewer after creation, before the browser retried.
+          sessions.get(first.clientRequestID).approvalModel = desktopReviewer;
+          payload.approvalMode = "full";
+        }
         const retry = useDraftStore.getState().prepareSubmission(draftKey, structuredClone(payload));
         assert.equal(retry.clientRequestID, first.clientRequestID);
         assert.equal(retry.clientMessageID, first.clientMessageID);
         await send(retry);
       }
+      assert.equal([...sessions.values()][0].codexAccountID, payload.codexAccountID);
       assert.equal([...sessions.values()][0].approvalMode, payload.approvalMode || "auto");
-      assert.deepEqual([...sessions.values()][0].approvalModel, payload.approvalModel);
+      assert.deepEqual([...sessions.values()][0].approvalModel, entry === "relay" ? desktopReviewer : payload.approvalModel);
       assert.deepEqual([...sessions.values()][0].executionModel, payload.executionModel);
       assert.equal(sessions.size, 1); assert.equal(messages.size, 1);
       assert.equal(location.session, [...sessions.values()][0].id);

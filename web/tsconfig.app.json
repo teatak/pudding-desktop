@@ -36,6 +36,7 @@
     "src",
     "./contracts",
     "vite.config.ts",
-    "../electron/locales.json"
+    "../electron/locales.json",
+    "../electron/local-file-types.json"
   ]
 }

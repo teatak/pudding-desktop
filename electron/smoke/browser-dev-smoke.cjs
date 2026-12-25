@@ -1528,6 +1528,26 @@ async function checkBrowserKeysAndWait(tab, baseURL) {
   assert.ok(events.length>=5 && events.every(event=>event.trusted));
   assert.ok(events.some(event=>event.key==='Tab' && event.shift));
   assert.ok(events.some(event=>event.key==='a' && (event.meta || event.ctrl)));
+  await assert.rejects(host.pressKey({...request, selector:'#second', sequence:[{key:'Backspace',repeat:2},{key:'bad'}]}),/invalid key/);
+  assert.deepEqual(await guest.executeJavaScript('[document.activeElement.id,window.keyEvents.length]'),['first',events.length]);
+  const batch = await host.pressKey({...request, selector:'#first', sequence:[
+    {key:'Tab'}, {key:'a',modifiers:['ControlOrMeta']}, {text:'A 2'},
+  ]});
+  assert.deepEqual(batch.result, {count:5,delivered:true,effect:'unverified'});
+  assert.deepEqual(await guest.executeJavaScript('Array.from(document.querySelectorAll("input"),el=>el.value)'),['ready','A 2']);
+  await host.pressKey({...request,key:'Backspace',repeat:2});
+  assert.equal(await guest.executeJavaScript('document.querySelector("#second").value'),'A');
+  await guest.executeJavaScript(`(() => {
+    const canvas = document.body.appendChild(document.createElement('canvas'));
+    canvas.tabIndex = 0;
+    window.term = 'sword';
+    canvas.onkeydown = e => {
+      if (e.isTrusted) window.term = e.key === 'Backspace' ? window.term.slice(0,-1) : window.term + e.key;
+    };
+  })()`);
+  await host.pressKey({...request, selector:'canvas', sequence:[{key:'Backspace',repeat:5},{text:'dual'}]});
+  assert.equal(await guest.executeJavaScript('window.term'),'dual');
+  assert.deepEqual(await window.webContents.executeJavaScript('[document.activeElement.id,document.activeElement.selectionStart,document.activeElement.selectionEnd]'),['host-composer',1,5]);
   await guest.executeJavaScript('setTimeout(()=>{document.querySelector("#result").hidden=true;document.querySelector("#result").textContent="";},100);void 0');
   await host.wait({...request,condition:'hidden',selector:'#result',timeoutMs:2000});
   await host.wait({...request,condition:'textAbsent',text:'Saved successfully'});
@@ -1597,7 +1617,7 @@ async function checkBrowserKeysAndWait(tab, baseURL) {
   controller.abort(); release(); await rejected;
   assert.equal(await guest.executeJavaScript('window.submissions'),1,'cancelled queued Enter must not resubmit');
   await host.pressKey({...request,key:'Escape'});
-  console.log('browser keyboard/wait: trusted Enter/Tab/Shift+Tab/select-all/Backspace/Escape, async text/visibility/URL results, timeout and cancelled queued submit verified');
+  console.log('browser keyboard/wait: trusted Enter/Tab/Shift+Tab/select-all/Backspace/Escape, key sequences, canvas input, async text/visibility/URL results, timeout and cancelled queued submit verified');
 }
 
 async function checkBrowserBackgroundClicks(tab, baseURL) {

@@ -21,7 +21,7 @@ Desktop and browser entries share the same application layout, conversation rail
 
 All five left navigation entries remain available: conversations, Studio, scheduled tasks, apps and projects reuse the desktop pages and routes. The right workspace supports child conversations, project files, documents and tables. Collaboration clicks retain the parent and open the child on the right; only presented conversations own SSE subscriptions. Switching conversations leaves accepted work running on the desktop. The browser refreshes the conversation list every ten seconds and reconciles background completion with the exact canonical turn, clearing its running indicator without reopening an SSE connection.
 
-Remote entry code handles pairing, cookie authentication and connection recovery. Desktop native services are mounted only in Electron; the gateway enforces operation- and resource-specific allowlists. Browser model selection reads the safe model directory and never fetches provider credentials or settings. The top-right **Browser options** menu contains language, appearance and **Sign out**. Browser conversation selection is independent of the desktop interface. Both network entries provide the same functions and pairing flow.
+Remote entry code handles pairing, cookie authentication and connection recovery. Desktop native services are mounted only in Electron. The gateway enforces operation- and resource-specific allowlists. Browser model selection reads the safe model directory and never fetches provider credentials or settings. The top-right **Browser options** menu contains language, appearance and **Sign out**. Browser conversation selection is independent of the desktop interface. Both network entries use the same pairing flow.
 
 ## LAN Direct
 
@@ -65,6 +65,8 @@ Desktop updates preserve paired browsers and the original expiry of their grants
 Paired browsers can use all preset and custom ACP agents enabled on the computer. Agents enabled later also appear in the model picker without pairing again. Installation, sign-in, launch commands and environment variables stay on the computer.
 
 After pairing over Relay or LAN, a main conversation can find and read other ordinary main conversations. In Work or Code mode it can also send them tasks and collect results. The receiving conversation keeps its own model, permissions and approval settings.
+
+In a new or existing main conversation on Relay, tap the approval icon next to **+** in the composer to choose the approval mode. The choice applies to the same conversation on the computer and its child conversations. **Full access** allows file operations without approval and commands outside the sandbox. LAN Direct still supports individual approval requests. Configure the AI reviewer on the desktop.
 
 The browser receives an HttpOnly, SameSite cookie, not the daemon startup token. Relay cookies also use Secure; LAN HTTP cookies cannot use Secure. The device list shows each browser’s entry and pairing time to distinguish generic names. A grant expires after 30 days. Closing the tab does not revoke it. Use **Sign out** in the browser's top-right menu or **Cancel pairing** next to the device in desktop settings; revocation also closes its active streams and rejects new requests. To use the other entry, pair it separately.
 

@@ -52,7 +52,7 @@ Codex 会话保存在 Pudding 独立目录中。普通对话和接力模式都�
 
 Core 管理授权状态，Desktop 打开系统浏览器。首次生成稳定的主机 ID，以 `dynamic_agent_client` 注册；监听 `127.0.0.1` 回调，校验 state、PKCE、ID token 签名和 nonce。取得 OpenAI 签发的 client ID，核对 `chatgpt.tokens.use.direct` 后才启用模型。按注册与账号标识隔离保存加密凭据，续期时原子替换轮换的 token；退出时停止请求、尝试撤销并清理本地凭据。前端只拿账号状态。[注册与登录](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) · [账号与续期](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)
 
-在模型选择器中选 Codex，点「使用 ChatGPT 继续」完成授权。登录后，顶部邮箱菜单说明额度来自当前账号的 ChatGPT 套餐，可在这里切换或添加账号、管理用量、退出当前账号。退出后可在同一处选择已保存的账号重新登录。用同一授权访问 `GET /v1/models` 获取账号可见模型，采用返回的模型 ID，强度只展示当前模型和客户端均支持的档位。CLI 的 `model/list` 可能返回内置目录，真实推理才验证该次请求的使用资格。[模型目录](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) · [官方界面指引](https://developers.openai.com/siwc/ui-ux-guidelines)
+在模型选择器中选 Codex，点「使用 ChatGPT 继续」完成授权。登录后，顶部邮箱菜单说明额度来自当前账号的 ChatGPT 套餐，可在这里切换或添加账号、管理用量、退出当前账号。退出后可在同一处选择已保存的账号重新登录。「设置 → Agent」中的默认账号供新选择使用。已有会话单独保存账号，主模型、接力执行模型和 AI 审批可以分别选账号。Git 提交信息生成按项目记住选择，无项目时按会话记住。用所选授权访问 `GET /v1/models` 获取账号可见模型，采用返回的模型 ID，强度只展示当前模型和客户端均支持的档位。CLI 的 `model/list` 可能返回内置目录，真实推理才验证该次请求的使用资格。[模型目录](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) · [官方界面指引](https://developers.openai.com/siwc/ui-ux-guidelines)
 
 **验收**　覆盖已安装但未授权、授权成功、只同意身份登录、取消授权、重启续用、撤销或额度耗尽。CLI 缺失时显示安装指引；切换已保存的账号后刷新模型目录，能区分安装问题、账号授权问题和套餐限制。
 
@@ -72,7 +72,7 @@ Core 管理授权状态，Desktop 打开系统浏览器。首次生成稳定的�
 
 先迁移本地会话映射，再接入 Codex 适配器。`thread/start` 创建、`thread/resume` 恢复；`turn/start` 应用当轮的模型和强度，`turn/steer` 指向当前 `expectedTurnId`，`turn/interrupt` 用于停止。按 `turn/completed` 携带的最终状态区分完成、失败和取消。恢复时只补 Pudding 中该线程尚未收到的近期历史，交接文本只进提示词，保留用户原文。[Codex 会话协议](https://learn.chatgpt.com/docs/app-server)
 
-每个 Codex 进程通过 `auth.command` 向 Core 获取本轮账号的访问凭证，缓存 30 秒。Core 在凭证剩余一分钟以内时续期。长工具调用结束后，下一次模型请求可在同一轮使用新凭证并带上已有工具结果。切换账号只影响后续轮次，退出账号会停止该账号的运行轮次。[Codex 凭证命令配置](https://learn.chatgpt.com/docs/config-file/config-advanced#model-providers)
+每个 Codex 进程通过 `auth.command` 向 Core 获取本轮账号的访问凭证，缓存 30 秒。Core 在凭证剩余一分钟以内时续期。长工具调用结束后，下一次模型请求可在同一轮使用新凭证并带上已有工具结果。会话切换账号只影响之后新提交的消息，运行中和已排队的任务继续用提交时的账号。不同账号各自保存 Codex 线程，切换后由 Pudding 补入近期对话。已绑定的账号不可用时需要重新登录或手动更换，退出账号会停止该账号的运行轮次。[Codex 凭证命令配置](https://learn.chatgpt.com/docs/config-file/config-advanced#model-providers)
 
 **验收**　同一对话依次切 agy → Codex → 普通 API → Codex → agy，分别验证原线程、增量历史和工具副作用次数。中途引导进入指定轮；排队即清空输入框，失败留在原消息上重试。刷新、重启和 token 轮换后历史只出现一次。
 
@@ -119,7 +119,7 @@ Core 管理授权状态，Desktop 打开系统浏览器。首次生成稳定的�
 
 #### Codex 原生工具的会话审批
 
-Core 在每轮开始时读取该会话的审批档位，通过 `thread/start` 或 `thread/resume` 同时设置原生工具的沙箱和审批策略。运行中切档，Pudding 自带工具从下一次调用起使用新档位，Codex 原生工具从下一轮起使用新档位。已启动的命令按启动时的权限运行。需要用户决定的请求显示在 Pudding 的审批栏。[Codex 审批与沙箱](https://developers.openai.com/codex/agent-approvals-security/)
+Core 在每轮开始时读取该会话的审批档位，通过 `thread/start` 或 `thread/resume` 设置原生工具的沙箱和审批策略。运行中切档后，Pudding 自带工具和 Codex 提交给 Pudding 的普通命令审批从下一次请求起使用新档位。完全访问下，Core 对这类请求只选择「允许一次」。Codex 进程自身的沙箱和审批策略从下一轮起更新，已启动的命令继续按原权限运行。强制人工确认、额外授权和 Computer Use 仍按各自规则处理。[Codex 审批与沙箱](https://developers.openai.com/codex/agent-approvals-security/)
 
 | Pudding 档位 | Codex 沙箱 | Codex 审批 | 实际行为 |
 | --- | --- | --- | --- |

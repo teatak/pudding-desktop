@@ -5,6 +5,7 @@ import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type CSSPro
 import { AppTooltip } from "@/components/AppTooltip";
 import { useEditorTypography } from "@/components/EditorTypographyProvider";
 import { ImageFilePreview } from "@/components/project/ProjectImagePreview";
+import { FilePlayback } from "@/components/project/FilePlayback";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
@@ -28,6 +29,11 @@ export const FilePreviewSurface = memo(function FilePreviewSurface({
   token: string;
 }) {
   if (preview.source === "pdf") return <DroppedPDF key={preview.openedAt} file={preview.file} />;
+  if (preview.source === "local-file") {
+    const absolutePath = /^(?:\/|[a-z]:[\\/])/i.test(preview.path) ? preview.path : undefined;
+    return active ? <FilePlayback key={preview.openedAt} path={preview.path} absolutePath={absolutePath}
+      src={preview.src} dropped={preview.dropped} size={preview.size} tooLarge={preview.tooLarge} /> : null;
+  }
   if (preview.source === "image") {
     return <ImageFilePreview key={preview.id} active={active} file={preview.image} path={preview.path} />;
   }
@@ -47,7 +53,7 @@ function DroppedPDF({ file }: { file: File }) {
   return src ? <iframe className="size-full border-0" title={file.name} src={src} /> : null;
 }
 
-function TextFilePreviewSurface({ active, preview }: { active: boolean; preview: Exclude<FilePreview, { source: "image" | "pdf" | "turn-diff" }> }) {
+function TextFilePreviewSurface({ active, preview }: { active: boolean; preview: Extract<FilePreview, { content: string }> }) {
   const { t } = useI18n();
   const typography = useEditorTypography();
   const [copied, setCopied] = useState(false);

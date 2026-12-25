@@ -9,9 +9,9 @@ import Foundation
 struct BackgroundInputError: Error, LocalizedError {
   let detail: ErrorDetail
   init(_ message: String, outcome: ActionOutcome = .notStarted,
-       code: String = "computer_background_unavailable") {
+       code: String = "computer_background_unavailable", progress: PointerProgress? = nil) {
     detail = ErrorDetail(code: code, message: String(message.prefix(1_024)), permission: nil,
-      retryable: false, outcome: outcome)
+      retryable: false, outcome: outcome, pointerProgress: progress)
   }
   init(detail: ErrorDetail) { self.detail = detail }
   var errorDescription: String? { detail.message }
@@ -89,6 +89,13 @@ struct BackgroundPointerRequest: Codable {
     try stamp.matches(pid: pid, executable: executable)
   }
 
+  func requireSameProcess() throws {
+    guard try sameProcess() else {
+      throw BackgroundInputError("Target process changed; no further input sent",
+        progress: PointerProgress(windowState: "process_changed"))
+    }
+  }
+
   func currentFrame(includeOffscreen: Bool = false,
                     copyWindowInfo: (CGWindowListOption, CGWindowID) -> CFArray? = CGWindowListCopyWindowInfo) throws -> CGRect? {
     // One authoritative window lookup, including hidden/minimized windows.
@@ -121,8 +128,14 @@ struct BackgroundPointerRequest: Codable {
     guard CGPreflightScreenCaptureAccess() else {
       throw HelperError.permissionRequired("screen_recording")
     }
-    guard try sameProcess(), try currentFrame() == CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height) else {
-      throw BackgroundInputError("Target process or window geometry changed; no further input sent")
+    try requireSameProcess()
+    guard let current = try currentFrame() else {
+      throw BackgroundInputError("Target window is no longer available; no further input sent",
+        progress: PointerProgress(windowState: "unavailable"))
+    }
+    guard current == CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height) else {
+      throw BackgroundInputError("Target window geometry changed; no further input sent",
+        progress: PointerProgress(windowState: "geometry_changed"))
     }
     try checkForeground(NSWorkspace.shared.frontmostApplication?.processIdentifier)
   }
@@ -131,9 +144,12 @@ struct BackgroundPointerRequest: Codable {
     // Switching between unrelated apps does not change this PID-directed target.
     // Stop when the target's real foreground status changes (user takeover or
     // app self-activation); recovery must not undo that activation.
-    guard let currentPID, currentPID > 0,
-      (currentPID == pid) == (foregroundPID == pid) else {
-      throw BackgroundInputError("Target foreground state changed during background delivery; inspect before continuing")
+    guard let currentPID, currentPID > 0 else {
+      throw BackgroundInputError("Target foreground state unavailable; inspect before continuing")
+    }
+    guard (currentPID == pid) == (foregroundPID == pid) else {
+      throw BackgroundInputError("Target foreground state changed during background delivery; inspect before continuing",
+        progress: PointerProgress(appActiveBefore: foregroundPID == pid, appActiveAfter: currentPID == pid))
     }
   }
 }
@@ -214,6 +230,7 @@ final class BackgroundInputJournal {
 enum BackgroundPointerPost: Equatable { case activate, step(Int), release(Int), deactivate }
 
 final class BackgroundPointerTransaction {
+  private var cleanupReleasePosted = false
   let journal: BackgroundInputJournal
   let events: BackgroundPointerEvents
   let check: () throws -> Void
@@ -233,25 +250,34 @@ final class BackgroundPointerTransaction {
 
   func run() throws {
     try check()
+    var posted = 0
+    func interrupted(_ message: String, cause: Error) -> BackgroundInputError {
+      var progress = errorDetail(for: cause).pointerProgress ?? PointerProgress()
+      progress.eventsPlanned = events.steps.count
+      progress.eventsPosted = posted
+      progress.cleanupReleasePosted = cleanupReleasePosted
+      return BackgroundInputError(message, outcome: .unknown, progress: progress)
+    }
     do {
       try journal.set(.activated); try post(.activate); wait(0.1)
       try check()
       for (index, step) in events.steps.enumerated() {
         if step.release != nil { try journal.set(.pressed, step: index) }
         try post(.step(index))
+        posted += 1
         if step.release == nil { try journal.set(.released) }
         wait(step.delay)
         try check()
       }
     } catch {
       // Even activation may have affected target internal state. Never replay.
-      do { try recover() } catch {
-        throw BackgroundInputError("Background input recovery failed; no replay: \(error.localizedDescription)", outcome: .unknown)
+      do { try recover() } catch let recoveryError {
+        throw interrupted("Background input recovery failed; no replay: \(recoveryError.localizedDescription)", cause: error)
       }
-      throw BackgroundInputError("Background input interrupted; effect may be partial; no replay: \(error.localizedDescription)", outcome: .unknown)
+      throw interrupted("Background input interrupted; effect may be partial; no replay: \(error.localizedDescription)", cause: error)
     }
     do { try recover() }
-    catch { throw BackgroundInputError("Background input recovery failed; no replay: \(error.localizedDescription)", outcome: .unknown) }
+    catch { throw interrupted("Background input recovery failed; no replay: \(error.localizedDescription)", cause: error) }
   }
 
   func recover() throws {
@@ -260,7 +286,9 @@ final class BackgroundPointerTransaction {
     if try sameProcess() {
       if checkpoint.phase == .pressed, try windowExists() {
         _ = try events.event(.release(checkpoint.step))
-        try post(.release(checkpoint.step)); try journal.set(.released); wait(0.05)
+        try post(.release(checkpoint.step))
+        cleanupReleasePosted = true
+        try journal.set(.released); wait(0.05)
       }
       wait(0.01)
       // Never undo a real user activation or send input to a reused PID.
@@ -372,7 +400,7 @@ struct BackgroundPointerEvents {
         guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
           throw HelperError.permissionRequired("accessibility")
         }
-        guard try request.sameProcess() else { throw BackgroundInputError("Target process changed before posting") }
+        try request.requireSameProcess()
         let event = try events.event(post)
         event.postToPid(request.pid)
       }, wait: { RunLoop.current.run(until: Date(timeIntervalSinceNow: $0)) },
@@ -428,15 +456,33 @@ enum BackgroundPointerWorker {
     let request = BackgroundPointerRequest(bundleID: bundleID, pid: target.pid,
       stamp: try BackgroundProcessStamp.read(target.pid), executable: try BackgroundProcessStamp.executablePath(target.pid),
       windowID: target.windowID, frame: target.frame, input: input, foregroundPID: foreground)
-    try request.validate(); try request.check()
-    // One machine-wide per-user target lock, including surviving workers after
-    // Helper restart. Temporary recovery metadata is not session authorization.
-    let journal = try BackgroundInputJournal.acquire(pid: request.pid, stamp: request.stamp)
-    let recovery = try BackgroundPointerEvents.transaction(request: request, journal: journal)
-    try runWorker(request: request, journal: journal, recovery: recovery)
+    func withForeground(_ evidence: PointerProgress) -> PointerProgress {
+      var progress = evidence
+      progress.appActiveBefore = foreground == target.pid
+      // Prefer the worker's sample at interruption over a later reading.
+      if progress.appActiveAfter == nil, let active = NSWorkspace.shared.frontmostApplication {
+        progress.appActiveAfter = active.processIdentifier == target.pid
+      }
+      return progress
+    }
+    let count: Int
+    do {
+      try request.validate(); try request.check()
+      // One machine-wide per-user target lock, including surviving workers after
+      // Helper restart. Temporary recovery metadata is not session authorization.
+      let journal = try BackgroundInputJournal.acquire(pid: request.pid, stamp: request.stamp)
+      let recovery = try BackgroundPointerEvents.transaction(request: request, journal: journal)
+      try runWorker(request: request, journal: journal, recovery: recovery)
+      count = recovery.events.steps.count
+    } catch {
+      var detail = errorDetail(for: error)
+      detail.pointerProgress = withForeground(detail.pointerProgress ?? PointerProgress())
+      throw BackgroundInputError(detail: detail)
+    }
     return PointerSnapshot(bundleID: bundleID, elementID: "", action: input.action.rawValue, completed: true,
       x: input.x, y: input.y, toX: input.toX, toY: input.toY, button: input.button?.rawValue, clickCount: input.clickCount,
-      deltaX: input.deltaX, deltaY: input.deltaY, delivery: input.delivery)
+      deltaX: input.deltaX, deltaY: input.deltaY, delivery: input.delivery,
+      pointerProgress: withForeground(PointerProgress(eventsPosted: count, eventsPlanned: count)))
   }
 
   private static func runWorker(request: BackgroundPointerRequest, journal: BackgroundInputJournal,

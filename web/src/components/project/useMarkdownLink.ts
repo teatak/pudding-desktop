@@ -13,13 +13,13 @@ import { desktopBridge, openExternalURL, revealDesktopPath } from "@/lib/desktop
 import { fileManagerLabels } from "@/lib/fileManager";
 import { localFileBrowserURL, resolveMarkdownLink } from "@/lib/markdownLinks";
 import { openBrowserReveal } from "@/state/browserRevealStore";
-import { requestProjectFileReveal } from "@/state/projectRevealStore";
 import { openFilePreview, openImageFilePreview, type FilePreviewInput } from "@/state/filePreviewStore";
 import { projectBrowserError } from "./projectErrors";
 import { resolveProjectMarkdownLink } from "./projectMarkdownLinks";
 import { projectAbsolutePath } from "./projectPaths";
-import { isProjectImagePath, isProjectPDFPath } from "./projectPreviewKinds";
+import { isProjectImagePath, isProjectPDFPath, isSystemFile, projectMediaKind } from "./projectPreviewKinds";
 import type { ProjectSelection } from "./types";
+import { ProjectFileNavigationContext } from "./ChildProjectNavigation";
 
 export function useMarkdownLink({ current, roots, sessionID, token, previewSessionImages = false, revealInFileManager = false }: {
   current?: ProjectSelection;
@@ -35,6 +35,7 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
   const navigate = useNavigate();
   const browser = useOpenBrowserTab(token);
   const revealWorkspace = useRevealSessionWorkspace(sessionID || "");
+  const { revealFile } = useContext(ProjectFileNavigationContext);
   const start = useContext(WorkspaceStartContext);
   return useCallback((href: string) => {
     const openURL = (url: string) => {
@@ -102,8 +103,8 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
       // is only necessary if Core reports it is outside the session workspace.
       const readClickedImage = previewSessionImages && capabilities.nativeActions
         ? desktopBridge()?.takeClickedImagePreview?.() : undefined;
-      const readClickedText = previewSessionImages && capabilities.nativeActions
-        ? desktopBridge()?.takeClickedTextPreview?.() : undefined;
+      const readClickedFile = previewSessionImages && capabilities.nativeActions
+        ? desktopBridge()?.takeClickedFilePreview?.() : undefined;
       // Chat links follow the session's current directories, including after it
       // moves to another project. A document supplies its own location.
       let effectiveRoots: ProjectBrowserRoot[] = current ? roots ?? [] : [];
@@ -141,7 +142,7 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
         return;
       }
       if (target.kind !== "file") {
-        if (target.kind === "invalid" && target.reason === "outside_project" && readClickedText) {
+        if (target.kind === "invalid" && target.reason === "outside_project" && readClickedFile) {
           const projectRoots = effectiveRoots.filter(root => !root.temporary);
           const resolved = effectiveInitial.kind === "file"
             ? effectiveInitial
@@ -150,8 +151,12 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
               : undefined;
           if (resolved?.kind === "file" && !/\.html?$/i.test(resolved.absolutePath) &&
               !isProjectImagePath(resolved.absolutePath) && !isProjectPDFPath(resolved.absolutePath)) {
-            const result = await readClickedText(resolved.absolutePath);
-            if (result.ok) {
+            const result = await readClickedFile(resolved.absolutePath);
+            if ("file" in result && result.file) {
+              showPreview({ sessionID, source: "local-file", ...result.file, tooLarge: !result.ok && result.reason === "too_large" });
+              return;
+            }
+            if (result.ok && "content" in result) {
               const rangeMatch = resolved.anchor?.match(/^L([1-9]\d*)(?:-L([1-9]\d*))?$/);
               showPreview({
                 sessionID,
@@ -165,7 +170,7 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
               });
               return;
             }
-            if (result.reason !== "unsupported" || initial.kind !== "browser-file") {
+            if (!result.ok && (result.reason !== "unsupported" || initial.kind !== "browser-file")) {
               toast.warning(t({
                 denied: "project.browserFileAccessDenied",
                 changed: "project.imagePreviewChanged",
@@ -176,6 +181,10 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
               return;
             }
           }
+        }
+        if (effectiveInitial.kind === "file" && (isSystemFile(effectiveInitial.absolutePath) || projectMediaKind(effectiveInitial.absolutePath))) {
+          toast.warning(t("project.browserFileAccessDenied"));
+          return;
         }
         if (initial.kind === "browser-file") {
           openURL(initial.url);
@@ -201,14 +210,14 @@ export function useMarkdownLink({ current, roots, sessionID, token, previewSessi
       const rangeMatch = target.anchor?.match(/^L([1-9]\d*)(?:-L([1-9]\d*))?$/);
       const line = rangeMatch ? Number(rangeMatch[1]) : undefined;
       const endLine = rangeMatch?.[2] ? Number(rangeMatch[2]) : undefined;
-      showProject(() => requestProjectFileReveal({
+      showProject(() => revealFile({
         sessionID, rootPath: root.path, relativePath: entry.path, kind: entry.type,
         line,
         endLine,
         anchor: rangeMatch ? undefined : target.anchor,
-      }));
+      }, root));
     };
     void open().catch(error => toast.warning(projectBrowserError(error, t)));
     return true;
-  }, [capabilities.workspace, capabilities.nativeActions, capabilities.embeddedBrowser, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, revealInFileManager, revealWorkspace, roots, sessionID, start, t, token]);
+  }, [capabilities.workspace, capabilities.nativeActions, capabilities.embeddedBrowser, browser.isPending, browser.mutate, current, navigate, previewSessionImages, queryClient, revealFile, revealInFileManager, revealWorkspace, roots, sessionID, start, t, token]);
 }

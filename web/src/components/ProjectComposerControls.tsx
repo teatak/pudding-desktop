@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/i18n";
+import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { pathBasename } from "@/lib/displayPath";
 import { formatModelLabel } from "@/lib/model";
 import { useModelDisplayName } from "@/state/modelDisplayNameStore";
@@ -105,7 +106,7 @@ function AutoApprovalSettings({ token, value, provider, conversationModel, onCha
   const displayName = useModelDisplayName(provider, conversationModel);
   const selectModel = (next: ApprovalModel) => {
     onClose();
-    if (next.provider !== value?.provider || next.model !== value?.model) onChange(next);
+    if (next.provider !== value?.provider || next.model !== value?.model || next.codexAccountID !== value?.codexAccountID) onChange(next);
   };
   return (
     <Popover open={openedBy !== null} onOpenChange={open => setOpenedBy(open ? "action" : null)}>
@@ -158,12 +159,12 @@ function AutoApprovalSettings({ token, value, provider, conversationModel, onCha
           <p className="text-[11px] leading-4 text-muted-foreground">{t("composer.approvalModelDesc")}</p>
         </div>
         {value?.enabled && <ModelCatalogMenu token={token} disabled={busy}
-          selected={value.provider && value.model ? { provider: value.provider, model: value.model } : undefined}
+          selected={value.provider && value.model ? { provider: value.provider, model: value.model, codexAccountID: value.codexAccountID } : undefined}
           defaultLabel={follow}
           defaultDetail={conversationModel ? formatModelLabel(conversationModel, displayName) : undefined}
           clearLabel={follow}
           onClear={() => selectModel({ enabled: true })}
-          onSelect={({ provider, model }) => selectModel({ enabled: true, provider, model })} />}
+          onSelect={({ provider, model, codexAccountID }) => selectModel({ enabled: true, provider, model, codexAccountID })} />}
       </PopoverContent>
     </Popover>
   );
@@ -197,6 +198,7 @@ export function ApprovalModePicker({
   onApprovalModelChange: (model: ApprovalModel) => void;
 }) {
   const { t } = useI18n();
+  const capabilities = useClientCapabilities();
   const [open, setOpen] = useState(false);
   // Keep the trigger focusable for Radix and its icon stable while the model saves.
   const disableTrigger = busy && !savingModel;
@@ -206,8 +208,7 @@ export function ApprovalModePicker({
   const currentLabel = value ? t(`composer.projectApproval.${value}`) : t("composer.projectApproval");
   function describeMode(mode: ApprovalMode) {
     if (standardACP) return t(`composer.acpApproval.${mode}`);
-    if (!agent) return t(`composer.projectApproval.${mode}.desc`);
-    if (mode === "full") return t("composer.localAgentApproval.full");
+    if (!agent || mode === "full") return t(`composer.projectApproval.${mode}.desc`);
     return t(`composer.${agent === "Codex" ? "codexApproval" : "agyApproval"}.${mode}`);
   }
   return (
@@ -235,7 +236,7 @@ export function ApprovalModePicker({
       {open && <PopoverContent
         align="start"
         aria-label={t("composer.projectApproval")}
-        className="w-80 gap-0.5 p-1.5"
+        className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-24px)] gap-0.5 overflow-y-auto p-1.5"
         collisionPadding={12}
         side="top"
         sideOffset={8}
@@ -246,6 +247,7 @@ export function ApprovalModePicker({
           {approvalModes.map((mode) => {
             const ApprovalIcon = approvalModeIcons[mode];
             const selected = value === mode;
+            const hasSettings = mode === "auto" && capabilities.configuration;
             const button = (
               <button
                 key={mode}
@@ -255,8 +257,8 @@ export function ApprovalModePicker({
                 className={cn(
                   "relative flex min-h-11 w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
                   appPopoverItemStateClassName,
-                  mode === "auto" && "pr-8",
-                  mode === "auto" && !selected && "group-data-[submenu-open]/auto:bg-interactive-hover",
+                  hasSettings && "pr-8",
+                  hasSettings && !selected && "group-data-[submenu-open]/auto:bg-interactive-hover",
                   selected && appPopoverSelectedItemStateClassName,
                 )}
                 role="radio"
@@ -279,10 +281,10 @@ export function ApprovalModePicker({
                     {describeMode(mode)}
                   </span>
                 </span>
-                {selected && <Check className={cn("absolute top-2 size-3.5", mode === "auto" ? "right-8" : "right-2")} />}
+                {selected && <Check className={cn("absolute top-2 size-3.5", hasSettings ? "right-8" : "right-2")} />}
               </button>
             );
-            return mode === "auto" ? (
+            return hasSettings ? (
               <AutoApprovalSettings key={mode} token={token} value={approvalModel} provider={provider} conversationModel={model}
                 busy={busy} onChange={onApprovalModelChange} onClose={() => setOpen(false)}>
                 {button}

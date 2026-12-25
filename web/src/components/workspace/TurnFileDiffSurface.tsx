@@ -45,10 +45,12 @@ export function TurnFileDiffSurface({
   const sourceAvailable = Boolean(
     currentFileAvailable && selected && onOpenSource && projectFileSupportsSource(selected.path),
   );
+  // A review can be hosted in the parent project, but its snapshot is on the child turn.
+  const changeSessionID = selected?.sessionID ?? preview.sessionID;
   const detailQuery = useQuery({
     enabled: active && hasAPIAuthentication(token) && Boolean(preview.turnID && selected?.id),
-    queryKey: queryKeys.turnFileChange(preview.sessionID, preview.turnID || "", selected?.id || ""),
-    queryFn: () => getTurnFileChange(token, preview.sessionID, preview.turnID || "", selected!.id),
+    queryKey: queryKeys.turnFileChange(changeSessionID, preview.turnID || "", selected?.id || ""),
+    queryFn: () => getTurnFileChange(token, changeSessionID, preview.turnID || "", selected!.id),
     staleTime: Infinity,
   });
   const detail = detailQuery.data;

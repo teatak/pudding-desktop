@@ -1,19 +1,19 @@
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Columns2, Eye, FileDiff, Redo2, Undo2 } from "@/components/icons";
-import { useState, useSyncExternalStore } from "react";
+import { useContext, useState, useSyncExternalStore } from "react";
 import { toast } from "@/lib/notifications";
 
 import { APIError, type TurnFileChange } from "@/api/client";
 import { DiffLineCounts } from "@/components/diff/DiffLineCounts";
 import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
+import { ProjectFileNavigationContext } from "@/components/project/ChildProjectNavigation";
 import { replayTurnFileChanges, subscribeTurnFileChangeRequests, turnFileChangeRequestStatus } from "@/lib/turnFileChangeRequests";
 import { Spinner } from "@/components/Spinner";
 import { useI18n } from "@/i18n";
 import { turnFileChangeLabel, turnFileDiffChanges, turnFilePathParts } from "@/lib/turnFileChanges";
 import { cn } from "@/lib/utils";
 import { openTurnFileChanges } from "@/state/filePreviewStore";
-import { requestProjectFileReveal } from "@/state/projectRevealStore";
 
 // 窄卡片下操作按钮只留图标:三个按钮都有 aria-label,横挤时先让文件名保住位置。
 const NARROW_ACTION_CLASS =
@@ -29,6 +29,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
   turnID: string;
 }) {
   const capabilities = useClientCapabilities();
+  const { parentSessionID, revealFile } = useContext(ProjectFileNavigationContext);
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState(true);
@@ -70,8 +71,14 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
     },
   });
 
-  const openReview = () => {
-    if (diffChanges.length > 0) openTurnFileChanges(sessionID, turnID, changes, diffChanges[0].id);
+  const openReview = (changeID: string) => openTurnFileChanges(parentSessionID ?? sessionID, turnID, changes, changeID);
+  const revealResource = (change: TurnFileChange, relativePath: string) => {
+    revealFile({
+      absolutePath: `${change.rootPath.replace(/[\\/]+$/, "")}/${relativePath}`,
+      relativePath,
+      rootPath: change.rootPath,
+      sessionID,
+    });
   };
 
   return (
@@ -108,7 +115,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
             className={cn("inline-flex h-7 items-center gap-1.5 border border-border/80 bg-background/70 px-2.5 text-xs font-medium text-foreground hover:bg-interactive-hover", NARROW_ACTION_CLASS)}
             aria-label={t("transcript.turnFilesReview")}
             type="button"
-            onClick={openReview}
+            onClick={() => openReview(diffChanges[0].id)}
           >
             <Columns2 className="size-3.5" />
             <span className="@max-[28rem]:hidden">{t("transcript.turnFilesReview")}</span>
@@ -129,11 +136,11 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
                 return;
               }
               if (diffable) {
-                openTurnFileChanges(sessionID, turnID, changes, change.id);
+                openReview(change.id);
                 return;
               }
               if (relativePath) {
-                revealResource(sessionID, change, displayState);
+                revealResource(change, relativePath);
               }
             };
             return (
@@ -164,7 +171,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
                       type="button"
                       onClick={(event) => {
                         event.stopPropagation();
-                        revealResource(sessionID, change, displayState);
+                        revealResource(change, relativePath);
                       }}
                     >
                       <Eye className="size-3.5" />
@@ -205,17 +212,4 @@ function resourcePath(change: TurnFileChange, state: "applied" | "undone") {
     return undefined;
   }
   return change.kind === "renamed" ? change.originalPath : change.path;
-}
-
-function revealResource(sessionID: string, change: TurnFileChange, state: "applied" | "undone") {
-  const relativePath = resourcePath(change, state);
-  if (!relativePath) {
-    return;
-  }
-  requestProjectFileReveal({
-    absolutePath: `${change.rootPath.replace(/[\\/]+$/, "")}/${relativePath}`,
-    relativePath,
-    rootPath: change.rootPath,
-    sessionID,
-  });
 }

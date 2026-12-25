@@ -7,6 +7,7 @@ const keys = {
   ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
   Home: 36, End: 35, PageUp: 33, PageDown: 34,
 };
+const maxKeyPresses = 64;
 
 function keyDefinition(input, platform = process.platform) {
   const key = input.key;
@@ -21,6 +22,37 @@ function keyDefinition(input, platform = process.platform) {
   const code = letter ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key : key;
   const commands = platform === 'darwin' && mask === 4 && key.toUpperCase() === 'A' ? ['selectAll'] : [];
   return {key: printable, code, windowsVirtualKeyCode: keys[key] ?? key.toUpperCase().charCodeAt(0), modifiers: mask, text, commands};
+}
+
+// Validate the whole request before focusing anything or sending the first key.
+function keyDefinitions(input) {
+  const {sequence, key, modifiers, repeat} = input;
+  if (sequence !== undefined && (!Array.isArray(sequence) || !sequence.length ||
+      key !== undefined || modifiers !== undefined || repeat !== undefined)) {
+    throw new Error('invalid key request: use key with optional modifiers/repeat or a nonempty sequence');
+  }
+  const definitions = [];
+  for (const step of sequence ?? [{key, modifiers, repeat}]) {
+    if (!step || typeof step !== 'object' || Array.isArray(step)) throw new Error('invalid key sequence step');
+    if (step.text !== undefined) {
+      if (step.key !== undefined || step.modifiers !== undefined || step.repeat !== undefined ||
+          typeof step.text !== 'string' || !/^[a-zA-Z0-9 ]+$/.test(step.text)) {
+        throw new Error('invalid key sequence text: use only ASCII letters, digits and spaces without other fields');
+      }
+      for (const char of step.text) {
+        if (definitions.length >= maxKeyPresses) throw new Error(`invalid key sequence: maximum ${maxKeyPresses} presses`);
+        definitions.push(keyDefinition({key: char === ' ' ? 'Space' : char, modifiers: /[A-Z]/.test(char) ? ['Shift'] : []}));
+      }
+    } else {
+      const count = step.repeat === undefined ? 1 : step.repeat;
+      if (!Number.isInteger(count) || count < 1 || definitions.length + count > maxKeyPresses) {
+        throw new Error(`invalid repeat: use positive integers with at most ${maxKeyPresses} presses in total`);
+      }
+      const definition = keyDefinition(step);
+      for (let i = 0; i < count; i++) definitions.push(definition);
+    }
+  }
+  return definitions;
 }
 
 // Runs in the guest. sendInputEvent returns before Chromium has run the
@@ -74,7 +106,7 @@ function keyFocusScript(selector, trackPopup, directKey) {
       popupCandidate = popup?.prepare(page.active());
     }
     ${directKey ? `(${watchGuestKey.toString()})(page, ${JSON.stringify(directKey.code)}, ${directKey.commands.includes('selectAll')});` : ''}
-    return JSON.stringify({ok: true, popupCandidate});
+    return JSON.stringify({ok: true, prefix: page.state.prefix, popupCandidate});
   })()`;
 }
 
@@ -93,24 +125,39 @@ function sendGuestKey(contents, definition) {
   }
 }
 
-async function pressKey(slot, input, definition = keyDefinition(input), {trackPopup = false, direct = false} = {}) {
-  const focused = await evaluateJSON(slot, keyFocusScript(input.selector, trackPopup && input.key !== 'Escape', direct && definition));
-  checkCancellation();
-  if (direct) {
-    sendGuestKey(slot.webContents, definition);
-    try {
-      const delivery = await evaluateJSON(slot, "globalThis[Symbol.for('pudding.page.targets')]?.keyDelivery");
-      if (delivery.timedOut) {
-        throw Object.assign(new Error('Key delivery not confirmed; observe the page before retrying'), {code:'browser_action_outcome_unknown'});
-      }
-    } catch (error) {
-      // A key can navigate the document before its acknowledgement returns.
-      if (!pageContextChanged(error)) throw error;
+async function pressKey(slot, input, definitions = keyDefinitions(input), {trackPopup = false, direct = false} = {}) {
+  let prefix, popupCandidate;
+  for (const [index, definition] of definitions.entries()) {
+    checkCancellation();
+    const escape = definition.code === 'Escape';
+    // Only the first key targets the selector. Tab and page handlers can move focus.
+    const focused = await evaluateJSON(slot, keyFocusScript(index ? '' : input.selector, trackPopup && !escape, direct && definition));
+    if (index && focused.prefix !== prefix) {
+      throw Object.assign(new Error('Document changed during key sequence; observe before retrying'), {code:'browser_action_outcome_unknown'});
     }
-  } else await sendCDPKey(slot, definition);
+    prefix = focused.prefix;
+    popupCandidate = escape ? undefined : focused.popupCandidate || popupCandidate;
+    checkCancellation();
+    if (direct) {
+      sendGuestKey(slot.webContents, definition);
+      try {
+        const delivery = await evaluateJSON(slot, "globalThis[Symbol.for('pudding.page.targets')]?.keyDelivery");
+        if (delivery.timedOut) {
+          throw Object.assign(new Error('Key delivery not confirmed; observe the page before retrying'), {code:'browser_action_outcome_unknown'});
+        }
+      } catch (error) {
+        // Navigation can consume the final key. Never continue in another document.
+        if (!pageContextChanged(error)) throw error;
+        if (index + 1 < definitions.length) {
+          throw Object.assign(new Error('Document changed during key sequence; observe before retrying'), {code:'browser_action_outcome_unknown'});
+        }
+      }
+    } else await sendCDPKey(slot, definition);
+  }
   checkCancellation();
-  return {key: input.key, modifiers: input.modifiers || [], delivered: true, effect: 'unverified',
-    ...(focused.popupCandidate ? {popupCandidate: focused.popupCandidate} : {})};
+  const summary = input.sequence || definitions.length > 1
+    ? {count: definitions.length} : {key: input.key, modifiers: input.modifiers || []};
+  return {...summary, delivered: true, effect: 'unverified', ...(popupCandidate ? {popupCandidate} : {})};
 }
 
 async function sendCDPKey(slot, definition) {
@@ -248,4 +295,4 @@ async function waitForCondition(slot, input, enqueue, readCondition) {
   }
 }
 
-module.exports = { keyDefinition, pressKey, checkPopupFocus, validateWait, waitConditionScript, waitForCondition };
+module.exports = { keyDefinition, keyDefinitions, pressKey, checkPopupFocus, validateWait, waitConditionScript, waitForCondition };

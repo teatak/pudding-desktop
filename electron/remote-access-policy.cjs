@@ -20,7 +20,7 @@ const ROUTES = [
   ["GET", new RegExp(`^/sessions/${ID}/assistant-tasks$`)],
   ["GET", /^\/sessions$/], ["POST", /^\/sessions$/], ["POST", /^\/sessions\/search$/],
   ["GET", new RegExp(`^/sessions/${ID}$`)],
-  ["GET", new RegExp(`^/sessions/${ID}/(?:messages|messages/search|events|turns|turn-outline|usage|children|approvals|queued-inputs|processes)$`)],
+  ["GET", new RegExp(`^/sessions/${ID}/(?:messages|messages/search|events|turns|output-turns|turn-outline|usage|children|approvals|queued-inputs|processes)$`)],
   ["POST", new RegExp(`^/sessions/${ID}/(?:submit|cancel)$`)],
   ["POST", new RegExp(`^/sessions/${ID}/messages/search$`)],
   ["GET", new RegExp(`^/sessions/${ID}/turns/${ID}$`)],

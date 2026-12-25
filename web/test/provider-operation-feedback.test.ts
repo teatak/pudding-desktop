@@ -1413,6 +1413,46 @@ test("Codex handles text-only rename and clear locally through Enter and the sen
   assert.deepEqual(patches, ["Keyboard review", "Button review"].map(title => ({ path: `/sessions/${session.id}`, body: { title } })));
 });
 
+test("Codex selections with the same model change only the requested account and role", async t => {
+  const { SessionApprovalPicker } = await server.ssrLoadModule("/src/components/ProjectComposerControls.tsx");
+  const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
+  const { session, client, container, renderContent, picker, patches } = await setupVoiceDraft(t, { codex: true });
+  const accounts = ["personal", "work"].map(id => ({ id, email: id + "@example.test", signedIn: true, planEnabled: true }));
+  const accountState = { installed: true, active: "personal", accounts, pending: false };
+  const selection = { provider: session.provider, model: session.model, codexAccountID: "personal" };
+  const work = { ...selection, codexAccountID: "work" };
+  const target = { ...session, ...selection, executionModel: selection, approvalModel: { ...selection, enabled: true } };
+  await act(async () => {
+    client.setQueryData(queryKeys.codexAccount(), accountState);
+    client.setQueryData(queryKeys.codexModels("work"), client.getQueryData(queryKeys.codexModels("personal")));
+    await tick();
+  });
+  const chooseWork = async () => {
+    await act(() => {
+      document.querySelector("[data-codex-account-trigger]")!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(item => item.textContent === accounts[1].email);
+    assert.ok(entry);
+    await act(async () => { entry.click(); await tick(); });
+  };
+  await renderContent(createElement(ModelReasoningPicker, { token: "", session: target, allowExecution: true, reasoningValue: "", onReasoningChange() {} }));
+  await act(() => picker().click());
+  await chooseWork();
+  assert.deepEqual(patches.at(-1), { path: "/sessions/voice", body: { ...work, reasoningEffort: "" } });
+  await act(() => document.querySelector<HTMLButtonElement>("[data-execution-picker]")!.click());
+  await chooseWork();
+  assert.deepEqual(patches.at(-1), { path: "/sessions/voice", body: { executionModel: work } });
+  await renderContent(createElement(SessionApprovalPicker, { token: "", session: target }));
+  await act(() => container.querySelector<HTMLButtonElement>(`button[aria-label^="${translate("composer.projectApproval")}:"]`)!.click());
+  await act(() => document.querySelector<HTMLButtonElement>(`button[aria-haspopup="dialog"][aria-label="${translate("composer.aiApproval")}"]`)!.click());
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')].filter(item => item.dataset.value?.includes(session.provider));
+  assert.deepEqual(options.map(item => item.dataset.checked), ["true", "false"]);
+  await act(async () => { options[1].click(); await tick(); });
+  assert.deepEqual(patches.at(-1), { path: "/sessions/voice", body: { approvalModel: { enabled: true, ...work } } });
+  assert.equal(patches.length, 3);
+  assert.equal(client.getQueryData(queryKeys.codexAccount()).active, "personal");
+});
+
 test("following the conversation in a new draft shows the selected model before a session exists", async t => {
   const { client, container, projects } = await setupVoiceDraft(t);
   const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
@@ -1952,12 +1992,15 @@ test("the paired Codex picker follows desktop login and reports a failed switch 
       case "/d/fixture/remote/models": return Response.json({ models: [] });
       case "/d/fixture/api/remote/models/antigravity": return Response.json({ status: "not_installed", models: [], audio: false, image: false, embeddedContext: false });
       case "/d/fixture/api/remote/codex/account": return Response.json(state);
-      case "/d/fixture/api/remote/models/codex": modelReads++; return Response.json({ models: [model] });
-      case "/d/fixture/api/remote/codex/account/select":
-        assert.equal(init?.method, "POST");
-        assert.deepEqual(JSON.parse(String(init?.body)), { id: work.id });
+      case "/d/fixture/api/remote/models/codex": {
+        modelReads++;
+        const id = new URL(String(url), "http://localhost").searchParams.get("account");
+        if (id === personal.id) return Response.json({ models: [model] });
+        assert.equal(id, work.id);
+        assert.equal(init?.method ?? "GET", "GET");
         state.accounts = [personal];
         return Response.json({ error: "codex_signed_out" }, { status: 409 });
+      }
       default: throw new Error("Unexpected request: " + url);
     }
   };

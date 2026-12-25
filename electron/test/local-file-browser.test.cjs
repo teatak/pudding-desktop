@@ -7,7 +7,8 @@ const { pathToFileURL } = require("node:url");
 const { BrowserHost } = require("../browser-host.cjs");
 const { createLocalFileBrowserOpener } = require("../local-file-browser.cjs");
 const { readLocalImageForPreview } = require("../local-image-preview.cjs");
-const { readLocalTextForPreview } = require("../local-text-preview.cjs");
+const { readLocalFileForPreview, openSystemFile } = require("../local-file-preview.cjs");
+const { createLocalMedia, openProjectMedia } = require("../local-media.cjs");
 
 function fixture(t, nativeHost = false) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pudding-file-preview-")));
@@ -109,10 +110,10 @@ test("text preview reads a clicked UTF-8 file and rejects binary, HTML, mismatch
   const { home, outside } = fixture(t);
   const note = path.join(home, "3.txt");
   fs.writeFileSync(note, "line 1\nline 2\n", "utf8");
-  const ok = await readLocalTextForPreview({ path: note, resolvedPath: note });
+  const ok = await readLocalFileForPreview({ path: note, resolvedPath: note });
   assert.deepEqual(ok, { ok: true, content: "line 1\nline 2\n", name: "3.txt" });
 
-  assert.deepEqual(await readLocalTextForPreview({ path: note, resolvedPath: path.join(home, "other.txt") }), { ok: false, reason: "denied" });
+  assert.deepEqual(await readLocalFileForPreview({ path: note, resolvedPath: path.join(home, "other.txt") }), { ok: false, reason: "denied" });
 
   const binary = path.join(home, "data.bin");
   fs.writeFileSync(binary, Buffer.from([0x41, 0x00, 0x42]));
@@ -127,8 +128,90 @@ test("text preview reads a clicked UTF-8 file and rejects binary, HTML, mismatch
     [binary, "unsupported"],
     [large, "too_large"],
   ]) {
-    assert.deepEqual(await readLocalTextForPreview({ path: filename, resolvedPath: filename }), { ok: false, reason });
+    const file = [binary, large].includes(filename) ? { file: { path: filename, size: fs.statSync(filename).size } } : {};
+    assert.deepEqual(await readLocalFileForPreview({ path: filename, resolvedPath: filename }), { ok: false, reason, ...file });
   }
+});
+
+test("a media link grants one seekable file until its preview closes", async t => {
+  const { project, home } = fixture(t);
+  const filename = path.join(home, "movie #1.MP4");
+  const file = fs.openSync(filename, "w");
+  const offset = 30 * 1024 * 1024;
+  fs.writeSync(file, Buffer.from("tail"), 0, 4, offset);
+  fs.closeSync(file);
+  const media = createLocalMedia();
+  const clicked = { path: "../movie #1.MP4", resolvedPath: filename };
+  const tree = () => ({ roots: [{ path: project }] });
+  assert.deepEqual(await readLocalFileForPreview({ ...clicked, resolvedPath: path.join(home, "other.mp4") }, tree, media),
+    { ok: false, reason: "denied" });
+  const preview = await readLocalFileForPreview(clicked, tree, media);
+  assert.equal(preview.ok, true);
+  assert.equal(preview.file.size, offset + 4);
+  const { src } = preview.file;
+  assert.ok(!src.includes(home));
+  const read = range => media.handle(new Request(src, { headers: { Range: range } }));
+  const res = read("bytes=" + offset + "-");
+  assert.equal(res.status, 206);
+  assert.equal(res.headers.get("Content-Type"), "video/mp4");
+  assert.equal(res.headers.get("Content-Range"), `bytes ${offset}-${offset+3}/${offset+4}`);
+  assert.equal(await res.text(), "tail");
+  assert.equal(await read("bytes=-2").text(), "il");
+  assert.equal(await read(`bytes=${offset}-${offset+1}`).text(), "ta");
+  assert.equal(read("bytes=99999999-").status, 416);
+  assert.equal(media.handle(new Request(src + "/extra")).status, 404);
+  media.remove(src);
+  assert.equal(read("bytes=0-").status, 404);
+});
+
+test("project playback uses only Core's current root and resolved media entry", async t => {
+  const { home, project } = fixture(t);
+  const media = createLocalMedia();
+  const request = { sessionID: "s", rootID: "r", path: "film #1.MP4" };
+  const root = { id: "r", path: project };
+  let roots = [root];
+  let entry = { rootID: "r", path: "resolved.mp4", type: "file" };
+  const open = () => openProjectMedia(request, async route => {
+    if (route === "/sessions/s/project/tree") return { roots };
+    const url = new URL(route, "http://localhost");
+    assert.equal(url.pathname, "/sessions/s/project/entry");
+    assert.equal(url.searchParams.get("rootID"), "r");
+    assert.equal(url.searchParams.get("path"), request.path);
+    return entry;
+  }, media);
+  fs.writeFileSync(path.join(project, entry.path), "authorized");
+  const { src } = await open();
+  assert.equal(new URL(src).protocol, "pudding-media:");
+  assert.equal(await media.handle(new Request(src)).text(), "authorized");
+  media.remove(src);
+  roots = [];
+  assert.deepEqual(await open(), { reason: "denied" });
+  roots = [root];
+  entry.path = "readme.txt";
+  fs.writeFileSync(path.join(project, entry.path), "other");
+  assert.deepEqual(await open(), { reason: "unsupported" });
+  entry.path = "escape.mp4";
+  const outside = path.join(home, "outside.mp4");
+  fs.writeFileSync(outside, "outside");
+  fs.symlinkSync(outside, path.join(project, entry.path));
+  assert.deepEqual(await open(), { reason: "denied" });
+});
+
+test("installer links return only file information and OS opening targets a regular local file", async t => {
+  const { home } = fixture(t);
+  const file = path.join(home, "Setup.dmg");
+  fs.writeFileSync(file, "fixture");
+  const preview = await readLocalFileForPreview({ path: file, resolvedPath: file });
+  assert.deepEqual(preview, { ok: true, file: { path: file, size: 7 } });
+  const opened = [];
+  const shell = { openPath: async target => { opened.push(target); return ""; } };
+  for (const target of [home, "Setup.dmg", file + ".missing", "file:///Setup.dmg", "//server/share/Setup.dmg"]) {
+    assert.equal(await openSystemFile(target, shell), false);
+  }
+  assert.deepEqual(opened, []);
+  assert.equal(await openSystemFile(file, shell), true);
+  assert.deepEqual(opened, [file]);
+  assert.equal(await openSystemFile(file, { openPath: async () => "no associated app" }), false);
 });
 
 test("old chat links open only the moved file, keep URL parameters and still require confirmation", async t => {
@@ -162,9 +245,9 @@ test("old chat links open only the moved file, keep URL parameters and still req
   fs.writeFileSync(path.join(folder, "note.txt"), "saved note");
   const clicked = { path: note, resolvedPath: note };
   const getTree = async () => ({ roots: [], workspaceLinks: links });
-  const result = await readLocalTextForPreview(clicked, getTree);
+  const result = await readLocalFileForPreview(clicked, getTree);
   assert.equal(result.content, "saved note");
-  assert.deepEqual(await readLocalTextForPreview({ ...clicked, resolvedPath: moved }, getTree),
+  assert.deepEqual(await readLocalFileForPreview({ ...clicked, resolvedPath: moved }, getTree),
     { ok: false, reason: "denied" });
 });
 

@@ -8,6 +8,7 @@ import { AppTooltip } from "@/components/AppTooltip";
 import { ChevronDown, Sparkles } from "@/components/icons";
 import { Spinner } from "@/components/Spinner";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { codexAccountLabel, useCodexAccount } from "@/hooks/useCodexAccount";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,9 @@ export function CommitMessageGenerator({ token, scope, disabled, generating, onG
 }) {
   const { t } = useI18n();
   const choice = useCommitModels(state => state.selections[scope]);
-  const choiceLabel = useCatalogChoiceLabels(choice)?.full;
+  const accounts = useCodexAccount(token, Boolean(choice?.codexAccountID)).data?.accounts;
+  const account = accounts?.find(item => item.id === choice?.codexAccountID);
+  const choiceLabel = [useCatalogChoiceLabels(choice)?.full, account && accounts && codexAccountLabel(account, accounts)].filter(Boolean).join(" · ");
   const select = useCommitModels(state => state.select);
   const [menu, setMenu] = useState<"choose" | "generate" | null>(null);
   const pencilOpensPicker = !choice || menu === "generate";

@@ -27,4 +27,4 @@ async function resolveLinkedFile(filename, getTree) {
   }
 }
 
-module.exports = { resolveLinkedFile };
+module.exports = { childPath, resolveLinkedFile };

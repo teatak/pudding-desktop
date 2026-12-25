@@ -9,6 +9,7 @@ export function isInspectionScreenshotTool(name: string | undefined) {
   return name === "builtin_browser_screenshot"
     || name === "builtin_desktop_screenshot"
     || name === "builtin_computer_observe"
+    || name === "builtin_computer_act"
     || name === "widget_inspect";
 }
 

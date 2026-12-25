@@ -451,7 +451,8 @@ final class AccessibilityService {
       bundleID: bundleID,
       elementID: elementID,
       action: action,
-      completed: true
+      completed: true,
+      effectVerified: action != .press && action != .submit
     )
     if let focusBefore {
       result.focusAfter = await focusAfterAction(pid: app.processIdentifier, before: focusBefore)

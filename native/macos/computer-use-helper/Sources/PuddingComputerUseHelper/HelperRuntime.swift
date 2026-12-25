@@ -139,6 +139,7 @@ final class HelperRuntime {
           }
           if let focusBefore {
             result.focusAfter = await accessibility.focusAfterAction(pid: targetWindow.pid, before: focusBefore)
+            result.pointerProgress?.appActiveAfter = result.focusAfter?.appActive
           }
           return result
         })

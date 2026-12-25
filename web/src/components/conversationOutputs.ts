@@ -8,7 +8,7 @@ import { useShallow } from "zustand/react/shallow";
 import { listOutputTurns, type Attachment, type ConversationTurn, type Message, type TurnFileChange } from "@/api/client";
 import { projectRootsQuery } from "@/components/project/projectTreeRows";
 import { chatLinkPath } from "@/components/project/projectMarkdownLinks";
-import { projectFileSupportsPreview } from "@/components/project/projectPreviewKinds";
+import { isSystemFile, projectFileSupportsPreview } from "@/components/project/projectPreviewKinds";
 import { queryKeys } from "@/api/queryKeys";
 import { hasAPIAuthentication } from "@/state/apiTransport";
 import { resolveMarkdownLink } from "@/lib/markdownLinks";
@@ -31,7 +31,7 @@ export function needsFileManager(path: string) {
 }
 
 function isDocument(path: string) {
-  return projectFileSupportsPreview(path) || needsFileManager(path) || /\.(?:txt|html?)$/i.test(path);
+  return projectFileSupportsPreview(path) || isSystemFile(path) || needsFileManager(path) || /\.(?:txt|html?)$/i.test(path);
 }
 
 const parser = unified().use(remarkParse);

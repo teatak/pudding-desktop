@@ -214,6 +214,7 @@ const cloneSessionRequest = z.object({
 });
 
 const sessionPatchRequest = z.object({
+  codexAccountID: z.string().min(1).optional(),
   executionModel: executionModel.optional(),
   approvalMode: approvalMode.optional(),
   approvalModel: approvalModel.optional(),
@@ -575,10 +576,11 @@ export function generateProjectGitCommitMessage(
   provider: string,
   model: string,
   language?: string,
+  codexAccountID?: string,
 ): Promise<{ message: string }> {
   return request(token, `/sessions/${encodeURIComponent(sessionID)}/project/git/commit/draft`, projectGitGenerateCommitMessageResponse, {
     method: "POST",
-    body: JSON.stringify(projectGitGenerateCommitMessageRequest.parse({ rootID, provider, model, language })),
+    body: JSON.stringify(projectGitGenerateCommitMessageRequest.parse({ rootID, provider, model, language, codexAccountID })),
   });
 }
 

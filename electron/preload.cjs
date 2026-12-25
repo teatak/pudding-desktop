@@ -92,8 +92,17 @@ ipcRenderer.on("pudding:scheduled-task:open", (_event, payload) => {
 // preview. Capture its destination before the renderer's asynchronous lookup.
 let clickedImage;
 let clickedText;
+let systemFileClick;
 function rememberClickedFile(event) {
   if (!event.isTrusted) return;
+  // Opening a file can launch an installer. A link click only previews it.
+  const button = event.type === "click" && event.target.closest?.("button[data-open-system-file]");
+  if (button) {
+    const click = { event, path: button.dataset.openSystemFile };
+    systemFileClick = click;
+    setTimeout(() => { if (systemFileClick === click) systemFileClick = null; }, 0);
+    return;
+  }
   const imageLink = event.target.closest?.("a[data-chat-image-path]");
   const imageSessionID = imageLink?.closest("[data-chat-image-session]")?.dataset.chatImageSession;
   if (imageSessionID) {
@@ -139,7 +148,7 @@ function takeClickedImagePreview() {
   };
 }
 
-function takeClickedTextPreview() {
+function takeClickedFilePreview() {
   if (!clickedText || clickedText.event.eventPhase === Event.NONE) return null;
   const { path, sessionID } = clickedText;
   clickedText = null;
@@ -147,7 +156,7 @@ function takeClickedTextPreview() {
   return async resolvedPath => {
     if (used) return { ok: false, reason: "denied" };
     used = true;
-    return ipcRenderer.invoke("pudding:desktop:preview-local-text", { path, sessionID, resolvedPath });
+    return ipcRenderer.invoke("pudding:desktop:preview-local-file", { path, sessionID, resolvedPath });
   };
 }
 
@@ -272,7 +281,15 @@ contextBridge.exposeInMainWorld("puddingElectronDesktop", {
   saveExport: (request) => ipcRenderer.invoke("pudding:desktop:save-export", request),
   saveToDownloads: (request) => ipcRenderer.invoke("pudding:desktop:save-to-downloads", request),
   takeClickedImagePreview,
-  takeClickedTextPreview,
+  takeClickedFilePreview,
+  openProjectMedia: request => ipcRenderer.invoke("pudding:desktop:open-project-media", request),
+  releaseLocalMedia: url => ipcRenderer.invoke("pudding:desktop:release-local-media", url),
+  openSystemFile: async path => {
+    const click = systemFileClick;
+    systemFileClick = null;
+    if (!click || click.event.eventPhase === Event.NONE || path !== click.path) return false;
+    return ipcRenderer.invoke("pudding:desktop:open-system-file", path);
+  },
   widgetMCP: {
     config: () => ipcRenderer.invoke("pudding:mcp:config"),
     status: () => ipcRenderer.invoke("pudding:mcp:status"),

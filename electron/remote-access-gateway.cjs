@@ -9,7 +9,8 @@ const COOKIE_DAYS = 30 * 86400;
 
 function validModelFields(input) {
   return input && typeof input === "object" && !Array.isArray(input) && Object.keys(input).length > 0
-    && Object.entries(input).every(([key, value]) => ["provider", "model", "reasoningEffort"].includes(key)
+    && Object.entries(input).every(([key, value]) => (["provider", "model", "reasoningEffort"].includes(key)
+      || key === "codexAccountID" && input.provider === "local_agent:codex")
       && typeof value === "string" && (key === "reasoningEffort" || value.trim()));
 }
 
@@ -25,7 +26,6 @@ function validExecutionModel(value, primary) {
 }
 
 function validSessionModelUpdate(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return false;
   const { executionModel, ...primary } = input;
   if (executionModel === undefined) return validModelFields(primary);
   return validExecutionModel(executionModel, primary) && (!Object.keys(primary).length || validModelFields(primary));
@@ -170,9 +170,20 @@ class RemoteAccessGateway {
         return json(res, 200, { connections: data.connections.map(remoteConnectionMetadata) });
       }
       let body;
-      if (req.method === "PATCH" && /^\/sessions\/[^/]+$/.test(route)) {
-        const input = await readJSON(req);
-        if (!validSessionModelUpdate(input)) {
+      let requestSource = "remote";
+      const patchSession = req.method === "PATCH" && /^\/sessions\/[^/]+$/.test(route);
+      if (patchSession || (req.method === "POST" && route === "/sessions")) {
+        const input = await readJSON(req, patchSession ? undefined : MAX_UPLOAD);
+        if (!input || typeof input !== "object" || Array.isArray(input) || input.approvalModel !== undefined) {
+          throw error("remote_invalid_session_update");
+        }
+        const { approvalMode, ...fields } = input;
+        if (approvalMode !== undefined) {
+          if (mode !== "relay" || !authorized.canSetApprovalMode || !["ask", "auto", "full"].includes(approvalMode)) throw error("remote_invalid_session_update");
+          // Only the authenticated gateway can label a Relay mode change.
+          requestSource = "relay";
+        }
+        if (patchSession && (approvalMode === undefined || Object.keys(fields).length) && !validSessionModelUpdate(fields)) {
           throw error("remote_invalid_session_update");
         }
         body = Buffer.from(JSON.stringify(input));
@@ -182,7 +193,7 @@ class RemoteAccessGateway {
         if (!input || !["page", "note", "sheet", "table"].includes(input.kind)) throw error("remote_native_widget_required", 403);
         body = Buffer.from(JSON.stringify(input));
       }
-      return await this.proxy(req, res, route + search, { ...authorized, token, mode, origin, generation }, body);
+      return await this.proxy(req, res, route + search, { ...authorized, token, mode, origin, generation, requestSource }, body);
     } catch (failure) {
       if (!res.headersSent) json(res, failure.status || 503, { error: failure.code || "remote_service_unavailable" });
       else res.destroy(failure);
@@ -231,7 +242,7 @@ class RemoteAccessGateway {
     if (!this.watchReady || auth.generation !== this.authGeneration) { cleanup(); throw error("remote_authorization_changed", 503); }
     res.once("close", cleanup);
     req.once("aborted", cleanup);
-    const headers = { ...headersOnly(req.headers, FORWARD_HEADERS), "x-pudding-request-source": "remote", authorization: `Bearer ${await this.getToken()}` };
+    const headers = { ...headersOnly(req.headers, FORWARD_HEADERS), "x-pudding-request-source": auth.requestSource, authorization: `Bearer ${await this.getToken()}` };
     if (body) headers["content-length"] = String(body.length);
     let received = 0;
     const outgoing = http.request(this.apiBase + route, { method: req.method, headers, signal: abort.signal });

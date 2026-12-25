@@ -988,6 +988,9 @@ test('browser search filters literal row and control matches before paging', () 
     <tr><td>A.[42]</td><td><button>Edit</button><button aria-label="Remove"></button></td></tr>
     </table><ul><li>Receipt 77 <button>Download</button></li></ul>
     <input type="password" value="secret"><input aria-label="Billing" placeholder="Your city">
+    <div id="composer" contenteditable="true"></div>
+    <div id="search" contenteditable="true" role="searchbox"></div>
+    <textarea id="notes"></textarea>
     </body>`, {runScripts:'outside-only'});
   window.CSS = {escape: value => value};
   window.HTMLElement.prototype.getBoundingClientRect = () => ({left:1, top:1, right:101, bottom:21, width:100, height:20});
@@ -1012,6 +1015,9 @@ test('browser search filters literal row and control matches before paging', () 
     assert.equal(read('receipt 77').elements[0].accessibleName, 'Download');
     assert.equal(read('YOUR CITY').elements[0].accessibleName, 'Billing');
     assert.equal(read('secret').totalElements, 0);
+    assert.deepEqual(read('TEXTBOX').elements.map(el => [el.selector, el.role]), [['#composer', 'textbox']]);
+    assert.deepEqual(read('searchbox').elements.map(el => el.selector), ['#search']);
+    assert.deepEqual(read('textarea').elements.map(el => el.selector), ['#notes']);
   } finally { window.close(); }
 });
 

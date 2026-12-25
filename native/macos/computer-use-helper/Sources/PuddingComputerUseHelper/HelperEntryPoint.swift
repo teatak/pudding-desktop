@@ -29,7 +29,8 @@ public enum HelperEntryPoint {
         message: detail.message,
         permission: detail.permission,
         retryable: detail.retryable,
-        outcome: detail.outcome
+        outcome: detail.outcome,
+        pointerProgress: detail.pointerProgress
       )
       if let data = try? JSONEncoder.pudding.encode(snapshot) {
         FileHandle.standardError.write(data)

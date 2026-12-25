@@ -145,6 +145,10 @@ type OverlayState = {
   clearSession: (sessionID: string) => void;
 };
 
+function isSessionMetadata(event: SessionEvent): event is Extract<SessionEvent, { kind: `session.${string}` }> {
+  return event.kind.startsWith("session.");
+}
+
 function recordEventSeq(lastEventSeqs: Record<string, number | undefined>, event: SessionEvent) {
   if (!("seq" in event)) {
     return lastEventSeqs;
@@ -525,8 +529,8 @@ export const useOverlayStore = create<OverlayState>((set) => ({
       if (event.kind === "widget.notice" || event.kind === "assistant.call" || event.kind === "turn.local_agent_context" || event.kind === "collaboration.changed") {
         return { lastEventSeqs: recordEventSeq(state.lastEventSeqs, event) };
       }
-      if (event.kind === "ping" || event.kind === "session.titled" || event.kind === "session.directories.changed") {
-        return state; // titled 只驱动 sessions refetch,不进 overlay
+      if (event.kind === "ping" || isSessionMetadata(event)) {
+        return state; // Session metadata lives in the query cache.
       }
       if (event.kind === "audio.bindings" || event.kind === "audio.input_level") {
         return state;

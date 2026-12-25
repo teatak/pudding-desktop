@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
-import { ComposerSeasonalDecor } from "@/components/ComposerSeasonalDecor";
 import { composerShellClassName } from "@/components/composerControlStyles";
 import { useExternalAgentBindings } from "@/hooks/useExternalAgentBindings";
 import { useI18n } from "@/i18n";
@@ -49,7 +48,6 @@ export function ExternalAgentComposerShell({ maskedStatus, micActive, onActivity
     <div ref={shellRef} className={cn(composerShellClassName, "group/composer", micActive && "is-mic-active")}
       onPointerDownCapture={onActivity} onKeyDownCapture={onActivity} onInputCapture={onActivity}
       onWheelCapture={onActivity} onFocusCapture={onActivity}>
-      <ComposerSeasonalDecor />
       {children}
       {maskedStatus && (
         <button

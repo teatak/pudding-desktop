@@ -16,7 +16,7 @@ const { configureRemoteAPIBase, remoteMetadataURL } = await server.ssrLoadModule
 const { DraftConversation, draftModelStatus, submitDraftConversation } = await server.ssrLoadModule("/src/components/DraftConversation.tsx");
 const { ModelReasoningPicker } = await server.ssrLoadModule("/src/components/ModelReasoningPicker.tsx");
 const { CodexAccountStatus } = await server.ssrLoadModule("/src/components/CodexAccountMenu.tsx");
-const { ClientCapabilitiesContext, remoteCapabilities, desktopCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
+const { ClientCapabilitiesContext, browserCapabilities, desktopCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
 const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");
 const { useDraftStore, defaultDraftKey } = await server.ssrLoadModule("/src/state/draftStore.ts");
 const { useModelDisplayNameStore } = await server.ssrLoadModule("/src/state/modelDisplayNameStore.ts");
@@ -183,7 +183,7 @@ test("expired metadata authentication dispatches the shared expiry event and nev
   }
 });
 
-async function draftHTML(remote: boolean, selectedModel = "mock", options: { profiles?: typeof profile[]; executionModel?: { provider: string; model: string; disabled?: true }; apiModelsPending?: boolean; widgetDraft?: string; userMessagesPending?: boolean; localAgent?: "antigravity" | "codex" | "acp_test"; codexCatalogError?: boolean; antigravityIconURL?: string } = {}) {
+async function draftHTML(remote: boolean, selectedModel = "mock", options: { relay?: boolean; profiles?: typeof profile[]; executionModel?: { provider: string; model: string; disabled?: true }; apiModelsPending?: boolean; widgetDraft?: string; userMessagesPending?: boolean; localAgent?: "antigravity" | "codex" | "acp_test"; codexCatalogError?: boolean; antigravityIconURL?: string } = {}) {
   configureRemoteAPIBase("desktop-test");
   configureCookieAuthentication(remote);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
@@ -235,12 +235,12 @@ async function draftHTML(remote: boolean, selectedModel = "mock", options: { pro
   const previousInitial = { model: initialSnapshot.model, drafts: initialSnapshot.drafts };
   Object.assign(initialSnapshot, { model: useDraftStore.getState().model, drafts: useDraftStore.getState().drafts });
   const root = createRootRoute({ component: Outlet });
-  const route = createRoute({ getParentRoute: () => root, path: "/", component: () => React.createElement(DraftConversation, { token: remote ? "" : "desktop-token", projectID: "existing-project", widgetDraft: options.widgetDraft }) });
+  const route = createRoute({ getParentRoute: () => root, path: "/", component: () => React.createElement(DraftConversation, { token: remote ? "" : "desktop-token", projectID: "existing-project", widgetDraft: options.widgetDraft, approvalMode: "auto" }) });
   const router = createRouter({ routeTree: root.addChildren([route]), history: createMemoryHistory({ initialEntries: ["/?draft=1&project=existing-project"] }), isServer: true });
   try {
     await router.load();
     return renderToString(React.createElement(QueryClientProvider, { client },
-      React.createElement(ClientCapabilitiesContext.Provider, { value: remote ? remoteCapabilities : desktopCapabilities },
+      React.createElement(ClientCapabilitiesContext.Provider, { value: remote ? browserCapabilities({ device: { mode: options.relay ? "relay" : "lan" }, canSetApprovalMode: options.relay }, false) : desktopCapabilities },
         React.createElement(AppTooltipProvider, null, React.createElement(RouterProvider, { router })))));
   } finally {
     client.clear(); configureCookieAuthentication(false); Object.assign(initialSnapshot, previousInitial); useDraftStore.setState({ model: {}, drafts: {} });
@@ -258,7 +258,7 @@ test("only the current project's explicit draft selection enables orchestration"
   }
 });
 
-test("cookie-auth shared draft renders the safe model picker and enabled submit without native/configuration controls", async () => {
+test("LAN drafts show safe model selection and submit, Relay also offers the default approval mode", async () => {
   const html = await draftHTML(true);
   assert.doesNotMatch(html, /data-draft-action="add-local-agent"/);
   assert.match(html, /pudding-draft-stage/);
@@ -267,6 +267,9 @@ test("cookie-auth shared draft renders the safe model picker and enabled submit 
   const send = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
   assert.ok(send);
   assert.doesNotMatch(send, /\sdisabled(?:=|\s|>)/);
+  const relay = await draftHTML(true, "mock", { relay: true });
+  assert.ok(relay.includes(`aria-label="${translate("composer.projectApproval")}: ${translate("composer.projectApproval.auto")}"`));
+  assert.doesNotMatch(relay, /Configured desktop model|voice-controls/);
 });
 
 test("a draft's previously selected model cannot enable submit when absent from safe metadata", async () => {

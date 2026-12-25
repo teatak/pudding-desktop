@@ -1,0 +1,24 @@
+{
+  "media": {
+    "mp4": "video/mp4",
+    "m4v": "video/mp4",
+    "mov": "video/quicktime",
+    "webm": "video/webm",
+    "ogv": "video/ogg",
+    "mkv": "video/x-matroska",
+    "mp3": "audio/mpeg",
+    "wav": "audio/wav",
+    "m4a": "audio/mp4",
+    "aac": "audio/aac",
+    "flac": "audio/flac",
+    "weba": "audio/webm",
+    "ogg": "audio/ogg",
+    "oga": "audio/ogg",
+    "opus": "audio/ogg"
+  },
+  "system": [
+    "dmg", "pkg", "mpkg", "exe", "msi", "msix", "appx", "deb", "rpm", "appimage",
+    "zip", "7z", "rar", "tar", "gz", "bz2", "xz", "tgz", "iso",
+    "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp"
+  ]
+}

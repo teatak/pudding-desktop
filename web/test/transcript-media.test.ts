@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { flushSync } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -184,6 +184,43 @@ function mockOutsideImage(context: TestContext) {
   });
 }
 
+test("gallery zoom follows the current image and resets when switching between loaded images", async (context) => {
+  const { ImageLightbox } = await server.ssrLoadModule("/src/components/ImageLightbox.tsx");
+  const { root } = createImagePreviewRoot(context);
+  context.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 600);
+  context.mock.getter(dom.window.HTMLElement.prototype, "clientHeight", () => 500);
+  const images = [
+    { id: "a", name: "wide.png", url: "data:,wide" },
+    { id: "b", name: "tall.png", url: "data:,tall" },
+  ];
+  function Gallery() {
+    const [openIndex, onOpenIndexChange] = useState<number | null>(0);
+    return createElement(ImageLightbox, { images, openIndex, onOpenIndexChange });
+  }
+  await act(async () => root.render(createElement(Gallery)));
+  const dialog = document.querySelector('[role="dialog"]')!;
+  const wide = dialog.querySelector<HTMLImageElement>('img[alt="wide.png"]')!;
+  const tall = dialog.querySelector<HTMLImageElement>('img[alt="tall.png"]')!;
+  const click = (key: string) => act(async () => buttonWithLabel(dialog, translate(key, "en")).click());
+  await act(async () => {
+    Object.defineProperties(wide, { naturalWidth: { value: 1200 }, naturalHeight: { value: 800 } });
+    Object.defineProperties(tall, { naturalWidth: { value: 300 }, naturalHeight: { value: 1000 } });
+    wide.dispatchEvent(new Event("load"));
+    tall.dispatchEvent(new Event("load"));
+  });
+  assert.equal(wide.style.width, "600px");
+  await click("project.browserZoomIn");
+  assert.ok(parseFloat(wide.style.width) > 600);
+  await click("imageLightbox.next");
+  assert.equal(tall.style.height, "500px");
+  await act(async () => { tall.dispatchEvent(new dom.window.MouseEvent("dblclick", { bubbles: true })); });
+  assert.equal(tall.style.height, "1000px");
+  await click("project.browserZoomFit");
+  assert.equal(tall.style.height, "500px");
+  await click("imageLightbox.previous");
+  assert.equal(wide.style.width, "600px");
+});
+
 test("long image previews zoom out below 10%, fit the width and keep ordinary scrolling", async (context) => {
   const { ProjectImagePreview } = await server.ssrLoadModule("/src/components/project/ProjectImagePreview.tsx");
   const { host, root } = createImagePreviewRoot(context);
@@ -256,6 +293,65 @@ test("remote chat cannot open a host image outside its authorized directories", 
   await act(async () => host.querySelector("a")!.click());
   assert.equal(read.mock.callCount(), 0);
   assert.equal(getWorkspaceSessionUI("media").presentation, "hidden");
+});
+
+test("child links reuse the parent project tab and keep private directories in the child", async context => {
+  const { ChildProjectNavigation } = await server.ssrLoadModule("/src/components/project/ChildProjectNavigation.tsx");
+  const { CodeToolDetails } = await server.ssrLoadModule("/src/components/transcript/CodeToolDetails.tsx");
+  const { useProjectFileReveal, consumeProjectFileReveal } = await server.ssrLoadModule("/src/state/projectRevealStore.ts");
+  const { host, root } = createImagePreviewRoot(context);
+  const client = new QueryClient();
+  const parent = "parent-links", child = "child-links";
+  const roots = [
+    { id: "p", name: "project", path: "/project", sources: ["project"] },
+    { id: "s", name: "scratch", path: "/private", sources: ["scratch"], temporary: true },
+  ];
+  context.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input, document.baseURI);
+    if (url.pathname === "/sessions/" + child + "/project/tree") return Response.json({ projectID: "p", roots });
+    assert.equal(url.pathname, "/sessions/" + child + "/project/entry");
+    return Response.json({ rootID: url.searchParams.get("rootID"), path: url.searchParams.get("path"), type: "file" });
+  });
+  const reveals = new Map<string, { serial: number; absolutePath?: string; relativePath?: string; line?: number }>();
+  function Watch({ id }: { id: string }) {
+    const reveal = useProjectFileReveal(id);
+    if (reveal) reveals.set(id, reveal);
+    return null;
+  }
+  context.after(() => {
+    for (const [id, reveal] of reveals) consumeProjectFileReveal(id, reveal.serial);
+    for (const id of [parent, child]) discardWorkspaceSession(id);
+    client.clear();
+  });
+  setWorkspaceActiveTab(parent, "project");
+  setWorkspaceActiveTab(parent, "child:" + child);
+  const text = "[image](docs/art.jpg) [source](/project/src/app.ts#L12) [private](/private/note.md)";
+  await act(async () => root.render(createElement(TestProviders, { client },
+    createElement(ChildProjectNavigation, { parentSessionID: parent, token: "test-token" },
+      createElement(TurnParts, { parts: [{ type: "text", text }], sessionID: child, token: "test-token" }),
+      createElement(CodeToolDetails, { name: "builtin_file_read", sessionID: child, args: {},
+        result: { path: "/project/tool.ts", content: "let x = 7;" } })),
+    createElement(Watch, { id: parent }), createElement(Watch, { id: child }))));
+  const [image, source, privateFile] = host.querySelectorAll("a");
+  await act(async () => image.click());
+  assert.equal(reveals.get(parent)?.relativePath, "docs/art.jpg");
+  assert.equal(getWorkspaceSessionUI(parent).activeTab, "project");
+  setWorkspaceActiveTab(parent, "child:" + child);
+  await act(async () => source.click());
+  assert.equal(reveals.get(parent)?.relativePath, "src/app.ts");
+  assert.equal(reveals.get(parent)?.line, 12);
+  setWorkspaceActiveTab(parent, "child:" + child);
+  const openTool = [...host.querySelectorAll("button")].find(button => button.textContent.trim() === translate("transcript.codeOpenPreview", "en"));
+  assert.ok(openTool);
+  await act(async () => openTool.click());
+  assert.equal(getWorkspaceSessionUI(parent).activeTab, "project");
+  assert.equal(reveals.get(parent)?.absolutePath, "/project/tool.ts");
+  assert.deepEqual(getWorkspaceSessionUI(parent).tabOrder, ["project", "child:" + child]);
+  assert.equal(getWorkspaceSessionUI(child).presentation, "hidden");
+  setWorkspaceActiveTab(parent, "child:" + child);
+  await act(async () => privateFile.click());
+  assert.equal(reveals.get(child)?.relativePath, "note.md");
+  assert.equal(getWorkspaceSessionUI(parent).activeTab, "child:" + child);
 });
 
 test("a missing image in an authorized directory leaves the open file tab intact", async (context) => {
@@ -1235,6 +1331,37 @@ test("host calls that end before execution retain their status and MCP details w
   }
 });
 
+test("running commands show their input in the row and group before the first output", () => {
+  const t = (key: string) => translate("transcript." + key, "en");
+  const command = "set -e\ncd Unity/OAC\n" + "echo running\n".repeat(10) + "echo complete";
+  const startedAt = new Date(Date.now() - 27_000).toISOString();
+  for (const [name, field, toolKind] of [
+    ["codex.commandExecution", "command"],
+    ["antigravity.run_command", "CommandLine"],
+    ["acp_custom.shell", "cmd", "execute"],
+    ["builtin_command_run", "command"],
+  ]) {
+    const args = { [field]: command, cwd: "/project", description: "not part of the command" };
+    const overlay = { sessionID: "s", turnID: "t", status: "streaming", text: "", parts: [
+      { type: "thought", text: "checking" },
+      { type: "tool", callID: "cmd", name, toolKind, phase: "running", startedAt,
+        argsText: JSON.stringify(args), approval: { source: "user", status: "approved" } },
+    ] };
+    const parts = partsFromOverlay(overlay, "", "executing_tool");
+    const row = render([parts.at(-1)], true);
+    for (const view of [render(parts), row]) {
+      const summary = view.querySelector("summary")!.textContent!;
+      assert.ok(summary.startsWith(t("toolRunningName").replace("{name}", t("toolCommandRun"))), name);
+      assert.match(summary, /\d+.*set -e cd Unity\/OAC/, "show elapsed time and the command together");
+      assert.ok(!summary.includes("echo complete") && !summary.includes("not part of the command"));
+    }
+    assert.ok(row.textContent?.includes(command), name);
+    assert.ok(row.textContent?.includes(t("codeRunning")));
+    assert.ok(!row.textContent?.includes(t("codeNoOutput")));
+    assert.equal(detailButtons(row, "transcript.audit.title").length, 1);
+  }
+});
+
 for (const live of [false, true]) {
   test(`${live ? "live" : "saved"} Codex commands show a neutral group, readable terminal output and the original exit codes`, () => {
     const name = "codex.commandExecution";
@@ -1871,12 +1998,13 @@ test("recent outputs omit uploads, inspection copies, stale paths and undone edi
         { role: "assistant", parts: [{ type: "tool_use", id: "inspect", name: "builtin_browser_screenshot" }] },
         { role: "tool", parts: [{ type: "tool_result", id: "inspect", attachments: [image("internal"), image("shared")] }, attachment("internal")] },
         { role: "tool", parts: [{ type: "tool_result", name: "builtin_attachment_present", attachments: [image("result")] }, attachment("result")] },
+        { role: "assistant", parts: [{ type: "text", text: "[video](/project/clip.mp4) [audio](/project/mix.wav) [installer](file:///project/app.dmg) [web](https://example.org/demo.mp4)" }] },
         { role: "assistant", parts: [{ type: "text", text: "[workbook](/project/current.xlsx) [report](/project/r%201.pdf) [web](https://example.org/w.pdf) `[example](a.txt)` ![shared](/sessions/media/attachments/shared.png)" }] },
       ] },
     { id: "undone", messages: [], fileChangeState: "undone", fileChanges: [file("ignored.txt"), file("ignored.ts")] },
   ]);
   assert.deepEqual(result.map(item => item.attachment?.name || item.path || item.turnID).sort(),
-    ["/project/current.xlsx", "/project/r 1.pdf", "last", "result.png", "shared.png"]);
+    ["/project/app.dmg", "/project/clip.mp4", "/project/current.xlsx", "/project/mix.wav", "/project/r 1.pdf", "last", "result.png", "shared.png"]);
   assert.deepEqual(result.find(item => item.kind === "changes").changes.map(file => file.path), ["main.ts"]);
 });
 
@@ -2094,6 +2222,38 @@ test("activity card uses cached outputs, leaves plans in the transcript and open
   await act(async () => reviewButton.click());
   assert.equal(review.turnID, "saved");
   assert.deepEqual(review.fileChanges, [change]);
+});
+
+test("a review in the parent project loads the child turn's file change", async context => {
+  const { ChildProjectNavigation } = await server.ssrLoadModule("/src/components/project/ChildProjectNavigation.tsx");
+  const { TurnFileChanges } = await server.ssrLoadModule("/src/components/transcript/TurnFileChanges.tsx");
+  const { TurnFileDiffSurface } = await server.ssrLoadModule("/src/components/workspace/TurnFileDiffSurface.tsx");
+  const { host, root } = createImagePreviewRoot(context);
+  const client = new QueryClient();
+  const parent = "parent-review", sessionID = "child-review", turnID = "edit";
+  const change = { id: "doc", path: "doc.md", rootPath: "/project", sessionID, turnID, kind: "added",
+    additions: 1, deletions: 0, binary: false, tooLarge: false, oldSize: 0, newSize: 4, createdAt: "2026-09-01T10:00:00Z" };
+  const requests: string[] = [];
+  context.mock.method(globalThis, "fetch", async (input: string) => {
+    requests.push(new URL(input, document.baseURI).pathname);
+    return Response.json({ ...change, newContent: "test" });
+  });
+  context.after(() => {
+    clearFilePreviews();
+    for (const id of [parent, sessionID]) discardWorkspaceSession(id);
+    client.clear();
+  });
+  function ParentPreview() {
+    const [preview] = useFilePreviews(parent);
+    return preview && createElement(TurnFileDiffSurface, { active: true, preview, token: "test-token" });
+  }
+  await act(async () => root.render(createElement(TestProviders, { client }, createElement(AppTooltipProvider, null,
+    createElement(ChildProjectNavigation, { parentSessionID: parent, token: "test-token" },
+      createElement(TurnFileChanges, { sessionID, turnID, changes: [change], token: "test-token" })),
+    createElement(ParentPreview)))));
+  await act(async () => buttonWithLabel(host, translate("transcript.turnFilesReview", "en")).click());
+  assert.deepEqual(requests, ["/sessions/child-review/turns/edit/file-changes/doc"]);
+  assert.equal(getWorkspaceSessionUI(sessionID).presentation, "hidden");
 });
 
 test("reopening a review from the start page keeps its tab and selected file", async context => {
@@ -2402,7 +2562,10 @@ for (const live of [false, true]) {
       { name: "builtin_computer_observe", output: { observation: { elements: controls, truncated: true } }, detail: "Button 199" },
       { name: "builtin_computer_list_apps", output: { result: { apps: [{ name: "Notes", appID: "test.notes" }] } }, detail: "test.notes" },
       { name: "builtin_computer_use_app", output: { result: { windows: [{ windowID: 27, title: "Notebook" }] } }, detail: "Notebook" },
-      { name: "builtin_computer_act", output: { result: { actions: [{ type: "set_value", elementID: "note-editor" }] } }, detail: "note-editor" },
+      { name: "builtin_computer_act", output: {
+        result: { actions: [{ type: "set_value", elementID: "note-editor", effectVerified: true }] },
+        observation: { elements: [{ index: 0, role: "AXTextArea", value: "current draft" }] },
+      }, detail: `note-editor · ${translate("computer.action.verified", "en")}\n#0 · AXTextArea · current draft` },
       { name: "builtin_computer_quit_app", output: { result: { name: "Notes", closed: true } }, detail: translate("computer.preview.completed", "en") },
     ];
     const parts = live ? partsFromOverlay({ sessionID: "media", turnID: "turn", status: "completed", text: "",
@@ -2432,7 +2595,7 @@ for (const live of [false, true]) {
   });
 
   test(`${live ? "live" : "canonical"} inspection images stay in one compact run and open without duplication`, () => {
-    const names = ["builtin_browser_screenshot", "builtin_desktop_screenshot", "builtin_computer_observe", "widget_inspect", "builtin_media_read", "builtin_attachment_read_image"];
+    const names = ["builtin_browser_screenshot", "builtin_desktop_screenshot", "builtin_computer_observe", "builtin_computer_act", "widget_inspect", "builtin_media_read", "builtin_attachment_read_image"];
     const parts = project(names, live);
     const closed = render(parts);
     assert.equal(closed.querySelectorAll("details").length, 1, "screenshots do not split the process group");
@@ -2471,6 +2634,20 @@ for (const live of [false, true]) {
   });
 }
 
+test("an interrupted computer action discloses actual foreground changes alongside its observation", () => {
+  const parts = [{ type: "tool_use", id: "act", name: "builtin_computer_act", resultOk: false, resultContent: JSON.stringify({
+    outcome: "unknown", error: "interrupted", result: { actions: [], completedCount: 0, failure: {
+      outcome: "unknown", pointerProgress: { eventsPosted: 2, eventsPlanned: 4, appActiveBefore: false, appActiveAfter: true },
+    } }, observation: { elements: [{ index: 0, role: "AXWindow", label: "Project" }] },
+  }) }];
+  const opened = render(parts, true);
+  assert.ok(opened.textContent?.includes(translate("computer.action.unknown", "en")));
+  const details = opened.querySelector("details pre")?.textContent;
+  assert.ok(details?.includes("2/4"));
+  assert.ok(details?.includes(`${translate("computer.action.background", "en")} → ${translate("computer.action.foreground", "en")}`));
+  assert.ok(details?.includes("#0 · AXWindow · Project"));
+});
+
 test("inspection tools only offer a disclosure for available content", () => {
   for (const name of ["builtin_computer_observe", "builtin_browser_screenshot", "builtin_media_read", "widget_inspect"]) {
     const parts = [{ type: "tool_use", id: "observe", name, resultOk: true, resultContent: '{"ok":true}' }];
@@ -2488,6 +2665,50 @@ test("an assistant explicitly showing an inspection image in Markdown keeps it v
   const fragment = render(parts);
   assert.equal(fragment.querySelectorAll("img").length, 1);
   assert.equal(fragment.querySelector("img")?.closest("details"), null);
+});
+
+test("project media uses a temporary desktop URL, keeps remote HTTP and stops on tab changes", async context => {
+  const { host, root } = createImagePreviewRoot(context);
+  const client = new QueryClient();
+  context.after(() => client.clear());
+  const selection = { rootID: "r", path: "film.mp4" };
+  const sessionID = "film";
+  const src = "pudding-media://preview/film";
+  const open = context.mock.fn(async () => ({ src }));
+  const release = context.mock.fn(async () => {});
+  mockImageDesktop(context, { openProjectMedia: open, releaseLocalMedia: release });
+  const pause = context.mock.method(dom.window.HTMLMediaElement.prototype, "pause", () => {});
+  const fetch = context.mock.method(globalThis, "fetch", async (input: string) => {
+    assert.equal(new URL(input, document.baseURI).pathname, "/sessions/film/project/entry");
+    return Response.json({ ...selection, type: "file" });
+  });
+  const render = (active: boolean, remote = false) => act(async () => root.render(
+    createElement(TestProviders, { client },
+      createElement(ClientCapabilitiesContext.Provider, { value: remote ? remoteCapabilities : desktopCapabilities },
+        createElement(AppTooltipProvider, null, createElement(ProjectFileViewer, {
+          sessionID, active, selection, absolutePath: "/project/film.mp4", token: "test-token", dirtyKeys: new Set(),
+          openFiles: [{ sessionID, selection }], tabs: [{ ...selection, pinned: true }], previewTabs: [],
+          roots: [{ id: "r", name: "project", path: "/project" }],
+        }))))));
+  await render(true);
+  const video = host.querySelector("video")!;
+  assert.equal(video.src, src);
+  assert.equal(video.preload, "auto");
+  assert.equal(video.autoplay, false);
+  assert.deepEqual(open.mock.calls[0].arguments, [{ sessionID, ...selection }]);
+  assert.equal(fetch.mock.callCount(), 0);
+  await render(false);
+  assert.equal(pause.mock.calls[0].this, video);
+  assert.deepEqual(release.mock.calls[0].arguments, [src]);
+  assert.equal(host.querySelector("video"), null);
+  await render(true, true);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  const remotePlayer = host.querySelector("video")!;
+  assert.equal(new URL(remotePlayer.src).pathname, "/sessions/film/project/resources/r/film.mp4");
+  assert.equal(remotePlayer.preload, "metadata");
+  assert.equal(open.mock.callCount(), 1);
+  await render(false, true);
+  assert.equal(release.mock.callCount(), 1);
 });
 
 test("file start page creates by button or double click, Git start page stays separate", async context => {

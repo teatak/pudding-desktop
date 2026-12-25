@@ -77,7 +77,9 @@ const { createSystemTerminalOpener } = require("./system-terminal.cjs");
 const { createPowerShellInstaller } = require("./powershell-installer.cjs");
 const { createLocalFileBrowserOpener } = require("./local-file-browser.cjs");
 const { readLocalImageForPreview } = require("./local-image-preview.cjs");
-const { readLocalTextForPreview } = require("./local-text-preview.cjs");
+const { readLocalFileForPreview, openSystemFile } = require("./local-file-preview.cjs");
+const { createLocalMedia, openProjectMedia } = require("./local-media.cjs");
+const localMedia = createLocalMedia();
 const { createBrowserFileConfirmation } = require("./browser-file-confirmation.cjs");
 const { PluginCredentialBridge } = require("./plugin-credential-bridge.cjs");
 const { RemoteAccessController } = require("./remote-access.cjs");
@@ -451,6 +453,7 @@ app.whenReady().then(async () => {
 async function startDesktop(signal) {
   signal.throwIfAborted();
   if (!sessionsConfigured) {
+    session.defaultSession.protocol.handle("pudding-media", localMedia.handle);
     configureWidgetSession(session.fromPartition(widgetPartition), widgetPermissions);
     const webAuthn = require('./browser-webauthn.cjs').configureBrowserWebAuthn(app, runtimeProfile.appId);
     console.info('[electron] browser WebAuthn', webAuthn);
@@ -592,6 +595,7 @@ function createMainWindow() {
     },
   });
   mainWindow = window;
+  window.webContents.on("did-navigate", localMedia.clear);
   if (process.platform === "win32") {
     window.setMenuBarVisibility(false);
     // Restart Manager sends session-end when an update is committed. Start quit
@@ -607,6 +611,7 @@ function createMainWindow() {
   window.on("focus", () => void refreshComputerUsePermissions());
   window.once("closed", () => {
     if (mainWindow === window) {
+      localMedia.clear();
       mainWindow = null;
     }
   });
@@ -2024,7 +2029,7 @@ async function requestFileAPI(route, method = "GET") {
   const response = await fetch(apiBase + route, {
     method, headers: { Authorization: `Bearer ${await readDaemonToken()}` },
   });
-  if (!response.ok) throw new Error(`file request failed: ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`file request failed: ${response.status}`), { status: response.status });
   return response.status === 204 ? undefined : response.json();
 }
 ipcMain.handle("pudding:desktop:preview-local-image", (event, request) => {
@@ -2033,11 +2038,26 @@ ipcMain.handle("pudding:desktop:preview-local-image", (event, request) => {
   return readLocalImageForPreview(request, async () =>
     (await requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/tree`)).roots);
 });
-ipcMain.handle("pudding:desktop:preview-local-text", (event, request) => {
+ipcMain.handle("pudding:desktop:preview-local-file", (event, request) => {
   assertTrustedSender(event);
   if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
-  return readLocalTextForPreview(request, () =>
-    requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/tree`));
+  return readLocalFileForPreview(request, () =>
+    requestFileAPI(`/sessions/${encodeURIComponent(request.sessionID)}/project/tree`), localMedia);
+});
+ipcMain.handle("pudding:desktop:open-project-media", (event, request) => {
+  assertTrustedSender(event);
+  if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
+  return openProjectMedia(request, requestFileAPI, localMedia);
+});
+ipcMain.handle("pudding:desktop:release-local-media", (event, url) => {
+  assertTrustedSender(event);
+  if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
+  localMedia.remove(url);
+});
+ipcMain.handle("pudding:desktop:open-system-file", (event, filename) => {
+  assertTrustedSender(event);
+  if (event.senderFrame !== event.sender.mainFrame) throw new Error("untrusted frame");
+  return openSystemFile(filename, shell);
 });
 ipcMain.handle("pudding:browser:file-confirmation:subscribe", (event) => {
   const owner = assertTrustedSender(event);

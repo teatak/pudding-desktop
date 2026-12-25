@@ -91,8 +91,8 @@ export function WorkspaceShortcutButton({ icon, label, openedAt, starred, childr
         <span className="relative grid size-11 shrink-0 place-items-center">
           {icon}
           {starred && (
-            <span className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full bg-background shadow-xs">
-              <Star role="img" aria-label={t("workspace.library.saved")} className="size-3 fill-current text-amber-500 dark:text-amber-400" />
+            <span className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full bg-background">
+              <Star role="img" aria-label={t("workspace.library.saved")} className="size-3 fill-current text-info opacity-75 dark:opacity-100" />
             </span>
           )}
         </span>

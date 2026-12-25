@@ -8,6 +8,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/AppDialog";
+import { ImageZoomControls, useImageZoom, ZoomableImage, type ImageActionProps } from "@/components/ImageZoom";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { downloadImageWithToast } from "@/lib/imageDownload";
@@ -23,19 +24,41 @@ export type ImageLightboxItem = {
 const lightboxActionClassName =
   "rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white active:bg-white/25 dark:hover:bg-white/20 dark:active:bg-white/25";
 
-export function ImageLightbox({
-  images,
-  openIndex,
-  onOpenIndexChange,
-}: {
+function ZoomAction({ label, ...props }: ImageActionProps) {
+  return (
+    <Button type="button" size="icon-sm" variant="ghost" aria-label={label} title={label}
+      className={cn(lightboxActionClassName, "bg-transparent")} {...props} />
+  );
+}
+
+type ImageLightboxProps = {
   images: ImageLightboxItem[];
   openIndex: number | null;
   onOpenIndexChange: (index: number | null) => void;
-}) {
+};
+
+export function ImageLightbox({ images, openIndex, onOpenIndexChange }: ImageLightboxProps) {
   const open = openIndex !== null && openIndex >= 0 && openIndex < images.length;
   const currentIndex = open ? openIndex : 0;
+  if (!images.length) return null;
+  return (
+    <Dialog open={open} onOpenChange={(next) => onOpenIndexChange(next ? currentIndex : null)}>
+      <DialogContent
+        className="h-[min(92dvh,54rem)] w-[min(96vw,86rem)] max-w-none gap-0 overflow-hidden border-0 bg-black/90 p-0 text-white ring-1 ring-white/15 sm:max-w-none"
+        showCloseButton={false}
+      >
+        <LightboxGallery images={images} openIndex={open ? openIndex : null} onOpenIndexChange={onOpenIndexChange} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function LightboxGallery({ images, openIndex, onOpenIndexChange }: ImageLightboxProps) {
+  const open = openIndex !== null;
+  const currentIndex = openIndex ?? 0;
   const current = images[currentIndex];
   const multiple = images.length > 1;
+  const view = useImageZoom(open);
   const mainRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Array<HTMLElement | null>>([]);
   const thumbScrollerRef = useRef<HTMLDivElement | null>(null);
@@ -121,123 +144,117 @@ export function ImageLightbox({
     }
   }, [current, downloading, t]);
 
-  if (!current) {
-    return null;
-  }
-
   return (
-    <Dialog open={open} onOpenChange={(next) => onOpenIndexChange(next ? currentIndex : null)}>
-      <DialogContent
-        className="h-[min(92dvh,54rem)] w-[min(96vw,86rem)] max-w-none gap-0 overflow-hidden border-0 bg-black/90 p-0 text-white ring-1 ring-white/15 sm:max-w-none"
-        showCloseButton={false}
-      >
-        <DialogTitle className="sr-only">{t("imageLightbox.title")}</DialogTitle>
-        <DialogDescription className="sr-only">{t("imageLightbox.description")}</DialogDescription>
-        <div className="relative flex h-full min-h-0 flex-col">
-          <div className="absolute inset-x-0 top-0 z-10 flex min-w-0 items-center gap-3 bg-gradient-to-b from-black/65 to-transparent px-3 py-3">
-            <div className="min-w-0 text-sm">
-              <div className="truncate font-medium">{current.name}</div>
-              {multiple ? <div className="text-xs text-white/65">{currentIndex + 1} / {images.length}</div> : null}
+    <>
+      <DialogTitle className="sr-only">{t("imageLightbox.title")}</DialogTitle>
+      <DialogDescription className="sr-only">{t("imageLightbox.description")}</DialogDescription>
+      <div className="relative flex h-full min-h-0 min-w-0 flex-col">
+        <div className="absolute inset-x-0 top-0 z-10 flex min-w-0 items-center gap-3 bg-gradient-to-b from-black/65 to-transparent px-3 py-3">
+          <div className="min-w-0 text-sm">
+            <div className="truncate font-medium">{current.name}</div>
+            {multiple ? <div className="text-xs text-white/65">{currentIndex + 1} / {images.length}</div> : null}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <div className="mr-1 flex items-center rounded-full bg-white/10">
+              <ImageZoomControls view={view} Action={ZoomAction} />
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <Button
+              aria-label={t("imageLightbox.download")}
+              className={lightboxActionClassName}
+              disabled={downloading}
+              size="icon-sm"
+              title={t("imageLightbox.download")}
+              type="button"
+              variant="ghost"
+              onClick={() => void handleDownload()}
+            >
+              <Download />
+            </Button>
+            <DialogClose asChild>
               <Button
-                aria-label={t("imageLightbox.download")}
+                aria-label={t("imageLightbox.close")}
                 className={lightboxActionClassName}
-                disabled={downloading}
                 size="icon-sm"
-                title={t("imageLightbox.download")}
                 type="button"
                 variant="ghost"
-                onClick={() => void handleDownload()}
               >
-                <Download />
+                <X />
               </Button>
-              <DialogClose asChild>
-                <Button
-                  aria-label={t("imageLightbox.close")}
-                  className={lightboxActionClassName}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X />
-                </Button>
-              </DialogClose>
-            </div>
+            </DialogClose>
           </div>
-
-          <div
-            ref={mainRef}
-            className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden px-3 pt-12 pb-16 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            onScroll={handleMainScroll}
-          >
-            {images.map((image, index) => (
-              <figure
-                key={image.id}
-                ref={(el) => {
-                  itemRefs.current[index] = el;
-                }}
-                className="relative m-0 flex h-full min-h-full w-full shrink-0 snap-center items-center justify-center overflow-hidden"
-              >
-                <img alt={image.name} className="block max-h-full max-w-full object-contain" draggable={false} src={image.url} />
-              </figure>
-            ))}
-          </div>
-
-          {multiple ? (
-            <>
-              <Button
-                aria-label={t("imageLightbox.previous")}
-                className={cn("absolute top-1/2 left-3", lightboxActionClassName)}
-                size="icon-lg"
-                type="button"
-                variant="ghost"
-                onClick={() => goTo(-1)}
-              >
-                <ChevronLeft />
-              </Button>
-              <Button
-                aria-label={t("imageLightbox.next")}
-                className={cn("absolute top-1/2 right-3", lightboxActionClassName)}
-                size="icon-lg"
-                type="button"
-                variant="ghost"
-                onClick={() => goTo(1)}
-              >
-                <ChevronRight />
-              </Button>
-              <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/70 to-transparent px-3 py-3">
-                <div ref={thumbScrollerRef} className="flex max-w-full gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {images.map((image, index) => (
-                    <button
-                      key={image.id}
-                      ref={(el) => {
-                        thumbRefs.current[index] = el;
-                      }}
-                      aria-label={image.name}
-                      className={cn(
-                        "h-12 w-16 shrink-0 overflow-hidden rounded-md border bg-white/10 p-0.5 shadow-sm focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none",
-                        index === currentIndex
-                          ? "border-white shadow-[0_0_0_2px_rgba(255,255,255,0.35)]"
-                          : "border-white/20 opacity-70 hover:border-white/50 hover:opacity-100",
-                      )}
-                      tabIndex={index === currentIndex ? 0 : -1}
-                      type="button"
-                      onClick={() => {
-                        onOpenIndexChange(index);
-                        scrollToIndex(index);
-                      }}
-                    >
-                      <img alt="" className="block h-full w-full object-contain" draggable={false} src={image.url} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
-          ) : null}
         </div>
-      </DialogContent>
-    </Dialog>
+
+        <div
+          ref={mainRef}
+          className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden px-3 pt-12 pb-16 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          onScroll={handleMainScroll}
+        >
+          {images.map((image, index) => (
+            <figure
+              key={image.id}
+              ref={(el) => {
+                itemRefs.current[index] = el;
+              }}
+              className="relative m-0 flex h-full min-h-full w-full shrink-0 snap-center items-center justify-center overflow-hidden"
+            >
+              <ZoomableImage view={index === currentIndex ? view : undefined} alt={image.name} src={image.url} />
+            </figure>
+          ))}
+        </div>
+
+        {multiple ? (
+          <>
+            <Button
+              aria-label={t("imageLightbox.previous")}
+              className={cn("absolute top-1/2 left-3", lightboxActionClassName)}
+              size="icon-lg"
+              type="button"
+              variant="ghost"
+              onClick={() => goTo(-1)}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              aria-label={t("imageLightbox.next")}
+              className={cn("absolute top-1/2 right-3", lightboxActionClassName)}
+              size="icon-lg"
+              type="button"
+              variant="ghost"
+              onClick={() => goTo(1)}
+            >
+              <ChevronRight />
+            </Button>
+            <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/70 to-transparent px-3 py-3">
+              <div ref={thumbScrollerRef} className="flex max-w-full gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {images.map((image, index) => (
+                  <button
+                    key={image.id}
+                    ref={(el) => {
+                      thumbRefs.current[index] = el;
+                    }}
+                    aria-label={image.name}
+                    className={cn(
+                      "h-12 w-16 shrink-0 overflow-hidden rounded-md border bg-white/10 p-0.5 shadow-sm focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none",
+                      index === currentIndex
+                        ? "border-white shadow-[0_0_0_2px_rgba(255,255,255,0.35)]"
+                        : "border-white/20 opacity-70 hover:border-white/50 hover:opacity-100",
+                    )}
+                    tabIndex={index === currentIndex ? 0 : -1}
+                    type="button"
+                    onClick={() => {
+                      onOpenIndexChange(index);
+                      scrollToIndex(index);
+                    }}
+                  >
+                    <img alt="" className="block h-full w-full object-contain" draggable={false} src={image.url} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </>
   );
 }
 

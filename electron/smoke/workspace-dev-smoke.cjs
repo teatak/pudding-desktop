@@ -2219,8 +2219,12 @@ async function verifyMarkdownLinks(sessionID, secondaryID, projectRoot) {
   fs.writeFileSync(path.join(projectRoot,'docs','guide.md'),'# CHAT_PROJECT_ROOT\n\n[Back](../README.md)\n');
   fs.writeFileSync(path.join(projectRoot,'main.ts'), Array.from({length:40},(_,i)=>`export const value${i}= ${i};`).join('\n'));
   const existingURLs = [process.env.PUDDING_DEV_URL + '/__workspace_smoke?existing=1', process.env.PUDDING_DEV_URL + '/__workspace_smoke?existing=2'];
-  for (const url of existingURLs) {
-    const tab = await api(`/sessions/${sessionID}/browser/tabs`, 'POST', {});
+  // Opening the workspace start page can already have created a blank guest.
+  // Use it for the first fixture URL so the test still starts with exactly two pages.
+  const [startPage] = (await api(`/sessions/${sessionID}/browser/tabs`)).tabs;
+  if (startPage) assert.equal(startPage.url, 'about:blank');
+  for (const [index, url] of existingURLs.entries()) {
+    const tab = index === 0 && startPage ? startPage : await api(`/sessions/${sessionID}/browser/tabs`, 'POST', {});
     await api(`/sessions/${sessionID}/browser/tabs/${tab.id}/open`, 'POST', {url});
   }
   const initialURL = window.webContents.getURL();
@@ -2651,6 +2655,41 @@ async function verifyChatImageLinks(sessionID, projectRoot) {
   await js('window.__projectLoad.gates.files.resolve(); window.__projectLoad.restore()');
   await waitFor(emptyStartFillsWorkspace, 'removing the last scratch file hides the sidebar again');
   check('an empty workspace opens without a visible tree frame and updates as temporary files arrive and disappear');
+
+  phase = 'chat file playback and native launch';
+  await openChatImage('Audio sample');
+  const player = 'document.querySelector(\'[data-project-workspace] audio[aria-label="sample.wav"]\')';
+  await waitFor(() => js(`${player}?.readyState >= 1`), 'external audio metadata');
+  assert.ok(await js(`${player}.paused && ${player}.controls && ${player}.duration === 2`));
+  await js(`(async () => {
+    const audio = window.__sample = ${player};
+    audio.muted = true;
+    audio.currentTime = 1;
+    await audio.play();
+  })()`);
+  await waitFor(() => js('window.__sample.currentTime > 1.05'), 'audio plays after a seek');
+  const { shell } = require('electron');
+  const originalOpen = shell.openPath;
+  const opened = [];
+  shell.openPath = async file => { opened.push(file); return ''; };
+  try {
+    assert.notEqual(shell.openPath, originalOpen);
+    await openChatImage('Installer');
+    const setup = path.join(home, 'Setup.dmg');
+    const button = `[data-project-workspace] button[data-open-system-file="${setup.replaceAll('\\', '\\\\')}"]`;
+    await waitFor(() => js(`Boolean(document.querySelector(${q(button)})) && window.__sample.paused`), 'switching to installer stops audio');
+    assert.deepEqual(opened, [], 'link only shows the installer');
+    assert.equal(await js(`window.puddingElectronDesktop.openSystemFile(${q(setup)})`), false);
+    await js(`document.querySelector(${q(button)}).click()`);
+    await waitFor(() => hasWarning('project.openSystemFileFailed'), 'synthetic clicks cannot launch files');
+    assert.deepEqual(opened, []);
+    await click(button);
+    await waitFor(() => opened.length === 1, 'trusted system-open click');
+    assert.deepEqual(opened, [setup]);
+    check('audio plays and seeks on demand; only the explicit system button can open the clicked file');
+  } finally {
+    shell.openPath = originalOpen;
+  }
 }
 
 async function verifyIntegratedProjectSearch(sessionID, secondaryID, projectRoot) {
@@ -3221,7 +3260,14 @@ db.commit();db.close()`, path.join(home, "data/pudding.db"), primary.id, JSON.st
       fs.writeFileSync(path.join(home, 'relative-poster.svg'), svg);
       const invalidImage = path.join(home, 'invalid.png');
       fs.writeFileSync(invalidImage, 'plain text');
+      // Two seconds of empty mono PCM to exercise the native decoder without sound.
+      const wav = Buffer.alloc(44 + 32000);
+      Buffer.from('52494646247d000057415645666d74201000000001000100401f0000803e00000200100064617461007d0000', 'hex').copy(wav);
+      fs.writeFileSync(path.join(home, 'sample.wav'), wav);
+      fs.writeFileSync(path.join(home, 'Setup.dmg'), 'inert installer fixture');
       text = [
+        `[Audio sample](${pathToFileURL(path.join(home, 'sample.wav')).href})`,
+        `[Installer](${pathToFileURL(path.join(home, 'Setup.dmg')).href})`,
         '[Project poster](project-poster.svg)',
         '[Chat poster](chat-poster.svg)',
         `[Outside poster](${pathToFileURL(outsideImage).href})`,

@@ -5,7 +5,7 @@ import { act, createElement, StrictMode } from "react";
 import { createTestViteServer } from "./vite-test-server.ts";
 
 const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost", pretendToBeVisual: true });
-for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "HTMLFormElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
+for (const name of ["window", "document", "navigator", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLFormElement", "NodeFilter", "Element", "Node", "DocumentFragment", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const) {
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
@@ -140,6 +140,59 @@ test("standard ACP uses the existing approval modes and can follow the conversat
     host.remove();
     client.clear();
   }
+});
+
+test("a paired Relay toolbar can switch all three session modes while child conversations inherit", async context => {
+  const { ComposerToolbar } = await server.ssrLoadModule("/src/components/ComposerToolbar.tsx");
+  const { ClientCapabilitiesContext, browserCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
+  const { configureCookieAuthentication } = await server.ssrLoadModule("/src/state/apiTransport.ts");
+  const { configureRemoteAPIBase, initAPIBase, remoteMetadataURL } = await server.ssrLoadModule("/src/state/apiBase.ts");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  configureRemoteAPIBase("paired");
+  configureCookieAuthentication(true);
+  context.after(async () => {
+    await act(() => root.unmount());
+    client.clear(); host.remove(); configureCookieAuthentication(false); initAPIBase();
+  });
+  const session = {
+    id: "main", title: "", provider: "profile", model: "fixture", activeMode: "code", modeLease: "session",
+    pinned: false, pinnedOrder: 0, createdAt: "", updatedAt: "", lastActivityAt: "", running: false,
+    backgroundProcessCount: 0, approvalMode: "auto", approvalModel: { enabled: true },
+  };
+  client.setQueryData(queryKeys.sessions(), { sessions: [session] });
+  client.setQueryData(queryKeys.sessionUsage(session.id), { contextUsedTokens: 0, contextWindow: 1000 });
+  client.setQueryData(["remote-models", remoteMetadataURL("/models")], { models: [], agents: [] });
+  const writes: unknown[] = [];
+  context.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    writes.push([init.method, url, init.credentials, body]);
+    return Response.json({ ...session, ...body });
+  });
+  const render = (mode: "relay" | "lan", inheritsApprovalMode = false, canSetApprovalMode = mode === "relay") => act(() => root.render(
+    createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+      createElement(ClientCapabilitiesContext.Provider, { value: browserCapabilities({ device: { mode }, canSetApprovalMode }, false) },
+        createElement(ComposerToolbar, { token: "", session: client.getQueryData(queryKeys.session(session.id)) ?? session, inheritsApprovalMode }))))));
+  const trigger = () => host.querySelector<HTMLButtonElement>(`button[aria-label^="${t("composer.projectApproval")}:"]`);
+  await render("lan");
+  assert.equal(trigger(), null);
+  await render("relay", false, false);
+  assert.equal(trigger(), null);
+  await render("relay", true);
+  assert.equal(trigger(), null);
+  await render("relay");
+  for (const approvalMode of ["full", "ask", "auto"]) {
+    await act(() => trigger()!.click());
+    assert.equal(document.querySelector(`button[aria-label="${t("composer.aiApproval")}"]`), null);
+    const label = t(`composer.projectApproval.${approvalMode}`);
+    await act(() => document.querySelector<HTMLButtonElement>(`[role="radio"][aria-label="${label}"]`)!.click());
+    assert.deepEqual(writes.at(-1), ["PATCH", "/d/paired/api/sessions/main", "same-origin", { approvalMode }]);
+    assert.deepEqual(client.getQueryData(queryKeys.sessions()), { sessions: [{ ...session, approvalMode }] });
+    await render("relay");
+    assert.equal(trigger()?.getAttribute("aria-label"), `${t("composer.projectApproval")}: ${label}`);
+  }
+  assert.equal(writes.length, 3);
 });
 
 test("changing a generic ACP reviewer updates only the current session", async context => {

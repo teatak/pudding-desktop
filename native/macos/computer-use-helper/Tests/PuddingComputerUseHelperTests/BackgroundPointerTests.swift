@@ -58,6 +58,14 @@ private func withJournal(_ body: (BackgroundInputJournal, URL) throws -> Void) t
   let initiallyForeground = request(try input(), pid: 99)
   try initiallyForeground.checkForeground(99)
   #expect(throws: (any Error).self) { try initiallyForeground.checkForeground(100) }
+  for (request, active) in [(target, true), (initiallyForeground, false)] {
+    do { try request.checkForeground(active ? request.pid : 100); Issue.record("expected foreground change") }
+    catch {
+      let progress = errorDetail(for: error).pointerProgress
+      #expect(progress?.appActiveBefore == !active)
+      #expect(progress?.appActiveAfter == active)
+    }
+  }
 }
 
 @Test func backgroundPointerParsesAllGesturesThroughExistingProtocolAndCLI() throws {
@@ -144,9 +152,20 @@ private func withJournal(_ body: (BackgroundInputJournal, URL) throws -> Void) t
           checks += 1
           if checks == failureCheck { throw BackgroundInputError("cancel / permission / target / foreground changed") }
         }, post: { posted.append($0) }, wait: { _ in }, sameProcess: { true }, windowExists: { true }, targetIsForeground: { false })
-        do { try transaction.run(); Issue.record("expected interruption") }
-        catch { #expect(errorDetail(for: error).outcome == (failureCheck == 1 ? .notStarted : .unknown)) }
         let delivered = max(0, failureCheck - 2)
+        do { try transaction.run(); Issue.record("expected interruption") }
+        catch {
+          let detail = errorDetail(for: error)
+          #expect(detail.outcome == (failureCheck == 1 ? .notStarted : .unknown))
+          if failureCheck > 1 {
+            let progress = try #require(detail.pointerProgress)
+            #expect(progress.eventsPosted == delivered)
+            #expect(progress.eventsPlanned == events.steps.count)
+            #expect(progress.cleanupReleasePosted == posted.contains(.release(delivered - 1)))
+            let decoded = try JSONDecoder().decode(ErrorDetail.self, from: JSONEncoder.pudding.encode(detail))
+            #expect(decoded == detail)
+          }
+        }
         var expected: [BackgroundPointerPost] = failureCheck == 1 ? [] : [.activate] + (0..<delivered).map { .step($0) }
         if delivered > 0 && events.steps[delivered - 1].release != nil { expected.append(.release(delivered - 1)) }
         if failureCheck > 1 { expected.append(.deactivate) }

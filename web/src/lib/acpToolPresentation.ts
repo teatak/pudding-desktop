@@ -187,10 +187,14 @@ export function nativeFilePatch(args: unknown, result: unknown) {
 
 // Project only terminal fields. Native arguments, results and approval IDs
 // stay on the original tool, including the full shell invocation.
-export function nativeCommandPresentation(args: unknown, result: unknown, output: Record<string, unknown>) {
+export function nativeCommandPresentation(args: unknown, result?: unknown, output?: Record<string, unknown>) {
   const response = record(result);
-  const input = record(args) ?? record(response?.rawInput);
-  const command = firstField(output, commandFields) || firstField(input, commandFields);
+  const source = record(args) ?? record(response?.rawInput);
+  const input = {
+    command: firstField(output, commandFields) || firstField(source, commandFields),
+    cwd: firstField(output, ["cwd", "Cwd"]) || firstField(source, ["cwd", "Cwd"]),
+  };
+  if (!output) return { preview: compact(input.command), input, output: null };
   const actions = output.commandActions;
   const preview = Array.isArray(actions) && actions.length === 1 ? firstField(record(actions[0]), ["command"]) : "";
   const stdout = [output.aggregatedOutput, output.stdout, output.output].find(value => typeof value === "string");
@@ -199,9 +203,9 @@ export function nativeCommandPresentation(args: unknown, result: unknown, output
     return content?.type === "text" && typeof content.text === "string" ? [content.text] : [];
   }).join("\n") : "");
   return {
-    preview: compact(preview || command),
+    preview: compact(preview || input.command),
+    input,
     output: {
-      command, cwd: firstField(output, ["cwd", "Cwd"]) || firstField(input, ["cwd", "Cwd"]),
       stdout: text, stderr: output.stderr, shell: output.shell, durationMs: output.durationMs,
       exitCode: commandExitCode(output),
     },

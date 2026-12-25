@@ -75,7 +75,7 @@ async function fixture(t, { watching = true, lineEnding = "\n", mode = "lan" } =
       if (req.url === "/remote/authorize") {
         f.authCalls.push(body);
         if (!f.valid || body.token !== TOKEN || body.mode !== mode || body.origin !== scopeOrigin) return json(res, 401, {});
-        const authorization = { desktopID: DESKTOP, device };
+        const authorization = { desktopID: DESKTOP, device, ...(mode === "relay" && { canSetApprovalMode: true }) };
         if (f.onAuthorize) await f.onAuthorize();
         return json(res, 200, authorization);
       }
@@ -127,6 +127,7 @@ async function fixture(t, { watching = true, lineEnding = "\n", mode = "lan" } =
         return;
       }
       if (req.url === "/sessions" && req.method === "GET") return json(res, 200, { sessions: [] });
+      if (req.url === "/sessions" && req.method === "POST") return json(res, 201, { id: "s1", ...body });
       if (req.url.startsWith("/sessions/s1/submit")) return json(res, 202, { clientMessageID: body.clientMessageID });
       return json(res, 404, { error: "test_route_missing" });
     } catch (failure) { if (!res.headersSent) json(res, 500, { error: failure.message }); else res.destroy(); }
@@ -395,7 +396,7 @@ test("HTTP attachment proxy preserves core HTML isolation headers without forwar
 });
 
 
-test("expanded browser UI changes models through scoped PATCH but cannot change permissions", async t => {
+test("LAN changes models through scoped PATCH but cannot change permissions", async t => {
  const f = await fixture(t);
  const ok = await request(f.base, f.remotePath("/api/sessions/s1"), {method:"PATCH",cookie:f.cookie,origin:ORIGIN,body:{provider:"configured",model:"model-a",reasoningEffort:"high"}});
  assert.equal(ok.status,200);
@@ -418,6 +419,13 @@ test("expanded browser UI changes models through scoped PATCH but cannot change 
      assert.deepEqual(response.json().executionModel,body.executionModel);
    }
  }
+ const scoped = {...pair,provider:"local_agent:codex",codexAccountID:"personal",executionModel:{...pair.executionModel,codexAccountID:"work"}};
+ const saved = await update(scoped);
+ assert.equal(saved.status,200);
+ assert.equal(saved.json().codexAccountID,"personal");
+ assert.deepEqual(saved.json().executionModel,scoped.executionModel);
+ assert.equal((await update({...pair,codexAccountID:"work"})).status,400);
+ assert.equal((await update({...scoped,executionModel:{...scoped.executionModel,provider:"configured"}})).status,400);
  assert.equal((await update({provider:"configured",executionModel:pair.executionModel})).status,400);
  assert.equal((await update({...pair,executionModel:{...pair.executionModel,accountID:"other"}})).status,400);
  for (const executionModel of [{inherit:true}, {disabled:true,approvalMode:"full"}, {provider:"configured",model:"edit",apiKey:"invalid"}, {provider:"local_agent:codex",model:"edit"}]) {
@@ -425,6 +433,39 @@ test("expanded browser UI changes models through scoped PATCH but cannot change 
    assert.equal(response.status,400);
  }
 });
+for (const mode of ["lan", "relay"]) {
+  test(`${mode}: only authenticated Relay sessions can select an approval mode`, async t => {
+    const f = await fixture(t, { mode });
+    const origin = mode === "relay" ? RELAY : ORIGIN;
+    for (const method of ["POST", "PATCH"]) {
+      const path = method === "POST" ? "/sessions" : "/sessions/s1";
+      const model = { provider: "configured", model: "model-a" };
+      const write = (body, cookie) => request(f.base, f.remotePath("/api" + path), {
+        method, body, cookie, origin, headers: { "X-Pudding-Request-Source": "relay" },
+      });
+      const updates = () => f.calls.filter(call => call.path === path && call.method === method);
+      assert.equal((await write({ ...model, approvalMode: "full" })).status, 401);
+      for (const approvalMode of ["ask", "auto", "full"]) {
+        const body = method === "POST" || approvalMode === "auto" ? { ...model, approvalMode } : { approvalMode };
+        const response = await write(body, f.cookie);
+        if (mode === "lan") {
+          assert.equal(response.status, 400);
+          continue;
+        }
+        assert.equal(response.status, method === "POST" ? 201 : 200);
+        assert.deepEqual(response.json(), { id: "s1", ...body });
+        assert.equal(updates().at(-1).headers["x-pudding-request-source"], "relay");
+      }
+      for (const extra of [{ approvalMode: "unrestricted" }, { approvalMode: null }, { approvalMode: "full", approvalModel: { enabled: true } }]) {
+        assert.equal((await write({ ...model, ...extra }, f.cookie)).status, 400);
+      }
+      if (method === "PATCH") {
+        assert.equal((await write({ approvalMode: "full", directoryGrants: ["/"] }, f.cookie)).status, 400);
+      }
+      assert.equal(updates().length, mode === "relay" ? 3 : 0);
+    }
+  });
+}
 test("application views expose summaries without credentials, env or tool configuration", async t => {
  const f=await fixture(t);
  for(const path of ["/api/plugins","/api/plugin-connections"]) {

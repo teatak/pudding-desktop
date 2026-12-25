@@ -23,6 +23,7 @@ class ComputerUseError extends Error {
     this.permission = String(options.permission || "").trim();
     this.retryable = Boolean(options.retryable);
     this.outcome = options.outcome || "unknown";
+    if (options.pointerProgress) this.pointerProgress = options.pointerProgress;
   }
 }
 
@@ -386,6 +387,7 @@ class ComputerUseHost {
       permission: String(detail.permission || ""),
       retryable: Boolean(detail.retryable),
       outcome: validOutcome(detail.outcome),
+      pointerProgress: detail.pointerProgress,
     }));
     return true;
   }

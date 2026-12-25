@@ -48,6 +48,31 @@ test("ComputerUseHost preserves structured helper errors", async () => {
   await host.stop();
 });
 
+test("interrupted background pointer evidence reaches the HTTP caller without replay", { timeout: 5000 }, async (t) => {
+  const fake = new FakeHelper();
+  const host = createHost(fake);
+  const bridge = new ComputerUseBridgeServer(host, { platform: "darwin" });
+  t.after(async () => { await bridge.stop(); await host.stop(); });
+  const { url, token } = await bridge.start();
+  const response = fetch(`${url}/computer/pointer`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ sessionID: "test", appID: "com.example.App", windowID: 42, action: "click", x: 0.2, y: 0.3 }),
+  });
+  await fake.waitForRequests(1);
+  const pointerProgress = { eventsPosted: 2, eventsPlanned: 2, appActiveBefore: false, appActiveAfter: true };
+  fake.fail(fake.requests[0].id, {
+    code: "computer_background_unavailable", message: "interrupted", outcome: "unknown", pointerProgress,
+  });
+  const res = await response;
+  assert.equal(res.status, 409);
+  const result = await res.json();
+  assert.equal(result.outcome, "unknown");
+  assert.equal(result.retryable, false);
+  assert.deepEqual(result.pointerProgress, pointerProgress);
+  assert.deepEqual(fake.requests.map(request => request.command), ["pointer"]);
+});
+
 test("ComputerUseHost sends lifecycle commands", async () => {
   const fake = new FakeHelper();
   const host = createHost(fake);

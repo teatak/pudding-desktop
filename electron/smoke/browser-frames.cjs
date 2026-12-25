@@ -61,6 +61,8 @@ module.exports = async ({host, tab, pageBaseURL, waitUntil, window}) => {
   await host.type({...framed, selector:'#name', text:'cross origin', clear:true});
   await host.pressKey({...framed, selector:'#name', key:'Enter'});
   await host.wait({...framed, condition:'text', text:'entered'});
+  await host.pressKey({...framed, selector:'#name', sequence:[{key:'End'},{key:'Backspace',repeat:6},{text:'frame'}]});
+  assert.equal(await child.executeJavaScript('document.querySelector("#name").value'), 'cross frame');
   await host.select({...framed, selector:'#choice', value:'b'});
   assert.equal(await child.executeJavaScript('document.querySelector("#choice").value'), 'b');
   assert.equal(await contents.executeJavaScript('scrollY'), parentY, 'visible frame inputs must not recenter their owner');

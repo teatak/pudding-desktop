@@ -36,7 +36,7 @@ export default {
   "remote.filePathUnavailable": "Los caminos de archivos locales no se pueden abrir en este navegador. Pídale a la IA que proporcione el resultado como un archivo adjunto de conversación.",
   "remote.lan": "Conexión LAN directa",
   "remote.relay": "Relé",
-  "remote.scope": "Generar un código QR autoriza a un navegador a acceder a tus conversaciones, archivos de proyectos autorizados, elementos de Studio y tareas programadas, enviar tareas y gestionar aprobaciones en tu nombre. Los navegadores vinculados pueden usar Codex y todos los agentes ACP activos en este ordenador, incluidos Antigravity y los que actives más adelante. También pueden cambiar entre las cuentas de Codex autorizadas. Vincula solo tus propios dispositivos.",
+  "remote.scope": "Generar un código QR autoriza a un navegador a acceder a tus conversaciones, archivos de proyectos autorizados, elementos de Studio y tareas programadas, enviar tareas y gestionar aprobaciones en tu nombre. Los navegadores vinculados pueden usar Codex y todos los agentes ACP activos en este ordenador, incluidos Antigravity y los que actives más adelante. También pueden cambiar entre las cuentas de Codex autorizadas. Los navegadores vinculados a través de Relay pueden cambiar el modo de aprobación de una conversación y activar «Acceso completo». Vincula solo tus propios dispositivos.",
   "remote.settingsHint": "Usa Pudding desde el navegador de otro ordenador o teléfono. Mantén este ordenador encendido.",
   "remote.enable": "Habilitar el acceso remoto",
   "remote.waitingForNetwork": "Esperando una red local. El acceso por LAN se reanudará automáticamente.",

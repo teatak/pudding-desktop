@@ -127,6 +127,9 @@ export type BrowserDownloadList = {
   historyError: {operation:"read" | "write"; message:string} | null;
   historyLimit: number;
 };
+type LocalFileInfo = { path: string; size: number; src?: string };
+export type ProjectMediaResult = { src: string } | { reason: "denied" | "unavailable" | "unsupported" };
+
 type ElectronDesktopBridge = {
   browserAuthentication?: {
     reset: () => Promise<{closedPages:number}>;
@@ -239,10 +242,14 @@ type ElectronDesktopBridge = {
     | { ok: true; bytes: ArrayBuffer; name: string; type: string }
     | { ok: false; reason: "denied" | "changed" | "not_found" | "too_large" | "unsupported" }
   >);
-  takeClickedTextPreview?: () => null | ((resolvedPath: string) => Promise<
+  takeClickedFilePreview?: () => null | ((resolvedPath: string) => Promise<
     | { ok: true; content: string; name: string }
-    | { ok: false; reason: "denied" | "changed" | "not_found" | "too_large" | "unsupported" }
+    | { ok: true; file: LocalFileInfo }
+    | { ok: false; reason: "denied" | "changed" | "not_found" | "too_large" | "unsupported"; file?: LocalFileInfo }
   >);
+  openProjectMedia?: (request: { sessionID: string; rootID: string; path: string }) => Promise<ProjectMediaResult>;
+  releaseLocalMedia?: (url: string) => Promise<void>;
+  openSystemFile?: (path: string) => Promise<boolean>;
   revealPath?: (path: string) => Promise<boolean>;
   openLiveDiagnostics?: () => Promise<boolean>;
   showEditorContextMenu?: (request: DesktopEditorContextMenuRequest) => Promise<DesktopEditorCommand | null>;

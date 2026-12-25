@@ -27,7 +27,8 @@ function browserControlTree(page, nodes, offset, limit, keyword) {
     const matches = new Set();
     const rows = new Map();
     for (const el of nodes) {
-      if (keyword.test(page.accessibleName(el)) || keyword.test(page.text(el)) ||
+      if (keyword.test(page.property(el, 'tagName').toLowerCase()) || keyword.test(page.controlRole(el)) ||
+          keyword.test(page.accessibleName(el)) || keyword.test(page.text(el)) ||
           keyword.test(page.attr(el, 'placeholder') || '')) matches.add(el);
       let row = page.parent(el);
       while (row && !['row', 'listitem', 'treeitem'].includes(roleOf(row))) row = page.parent(row);

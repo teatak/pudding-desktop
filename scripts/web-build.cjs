@@ -17,7 +17,7 @@ function typecheckConfig(root, snapshot) {
       tsBuildInfoFile: path.join(directory, 'app.tsbuildinfo'),
       paths: { '@/*': [path.join(web, 'src/*')], '@/contracts/*': [path.join(snapshot.directory, '*')], 'zod': [path.join(web, 'node_modules/zod')] },
     },
-    include: [path.join(web, 'src'), path.join(web, 'vite.config.ts'), path.join(root, 'electron/locales.json'), snapshot.directory],
+    include: [path.join(web, 'src'), path.join(web, 'vite.config.ts'), path.join(root, 'electron/locales.json'), path.join(root, 'electron/local-file-types.json'), snapshot.directory],
   }, null, 2) + '\n';
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== content) {
     const temporary = path.join(directory, randomUUID() + '.tmp');

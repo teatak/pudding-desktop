@@ -1503,6 +1503,8 @@ function ToolUsePart({
     return nativeFilePatch(normalizeRawToolValue(part.argsText || part.args), result?.value);
   }, [toolName, part.resultOk, failed, part.argsText, part.args, result]);
   const title = toolTitle(part, liveResult, elapsed, t, markdown, failed, patch);
+  const unconfirmed = toolName === "builtin_computer_act" && asPlainRecord(result?.value)?.outcome === "unknown";
+  const failureLabel = failed ? t(unconfirmed ? "computer.action.unknown" : "transcript.toolFailed") : undefined;
   const showCodeDetails = codeTool || Boolean(title.nativeCommand || title.nativeFiles);
   const activityActive = isExecutingTool(part) || (showActivitySpinner ?? part.active ?? false);
   const missingPath = codeTool && isMissingPathResult(result?.value);
@@ -1544,22 +1546,22 @@ function ToolUsePart({
   const disclosure = !showDetails ? (
     <TranscriptDisclosure
       action={headerAction}
-      failure={failed ? t("transcript.toolFailed") : undefined}
+      failure={failureLabel}
       warning={warning}
       icon={<ToolActivityGlyph active={activityActive} appID={appID} icon={Icon} />}
       shimmerTitle={activityActive}
-      summary={title.summary || undefined}
+      summary={unconfirmed ? failureLabel : title.summary || undefined}
       title={title.label}
     />
   ) : (
     <TranscriptDisclosure
       action={headerAction}
-      failure={failed ? t("transcript.toolFailed") : undefined}
+      failure={failureLabel}
       warning={warning}
       icon={<ToolActivityGlyph active={activityActive} appID={appID} icon={Icon} />}
       open={open}
       shimmerTitle={activityActive}
-      summary={title.summary || undefined}
+      summary={unconfirmed ? failureLabel : title.summary || undefined}
       summaryTabIndex={markdown || title.genericACP || title.nativeFiles ? 0 : undefined}
       title={title.label}
       onSummaryClick={handleSummaryClick}
@@ -1576,7 +1578,7 @@ function ToolUsePart({
         {hasMediaPreview ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
         {observationDetails ? (
           <pre className={cn("pudding-transcript-card min-w-0 max-h-64 overflow-auto p-2 font-mono text-xs",
-            toolName === "builtin_computer_observe" || toolName === "builtin_browser_observe" ? "whitespace-pre" : "whitespace-pre-wrap break-words")}>{observationDetails}</pre>
+            toolName === "builtin_computer_observe" || toolName === "builtin_computer_act" || toolName === "builtin_browser_observe" ? "whitespace-pre" : "whitespace-pre-wrap break-words")}>{observationDetails}</pre>
         ) : null}
         {showCodeDetails ? (
           <CodeToolDetails
@@ -2319,12 +2321,23 @@ function toolTitle(
 ) {
   const name = part.name || part.resultName || "";
   const operation = acpOperation(part);
-  const command = result && !failed && !acpToolCancelled(part) && completedCommand(part, result.value);
-  if (command && !isCodeToolName(name)) {
-    const terminal = nativeCommandPresentation(normalizeRawToolValue(part.argsText || part.args), result.value, command);
+  const command = result && !failed && !acpToolCancelled(part) ? completedCommand(part, result.value) : undefined;
+  const runningCommand = part.phase === "running" && (!part.approval || part.approval.status === "approved") &&
+    (name === "builtin_command_run" || acpToolDisplayMetadata[name]?.commandResult || operation?.commandResult);
+  if (runningCommand || (command && !isCodeToolName(name))) {
+    const terminal = nativeCommandPresentation(normalizeRawToolValue(part.argsText || part.args), result?.value, command);
     const label = operation ? t(operation.nameKey) : toolDisplayName(name, t("transcript.tool"), t);
-    const summary = terminal.preview || commandExitLabel(terminal.output.exitCode, t);
-    return { label, summary, nativeCommand: terminal.output };
+    if (terminal.output) {
+      const summary = terminal.preview || commandExitLabel(terminal.output.exitCode, t);
+      return { label, summary, nativeCommand: terminal };
+    }
+    if (terminal.preview) {
+      return {
+        label: t("transcript.toolRunningName").replace("{name}", label),
+        summary: [elapsed, terminal.preview].filter(Boolean).join(" · "),
+        nativeCommand: name === "builtin_command_run" ? undefined : terminal,
+      };
+    }
   }
   if (operation) {
     const unknownACP = operation.kind === "other";

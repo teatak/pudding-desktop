@@ -34,6 +34,8 @@ test("remote business allowlist admits owner conversation actions and rejects ma
   assert.equal(allowedBusiness("DELETE", "/sessions/s1/project/file"), false);
   assert.equal(allowedBusiness("GET", "/sessions/s1/output-image"), true);
   assert.equal(allowedBusiness("POST", "/sessions/s1/output-image"), false);
+  assert.equal(allowedBusiness("GET", "/sessions/s1/output-turns"), true);
+  assert.equal(allowedBusiness("POST", "/sessions/s1/output-turns"), false);
   for (const [method, path] of [["GET", "/sessions"], ["POST", "/sessions"], ["GET", "/sessions/s1/events"], ["POST", "/sessions/s1/submit"], ["POST", "/sessions/s1/cancel"], ["POST", "/sessions/s1/approvals/a1/approve"], ["POST", "/sessions/s1/input-requests/r1"], ["GET", "/sessions/s1/input-requests/turn_1%3Aquestion_call"], ["POST", "/sessions/s1/input-requests/turn_1%3Aquestion_call"], ["POST", "/sessions/s1/messages/search"], ["POST", "/sessions/s1/attachments"], ["GET", "/projects"]]) assert.equal(allowedBusiness(method, path), true, `${method} ${path}`);
   for (const [method, path] of [["GET", "/providers"], ["GET", "/settings"], ["GET", "/remote/access"], ["POST", "/remote/pairings"], ["GET", "/desktop/about"], ["POST", "/sessions/s1/desktop/screenshot"], ["DELETE", "/sessions/s1"], ["POST", "/projects"], ["GET", "/plugins/private/mcp-config"], ["GET", "/mcp/browser-sessions"], ["POST", "/sessions/s1/audio/input"], ["POST", "/sessions/s1/browser/actions"]]) assert.equal(allowedBusiness(method, path), false, `${method} ${path}`);
 });

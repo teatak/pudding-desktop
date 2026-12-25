@@ -672,10 +672,6 @@ export const BrowserAutomationPip = memo(function BrowserAutomationPip({
   } = useBrowserRuntimeContext();
   const automationActivity = automationActivitiesBySession[sessionID];
   const [entered, setEntered] = useState(false);
-  const [surfaceKey, setSurfaceKey] = useState("");
-  const entryKey = automationActivity
-    ? runtimeKey(automationActivity.sessionID, automationActivity.tabID)
-    : "";
   const tab = automationActivity
     ? runtimeTabsBySession[sessionID]?.find((entry) => entry.id === automationActivity.tabID)
     : undefined;
@@ -683,10 +679,11 @@ export const BrowserAutomationPip = memo(function BrowserAutomationPip({
     automationActivity
     && readyRuntimeKeys.has(runtimeKey(sessionID, automationActivity.tabID)),
   );
-  const canPresent = Boolean(entryKey && !workspaceOpen && tab && ready);
+  // Animate the preview itself once. A tab switch updates its viewport directly,
+  // even when a previous CSS transition was interrupted and never fires an end.
+  const canPresent = Boolean(!workspaceOpen && tab && ready);
   useLayoutEffect(() => {
     setEntered(false);
-    setSurfaceKey("");
     if (!canPresent) {
       return;
     }
@@ -698,12 +695,7 @@ export const BrowserAutomationPip = memo(function BrowserAutomationPip({
       window.cancelAnimationFrame(mountFrame);
       window.cancelAnimationFrame(revealFrame);
     };
-  }, [canPresent, entryKey]);
-  useLayoutEffect(() => {
-    if (automationActivity?.presence === "closing") {
-      setSurfaceKey("");
-    }
-  }, [automationActivity?.presence]);
+  }, [canPresent]);
 
   useEffect(() => {
     if (
@@ -751,9 +743,7 @@ export const BrowserAutomationPip = memo(function BrowserAutomationPip({
         }
         if (automationActivity.presence === "closing") {
           finishAutomationActivity(sessionID, automationActivity);
-          return;
         }
-        setSurfaceKey(entryKey);
       }}
     >
       <button
@@ -767,7 +757,7 @@ export const BrowserAutomationPip = memo(function BrowserAutomationPip({
       >
         <span className="sr-only" role="status">{actionLabel}</span>
         <span className="relative block aspect-video w-full overflow-hidden bg-muted/50">
-          {surfaceKey === entryKey && automationActivity.presence === "visible" ? (
+          {entered && automationActivity.presence === "visible" ? (
             <BrowserViewportPlaceholder
               active
               interactive={false}

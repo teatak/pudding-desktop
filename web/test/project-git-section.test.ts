@@ -245,8 +245,8 @@ test('truncated branches in the picker reveal their full name in a tooltip on ho
   assert.equal(document.querySelector('[role="tooltip"]'), null);
 });
 
-function modelOption(provider: string, model: string) {
-  const value = JSON.stringify([provider, model]);
+function modelOption(provider: string, model: string, account?: string) {
+  const value = JSON.stringify(account ? [provider, model, account] : [provider, model]);
   const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.dataset.value === value);
   assert.ok(option, `model option ${value} is available`);
   return option;
@@ -393,6 +393,43 @@ test('Git drafts use the selected custom ACP profile and only refresh its unavai
   await act(async () => modelOption(provider, 'new').click());
   assert.deepEqual(attempts, [[provider, 'old'], [provider, 'new']]);
   assert.equal(ui.textarea.value, 'fix: ACP');
+});
+
+test('Git stores the selected Codex registration even for matching model names and emails', async t => {
+  const ui = await setup(t, 0, 1, 'codex-project');
+  const provider = 'local_agent:codex', model = 'fixture';
+  const accounts = ['personal', 'work'].map(id => ({ id, email: 'same@example.test', signedIn: true, planEnabled: true }));
+  const requests: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const query = new URL(url, 'http://localhost');
+    if (query.pathname.endsWith('/codex/account')) return Response.json({ installed: true, accounts, active: 'personal', pending: false });
+    if (query.pathname.endsWith('/codex/models')) {
+      assert.ok(accounts.some(a => a.id === query.searchParams.get('account')));
+      return Response.json({ models: [{ id: model, displayName: 'Fixture', reasoningOptions: [], defaultReasoning: '' }] });
+    }
+    if (query.pathname.endsWith('/desktop/agents')) return Response.json({ agents: [] });
+    assert.ok(query.pathname.endsWith('/commit/draft'), query.pathname);
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.provider, provider);
+    assert.equal(body.model, model);
+    requests.push(body.codexAccountID);
+    return Response.json({ message: 'fix: draft' });
+  });
+  const generate = () => ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('project.gitGenerateCommitMessage')}"]`)!;
+  const click = async (element: HTMLElement) => act(async () => { element.click(); await new Promise(done => setTimeout(done, 0)); });
+  await click(generate());
+  for (let i = 0; i < 20 && ![...document.querySelectorAll<HTMLElement>('[role="option"]')].some(item => item.dataset.value === JSON.stringify([provider, model, 'work'])); i++) {
+    await act(async () => new Promise(done => setTimeout(done, 5)));
+  }
+  await click(modelOption(provider, model, 'work'));
+  await click(generate());
+  assert.deepEqual(requests, ['work', 'work']);
+  await click(ui.container.querySelector<HTMLButtonElement>(`[aria-label="${translate('picker.selectModel')}"]`)!);
+  assert.equal(modelOption(provider, model, 'work').dataset.checked, 'true');
+  assert.equal(modelOption(provider, model, 'personal').dataset.checked, 'false');
+  await click(modelOption(provider, model, 'personal'));
+  await click(generate());
+  assert.deepEqual(requests, ['work', 'work', 'personal']);
 });
 
 test('a removed commit model opens the picker and waits for an explicit replacement', async t => {

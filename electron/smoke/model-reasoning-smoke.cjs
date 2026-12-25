@@ -994,7 +994,7 @@ async function run() {
   const pair = await evaluate("window.modelReasoningSmoke.snapshot().session");
   assert.equal(pair.provider, "local_agent:antigravity");
   assert.equal(pair.reasoningEffort, "high");
-  assert.deepEqual(pair.executionModel, { provider: "local_agent:codex", model: "fixture-model", reasoningEffort: "low" });
+  assert.deepEqual(pair.executionModel, { provider: "local_agent:codex", model: "fixture-model", codexAccountID: "fixture", reasoningEffort: "low" });
   const [plannerLabel, executorLabel] = await evaluate(`import("/src/i18n/index.ts").then(({ translate }) =>
     ["picker.planner", "picker.executor"].map(key => translate(key)))`);
   const pairTrigger = 'document.querySelector("[data-orchestration]").closest("button")';

@@ -437,7 +437,7 @@ export function ProjectGitSection({ active = true, dirtyRootIDs, projectID, repo
     try {
       const commitLangPref = gitCommitLanguageSetting(settingsQuery.data?.settings?.[SETTINGS_KEYS.gitCommitLanguage]);
       const language = commitLangPref === "auto" ? locale : commitLangPref;
-      const data = await generateProjectGitCommitMessage(token, sessionID, rootID, choice.provider, choice.model, language);
+      const data = await generateProjectGitCommitMessage(token, sessionID, rootID, choice.provider, choice.model, language, choice.codexAccountID);
       if (mountedRef.current && data.message) {
         const warning = parseAntigravityWarning(data.message);
         if (warning) {

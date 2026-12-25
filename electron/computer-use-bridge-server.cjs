@@ -181,6 +181,7 @@ class ComputerUseBridgeServer {
         ...(failure.permissions.length > 0 ? { permissions: failure.permissions } : {}),
         retryable: failure.retryable,
         outcome: failure.outcome,
+        pointerProgress: error?.pointerProgress,
       });
     } finally {
       request.off("aborted", abort);

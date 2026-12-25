@@ -7,7 +7,7 @@ import { newClientID } from "@/lib/id";
 import type { LocalFolderPath } from "@/lib/localFolders";
 import type { DraftPartOrderItem } from "@/lib/submitParts";
 
-export type DraftModelValue = { provider?: string; model?: string };
+export type DraftModelValue = { provider?: string; model?: string; codexAccountID?: string };
 export type { DraftAttachment } from "@/lib/attachmentUploads";
 
 type DraftListUpdate<T> = T[] | ((current: T[]) => T[]);
@@ -17,6 +17,7 @@ export type DraftSubmitInput = {
   parts: ContentPart[];
   provider: string;
   model: string;
+  codexAccountID?: string;
   executionModel?: ExecutionModel;
   projectID?: string;
   approvalMode?: ApprovalMode;
@@ -33,6 +34,7 @@ export type DraftSubmission = {
 };
 
 export type DraftContent = {
+  codexModel?: DraftModelValue;
   executionModel?: ExecutionModel;
   attachments: DraftAttachment[];
   localFolders: LocalFolderPath[];
@@ -48,7 +50,7 @@ type DraftState = {
   setLocalFolders: (key: string, update: DraftListUpdate<LocalFolderPath>) => void;
   setPartOrder: (key: string, update: DraftListUpdate<DraftPartOrderItem>) => void;
   setText: (key: string, text: string) => void;
-  setModel: (model: DraftModelValue) => void;
+  setModel: (model: DraftModelValue, draftKey?: string) => void;
   setExecutionModel: (key: string, executionModel: ExecutionModel | undefined) => void;
   clear: (key: string) => void;
   prepareSubmission: (key: string, input: DraftSubmitInput) => DraftSubmission;
@@ -111,9 +113,16 @@ export const useDraftStore = create<DraftState>((set, get) => ({
   setExecutionModel: (key, executionModel) => set((state) => ({
     drafts: { ...state.drafts, [key]: { ...(state.drafts[key] || emptyDraftContent), executionModel } },
   })),
-  setModel: (model) => {
+  setModel: ({ codexAccountID, ...model }, key) => {
+    // Only the provider and model are global preferences. Keep an explicit
+    // registration with the draft until the first message is acknowledged.
     writeLastModel(model);
-    set({ model });
+    set(state => {
+      if (!key || !codexAccountID && !state.drafts[key]?.codexModel) return { model };
+      const draft = state.drafts[key] || emptyDraftContent;
+      const codexModel = codexAccountID ? { ...model, codexAccountID } : undefined;
+      return { model, drafts: { ...state.drafts, [key]: { ...draft, codexModel } } };
+    });
   },
   clear: (key) => set((state) => ({ drafts: { ...state.drafts, [key]: { ...(state.drafts[key] || emptyDraftContent), text: "", partOrder: [], submission: undefined } } })),
   prepareSubmission: (key, input) => {
@@ -147,6 +156,7 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     };
     const draft = {
       attachments, localFolders,
+      ...(current.codexModel !== snapshot.codexModel ? { codexModel: current.codexModel } : {}),
       ...(current.executionModel !== snapshot.executionModel ? { executionModel: current.executionModel } : {}),
       text: current.text === snapshot.text ? "" : current.text,
       partOrder: current.partOrder.filter((item) => remaining[item.type].has(item.id)),

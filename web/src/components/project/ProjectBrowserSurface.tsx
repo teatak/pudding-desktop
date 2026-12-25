@@ -178,7 +178,8 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
   );
   const activePreview = previewTabs.find((preview) => preview.id === activePreviewID);
   const activeTurnDiff = activePreview?.source === "turn-diff" ? activePreview : undefined;
-  const imageOnly = activePreview?.source === "image" && rootsQuery.data !== undefined && roots.every(root => root.temporary);
+  const previewOnly = (activePreview?.source === "image" || activePreview?.source === "local-file")
+    && rootsQuery.data !== undefined && roots.every(root => root.temporary);
   const narrow = surfaceMode === "narrow";
   const compact = surfaceMode !== "wide";
   const activeTurnChanges = useMemo(
@@ -222,14 +223,14 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     status: gitQueries[index]?.data,
   })).filter(showProjectGitRepository);
   // Keep observing the lone scratch directory while its sidebar is hidden so the first file can bring it back.
-  const inspectScratch = !imageOnly && roots.length === 1 && roots[0].temporary;
+  const inspectScratch = !previewOnly && roots.length === 1 && roots[0].temporary;
   const scratchQueries = inspectScratch
     ? [{ ...projectDirectoryQuery(token, sessionID, roots[0].id, "."), enabled: active }]
     : [];
   const [scratchListing] = useQueries({ queries: scratchQueries });
   const hasSidebar = rootsQuery.isError || (roots.length > 0 && !inspectScratch)
     || hasDirectoryRows(scratchListing) || gitRepositories.length > 0;
-  const singlePane = narrow || imageOnly || !hasSidebar;
+  const singlePane = narrow || previewOnly || !hasSidebar;
   const pane = hasSidebar ? narrowPane : "viewer";
   const treeVisible = !singlePane || pane === "tree";
   const viewerVisible = !singlePane || pane === "viewer";
@@ -286,8 +287,8 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
     }
   }, [activeTurnDiffSelection?.path, activeTurnDiffSelection?.rootID]);
   useLayoutEffect(() => {
-    if (narrow || imageOnly) setNarrowPane(activePreview || workspace.selected ? "viewer" : "tree");
-  }, [activePreview?.id, activePreview?.openedAt, imageOnly, narrow, sessionID, workspace.activeKey]);
+    if (narrow || previewOnly) setNarrowPane(activePreview || workspace.selected ? "viewer" : "tree");
+  }, [activePreview?.id, activePreview?.openedAt, previewOnly, narrow, sessionID, workspace.activeKey]);
   useEffect(() => {
     setSaveAs(undefined);
     setEditorReveal(undefined);
@@ -882,7 +883,7 @@ export const ProjectBrowserSurface = memo(function ProjectBrowserSurface({
       onNewFile={newFile}
       onSaveAs={requestSaveAs}
       onReveal={revealInTree}
-      onShowFiles={narrow && hasSidebar && !imageOnly ? () => setNarrowPane("tree") : undefined}
+      onShowFiles={narrow && hasSidebar && !previewOnly ? () => setNarrowPane("tree") : undefined}
     />
   );
   return (

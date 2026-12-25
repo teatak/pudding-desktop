@@ -13,7 +13,7 @@ import {
   PanelRightOpen,
   XCircle,
 } from "@/components/icons";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DiffLineCounts, diffLineLabels } from "@/components/diff/DiffLineCounts";
@@ -21,7 +21,9 @@ import { InlinePatchDiff } from "@/components/diff/InlinePatchDiff";
 import { ProjectFileTypeIcon } from "@/components/project/ProjectFileTypeIcon";
 import { HighlightedCode } from "./HighlightedCode";
 import { useVerticalScrollMask } from "@/hooks/useVerticalScrollMask";
+import { ProjectFileNavigationContext } from "@/components/project/ChildProjectNavigation";
 import { useI18n } from "@/i18n";
+import type { nativeCommandPresentation } from "@/lib/acpToolPresentation";
 import type { UnifiedDiffFile } from "@/lib/unifiedDiff";
 import { backgroundProcessResultLabel, commandResultLabel, hasNormalCommandExit, hasPipelineVerificationWarning, hasIncompleteTestVerification, hasProcessCleanupFailure, isBackgroundProcessStopped } from "@/lib/commandResult";
 import { formatBytes } from "@/lib/fileSize";
@@ -29,7 +31,6 @@ import { isMissingPathResult } from "@/lib/fileResult";
 import { searchCoverageSummary } from "@/lib/searchCoverage";
 import { turnFilePathParts } from "@/lib/turnFileChanges";
 import { cn } from "@/lib/utils";
-import { requestProjectFileReveal } from "@/state/projectRevealStore";
 
 const commandToolName = "builtin_command_run";
 const backgroundProcessToolNames = new Set(["builtin_command_session"]);
@@ -174,7 +175,7 @@ export function CodeToolDetails({
   liveStderr?: string;
   liveStdout?: string;
   name: string;
-  nativeCommand?: UnknownRecord;
+  nativeCommand?: ReturnType<typeof nativeCommandPresentation>;
   nativeFiles?: UnifiedDiffFile[];
   result: unknown;
   sessionID?: string;
@@ -185,7 +186,7 @@ export function CodeToolDetails({
   const terminal = Boolean(nativeCommand) || name === commandToolName || backgroundProcessToolNames.has(name);
   let body: ReactNode;
   if (nativeCommand) {
-    body = <CommandDetails input={null} output={nativeCommand} t={t} />;
+    body = <CommandDetails input={nativeCommand.input} output={nativeCommand.output} liveStderr={liveStderr} liveStdout={liveStdout} t={t} />;
   } else if (terminal && output?.background === false && output?.running === false) {
     body = <CommandDetails callID={callID} input={input} output={output} sessionID={sessionID} t={t} />;
   } else if (name === commandToolName && readString(output, "processID")) {
@@ -385,6 +386,7 @@ function LanguageCodeRenameDetails({ output, sessionID, t }: { output: UnknownRe
 }
 
 function LanguageCodeLocationList({ callID, items, sessionID, symbols, t }: { callID?: string; items: UnknownRecord[]; sessionID?: string; symbols: boolean; t: Translator }) {
+  const { revealFile } = useContext(ProjectFileNavigationContext);
   return (
     <div className="max-h-72 overflow-auto border-t border-transcript-divider pt-1">
       {items.slice(0, 500).map((item, index) => {
@@ -416,7 +418,7 @@ function LanguageCodeLocationList({ callID, items, sessionID, symbols, t }: { ca
             aria-label={`${t("transcript.codeOpenInWorkspace")} ${locationLabel}`}
             className="group/code-location grid min-h-9 w-full grid-cols-[minmax(0,1fr)_minmax(0,40%)_1rem] items-center gap-2 rounded-md px-1 text-left transition-colors hover:bg-interactive-hover"
             type="button"
-            onClick={() => requestProjectFileReveal({
+            onClick={() => revealFile({
               absolutePath: path,
               column,
               fallback: {
@@ -446,6 +448,7 @@ function LanguageCodeLocationList({ callID, items, sessionID, symbols, t }: { ca
 }
 
 function PatchDetails({ output, nativeFiles, sessionID, t }: { output: UnknownRecord | null; nativeFiles?: UnifiedDiffFile[]; sessionID?: string; t: Translator }) {
+  const { revealFile } = useContext(ProjectFileNavigationContext);
   const [selectedPath, setSelectedPath] = useState<string | undefined>(undefined);
   if (!output && !nativeFiles) {
     return <EmptyLine>{t("transcript.codeWaitingResult")}</EmptyLine>;
@@ -461,7 +464,7 @@ function PatchDetails({ output, nativeFiles, sessionID, t }: { output: UnknownRe
     ? (file: UnknownRecord) => {
         const target = resolvePatchTarget(file, projectRoot);
         if (target) {
-          requestProjectFileReveal({ ...target, sessionID });
+          revealFile({ ...target, sessionID });
         }
       }
     : undefined;
@@ -709,6 +712,7 @@ function PipelineVerificationNotice({ t }: { t: Translator }) {
 }
 
 function CommandDiagnosticList({ callID, diagnostics, hideTitle = false, sessionID, t, title }: { callID?: string; diagnostics: UnknownRecord[]; hideTitle?: boolean; sessionID?: string; t: Translator; title?: string }) {
+  const { revealFile } = useContext(ProjectFileNavigationContext);
   return (
     <section className="border-t border-transcript-divider px-3 py-2">
       {!hideTitle ? (
@@ -752,7 +756,7 @@ function CommandDiagnosticList({ callID, diagnostics, hideTitle = false, session
               aria-label={`${t("transcript.codeOpenInWorkspace")} ${relativePath}:${line}:${column ?? 1}`}
               className="group/code-diagnostic grid w-full grid-cols-[1rem_minmax(0,1fr)_1rem] gap-1.5 rounded-md px-1 py-1.5 text-left transition-colors hover:bg-interactive-hover"
               type="button"
-              onClick={() => requestProjectFileReveal({
+              onClick={() => revealFile({
                 absolutePath: path,
                 column: column ?? undefined,
                 fallback: {
@@ -1014,6 +1018,7 @@ function FileDetails({
   sessionID?: string;
   t: Translator;
 }) {
+  const { revealFile } = useContext(ProjectFileNavigationContext);
   if (output?.ok === false) {
     return <ErrorDetail output={output} t={t} />;
   }
@@ -1054,7 +1059,7 @@ function FileDetails({
             type="button"
             variant="ghost"
             onClick={() =>
-              requestProjectFileReveal({
+              revealFile({
                 absolutePath: readString(output, "path") || readString(input, "path"),
                 fallback: {
                   callID,
@@ -1183,6 +1188,7 @@ function FileEntryList({ entries, showPath = false, t }: { entries: UnknownRecor
 }
 
 function FileMatchList({ callID, matches, rootPath, sessionID, t }: { callID?: string; matches: UnknownRecord[]; rootPath?: string; sessionID?: string; t: Translator }) {
+  const { revealFile } = useContext(ProjectFileNavigationContext);
   const visible = matches.slice(0, 200);
   return (
     <div className="max-h-72 overflow-auto border-t border-transcript-divider pt-1">
@@ -1207,7 +1213,7 @@ function FileMatchList({ callID, matches, rootPath, sessionID, t }: { callID?: s
             key={`${path}:${line}:${index}`}
             className="grid w-full grid-cols-[minmax(0,1fr)] rounded-md px-1 py-1 text-left text-[11px] transition-colors hover:bg-interactive-hover"
             type="button"
-            onClick={() => requestProjectFileReveal({
+            onClick={() => revealFile({
               absolutePath: resolvedAbsolutePath || path,
               fallback: {
                 callID,

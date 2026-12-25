@@ -96,7 +96,7 @@ function agentModelQuery(client: QueryClient, token: string, provider: string, m
 }
 
 export function useModelCatalog(token: string, includeLocalAgents: LocalAgentChoices = false, pickerOpen = false, conversation?: {
-  provider?: string; model?: string; executorProvider?: string; executorModel?: string; viewedProvider?: string; editingExecution?: boolean;
+  provider?: string; model?: string; codexAccountID?: string; executorProvider?: string; executorModel?: string; viewedProvider?: string; editingExecution?: boolean;
 }) {
   const client = useQueryClient();
   const capabilities = useClientCapabilities();
@@ -139,10 +139,8 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
     combine: combineACPQueries,
   });
   const includeCodex = includeLocalAgents === true && (desktopAgents || remoteAgents);
-  const codex = useCodexCatalog(token, includeCodex, pickerOpen);
-  const codexModels = codex.models.isSuccess ? codex.models.data.models : undefined;
-  const activeCodexModels = codex.account.data?.installed && codex.active?.signedIn && codex.active.planEnabled
-    ? codexModels : undefined;
+  const codex = useCodexCatalog(token, includeCodex, pickerOpen, conversation?.codexAccountID);
+  const codexModels = codex.entries;
   const providersQuery = useQuery({
     queryKey: queryKeys.providers(), queryFn: () => listProviders(token),
     enabled: !cookieAuthentication && capabilities.modelSettings && hasAPIAuthentication(token),
@@ -160,13 +158,13 @@ export function useModelCatalog(token: string, includeLocalAgents: LocalAgentCho
     } else {
       const agy = acpQueries.find(({ agent }) => agent.id === antigravityProfileID);
       if (agy) configured.push(localAgentModelCatalog(agy.query.data, agy.agent));
-      if (includeCodex) configured.push(codexModelCatalog(activeCodexModels));
+      if (includeCodex) configured.push(codexModelCatalog(codexModels));
     }
     for (const { agent, query } of acpQueries) {
       if (agent.id !== antigravityProfileID) configured.push(localAgentModelCatalog(query.data, agent));
     }
     return configured;
-  }, [cookieAuthentication, metadataQuery.data, providersQuery.data, remoteAgents, includeCodex, remoteQuery.data, codex.account.data, codexModels, activeCodexModels, acpQueries]);
+  }, [cookieAuthentication, metadataQuery.data, providersQuery.data, remoteAgents, includeCodex, remoteQuery.data, codex.account.data, codexModels, acpQueries]);
   useEffect(() => {
     useModelDisplayNameStore.getState().rememberProfiles(profiles);
   }, [profiles]);

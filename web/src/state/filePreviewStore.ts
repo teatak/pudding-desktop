@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import type { TurnFileChange } from "@/api/client";
+import { desktopBridge } from "@/lib/desktopBridge";
 import { turnFileDiffChanges } from "@/lib/turnFileChanges";
 import { fileWorkspaceTabKey, openWorkspaceTab, setWorkspaceOpen } from "@/state/workspaceStore";
 
@@ -21,7 +22,15 @@ type DiffPreview = {
   selectedFileChangeID?: string;
 };
 
-export type FilePreviewInput = { path: string; sessionID: string } & (TextPreview | DiffPreview | { source: "image"; image: File } | { source: "pdf"; file: File });
+type LocalFilePreview = {
+  source: "local-file";
+  size: number;
+  src?: string;
+  dropped?: File;
+  tooLarge?: boolean;
+};
+
+export type FilePreviewInput = { path: string; sessionID: string } & (TextPreview | DiffPreview | LocalFilePreview | { source: "image"; image: File } | { source: "pdf"; file: File });
 export type FilePreview = FilePreviewInput & { id: string; openedAt: number };
 
 type FilePreviewReveal = {
@@ -44,12 +53,22 @@ let revealSerial = 0;
 let previewSerial = 0;
 const EMPTY_PREVIEWS: FilePreview[] = [];
 
+// A preview can outlive the mounted viewer while another tab is selected.
+function releaseMedia(preview?: FilePreview) {
+  if (preview?.source === "local-file" && preview.src) void desktopBridge()?.releaseLocalMedia?.(preview.src);
+}
+
 const useFilePreviewStore = create<FilePreviewState>((set) => ({
   previews: {},
-  clearPreviews: () => set({ pendingReveal: undefined, previews: {} }),
+  clearPreviews: () => set(state => {
+    for (const previews of Object.values(state.previews)) previews?.forEach(releaseMedia);
+    return { pendingReveal: undefined, previews: {} };
+  }),
   closePreview: (sessionID, previewID) =>
     set((state) => {
-      const remaining = (state.previews[sessionID] || []).filter((preview) => preview.id !== previewID);
+      const sessionPreviews = state.previews[sessionID] || [];
+      releaseMedia(sessionPreviews.find(preview => preview.id === previewID));
+      const remaining = sessionPreviews.filter((preview) => preview.id !== previewID);
       if (remaining.length > 0) {
         return {
           previews: { ...state.previews, [sessionID]: remaining },
@@ -72,6 +91,8 @@ const useFilePreviewStore = create<FilePreviewState>((set) => ({
       const existing = sessionPreviews.find((entry) => entry.path === preview.path && (entry.source === "image") === (preview.source === "image"));
       if (!existing) {
         previewSerial += 1;
+      } else if (preview.source !== "local-file" || existing.source !== "local-file" || preview.src !== existing.src) {
+        releaseMedia(existing);
       }
       openedPreviewID = existing?.id || `file-preview-${previewSerial}`;
       revealSerial += 1;

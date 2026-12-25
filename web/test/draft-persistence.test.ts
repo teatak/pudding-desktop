@@ -48,6 +48,20 @@ test("reload restores independent session, new conversation and widget text draf
   assert.equal(draftState().drafts["widget:item"].text, "Widget draft");
 });
 
+test("Codex binding belongs to the unsubmitted draft and is consumed with its first message", () => {
+  const choice = { provider: "local_agent:codex", model: "fixture", codexAccountID: "work" };
+  draftState().setModel(choice, "chat");
+  draftState().setText("chat", "hello");
+  draftState().prepareSubmission("chat", { ...choice, text: "hello", parts: [], reasoningEffort: "", title: "" });
+  restart();
+  const draft = draftState().drafts.chat;
+  assert.deepEqual(draft.codexModel, choice);
+  assert.equal(draft.submission.input.codexAccountID, "work");
+  assert.equal(draftState().model.codexAccountID, undefined);
+  draftState().acknowledgeSubmission("chat", draft.submission);
+  assert.equal(draftState().drafts.chat.codexModel, undefined);
+});
+
 test("interrupted deliveries reload on their original message with their target and leave the later draft independent", () => {
   const overlay = overlays.getState();
   const input = {

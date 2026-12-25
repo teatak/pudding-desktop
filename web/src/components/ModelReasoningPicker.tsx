@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Broom, ChevronDown, ChevronRight, ExternalLink, RefreshCw, RotateCcw } from "@/components/icons";
 import { AppTooltip, AppTooltipProvider } from "@/components/AppTooltip";
 import { Spinner } from "@/components/Spinner";
@@ -27,9 +27,9 @@ import {
 } from "@/components/AppPopover";
 import { canUseModelRole, modelSelectionKey, type ResolvedModelSelection } from "@/lib/modelSelection";
 import { agyPreset } from "@/lib/agentPresets";
-import { antigravityProfileID, codexProfileID, resolveCatalogModel, type ModelCatalogProfile } from "@/lib/modelCatalog";
+import { antigravityProfileID, codexProfileID, codexModelCatalog, resolveCatalogModel, type ModelCatalogProfile } from "@/lib/modelCatalog";
 import { useModelCatalog, type LocalAgentChoices } from "@/hooks/useModelCatalog";
-import { codexUsageURL, useCodexAction } from "@/hooks/useCodexAccount";
+import { codexAccountLabel, codexErrorKey, codexModelsQuery, codexUsageURL, useCodexAction, useCodexModels } from "@/hooks/useCodexAccount";
 import { useProviderModelSync } from "@/hooks/useProviderModelSync";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import {
@@ -55,12 +55,12 @@ type ModelReasoningPickerProps = {
   disabled?: boolean;
   token: string;
   session?: Session;
-  value?: { provider?: string; model?: string };
+  value?: { provider?: string; model?: string; codexAccountID?: string };
   allowExecution?: boolean;
   executionValue?: ExecutionModel;
   onExecutionChange?: (value: ExecutionModel) => void;
   reasoningValue: string;
-  onChange?: (value: { provider: string; model: string }) => void;
+  onChange?: (value: { provider: string; model: string; codexAccountID?: string }) => void;
   onAfterClose?: () => void;
   onReasoningChange: (selection: ResolvedModelSelection, value: string) => void;
   iconOnly?: boolean;
@@ -102,7 +102,16 @@ export function ModelReasoningPicker({
   const [hoveredFlyout, setHoveredFlyout] = useState<HoveredModelEffortFlyout | null>(null);
   const { sync: syncProfile, syncingIDs } = useProviderModelSync(token);
   const lastSyncedRef = useRef<Record<string, number>>({});
-  const { update: updateModelSettings, pending: modelSettingsPending } = useSessionModelSettings(token, session?.id);
+  const { update: updateModelSettings, pending: savingSettings } = useSessionModelSettings(token, session?.id);
+  const [previewAccount, setPreviewAccount] = useState<string>();
+  const accountSwitch = useMutation({
+    mutationFn: (id: string) => queryClient.fetchQuery(codexModelsQuery(token, id)),
+    onError: error => {
+      toast.error(t(codexErrorKey(error)));
+      void providersQuery.codex.account.refetch();
+    },
+  });
+  const modelSettingsPending = savingSettings || accountSwitch.isPending;
 
   const clearFlyoutTimers = useCallback(() => {
     if (flyoutOpenTimerRef.current !== null) {
@@ -171,7 +180,10 @@ export function ModelReasoningPicker({
   const savedExecutor = allowExecution && configured && "provider" in configured ? configured : undefined;
   const executor = savedExecutor?.disabled ? undefined : savedExecutor;
   const [viewedProfileID, setViewedProfileID] = useState(selectedProvider);
+  const mainAccount = session?.codexAccountID ?? value?.codexAccountID;
+  const executorAccount = savedExecutor?.codexAccountID || mainAccount;
   const providersQuery = useModelCatalog(token, allowLocalAgents, open, {
+    codexAccountID: mainAccount,
     provider: selectedProvider,
     model: selectedModel,
     executorProvider: open ? savedExecutor?.provider : executor?.provider,
@@ -180,7 +192,17 @@ export function ModelReasoningPicker({
     editingExecution: open && editingExecution,
   });
   const codexAction = useCodexAction(token);
-  const profiles = providersQuery.profiles;
+  const { remoteAgents, codex: primaryCodex, profiles: mainProfiles } = providersQuery;
+  const account = primaryCodex.account;
+  const workerCodex = useCodexModels(token, account, account.isEnabled && (editingExecution || savedExecutor?.provider === codexProfileID), executorAccount);
+  const preview = useCodexModels(token, account, account.isEnabled && !!previewAccount, previewAccount);
+  const codex = previewAccount ? preview : editingExecution ? workerCodex : primaryCodex;
+  const workerProfiles = useMemo(() => mainProfiles.map(p => p.id === codexProfileID ? codexModelCatalog(workerCodex.entries) : p),
+    [mainProfiles, workerCodex.entries]);
+  const profiles = useMemo(() => {
+    const roles = editingExecution ? workerProfiles : mainProfiles;
+    return previewAccount ? roles.map(p => p.id === codexProfileID ? codexModelCatalog(preview.entries) : p) : roles;
+  }, [editingExecution, mainProfiles, workerProfiles, previewAccount, preview.entries]);
   const resolveSelection = useCallback(
     (provider: string, model: string) => resolveCatalogModel(profiles, { provider, model }),
     [profiles],
@@ -190,7 +212,7 @@ export function ModelReasoningPicker({
     () => profiles.filter((profile) => profile.localAgent || profile.models.some((model) => model.id)),
     [profiles],
   );
-  const activeProfile = profiles.find((p) => p.id === selectedProvider);
+  const activeProfile = mainProfiles.find((p) => p.id === selectedProvider);
   const currentModelAvailable = Boolean(
     selectedProvider &&
       selectedModel &&
@@ -198,14 +220,14 @@ export function ModelReasoningPicker({
   );
   const visibleModel = currentModelAvailable || selectedProvider.startsWith("local_agent:") ? selectedModel : "";
   const resolvedSelection = useMemo(
-    () => (currentModelAvailable ? resolveSelection(selectedProvider, selectedModel) : null),
-    [currentModelAvailable, resolveSelection, selectedModel, selectedProvider],
+    () => (currentModelAvailable ? resolveCatalogModel(mainProfiles, { provider: selectedProvider, model: selectedModel }) : null),
+    [currentModelAvailable, mainProfiles, selectedModel, selectedProvider],
   );
   const displaySelection = resolvedSelection ?? providersQuery.pendingSelection;
   const effortDisabled = pickerDisabled || !resolvedSelection;
   const reasoningOptions = useMemo(() => reasoningEffortOptionsForSelection(displaySelection), [displaySelection]);
-  const executionSelection = savedExecutor ? resolveSelection(savedExecutor.provider, savedExecutor.model) : null;
-  const executionProfile = profiles.find(p => p.id === savedExecutor?.provider);
+  const executionSelection = savedExecutor ? resolveCatalogModel(workerProfiles, savedExecutor) : null;
+  const executionProfile = workerProfiles.find(p => p.id === savedExecutor?.provider);
   const executionEntry = executionProfile?.models.find(model => model.id === savedExecutor?.model);
   const executionDisplayName = useModelDisplayName(savedExecutor?.provider, savedExecutor?.model, executionEntry);
   const executionName = savedExecutor ? formatModelLabel(savedExecutor.model, executionDisplayName) : "";
@@ -270,7 +292,6 @@ export function ModelReasoningPicker({
 
   const viewedProfile = selectableProfiles.find((profile) => profile.id === viewedProfileID) || selectableProfiles[0];
   const viewingCodex = viewedProfile?.id === codexProfileID;
-  const { remoteAgents, codex } = providersQuery;
   const viewingAntigravity = viewedProfile?.id === antigravityProfileID;
   const viewedACP = providersQuery.acpQueries.find(entry => entry.agent.id === viewedProfile?.id);
   // A newly paired browser may have no selection and only an ACP profile.
@@ -328,14 +349,20 @@ export function ModelReasoningPicker({
   const reasoningEffortColor = sliderOptions.length
     ? getEffortColor(Math.max(0, sliderOptions.indexOf(sliderValue)), sliderOptions.length) : null;
   const sliderBrand = executionSlider ? executionBrand : activeBrand;
-  const planningText = modelTooltipText(activeProfile, label, reasoningLabel);
-  const executionText = modelTooltipText(executionProfile, executionName, executionLabel);
+  const roleLabel = (name: string, provider?: string, item?: typeof codex.active) => {
+    const accounts = account.data?.accounts;
+    return provider === codexProfileID && accounts && accounts.length > 1 && item
+      ? `${name} · ${codexAccountLabel(item, accounts)}` : name;
+  };
+  const planningText = roleLabel(modelTooltipText(activeProfile, label, reasoningLabel), selectedProvider, primaryCodex.active);
+  const executionText = roleLabel(modelTooltipText(executionProfile, executionName, executionLabel), savedExecutor?.provider, workerCodex.active);
   const triggerText = executor ? [
     t("picker.orchestration"), `${t("picker.planner")} · ${planningText}`, `${t("picker.executor")} · ${executionText}`,
   ].join("\n") : planningText;
 
   const openCatalog = useCallback((execution: boolean) => {
     closeFlyoutNow();
+    setPreviewAccount(undefined);
     setPopoverMode(execution ? "execution" : "catalog");
     const target = showSavedExecutor && executionProfile ? executionProfile.id : selectedProvider;
     setViewedProfileID(execution ? target : selectedProvider);
@@ -376,8 +403,7 @@ export function ModelReasoningPicker({
     // Keep the open picker in place while the switch changes the visible rows.
     const content = contentRef.current;
     if (content) content.style.height = `${content.offsetHeight}px`;
-    const { provider, model, reasoningEffort } = savedExecutor;
-    void saveExecution({ provider, model, reasoningEffort, disabled: enabled ? undefined : true });
+    void saveExecution({ ...savedExecutor, disabled: enabled ? undefined : true });
   };
 
   const handleReasoningSelect = useCallback(
@@ -398,6 +424,34 @@ export function ModelReasoningPicker({
     [executionSlider, onReasoningChange, resolvedSelection, savedExecutor, saveExecution],
   );
 
+  const switchAccount = (id: string) => {
+    closeFlyoutNow();
+    accountSwitch.mutate(id, {
+      onSuccess: async ({ models }) => {
+        const role = editingExecution ? savedExecutor : { provider: selectedProvider, model: selectedModel };
+        // A different catalog may require a new model. Leave the saved pair
+        // intact until the user picks one from the account being browsed.
+        const next = role?.provider === codexProfileID ? resolveCatalogModel([codexModelCatalog(models)], role) : null;
+        if (!next || !canPick(next)) {
+          setPreviewAccount(id);
+          return;
+        }
+        const selection = { provider: codexProfileID, model: next.model, codexAccountID: id };
+        const effort = resolveReasoningEffortForSelection(next, editingExecution ? savedExecutor?.reasoningEffort : reasoningValue);
+        if (editingExecution && savedExecutor) {
+          if (!await saveExecution({ ...savedExecutor, ...selection, reasoningEffort: effort || undefined })) return;
+        } else if (session) {
+          try { await updateModelSettings({ ...selection, reasoningEffort: effort }); }
+          catch { return; } // The mutation reports the failure.
+        } else {
+          onChange?.(selection);
+          onReasoningChange(next, effort);
+        }
+        setPreviewAccount(undefined);
+      },
+    });
+  };
+
   const handleModelPick = useCallback(
     async (profile: ModelCatalogProfile, model: string, explicitReasoning?: string) => {
       setSelectedReasoning(null);
@@ -407,7 +461,8 @@ export function ModelReasoningPicker({
         return;
       }
       const nextModelKey = modelSelectionKey(nextSelection);
-      const sameModel = catalogSelection?.provider === profile.id && catalogSelection.model === model;
+      const binding = profile.id === codexProfileID && codex.active ? { codexAccountID: codex.active.id } : {};
+      const sameModel = catalogSelection?.provider === profile.id && catalogSelection.model === model && !(previewAccount && profile.id === codexProfileID);
       const preferredReasoning = explicitReasoning !== undefined
         ? explicitReasoning
         : sameModel
@@ -423,20 +478,20 @@ export function ModelReasoningPicker({
         // Keep the active row and its effort flyout together until the save succeeds.
         clearFlyoutTimers();
         if (editingExecution) {
-          const saved = await saveExecution({ provider: profile.id, model, reasoningEffort: nextReasoning || undefined });
+          const saved = await saveExecution({ provider: profile.id, model, ...binding, reasoningEffort: nextReasoning || undefined });
           if (!saved) return;
         } else if (session && capabilities.modelSettings) {
-          try { await updateModelSettings({ provider: profile.id, model, reasoningEffort: nextReasoning }); }
+          try { await updateModelSettings({ provider: profile.id, model, ...binding, reasoningEffort: nextReasoning }); }
           catch { return; } // The mutation reports the failure; keep the catalog and previous selection.
         } else {
-          onChange?.({ provider: profile.id, model });
+          onChange?.({ provider: profile.id, model, ...binding });
           onReasoningChange(nextSelection, nextReasoning);
         }
       }
       closeFlyoutNow();
       setOpen(false);
     },
-    [capabilities.modelSettings, catalogSelection, clearFlyoutTimers, closeFlyoutNow, editingExecution, executionReasoning, executor, onChange, onReasoningChange, reasoningValue, resolveSelection, saveExecution, session, updateModelSettings],
+    [capabilities.modelSettings, catalogSelection, codex.active, previewAccount, clearFlyoutTimers, closeFlyoutNow, editingExecution, executionReasoning, executor, onChange, onReasoningChange, reasoningValue, resolveSelection, saveExecution, session, updateModelSettings],
   );
 
   const handleSyncProfile = useCallback(
@@ -537,7 +592,7 @@ export function ModelReasoningPicker({
               </DropdownMenu>
             )}
             {showCodexAccount ? (
-              <CodexAccountMenu catalog={codex} action={codexAction} manageAccounts={capabilities.configuration} />
+              <CodexAccountMenu catalog={codex} action={codexAction} onSelectAccount={switchAccount} disabled={modelSettingsPending} manageAccounts={capabilities.configuration} />
             ) : (
               <span className={cn("truncate px-2 font-medium", selectableProfiles.length > 1 && "hidden sm:block")} title={catalogProfile.displayName}>{catalogProfile.displayName}</span>
             )}
@@ -644,6 +699,7 @@ export function ModelReasoningPicker({
             if (codexModels.isEnabled && !codexModels.isFetching && codexModels.isStale) void codexModels.refetch({ cancelRefetch: false });
           }
           interactedOutsideRef.current = false;
+          setPreviewAccount(undefined);
           setPopoverMode("catalog");
           setViewedProfileID(selectedProvider);
         }
@@ -931,7 +987,7 @@ export function ModelReasoningPicker({
                         disabled={modelSettingsPending}
                         probingModel={effortProbe?.isFetching && catalogSelection ? modelSelectionKey(catalogSelection) : undefined}
                         hoveredModelID={hoveredFlyout?.profile.id === viewedProfile.id ? hoveredFlyout.modelID : null}
-                        isCurrentProfile={catalogSelection?.provider === viewedProfile.id}
+                        isCurrentProfile={catalogSelection?.provider === viewedProfile.id && !(previewAccount && viewingCodex)}
                         profile={viewedProfile}
                         resolveSelection={resolveSelection}
                         onHoverLeave={scheduleFlyoutClose}

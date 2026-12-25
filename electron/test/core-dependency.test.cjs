@@ -24,7 +24,10 @@ test('local desktop targets use the sibling Core and desktop-local launches with
     private: true,
     scripts: { build: 'node ../scripts/core-dependency.cjs build', 'desktop:dev': 'node ../scripts/core-dependency.cjs launch' },
   }));
-  const run = (target, core) => execFileSync('make', ['-C', desktop, target], {
+  // Stub the native sub-make so the fixture never builds or signs an app.
+  const run = (target, core) => execFileSync('make', ['-C', desktop, target,
+    ...(target === 'desktop-local' ? ['MAKE=node scripts/core-dependency.cjs'] : []),
+  ], {
     encoding: 'utf8',
     env: { ...process.env, SDKROOT: '', PUDDING_CORE_DIR: core, PUDDING_DEV_URL: 'http://127.0.0.1:5174', MAKEFLAGS: '', MFLAGS: '' },
   }).split('\n').filter(line => line.startsWith('selected:'));
@@ -32,7 +35,9 @@ test('local desktop targets use the sibling Core and desktop-local launches with
   const selected = 'selected:' + path.join(workspace, 'pudding-core').replaceAll('\\', '/');
   assert.deepEqual(run('desktop-dev-local', '/ignored-core'), [selected]);
   assert.deepEqual(run('desktop-local', '/ignored-core'), [
-    selected + ':prepare', selected + ':build', selected + ':run make daemon', selected + ':launch',
+    selected + ':prepare', selected + ':build', selected + ':run make daemon',
+    ...(process.platform === 'darwin' ? [selected + ':computer-use-helper-dev'] : []),
+    selected + ':launch',
   ]);
   assert.deepEqual(run('desktop-dev', ''), ['selected:locked']);
   const customCore = path.join(workspace, 'custom core').replaceAll('\\', '/');

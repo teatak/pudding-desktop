@@ -52,20 +52,31 @@ export function useCodexAccount(token: string, enabled: boolean, pickerOpen = fa
   });
 }
 
-export function useCodexCatalog(token: string, enabled: boolean, pickerOpen: boolean) {
+export function codexModelsQuery(token: string, accountID: string) {
   const remote = usesCookieAuthentication();
-  const account = useCodexAccount(token, enabled, pickerOpen);
-  const data = account.data;
-  const active = data?.accounts.find(item => item.id === data.active);
-  const accountID = active?.id ?? "";
   const path = remote ? "/remote/models/codex" : "/desktop/codex/models";
-  const models = useQuery({
+  return queryOptions({
     queryKey: remote ? queryKeys.remoteCodexModels(remoteMetadataURL("/models"), accountID) : queryKeys.codexModels(accountID),
     queryFn: ({ signal }) => request(token, accountID ? path + "?account=" + encodeURIComponent(accountID) : path, codexModels, { signal }),
-    enabled: enabled && hasAPIAuthentication(token) && !data?.pending && (remote && account.isError || Boolean(data?.installed && active?.signedIn && active.planEnabled)),
     staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false,
   });
-  return { account, active, models };
+}
+
+export function useCodexModels(token: string, account: ReturnType<typeof useCodexAccount>, enabled: boolean, id?: string) {
+  const data = account.data;
+  const active = data?.accounts.find(item => item.id === (id || data.active));
+  const legacyRemote = usesCookieAuthentication() && account.isError && !id;
+  const available = Boolean(data?.installed && active?.signedIn && active.planEnabled);
+  const models = useQuery({
+    ...codexModelsQuery(token, id || active?.id || ""),
+    enabled: enabled && hasAPIAuthentication(token) && !data?.pending && (legacyRemote || available),
+  });
+  return { account, active, models, entries: (available || legacyRemote) && models.isSuccess ? models.data.models : undefined };
+}
+
+export function useCodexCatalog(token: string, enabled: boolean, pickerOpen: boolean, id?: string) {
+  const account = useCodexAccount(token, enabled, pickerOpen);
+  return useCodexModels(token, account, enabled, id);
 }
 
 export function useCodexAction(token: string) {

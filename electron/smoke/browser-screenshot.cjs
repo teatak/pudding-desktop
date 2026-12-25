@@ -222,6 +222,32 @@ module.exports = async ({api, js, waitFor, click, clickText, check, window, sess
   await js(`import('/src/state/workspaceStore.ts').then(m => m.setWorkspaceOpen(${JSON.stringify(sessionID)}, false))`);
   await waitFor(async () => !await presented(worker), 'hide active draft');
   await waitFor(() => js(`document.querySelector('.pudding-workspace-stage')?.dataset.transition === 'idle'`), 'chat links settled after closing the panel');
+  // Rapid switches used to leave a correctly titled preview with only its gray
+  // background. Check the composited window, not just the guest or the title.
+  const linkPosition = () => js(`[...document.querySelectorAll('a[role="link"]')].find(el=>el.textContent==='Task page')?.getBoundingClientRect().x`);
+  const beforePreview = await linkPosition();
+  assert.equal(typeof beforePreview, 'number');
+  window.setContentSize(1550, 960);
+  await worker.executeJavaScript(`document.body.style.background = 'lime'; void 0`);
+  const previewPainted = async () => {
+    const point = await js(`(() => {
+      const box = document.querySelector('[data-browser-preview="${background.tabID}"]')?.getBoundingClientRect();
+      if (box?.height > 100) return {x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height/2)};
+    })()`);
+    if (!point) return false;
+    const image = await window.webContents.capturePage({...point, width:2, height:2});
+    const [b,g,r] = image.toBitmap();
+    return g > 220 && b < 35 && r < 35;
+  };
+  await browserHost.observe({...background,include:'controls'});
+  await waitFor(previewPainted, 'background page painted in the preview');
+  await browserHost.observe({sessionID,tabID:tab.id,include:'controls'});
+  await waitFor(() => js(`!!document.querySelector('[data-browser-preview="${tab.id}"]')`), 'preview switches to the other tab');
+  await browserHost.observe({...background,include:'controls'});
+  await waitFor(previewPainted, 'latest page painted after consecutive tab switches');
+  window.setContentSize(1400, 960);
+  await waitFor(async () => await linkPosition() === beforePreview, 'chat link returned to its original position');
+  check('browser preview shows the most recently operated page across fast tab switches');
   await openFromChat('Task page');
   await returnToOriginal();
   // End the second tab's independent background paints before measuring the

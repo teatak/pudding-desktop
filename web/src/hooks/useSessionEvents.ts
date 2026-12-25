@@ -161,6 +161,14 @@ export function openSessionEventSource({
   let firstConnection = !after;
   // Native EventSource preserves Last-Event-ID on reconnect; after resumes a new subscription.
   const source = new EventSource(apiURL(sessionEventsPath(sessionID, token, after)), { withCredentials: usesCookieAuthentication() });
+  // This signal carries no state. Read the effective policy from the same
+  // snapshots on a live change and after reconnecting.
+  const refreshSessionPolicy = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.session(sessionID), exact: true });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.children(sessionID) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.commandApprovals(sessionID) });
+  };
   source.onopen = () => {
     if (usesCookieAuthentication()) window.dispatchEvent(new CustomEvent("pudding-remote-stream", { detail: { sessionID, state: "connected" } }));
     // This also refreshes the observed approvals query. Invalidating it again
@@ -192,19 +200,16 @@ export function openSessionEventSource({
     };
     if (!recoverTurn) void refreshHistory();
     void queryClient.invalidateQueries({ queryKey: queryKeys.outputTurns(sessionID) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.children(sessionID) });
+    refreshSessionPolicy();
     void queryClient.invalidateQueries({ queryKey: queryKeys.backgroundProcesses(sessionID) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions() });
     void queryClient.invalidateQueries({ queryKey: queryKeys.projects() });
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessionDirectories(sessionID) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.commandApprovals(sessionID) });
     void queryClient.invalidateQueries({ queryKey: ["session", sessionID, "project"] });
     // Tool events are transient and cannot be replayed after reconnecting.
     // Reconcile Studio and schedule snapshots, including already-ended turns.
     void invalidateStudioItems(queryClient);
     void queryClient.invalidateQueries({ queryKey: scheduledTasksKey });
     void queryClient.invalidateQueries({ queryKey: queryKeys.assistant(), exact: true });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.session(sessionID), exact: true });
     if (recoverTurn) {
       // A reconnect can start after the terminal event. Retire only the exact
       // turn already tracked by this renderer, without fetching all history.
@@ -387,6 +392,7 @@ export function openSessionEventSource({
   source.addEventListener("process.removed", handleMessage);
   source.addEventListener("session.titled", handleMessage);
   source.addEventListener("session.directories.changed", handleMessage);
+  source.addEventListener("session.approval.changed", refreshSessionPolicy);
   source.addEventListener("collaboration.changed", handleMessage);
   source.addEventListener("ping", handleMessage);
   // Approval events are transient. Recover their canonical snapshot on connect

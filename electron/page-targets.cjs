@@ -434,6 +434,7 @@ function pageTargets() {
   const controls = atomicControls + ',canvas,[role=slider],[role=combobox],[role=listbox]';
   const editingHost = el => matches(el, '[contenteditable=""],[contenteditable="true" i],[contenteditable="plaintext-only" i]') &&
     !property(el, 'parentElement')?.isContentEditable;
+  const controlRole = el => attr(el, 'role') || (editingHost(el) ? 'textbox' : '');
   const hasAction = el => {
     if (matches(el, controls) || editingHost(el) || el.tabIndex >= 0 || typeof el.onclick === 'function' ||
         /(^|;)\s*click\s*:/.test(attr(el, 'jsaction') || '')) return true;
@@ -495,7 +496,7 @@ function pageTargets() {
       el = el.shadowRoot?.activeElement || el.contentDocument.activeElement;
     return el;
   };
-  return { state, attr, matches, property, viewOf, localRect, editingHost, parent, query, ref, resolve, resolveForWait, resolveAllForWait, bounds, waitForStable, visible, disabled, hit, contains, point, scrollIfNeeded, focus, active, text, ariaName, accessibleName, actionInput, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation, hasAction };
+  return { state, attr, matches, property, viewOf, localRect, controlRole, parent, query, ref, resolve, resolveForWait, resolveAllForWait, bounds, waitForStable, visible, disabled, hit, contains, point, scrollIfNeeded, focus, active, text, ariaName, accessibleName, actionInput, controlValue, controlState, renderedText, normalizeText, unavailableFrames, observationID, validateObservation, hasAction };
 }
 
 // The candidate and the currently tracked popup are separate. An action inside

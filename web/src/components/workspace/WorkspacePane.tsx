@@ -12,6 +12,7 @@ import { useAssistant } from "@/hooks/useAssistant";
 import { useAssistantTasks } from "@/hooks/useAssistantTasks";
 import { useScheduledTasks } from "@/lib/scheduledTasks";
 import { useSessionEvents } from "@/hooks/useSessionEvents";
+import { ChildProjectNavigation } from "@/components/project/ChildProjectNavigation";
 import { refreshLatestTurns } from "@/components/transcript/useTranscriptTurns";
 import { useLibrary } from "./useLibrary";
 import { ShellActionButton } from "@/components/ShellActionButton";
@@ -588,6 +589,7 @@ export const WorkspacePane = memo(function WorkspacePane({
         {children.filter((child) => workspaceUI.tabOrder.includes(`child:${child.session.id}`)).map((child) => (
           <div key={child.session.id} className={cn("absolute inset-0 flex flex-col bg-background", activeChildID === child.session.id ? "z-10" : "hidden")}>
             <ChildConversationWorkspace parentSessionID={actorSessionID} session={child.session} token={token}
+              parentProjectID={sessionQuery.data?.projectID}
               presented={presented && activeChildID === child.session.id} searchFocusSignal={childSearchFocus}
               searchOpen={childSearchOpen && activeChildID === child.session.id} onSearchOpenChange={setChildSearchOpen} />
           </div>
@@ -670,7 +672,8 @@ export const WorkspacePane = memo(function WorkspacePane({
   );
 });
 
-function ChildConversationWorkspace({ parentSessionID, session, token, presented, searchFocusSignal, searchOpen, onSearchOpenChange }: {
+function ChildConversationWorkspace({ parentSessionID, parentProjectID, session, token, presented, searchFocusSignal, searchOpen, onSearchOpenChange }: {
+  parentProjectID?: string;
   parentSessionID: string; session: Session; token: string; presented: boolean;
   searchFocusSignal: number; searchOpen: boolean; onSearchOpenChange: (open: boolean) => void;
 }): ReactElement {
@@ -687,9 +690,11 @@ function ChildConversationWorkspace({ parentSessionID, session, token, presented
   }, [presented, queryClient, session.id, token]);
   return <>
     <div className={cn("min-h-0 flex-1 flex-col", resourcesOpen ? "hidden" : "flex")}>
-      <Conversation active={presented && !resourcesOpen} parentSessionID={parentSessionID} session={session} token={token}
-        searchSlot={`workspace:${session.id}`} searchFocusSignal={searchFocusSignal}
-        searchOpen={searchOpen && !resourcesOpen} onSearchOpenChange={onSearchOpenChange} />
+      <ChildProjectNavigation token={token} parentSessionID={parentProjectID && parentProjectID === session.projectID ? parentSessionID : undefined}>
+        <Conversation active={presented && !resourcesOpen} parentSessionID={parentSessionID} session={session} token={token}
+          searchSlot={`workspace:${session.id}`} searchFocusSignal={searchFocusSignal}
+          searchOpen={searchOpen && !resourcesOpen} onSearchOpenChange={onSearchOpenChange} />
+      </ChildProjectNavigation>
     </div>
     {resourcesOpen ? <div className="flex min-h-0 flex-1 flex-col">
       <Button className="m-1 self-start" variant="ghost" size="sm" onClick={() => setWorkspaceOpen(session.id, false)}>

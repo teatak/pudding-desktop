@@ -7,6 +7,7 @@ import { useComposerDrop, type DroppedFilesBatch } from "@/hooks/useComposerDrop
 import { useClientCapabilities, hasComposerModel } from "@/lib/clientCapabilities";
 import { hasAPIAuthentication } from "@/state/apiTransport";
 import { AssistantSeasonalNotice } from "@/components/assistant/AssistantSeasonalNotice";
+import { ComposerSeasonalDecor } from "@/components/ComposerSeasonalDecor";
 import { studioReferenceMessage, type StudioReference } from "@/lib/studioReferences";
 import { prepareDraftText, prepareDraftUIContext } from "@/lib/prepareDraftText";
 import { prepareStudioUIContext } from "@/studio/prepareUIContext";
@@ -1082,6 +1083,7 @@ export function Composer({
               focusTextarea();
             }}
           >
+            {!parentSessionID && <ComposerSeasonalDecor />}
             <input
               ref={fileInputRef}
               className="sr-only"
