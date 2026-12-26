@@ -64,13 +64,14 @@ import type { AssistantOverlay, AssistantOverlayPart, TurnPhaseState } from "@/s
 import { NEXT_PROMPT_TOOL, TURN_TOPIC_TOOL } from "@/state/nextPrompt";
 
 import { CodeToolDetails, codeToolSummary, isCodeToolName, patchSummary } from "./CodeToolDetails";
+import { ScheduledTaskToolDetails, ScheduledTaskToolSummary } from "./ScheduledTaskToolDetails";
 import { formatBrowserToolResult, formatComputerToolResult } from "./computerToolResult";
 import { HighlightedCode } from "./HighlightedCode";
 import { useElapsedDuration } from "./time";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
 import { AntigravityWarningRow, parseAntigravityWarning } from "./TurnErrorRow";
 import { useLocalDisclosure } from "./useLocalDisclosure";
-import { isTurnPlanToolName } from "./turnPlan";
+import { builtinPlanSteps, PLAN_UPDATE_TOOL } from "./turnPlan";
 import { textFromContentParts, type TranscriptDisplaySettings, type TurnDisclosureState, type TurnHeaderVM, type TurnPartVM } from "./types";
 import { currentDisplayToolName, genericACPToolDisplay, PUDDING_HANDOFF_EXECUTION, PUDDING_SUBMIT_REVIEW, puddingHostToolArgs, puddingHostToolKind, toolDisplayName, toolDisplayNameKey, toolIcon } from "@/lib/toolPresentation";
 import { acpOperationSummary, acpToolDisplayMetadata, acpToolSummary, ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown, isACPQuestion, isACPTool, markdownToolSummary, nativeCommandPresentation, nativeFilePatch } from "@/lib/acpToolPresentation";
@@ -145,11 +146,10 @@ export function TurnParts({
 }
 
 function isComposerOnlyToolName(name: string | undefined) {
-  return isTurnPlanToolName(name) || name === NEXT_PROMPT_TOOL || name === TURN_TOPIC_TOOL;
+  return name === NEXT_PROMPT_TOOL || name === TURN_TOPIC_TOOL;
 }
 
 export function isComposerOnlyPart(part: TurnPartVM) {
-  // Keep plan updates (rendered in TurnPlanCard) and composer-only internal tools out of the process log.
   return (part.type === "tool_use" || part.type === "tool_result") &&
     (isComposerOnlyToolName(part.name) ||
       (part.type === "tool_use" && isComposerOnlyToolName(part.resultName)));
@@ -1518,7 +1518,7 @@ function ToolUsePart({
     if (!computerUseProcessToolNames.has(toolName)) return "";
     return result.value == null && failed ? result.text : formatComputerToolResult(result.value, locale);
   }, [failed, hasExecution, locale, result, toolName]);
-  const showDetails = title.genericACP || showCodeDetails || hasMediaPreview || Boolean(observationDetails) || Boolean(markdown);
+  const showDetails = title.genericACP || showCodeDetails || hasMediaPreview || Boolean(observationDetails) || Boolean(markdown) || Boolean(title.taskList);
   const nativeQuestionPending = isACPQuestion(toolName) && part.resultOk === undefined && !result && !failed;
   if ((toolName === "builtin_request_user_input" || nativeQuestionPending) && hasExecution && sessionID && part.phase !== "streaming_args" && !failed) {
     const value = (result?.value && typeof result.value === "object" ? result.value : {}) as Record<string, unknown>;
@@ -1562,7 +1562,7 @@ function ToolUsePart({
       open={open}
       shimmerTitle={activityActive}
       summary={unconfirmed ? failureLabel : title.summary || undefined}
-      summaryTabIndex={markdown || title.genericACP || title.nativeFiles ? 0 : undefined}
+      summaryTabIndex={markdown || title.genericACP || title.nativeFiles || title.taskList ? 0 : undefined}
       title={title.label}
       onSummaryClick={handleSummaryClick}
       onSummaryKeyDown={handleSummaryKeyDown}
@@ -1570,6 +1570,7 @@ function ToolUsePart({
     >
       <div className="grid min-w-0 max-w-full gap-2">
         {title.genericACP ? <ACPToolDetails part={part} showRawInfo={showRawInfo} /> : null}
+        {title.taskList ? <ScheduledTaskToolDetails {...title.taskList} /> : null}
         {markdown ? (
           <div className="pudding-markdown">
             <MarkdownCodeBlock allowHtmlImages={false} sessionID={sessionID} text={markdown} token={token} />
@@ -2314,7 +2315,7 @@ function toolTitle(
   part: Extract<TurnPartVM, { type: "tool_use" }>,
   result: ReturnType<typeof formatToolResult>,
   elapsed: string,
-  t: (key: string) => string,
+  t: TranscriptTranslate,
   markdown?: string,
   failed = toolFailed(part, result),
   patch?: ReturnType<typeof nativeFilePatch>,
@@ -2352,17 +2353,42 @@ function toolTitle(
       genericACP: true, unknownACP,
     };
   }
-  const baseTitle = toolDisplayName(name, t("transcript.tool"), t, part.argsText || part.args, part.toolKind);
+  const args = part.argsText || part.args;
+  const scheduled = name === "builtin_scheduled_task";
+  const scheduleInput = scheduled ? asPlainRecord(normalizeRawToolValue(args)) : null;
+  const scheduleReceipt = scheduled ? asPlainRecord(result?.value) : null;
+  const baseTitle = toolDisplayName(name, t("transcript.tool"), t, scheduled ? scheduleInput ?? scheduleReceipt : args, part.toolKind);
   if (part.phase === "streaming_args") {
     return { label: t("transcript.toolPreparingName").replace("{name}", baseTitle), summary: "" };
   }
   if (part.phase === "running") {
+    const target = scheduleInput?.action === "delete_many" && Array.isArray(scheduleInput.tasks)
+      ? t("schedule.tool.count", { count: scheduleInput.tasks.length })
+      : typeof scheduleInput?.name === "string" ? scheduleInput.name : "";
     return {
       label: t("transcript.toolRunningName").replace("{name}", baseTitle),
-      summary: elapsed,
+      summary: target ? [elapsed, target].filter(Boolean).join(" · ") : elapsed,
     };
   }
   if (acpToolCancelled(part)) return { label: baseTitle, summary: t("transcript.codeCancelled") };
+  if (scheduled) {
+    if (failed) {
+      if (scheduleReceipt?.error === "schedule_conflict") {
+        return { label: baseTitle, summary: t(scheduleInput?.action === "delete_many" ? "schedule.tool.conflict" : "schedule.conflict") };
+      }
+      return { label: baseTitle, summary: t("transcript.toolFailed") };
+    }
+    const items = scheduleReceipt?.result;
+    if (Array.isArray(items)) {
+      const deleted = scheduleReceipt?.action === "delete_many";
+      return {
+        label: baseTitle,
+        summary: t(deleted ? "schedule.tool.deletedCount" : "schedule.tool.count", { count: items.length }),
+        taskList: items.length ? { items, deleted } : undefined,
+      };
+    }
+    return { label: baseTitle, summary: items ? <ScheduledTaskToolSummary result={items} /> : "" };
+  }
   if (patch) return { label: baseTitle, summary: patchSummary(patch, t, patch.target), nativeFiles: patch.files };
   if (command && name === "builtin_command_run") {
     const input = asPlainRecord(normalizeRawToolValue(part.argsText || part.args));
@@ -2392,6 +2418,15 @@ function toolTitle(
     const codeSummary = codeToolSummary(part.name || part.resultName || "", part.argsText || part.args, result?.value, t);
     return { label: baseTitle, summary: capabilitySummary || codeSummary || semanticSummary || t("transcript.toolFailed") };
   }
+  if (name === PLAN_UPDATE_TOOL) {
+    const steps = builtinPlanSteps(args, result?.value);
+    return {
+      label: baseTitle,
+      summary: steps ? t("transcript.toolAgentStepsProgress", {
+        done: steps.filter(step => step.status === "completed").length, total: steps.length,
+      }) : "",
+    };
+  }
   const hostTool = partHostToolKind(part);
   if (hostTool) {
     const args = puddingHostToolArgs(part.name || part.resultName, normalizeRawToolValue(part.argsText || part.args));
@@ -2408,11 +2443,10 @@ function toolTitle(
     return { label: baseTitle, summary: acpToolSummary(name, args, normalizeRawToolValue(value?.rawOutput), t) };
   }
   if ((part.name || part.resultName) === "builtin_request_user_input" ||
-    (part.name || part.resultName) === "builtin_scheduled_task" ||
     (part.name || part.resultName || "").startsWith("builtin_assistant_")) {
     // Answer state comes from the question resource, not the immutable
     // historical awaiting_user result (a late answer can follow that result).
-    // Schedule/profile/task receipts should not count metadata as information retrieved.
+    // Profile/task receipts should not count metadata as information retrieved.
     return { label: baseTitle, summary: "" };
   }
   const capabilitySummary = capabilityToolSummary(part, result, t);

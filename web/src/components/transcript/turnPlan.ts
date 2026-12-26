@@ -21,10 +21,6 @@ export type TurnPlanVM = {
   currentStep?: TurnPlanStep;
 };
 
-export function isTurnPlanToolName(name: string | undefined): boolean {
-  return name === PLAN_UPDATE_TOOL || name === ANTIGRAVITY_UPDATE_STEPS_TOOL;
-}
-
 function parseJSONObject(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return value as Record<string, unknown>;
@@ -70,6 +66,10 @@ function parseBuiltinPlanSteps(value: unknown, requireOk = false): TurnPlanStep[
     steps.push({ step, status: normalizeStatus(entry.status) });
   }
   return steps.length > 0 ? steps : undefined;
+}
+
+export function builtinPlanSteps(args: unknown, result?: unknown) {
+  return parseBuiltinPlanSteps(result, true) ?? parseBuiltinPlanSteps(args);
 }
 
 function parseAntigravitySteps(value: unknown): TurnPlanStep[] | undefined {
@@ -120,8 +120,7 @@ function stepsFromOverlayPart(part: AssistantOverlayPart): TurnPlanStep[] | unde
     return undefined;
   }
   if (part.name === PLAN_UPDATE_TOOL) {
-    const fromResult = part.resultOk !== false ? parseBuiltinPlanSteps(part.resultContent, true) : undefined;
-    return fromResult || parseBuiltinPlanSteps(part.argsText);
+    return builtinPlanSteps(part.argsText, part.resultOk !== false ? part.resultContent : undefined);
   }
   if (part.name === ANTIGRAVITY_UPDATE_STEPS_TOOL) {
     return parseAntigravitySteps(part.argsText);

@@ -19,6 +19,7 @@ const { useOverlayStore: overlays } = await server.ssrLoadModule("/src/state/ove
 const { nextPromptForTurn, parseNextPrompt, NEXT_PROMPT_TOOL, TURN_TOPIC_TOOL } = await server.ssrLoadModule("/src/state/nextPrompt.ts");
 const { ComposerTextArea } = await server.ssrLoadModule("/src/components/ComposerTextArea.tsx");
 const { TurnParts, partsFromMessages, partsFromOverlay } = await server.ssrLoadModule("/src/components/transcript/TurnParts.tsx");
+const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
 after(() => dom.window.close());
 
 const tip = "帮我补上表单校验";
@@ -130,7 +131,7 @@ test("topic markers and suggestions can end together without showing either tool
   }
 });
 
-test("retired plans stay hidden in canonical history and streamed output", () => {
+test("plan updates show progress in history and result-only streams without exposing raw steps", () => {
   const name = "builtin_plan_update";
   const plan = [{ step: "LEGACY_PLAN_ONLY", status: "in_progress" }, { step: "later", status: "pending" }];
   const parts = [answer,
@@ -144,14 +145,16 @@ test("retired plans stay hidden in canonical history and streamed output", () =>
   for (const view of [partsFromMessages(turn("one", parts).messages), partsFromOverlay(overlays.getState().assistants.one, answer.text)]) {
     const client = new QueryClient();
     const html = renderToString(createElement(TestProviders, { client }, createElement(TurnParts, {
-      parts: view, token: "", disclosureRootKey: "retired-plan", displaySettings: { showRawToolInfo: true },
+      parts: view, token: "", disclosureRootKey: "plan", displaySettings: { showRawToolInfo: true },
     })));
     client.clear();
     assert.ok(html.includes(answer.text));
+    assert.ok(html.includes(translate("transcript.toolAgentSteps")));
+    assert.ok(html.includes(translate("transcript.toolAgentStepsProgress", { done: 0, total: 2 })));
     assert.ok(!html.includes(name));
     assert.ok(!html.includes("LEGACY_PLAN_ONLY"));
   }
-  assert.deepEqual(parts, before, "display filtering preserves original history");
+  assert.deepEqual(parts, before, "rendering preserves original history");
   assert.equal(Object.hasOwn(overlays.getState(), "activeTurnPlans"), false);
 });
 

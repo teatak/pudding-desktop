@@ -34,6 +34,7 @@ import {
   History,
   Info,
   Keyboard,
+  ListChecks,
   ListTree,
   LocateFixed,
   MessageSquareMore,
@@ -88,6 +89,7 @@ export const PUDDING_SUBMIT_REVIEW = "builtin_submit_review";
 // UI-only metadata. Never send these descriptions to the model or MCP server.
 export const toolDisplayMetadata: Record<string, ToolDisplayMetadata> = {
   ...acpToolDisplayMetadata,
+  builtin_plan_update: { icon: ListChecks, nameKey: "transcript.toolAgentSteps" },
   [PUDDING_HANDOFF_EXECUTION]: { icon: FileOutput, nameKey: "transcript.toolHandoffExecution" },
   [PUDDING_SUBMIT_REVIEW]: { icon: FileInput, nameKey: "transcript.toolSubmitReview" },
   builtin_graphql_request: { icon: GraphQLIcon, nameKey: "transcript.toolGraphQLRequest", descriptionKey: "tools.description.builtin_graphql_request" },
@@ -355,6 +357,22 @@ export function genericACPToolDisplay(name: string, args: unknown, toolKind?: st
 export function toolDisplayNameKey(name: string, args?: unknown, toolKind?: string) {
   const hostTool = puddingHostToolKind(name, args, toolKind);
   if (hostTool) return hostTool === "tools" ? "transcript.toolPuddingCatalog" : "transcript.toolPuddingCall";
+  if (name === "builtin_scheduled_task") {
+    const input = recordArg(args);
+    switch (input?.action) {
+      case "list": return "schedule.tool.list";
+      case "create": return "schedule.tool.create";
+      case "update":
+        if (input.name == null && input.prompt == null && input.schedule == null) {
+          if (input.enabled === false) return "schedule.tool.pause";
+          if (input.enabled === true) return "schedule.tool.resume";
+        }
+        return "schedule.tool.update";
+      case "run": return "schedule.tool.run";
+      case "delete": return "schedule.tool.delete";
+      case "delete_many": return "schedule.tool.deleteMany";
+    }
+  }
   if (name.startsWith("plugin_mcp__") || name.startsWith("app_mcp__")) return "transcript.toolPluginMCP";
   return metadataFor(name)?.nameKey;
 }

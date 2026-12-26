@@ -29,6 +29,25 @@ test("main conversation tools have names, descriptions and specific icons in eve
   }
 });
 
+test("scheduled task labels distinguish actions and keep the generic tool name in the catalog", () => {
+  const name = "builtin_scheduled_task";
+  const cases = [
+    [{ action: "list" }, "list"], [{ action: "create" }, "create"],
+    [{ action: "update", enabled: false }, "pause"], [{ action: "update", enabled: true }, "resume"],
+    [{ action: "update", enabled: true, name: "new" }, "update"], [{ action: "run" }, "run"],
+    [{ action: "delete" }, "delete"], [{ action: "delete_many" }, "deleteMany"],
+  ] as const;
+  for (const locale of supportedLocales) {
+    const t = (key: string) => translate(key, locale);
+    assert.equal(toolDisplayName(name, "", t), t("schedule.title"));
+    for (const [args, key] of cases) {
+      const label = t(`schedule.tool.${key}`);
+      assert.notEqual(label, `schedule.tool.${key}`);
+      assert.equal(toolDisplayName(name, "", t, JSON.stringify(args)), label);
+    }
+  }
+});
+
 test("native ACP tools use localized actions without inheriting built-in descriptions", () => {
   for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko", "es", "de", "fr"]) {
     const t = (key: string) => translate(key, locale);

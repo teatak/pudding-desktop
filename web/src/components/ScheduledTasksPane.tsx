@@ -2,6 +2,7 @@ import { SectionDialogContent as DialogContent } from "@/components/SectionDialo
 import { SectionEmptyState, SectionLoadingState } from "@/components/SectionState";
 import { StatusBadge } from "@/components/StatusBadge";
 import { newClientID } from "@/lib/id";
+import { describeCron } from "@/lib/scheduleCron";
 import { formatModelLabel } from "@/lib/model";
 import { useModelCatalog } from "@/hooks/useModelCatalog";
 import { useQueuedInputRevealStore } from "@/state/queuedInputRevealStore";
@@ -11,7 +12,7 @@ import { AppPopoverContent } from "@/components/AppPopover";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useNavigate } from "@tanstack/react-router";
 import { useAppSearch } from "@/hooks/useAppSearch";
-import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -69,7 +70,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { railFilterMatches } from "@/components/session-rail/RailPanelLayout";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SectionInput as Input, SectionTextarea as Textarea, SectionSelectTrigger as SelectTrigger } from "@/components/SectionForm";
 import { Label } from "@/components/ui/label";
 import {
@@ -101,6 +102,7 @@ import {
 } from "@/components/ui/select";
 import { AppSelectItem as SelectItem, AppSelectContent } from "@/components/AppSelectContent";
 import {
+  ScheduledTaskBoundPicker,
   ScheduledTaskDateTimePicker,
   ScheduledTaskTimePicker,
 } from "@/components/ScheduledTaskDateTimePicker";
@@ -134,6 +136,9 @@ function TaskStatus({ task }: { task: ScheduledTaskView }) {
     <span className="inline-flex flex-wrap items-center justify-end gap-2">
       {task.state === "paused" && status !== "paused" && (
         <ScheduleStatus status="paused" />
+      )}
+      {task.state === "ended" && task.schedule.endsAt && status !== "ended" && (
+        <ScheduleStatus status="ended" />
       )}
       <ScheduleStatus status={status} />
     </span>
@@ -209,6 +214,7 @@ function ScheduledTaskListRow({
           content={(
             <div className="max-w-80 space-y-1">
               <div>{task.name}</div>
+              {task.schedule.kind === "cron" && <div>{scheduleLabel(task.schedule, locale, t)}</div>}
               <div>{nextRunDescription}</div>
             </div>
           )}
@@ -910,6 +916,12 @@ export function ScheduledTaskDetail({
             </dd>
           )}
         </div>
+        {(["startsAt", "endsAt"] as const).map((key) => task.schedule[key] && (
+          <div key={key} className="flex flex-wrap items-baseline gap-x-2">
+            <dt className="text-xs text-muted-foreground">{t(`schedule.${key}`)}</dt>
+            <dd className="text-sm">{taskDate(task.schedule[key], locale, task.schedule.timezone)}</dd>
+          </div>
+        ))}
         <div className="flex min-w-0 items-baseline gap-2">
           <dt className="shrink-0 text-xs text-muted-foreground">
             {t("schedule.session")}
@@ -1094,6 +1106,10 @@ export function ScheduledTaskDetail({
   );
 }
 const newSessionValue = "new";
+const taskFrequencies = ["once", "delay", "daily", "weekly", "cron"] as const;
+const scheduleRowClassName = "grid gap-2 @min-[29rem]:grid-cols-2 @min-[29rem]:gap-3";
+const scheduleFieldClassName = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 @min-[29rem]:grid-cols-1";
+const scheduleInlineClassName = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 @min-[29rem]:gap-4";
 const taskFormSchema = z
   .object({
     name: z.string().trim().min(1).max(100),
@@ -1101,7 +1117,10 @@ const taskFormSchema = z
     sessionID: z.string().min(1),
     provider: z.string(),
     model: z.string(),
-    kind: z.enum(["once", "delay", "daily", "weekly"]),
+    kind: z.enum(taskFrequencies),
+    cron: z.string().trim(),
+    startsAt: z.string(),
+    endsAt: z.string(),
     at: z.string(),
     time: z.string(),
     timezone: z.string().min(1),
@@ -1128,6 +1147,8 @@ const taskFormSchema = z
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.time)
     )
       ctx.addIssue({ code: "custom", path: ["time"], message: "invalid" });
+    if (v.kind === "cron" && (v.cron.length > 256 || v.cron.split(/\s+/).length !== 5))
+      ctx.addIssue({ code: "custom", path: ["cron"], message: "invalid" });
     if (v.kind === "weekly" && !v.weekdays.length)
       ctx.addIssue({ code: "custom", path: ["weekdays"], message: "invalid" });
   });
@@ -1168,6 +1189,9 @@ function TaskForm({
       provider: preferredModel.provider || "",
       model: preferredModel.model || "",
       kind: task?.schedule.kind || template?.kind || "once",
+      cron: task?.schedule.cron ?? "0 * * * *",
+      startsAt: task?.schedule.startsAt ?? "",
+      endsAt: task?.schedule.endsAt ?? "",
       at: localDateInput(task?.schedule.at),
       time: task?.schedule.time || template?.time || "09:00",
       timezone: task?.schedule.timezone || timezone,
@@ -1181,9 +1205,23 @@ function TaskForm({
     enabled: !task,
   });
   const values = form.watch();
+  const recurring = values.kind !== "once" && values.kind !== "delay";
+  const reversed = recurring && Date.parse(values.startsAt) > Date.parse(values.endsAt);
+  const cronPreview = values.kind === "cron" ? describeCron(values.cron, locale, t) : "";
+  const weekdayOptions = useMemo(() => {
+    const short = new Intl.DateTimeFormat(locale, {
+      weekday: locale.startsWith("zh") ? "narrow" : "short",
+      timeZone: "UTC",
+    });
+    const full = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
+    return [1, 2, 3, 4, 5, 6, 0].map((day) => {
+      const date = Date.UTC(2026, 8, 20 + day);
+      return { day, label: short.format(date), name: full.format(date) };
+    });
+  }, [locale]);
   const { profiles } = useModelCatalog(
     token,
-    !task && values.sessionID === newSessionValue ? "acp" : false,
+    !task && values.sessionID === newSessionValue,
     true,
   );
   const modelAvailable = profiles.some(
@@ -1195,25 +1233,32 @@ function TaskForm({
     mutationFn: async (v: TaskFormValues) => {
       if (!task && v.sessionID === newSessionValue && !modelAvailable)
         throw new APIError(400, "no_model");
-      const schedule: TaskSchedule =
-        v.kind === "once"
-          ? { kind: "once", timezone, at: new Date(v.at).toISOString() }
-          : v.kind === "delay"
-            ? { kind: "once", timezone }
-            : {
-                kind: v.kind,
-                timezone: v.timezone,
-                time: v.time,
-                ...(v.kind === "weekly" ? { weekdays: v.weekdays } : {}),
-              };
-      const unchanged =
-        originalSchedule &&
-        v.kind === originalSchedule.kind &&
-        (v.kind === "once"
-          ? v.at === localDateInput(originalSchedule.at)
-          : v.time === originalSchedule.time &&
-            JSON.stringify([...v.weekdays].sort()) ===
-              JSON.stringify([...(originalSchedule.weekdays || [1])].sort()));
+      let schedule: TaskSchedule;
+      let unchanged = false;
+      if (v.kind === "cron") {
+        schedule = { kind: "cron", timezone: v.timezone, cron: v.cron };
+        unchanged = originalSchedule?.kind === "cron" && v.cron === originalSchedule.cron;
+      } else if (v.kind === "once") {
+        schedule = { kind: "once", timezone, at: new Date(v.at).toISOString() };
+        unchanged = originalSchedule?.kind === "once" && v.at === localDateInput(originalSchedule.at);
+      } else if (v.kind === "delay") {
+        schedule = { kind: "once", timezone };
+      } else {
+        schedule = {
+          kind: v.kind,
+          timezone: v.timezone,
+          time: v.time,
+          ...(v.kind === "weekly" ? { weekdays: v.weekdays } : {}),
+        };
+        unchanged = v.kind === originalSchedule?.kind && v.time === originalSchedule.time &&
+          JSON.stringify([...v.weekdays].sort()) ===
+            JSON.stringify([...(originalSchedule.weekdays || [1])].sort());
+      }
+      if (schedule.kind !== "once") {
+        if (v.startsAt) schedule.startsAt = v.startsAt;
+        if (v.endsAt) schedule.endsAt = v.endsAt;
+        unchanged &&= schedule.startsAt === originalSchedule?.startsAt && schedule.endsAt === originalSchedule?.endsAt;
+      }
       if (!unchanged && schedule.at && Date.parse(schedule.at) <= Date.now())
         throw new APIError(400, "invalid_schedule");
       return task
@@ -1241,7 +1286,19 @@ function TaskForm({
       ]);
       onSaved(created.id);
     },
-    onError: (error) => reportTaskError(error, t),
+    onError: (error, values) => {
+      if (error instanceof APIError && error.code === "invalid_schedule") {
+        if (values.endsAt && values.kind !== "once" && values.kind !== "delay") {
+          form.setError("endsAt", { type: "server" });
+          return;
+        }
+        if (values.kind === "cron") {
+          form.setError("cron", { type: "server" }, { shouldFocus: true });
+          return;
+        }
+      }
+      reportTaskError(error, t);
+    },
   });
   return (
     <Dialog
@@ -1250,7 +1307,7 @@ function TaskForm({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="grid-rows-[auto_minmax(0,1fr)_auto] gap-4 overflow-hidden max-sm:gap-2 max-sm:p-4 sm:max-w-xl [@media(max-height:750px)]:gap-2 [@media(max-height:750px)]:py-4">
         <DialogHeader>
           <DialogTitle>
             {t(task ? "schedule.edit" : "schedule.create")}
@@ -1258,10 +1315,11 @@ function TaskForm({
           <DialogDescription>{t("schedule.localOnly")}</DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-4"
-          onSubmit={form.handleSubmit((v) => save.mutate(v))}
+          id="scheduled-task-form"
+          className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1 max-sm:gap-2 [@media(max-height:750px)]:gap-2"
+          onSubmit={form.handleSubmit((v) => { if (!reversed) save.mutate(v); })}
         >
-          <div className="grid gap-2">
+          <div className="grid items-center gap-2 max-sm:grid-cols-[auto_minmax(0,1fr)] [@media(max-height:600px)]:grid-cols-[auto_minmax(0,1fr)]">
             <Label htmlFor="task-name">{t("schedule.name")}</Label>
             <Input id="task-name" {...form.register("name")} maxLength={100} />
           </div>
@@ -1344,38 +1402,33 @@ function TaskForm({
               )}
             </div>
           )}
-          <div className="grid gap-2">
+          <div className="flex min-h-22 flex-col gap-2">
             <Label htmlFor="task-prompt">{t("schedule.prompt")}</Label>
-            <Textarea id="task-prompt" {...form.register("prompt")} rows={4} />
+            <Textarea id="task-prompt" {...form.register("prompt")} rows={4}
+              className="max-h-[min(10rem,22svh)] min-h-16 resize-none overflow-y-auto overscroll-contain" />
           </div>
-          <div className="grid gap-2">
-            <Label>{t("schedule.frequency")}</Label>
-            <Select
-              value={values.kind}
-              onValueChange={(v) =>
-                form.setValue("kind", v as typeof values.kind)
-              }
-            >
-              <SelectTrigger
-                className="w-full"
+          <Tabs
+            className="@container min-w-0 shrink-0 gap-3 rounded-xl border bg-muted/25 p-3 max-sm:gap-2 max-sm:p-2 [@media(max-height:600px)]:gap-2 [@media(max-height:600px)]:py-2"
+            value={values.kind}
+            onValueChange={(kind) => {
+              form.clearErrors(["at", "minutes", "time", "weekdays", "cron", "endsAt"]);
+              form.setValue("kind", kind as TaskFormValues["kind"], { shouldDirty: true });
+            }}
+          >
+            <div className="flex flex-wrap items-center gap-2 @min-[29rem]:gap-x-4">
+              <span className="text-sm font-medium leading-none">{t("schedule.frequency")}</span>
+              <TabsList
                 aria-label={t("schedule.frequency")}
+                className="min-w-0 flex-auto flex-wrap group-data-horizontal/tabs:h-auto"
               >
-                <SelectValue />
-              </SelectTrigger>
-              <AppSelectContent>
-                {(task
-                  ? ["once", "daily", "weekly"]
-                  : ["once", "delay", "daily", "weekly"]
-                ).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {t(`schedule.${k}`)}
-                  </SelectItem>
+                {taskFrequencies.filter((kind) => !task || kind !== "delay").map((kind) => (
+                  <TabsTrigger key={kind} value={kind} className="h-7 px-1 text-xs sm:text-sm">
+                    {t(`schedule.${kind}`)}
+                  </TabsTrigger>
                 ))}
-              </AppSelectContent>
-            </Select>
-          </div>
-          {values.kind === "once" ? (
-            <div className="grid gap-2">
+              </TabsList>
+            </div>
+            <TabsContent value="once" className="grid items-center gap-x-4 gap-y-2 @min-[29rem]:grid-cols-[auto_1fr]">
               <Label htmlFor="task-at">{t("schedule.time")}</Label>
               <ScheduledTaskDateTimePicker
                 id="task-at"
@@ -1387,80 +1440,129 @@ function TaskForm({
                   })
                 }
               />
-            </div>
-          ) : values.kind === "delay" ? (
-            <div className="grid gap-2">
-              <Label htmlFor="task-delay">{t("schedule.minutes")}</Label>
+            </TabsContent>
+            {!task && (
+              <TabsContent value="delay" className={scheduleInlineClassName}>
+                <Label htmlFor="task-delay">{t("schedule.minutes")}</Label>
+                <Input
+                  id="task-delay"
+                  type="number"
+                  min={1}
+                  {...form.register("minutes")}
+                />
+              </TabsContent>
+            )}
+            {(["daily", "weekly"] as const).map((kind) => (
+              <TabsContent key={kind} value={kind} className={scheduleRowClassName}>
+                <div className={kind === "weekly" ? scheduleFieldClassName : cn("col-span-full", scheduleInlineClassName)}>
+                  <Label htmlFor="task-time">{t("schedule.time")}</Label>
+                  <ScheduledTaskTimePicker
+                    id="task-time"
+                    value={values.time}
+                    onChange={(value) =>
+                      form.setValue("time", value, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      })
+                    }
+                  />
+                </div>
+                {kind === "weekly" && (
+                  <div className="grid min-w-0 gap-2">
+                    <span id="task-weekdays" className="text-sm font-medium leading-none">{t("schedule.days")}</span>
+                    <div role="group" aria-labelledby="task-weekdays" className="grid h-9 grid-cols-7 items-center gap-1">
+                      {weekdayOptions.map(({ day, label, name }) => (
+                        <Button
+                          type="button"
+                          key={day}
+                          size="sm"
+                          className="h-8 min-w-0 px-0 text-xs"
+                          variant={values.weekdays.includes(day) ? "default" : "outline"}
+                          aria-label={name}
+                          aria-pressed={values.weekdays.includes(day)}
+                          onClick={() =>
+                            form.setValue(
+                              "weekdays",
+                              values.weekdays.includes(day)
+                                ? values.weekdays.filter((d) => d !== day)
+                                : [...values.weekdays, day],
+                            )
+                          }
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </TabsContent>
+            ))}
+            <TabsContent value="cron" className="grid items-center gap-x-3 gap-y-1 @min-[29rem]:grid-cols-2">
+              <Label htmlFor="task-cron" className="sr-only">{t("schedule.cronExpression")}</Label>
               <Input
-                id="task-delay"
-                type="number"
-                min={1}
-                {...form.register("minutes")}
+                id="task-cron"
+                className="font-mono"
+                placeholder={t("schedule.cronExpression")}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={!!form.formState.errors.cron}
+                aria-describedby="task-cron-help"
+                {...form.register("cron")}
               />
-            </div>
-          ) : (
-            <div className="grid gap-2">
-              <Label htmlFor="task-time">{t("schedule.time")}</Label>
-              <ScheduledTaskTimePicker
-                id="task-time"
-                value={values.time}
-                onChange={(value) =>
-                  form.setValue("time", value, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                  })
-                }
-              />
-            </div>
-          )}
-          {values.kind === "weekly" && (
-            <div className="grid gap-2">
-              <Label>{t("schedule.days")}</Label>
-              <div className="flex flex-wrap gap-1">
-                {[1, 2, 3, 4, 5, 6, 0].map((day) => (
-                  <Button
-                    type="button"
-                    key={day}
-                    size="sm"
-                    variant={
-                      values.weekdays.includes(day) ? "secondary" : "outline"
-                    }
-                    aria-pressed={values.weekdays.includes(day)}
-                    onClick={() =>
-                      form.setValue(
-                        "weekdays",
-                        values.weekdays.includes(day)
-                          ? values.weekdays.filter((d) => d !== day)
-                          : [...values.weekdays, day],
-                      )
-                    }
-                  >
-                    {new Intl.DateTimeFormat(locale, {
-                      weekday: "short",
-                      timeZone: "UTC",
-                    }).format(new Date(Date.UTC(2026, 8, 20 + day)))}
-                  </Button>
+              {form.formState.errors.cron ? (
+                <p id="task-cron-help" role="alert" className="text-xs text-destructive">
+                  {t("schedule.invalidCron")}
+                </p>
+              ) : (
+                <p id="task-cron-help" aria-live="polite" className="text-xs text-muted-foreground">
+                  {cronPreview || t("schedule.cronHint")}
+                </p>
+              )}
+            </TabsContent>
+            {recurring && (
+              <div className={scheduleRowClassName}>
+                {(["startsAt", "endsAt"] as const).map((key) => (
+                  <div key={key} className={scheduleFieldClassName}>
+                    <Label htmlFor={`task-${key}`}>{t(`schedule.${key}`)}</Label>
+                    <ScheduledTaskBoundPicker
+                      id={`task-${key}`}
+                      label={t(`schedule.${key}`)}
+                      placeholder={t(key === "startsAt" ? "schedule.immediate" : "schedule.noEnd")}
+                      timezone={values.timezone}
+                      startsAt={key === "endsAt" ? values.startsAt : undefined}
+                      value={values[key]}
+                      onChange={(value) => {
+                        form.clearErrors(["endsAt", "cron"]);
+                        form.setValue(key, value, { shouldDirty: true });
+                      }}
+                    />
+                  </div>
                 ))}
+                {(reversed || form.formState.errors.endsAt) && (
+                  <p role="alert" className="col-span-full text-xs text-destructive">
+                    {t(reversed ? "schedule.reversed" : "schedule.noFutureRun")}
+                  </p>
+                )}
               </div>
-            </div>
-          )}
+            )}
+          </Tabs>
           {Object.keys(form.formState.errors).some(
-            (key) => key !== "model",
+            (key) => key !== "model" && key !== "cron" && key !== "endsAt",
           ) && (
             <p role="alert" className="text-sm text-destructive">
               {t("schedule.invalid")}
             </p>
           )}
-          <DialogFooter>
-            <DialogCancelButton type="button" onClick={onClose}>
-              {t("schedule.cancel")}
-            </DialogCancelButton>
-            <Button type="submit" disabled={save.isPending}>
-              {save.isPending && <Spinner className="size-4" />}
-              {t("schedule.save")}
-            </Button>
-          </DialogFooter>
         </form>
+        <DialogFooter className="flex-row flex-wrap justify-end">
+          <DialogCancelButton type="button" onClick={onClose}>
+            {t("schedule.cancel")}
+          </DialogCancelButton>
+          <Button type="submit" form="scheduled-task-form" disabled={save.isPending || reversed}>
+            {save.isPending && <Spinner className="size-4" />}
+            {t("schedule.save")}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -81,14 +81,81 @@ test("opening a background chat shows only the latest page until older turns are
 function bubbleHTML(user) {
   return renderToString(React.createElement(TooltipProvider, null, React.createElement(UserInput, { disclosureKey: "k", token: "", user })));
 }
-function renderTurn(turn, client = new QueryClient()) {
+function renderTurn(turn, client = new QueryClient(), disclosure = undefined) {
   try {
     return JSDOM.fragment(renderToString(React.createElement(TestProviders, { client },
-      React.createElement(TooltipProvider, null, React.createElement(TranscriptTurn, { sessionID, token: "", turn })))));
+      React.createElement(TooltipProvider, null, React.createElement(TranscriptTurn, { sessionID, token: "", turn, disclosure })))));
   } finally {
     client.clear();
   }
 }
+
+test("schedule calls show the affected tasks from history and only count confirmed deletions", () => {
+  const name = "builtin_scheduled_task";
+  const tasks = ["09:00", "18:00"].map((time, i) => ({
+    id: `task-${i}`, name: `Tracker ${i}`, enabled: true, prompt: "Private prompt",
+    schedule: { kind: "daily", time, timezone: "UTC" },
+  }));
+  const targets = tasks.map(({ id }) => ({ taskID: id, revision: 1 }));
+  const call = (id, args, result, ok = true) => [
+    message(id, "assistant", [{ type: "tool_use", id, name, args }]),
+    message(`result-${id}`, "tool", [{ type: "tool_result", id, name, ok,
+      content: JSON.stringify(ok ? { action: args.action, result } : result) }]),
+  ];
+  const render = (messages, open = false) => renderTurn(view([initial, ...messages], "completed"), new QueryClient(),
+    { hasState: () => true, isOpen: () => open, setOpen() {} });
+  const deleted = tasks.map(task => ({ ...task, enabled: false, deleted: true }));
+  const singles = render(deleted.flatMap((task, i) => call(task.id, { action: "delete", ...targets[i] }, task)), true);
+  assert.ok(singles.textContent.includes(translate("schedule.tool.delete")));
+  for (const task of tasks) {
+    assert.ok(singles.textContent.includes(task.name));
+    assert.ok(singles.textContent.includes(task.schedule.time));
+  }
+  const listed = render(call("list", { action: "list" }, tasks));
+  assert.ok(listed.textContent.includes(translate("schedule.tool.list")));
+  assert.ok(listed.textContent.includes(translate("schedule.tool.count", { count: 2 })));
+  const batch = { action: "delete_many", tasks: targets };
+  const rows = call("batch", batch, deleted);
+  const collapsed = render(rows);
+  const count = translate("schedule.tool.deletedCount", { count: 2 });
+  assert.ok(collapsed.textContent.includes(translate("schedule.tool.deleteMany")));
+  assert.ok(collapsed.textContent.includes(count));
+  assert.equal(collapsed.textContent.includes(tasks[0].name), false);
+  const expanded = render(rows, true);
+  const entries = expanded.querySelectorAll("li");
+  assert.equal(entries.length, tasks.length);
+  tasks.forEach((task, i) => {
+    assert.ok(entries[i].textContent.includes(task.name));
+    assert.ok(entries[i].textContent.includes(task.schedule.time));
+  });
+  assert.equal(expanded.textContent.includes(tasks[0].prompt), false);
+  assert.equal(expanded.textContent.includes(translate("schedule.paused")), false);
+  const conflict = render(call("stale", batch, { error: "schedule_conflict", executed: false, current: tasks[0] }, false));
+  assert.ok(conflict.textContent.includes(translate("schedule.tool.conflict")));
+  assert.equal(conflict.textContent.includes(count), false);
+});
+
+test("a running batch shows the requested count and waits for the deletion receipt", () => {
+  const store = useOverlayStore.getState();
+  store.clearSession(sessionID);
+  const tasks = Array.from({ length: 24 }, (_, i) => ({ taskID: `tracker-${i}`, revision: 1 }));
+  const event = { kind: "turn.tool", name: "builtin_scheduled_task", callID: "remove" };
+  const deleted = translate("schedule.tool.deletedCount", { count: tasks.length });
+  try {
+    apply({ kind: "turn.started", seq: 1, userMessageID: "initial", clientMessageID: "initial", text: "Remove trackers" });
+    apply({ ...event, phase: "running", argsText: JSON.stringify({ action: "delete_many", tasks }) });
+    const running = renderTurn(view([initial])).textContent;
+    assert.ok(running.includes(translate("schedule.tool.deleteMany")));
+    assert.ok(running.includes(translate("schedule.tool.count", { count: tasks.length })));
+    assert.equal(running.includes(deleted), false);
+    const result = tasks.map(({ taskID }) => ({ id: taskID, name: taskID, enabled: false, deleted: true,
+      schedule: { kind: "daily", timezone: "UTC", time: "01:00" } }));
+    apply({ ...event, phase: "ok", ok: true, content: JSON.stringify({ action: "delete_many", result }) });
+    assert.ok(renderTurn(view([initial])).textContent.includes(deleted));
+  } finally {
+    store.clearSession(sessionID);
+  }
+});
 
 test("direct steering keeps one bubble on the target turn through failure, retry and confirmation", () => {
   const store = useOverlayStore.getState();

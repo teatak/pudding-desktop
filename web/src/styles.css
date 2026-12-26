@@ -3259,6 +3259,12 @@ button[class~="group/button"]:not(
   word-break: inherit;
 }
 
+.pudding-markdown .code-block-scroll pre[data-lang="text" i] > code {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
+}
+
 /* 表格撑满内容区，列宽按内容分配；长列换行，超宽时只在表格内部滚动。 */
 .pudding-markdown .table-wrap {
   @apply w-full max-w-full overflow-x-auto;

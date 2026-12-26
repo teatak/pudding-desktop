@@ -10,6 +10,8 @@ export function libraryGridColumns(width: number) {
   const pairs = Math.floor(fit(104) / 2);
   return {
     shortcuts: Math.max(2, Math.min(8, pairs * 2)),
+    // 两张 214px 的任务卡片，另含 10px 列间距和两侧各 13px 的边框与内边距。
+    activity: width >= 464 ? 2 : 1,
     studio: Math.max(1, Math.min(4, fit(160))),
   };
 }

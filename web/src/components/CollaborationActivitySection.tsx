@@ -7,7 +7,10 @@ import { setSubtaskArchived, stopCollaboration } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
 import { Archive, ArrowLeft, History, RotateCcw, ChevronDown, ChevronUp, Square } from "@/components/icons";
 import { ShellActionButton } from "@/components/ShellActionButton";
-import { ActivityHeading, ActivityMore, activityPreviewCount } from "@/components/ActivityGroup";
+import {
+  ActivityHeading, ActivityMore, activityPreviewCount,
+  overviewActivityButtonClass, overviewActivityCardClass, overviewActivityGridClass,
+} from "@/components/ActivityGroup";
 import { Spinner } from "@/components/Spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ChildSession } from "@/contracts/api";
@@ -63,11 +66,13 @@ export function CollaborationActivitySection({
   sessionID,
   token,
   presentation,
+  overviewColumns = 1,
 }: {
   children: ChildSession[];
   sessionID: string;
   token: string;
   presentation: "rail" | "overview";
+  overviewColumns?: number;
 }) {
   const { t } = useI18n();
   const openTab = useOpenSessionWorkspaceTab(sessionID);
@@ -318,7 +323,7 @@ export function CollaborationActivitySection({
             onScroll={presentation !== "overview" ? updateScrollState : undefined}
             className={cn(
               presentation === "overview"
-                ? "grid grid-cols-1 gap-2.5 @min-[32rem]:grid-cols-2"
+                ? overviewActivityGridClass(overviewColumns)
                 : "flex max-h-64 flex-col gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
             )}
           >
@@ -337,13 +342,13 @@ export function CollaborationActivitySection({
               const onOpen = () => openTab(childWorkspaceTabKey(child.session.id));
               if (presentation === "overview") {
                 return (
-                  <li key={child.session.id} className="group/subtask flex min-w-0 items-center rounded-xl border border-border/50 bg-muted/20 transition-colors hover:border-border/80 hover:bg-accent/40">
+                  <li key={child.session.id} className={cn("group/subtask", overviewActivityCardClass)}>
                     <button
                       type="button"
                       aria-label={openLabel}
                       data-child-session-id={child.session.id}
                       onClick={onOpen}
-                      className="flex h-auto min-h-14 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className={overviewActivityButtonClass}
                     >
                       <span className={cn(
                         "relative flex shrink-0 items-center justify-center size-7 rounded-full",

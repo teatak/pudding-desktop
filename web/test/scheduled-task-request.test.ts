@@ -18,6 +18,55 @@ test("scheduled task creation requires exactly one session target and a model fo
   }
 });
 
+test("a single Cron rule survives create, update and display with its original timezone", async () => {
+  const { patchScheduledTaskRequest, taskSchedule } = await server.ssrLoadModule("/contracts/api.ts");
+  const { scheduleLabel } = await server.ssrLoadModule("/src/lib/scheduledTasks.ts");
+  const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
+  const t = (key: string, values?: Record<string, number>) => translate(key, values, "zh-CN");
+  const schedule = { kind: "cron", timezone: "Asia/Shanghai", cron: "0 * * * *" };
+  const created = createScheduledTaskRequest.parse({ ...task, sessionID: "existing", schedule });
+  assert.deepEqual(created.schedule, schedule);
+  const updated = { ...schedule, cron: "0 9,18 * * 1-5", startsAt: "2027-01-02T20:00:00+08:00", endsAt: "2027-01-08T18:00:00+08:00" };
+  assert.deepEqual(patchScheduledTaskRequest.parse({ revision: 1, schedule: updated }).schedule, updated);
+  const label = scheduleLabel(updated, "zh-CN", t);
+  assert.ok(label.endsWith(updated.cron));
+  assert.match(label, /09:00.*18:00.*星期一.*星期五/);
+  assert.equal(scheduleLabel({ ...schedule, cron: "5 * * * *" }, "zh-CN", t), t("schedule.cronMinute", { minute: 5 }) + " · 5 * * * *");
+  assert.equal(taskSchedule.safeParse({ ...updated, endsAt: updated.startsAt }).success, true);
+  assert.equal(taskSchedule.safeParse({ ...updated, endsAt: "2027-01-02T11:59:00Z" }).success, false);
+  assert.equal(taskSchedule.safeParse({ kind: "once", timezone: "UTC", at: updated.endsAt, startsAt: updated.startsAt }).success, false);
+  for (const invalid of [{ cron: undefined }, { cron: "@hourly" }, { cron: "0 0 * * * *" }, { time: "12:00" }, { kind: "daily" }]) {
+    assert.equal(taskSchedule.safeParse({ ...schedule, ...invalid }).success, false);
+  }
+});
+
+test("Cron descriptions use the active language and avoid previews of unsupported syntax", async () => {
+  const { describeCron } = await server.ssrLoadModule("/src/lib/scheduleCron.ts");
+  const { supportedLocales } = await server.ssrLoadModule("/src/i18n/locales.ts");
+  const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");
+  const descriptions = new Set();
+  for (const locale of supportedLocales) {
+    const t = (key: string, values?: Record<string, number>) => translate(key, values, locale);
+    const text = describeCron("*/15 9-17 * SEP MON-FRI", locale, t);
+    assert.match(text, /15/);
+    descriptions.add(text);
+    assert.equal(describeCron("0 * * * *", locale, t), t("schedule.cronHourly"));
+  }
+  assert.equal(descriptions.size, supportedLocales.length);
+  for (const cron of ["5 *", "0 0 * * * *", "0 9 * * 7", "0 9 * * 1-7", "0 0 L * *", "*/0 * * * *", "60 * * * *"]) {
+    assert.equal(describeCron(cron, "zh-CN", translate), "", cron);
+  }
+});
+
+test("ended recurring schedules show the time limit separately from the last run", async () => {
+  const { scheduledTaskStatus } = await server.ssrLoadModule("/src/lib/scheduledTasks.ts");
+  const ended = { state: "ended", schedule: { kind: "cron", cron: "5 * * * *", endsAt: "2027-01-08T18:00:00Z" }, latestRun: { status: "completed" } };
+  assert.equal(scheduledTaskStatus(ended), "ended");
+  assert.equal(scheduledTaskStatus({ ...ended, schedule: { kind: "once" } }), "completed");
+  assert.equal(scheduledTaskStatus({ ...ended, latestRun: { status: "failed" } }), "failed");
+  assert.equal(scheduledTaskStatus({ ...ended, activeRun: { status: "awaiting_approval" } }), "awaiting_approval");
+});
+
 test("run history explains a local agent start refusal and preserves other failure details", async () => {
   const { scheduledRunReason } = await server.ssrLoadModule("/src/lib/scheduledTasks.ts");
   const { translate } = await server.ssrLoadModule("/src/i18n/index.ts");

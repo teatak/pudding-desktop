@@ -822,8 +822,9 @@ export function ModelReasoningPicker({
         ref={contentRef}
         align="end"
         className={cn(
-          "max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 motion-reduce:animate-none!",
-          !showSlider && "pudding-model-select sm:w-80",
+          "max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[17.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 motion-reduce:animate-none! motion-reduce:transition-none!",
+          // Leave room below the profile header for two quota groups and a small inset.
+          !showSlider && "pudding-model-select min-h-[min(20.5rem,var(--radix-popover-content-available-height))] sm:w-80",
         )}
         collisionPadding={8}
         side="top"
@@ -923,9 +924,13 @@ export function ModelReasoningPicker({
                   role="group"
                   aria-label={t("picker.sources")}
                   contentKey={selectableProfiles.length}
-                  className="pudding-menu-list hidden w-10 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/40 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex"
+                  className="pudding-menu-list hidden w-10 shrink-0 flex-col gap-0.5 overflow-y-auto overscroll-contain border-r border-border/40 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex"
                 >
-                  {selectableProfiles.map((profile, index) => <div key={profile.id} className={profile.localAgent && index > 0 && !selectableProfiles[index - 1].localAgent ? "mt-0.5 border-t border-border/50 pt-0.5" : undefined}>
+                  {selectableProfiles.map((profile, index) => <div
+                    key={profile.id}
+                    ref={viewedProfile.id === profile.id ? revealPickerSelection : undefined}
+                    className={profile.localAgent && index > 0 && !selectableProfiles[index - 1].localAgent ? "mt-0.5 border-t border-border/50 pt-0.5" : undefined}
+                  >
                     <AppTooltip content={profile.displayName} side="right">
                       <button
                         type="button"
@@ -1117,6 +1122,14 @@ export function ModelReasoningPicker({
   );
 }
 
+// Wait for Radix to size the list. Only reveal a newly mounted or newly selected
+// item so a background refresh won't undo the user's scrolling.
+function revealPickerSelection(item: HTMLElement | null) {
+  if (!item) return;
+  const frame = requestAnimationFrame(() => item.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  return () => cancelAnimationFrame(frame);
+}
+
 function ScrollFadeArea({
   "aria-label": ariaLabel,
   children,
@@ -1169,7 +1182,7 @@ function ScrollFadeArea({
       ref={scrollRef}
       role={role}
       aria-label={ariaLabel}
-      className={className}
+      className={cn("scroll-pt-5 scroll-pb-6", className)}
       style={maskStyle}
       onScroll={() => {
         updateScrollState();
@@ -1391,6 +1404,7 @@ function ProfileModels({
         return (
           <button
             key={model.id}
+            ref={selected ? revealPickerSelection : undefined}
             data-model-option={`${profile.id}:${model.id}`}
             data-submenu-open={flyoutOpen ? "" : undefined}
             aria-busy={probingModel === rowModelKey || undefined}

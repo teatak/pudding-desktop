@@ -68,6 +68,8 @@ const providers: ProviderProfile[] = [
       { id: "glm-5.2", displayName: "GLM smoke" },
       { id: "gpt-5.5", displayName: "GPT smoke", costMultiplier: 2.4 },
       { id: "deepseek-flash", displayName: deepSeekPair ? "DeepSeek Flash" : "DeepSeek smoke" },
+      // Exercise resizing above the shared minimum and scrolling past the catalog's maximum.
+      ...(mode === "catalog-height" ? Array.from({ length: 5 }, (_, i) => ({ id: `extra-${i}` })) : []),
       ...(deepSeekPair ? [{ id: "deepseek-v4-pro", displayName: "DeepSeek-V4-Pro" }] : []),
       ...(offlineBuzzHive ? [
         { id: "deepseek-v4-flash", displayName: "DeepSeek V4 Flash smoke" },
@@ -233,7 +235,9 @@ window.fetch = async (input, init) => {
       models: mode === "local-agent-missing" ? [] : [
         { id: "flash", displayName: "ACP Flash", canPlan: true, canExecute: true, defaultReasoning: "high", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"}] },
         { id: "pro", displayName: "ACP Pro", canExecute: true, defaultReasoning: "", reasoningOptions: [{value:"low",name:"Low"},{value:"high",name:"High"},{value:"max",name:"Maximum"}] },
-        { id: "orchestrator", displayName: "ACP Orchestrator", defaultReasoning: "", reasoningOptions: [] },
+        ...(mode === "local-agent-empty" ? [] : [
+          { id: "orchestrator", displayName: "ACP Orchestrator", defaultReasoning: "", reasoningOptions: [] },
+        ]),
       ] });
   }
   if (offlineBuzzHive && url.pathname === "/providers/buzzhive-smoke/sync" && init?.method === "POST") {

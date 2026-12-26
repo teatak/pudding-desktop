@@ -8,6 +8,13 @@ import { cn } from "@/lib/utils";
 export const activityRowClass = "pudding-custom-radius mx-1.5 h-9 min-w-0 justify-start gap-2 rounded-lg px-2.5 text-left text-xs";
 export const activityPreviewCount = 3;
 
+export const overviewActivityCardClass = "flex min-w-0 items-center rounded-xl border border-border/50 bg-muted/20 transition-colors hover:border-border/80 hover:bg-accent/40";
+export const overviewActivityButtonClass = "flex min-h-14 min-w-0 flex-1 cursor-default items-center gap-2.5 rounded-xl px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+export function overviewActivityGridClass(columns: number) {
+  return cn("grid gap-2.5", columns === 2 ? "grid-cols-2" : "grid-cols-1");
+}
+
 export function ActivityMore({ count, expanded, onToggle }: { count: number; expanded: boolean; onToggle: () => void }) {
   const { t } = useI18n();
   if (count <= activityPreviewCount) return null;

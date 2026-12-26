@@ -30,13 +30,13 @@ const web: LibraryEntry = {
 };
 const t = (key: string) => key;
 
-test("shortcuts add pairs of columns while Studio keeps its existing card widths", () => {
-  for (const [width, shortcuts, studio] of [
-    [300, 2, 1], [439, 2, 2], [440, 4, 2], [496, 4, 3],
-    [656, 4, 3], [663, 4, 3], [664, 6, 4], [784, 6, 4],
-    [887, 6, 4], [888, 8, 4], [1200, 8, 4],
+test("shortcuts, Studio and the shared activity grid size their columns to the content width", () => {
+  for (const [width, shortcuts, studio, activity] of [
+    [300, 2, 1, 1], [439, 2, 2, 1], [440, 4, 2, 1], [463, 4, 2, 1], [464, 4, 2, 2],
+    [496, 4, 3, 2], [656, 4, 3, 2], [663, 4, 3, 2], [664, 6, 4, 2], [784, 6, 4, 2],
+    [887, 6, 4, 2], [888, 8, 4, 2], [1200, 8, 4, 2],
   ]) {
-    assert.deepEqual(libraryGridColumns(width), { shortcuts, studio }, `${width}px content`);
+    assert.deepEqual(libraryGridColumns(width), { shortcuts, studio, activity }, `${width}px content`);
   }
 });
 

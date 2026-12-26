@@ -10,7 +10,7 @@ import { formatShortcutAge, libraryGridColumns, libraryGridGap } from "./library
 
 // 共用内容区宽度，按各自的列数截取两行，键盘导航也只遍历可见卡片。
 export function useLibraryColumns(contentRef: RefObject<HTMLDivElement | null>, presentation: WorkspacePresentation) {
-  const [columns, setColumns] = useState({ shortcuts: 8, studio: 4 });
+  const [columns, setColumns] = useState(() => libraryGridColumns(888));
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!content) return;
@@ -18,7 +18,7 @@ export function useLibraryColumns(contentRef: RefObject<HTMLDivElement | null>, 
       const width = content.clientWidth;
       if (!width) return;
       const next = libraryGridColumns(width);
-      setColumns(prev => prev.shortcuts === next.shortcuts && prev.studio === next.studio ? prev : next);
+      setColumns(prev => prev.shortcuts === next.shortcuts && prev.activity === next.activity && prev.studio === next.studio ? prev : next);
     };
     // 进出专注模式时在首帧绘制前重测，避免新宽度下短暂显示旧列数。
     update();
@@ -27,6 +27,17 @@ export function useLibraryColumns(contentRef: RefObject<HTMLDivElement | null>, 
     return () => observer.disconnect();
   }, [contentRef, presentation]);
   return columns;
+}
+
+export function LibraryExpandButton({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Button type="button" size="xs" variant="ghost" aria-expanded={expanded} onClick={onToggle}
+      className="-mr-2 ml-auto gap-1 text-xs font-normal text-muted-foreground">
+      {t(expanded ? "session.showLess" : "workspace.viewAll")}
+      <ChevronDown className={cn("size-3.5", expanded && "rotate-180")} aria-hidden />
+    </Button>
+  );
 }
 
 export function WorkspaceLibraryGrid({ kind, title, count, columns, expanded, onToggle, children }: {
@@ -38,7 +49,6 @@ export function WorkspaceLibraryGrid({ kind, title, count, columns, expanded, on
   onToggle: () => void;
   children: (limit: number) => ReactNode;
 }) {
-  const { t } = useI18n();
   const outputs = kind === "outputs";
   const limit = outputs ? activityPreviewCount : columns * 2;
   const shortcuts = kind === "shortcuts";
@@ -49,13 +59,7 @@ export function WorkspaceLibraryGrid({ kind, title, count, columns, expanded, on
       <div className="mb-2 flex min-h-7 items-center gap-2">
         <h2 className={cn("font-semibold", shortcuts ? "text-[17px]" : "text-[15px]")}>{title}</h2>
         {!shortcuts && <span className="text-xs tabular-nums text-muted-foreground">{count}</span>}
-        {count > limit && (
-          <Button size="xs" variant="ghost" aria-expanded={expanded} onClick={onToggle}
-            className="-mr-2 ml-auto gap-1 text-xs font-normal text-muted-foreground">
-            {t(expanded ? "session.showLess" : "workspace.viewAll")}
-            <ChevronDown className={cn("size-3.5", expanded && "rotate-180")} aria-hidden />
-          </Button>
-        )}
+        {count > limit && <LibraryExpandButton expanded={expanded} onToggle={onToggle} />}
       </div>
       <div className="grid"
         style={{ gap: outputs ? 2 : libraryGridGap, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>

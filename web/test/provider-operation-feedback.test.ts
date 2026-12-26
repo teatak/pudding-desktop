@@ -988,6 +988,35 @@ test("Qoder shows exact empty and full balances only at the endpoints", async (t
   }
 });
 
+test("retrying a failed quota request replaces the error with progress and then the balance", async t => {
+  const { AgentQuota } = await server.ssrLoadModule("/src/components/AgentQuota.tsx");
+  const client = new QueryClient({ defaultOptions: { mutations: { gcTime: Infinity } } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); client.clear(); container.remove(); });
+  const retry = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", async (url: string) => new URL(url, "http://localhost").searchParams.has("refresh")
+    ? retry.promise : Response.json({ error: "local_agent_quota_unavailable" }, { status: 503 }));
+  await act(() => root.render(createElement(QueryClientProvider, { client }, createElement(AppTooltipProvider, null,
+    createElement(AgentQuota, { token: "test", provider: "local_agent:antigravity", remote: false })))));
+  const trigger = container.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.viewQuota")}"]`)!;
+  await act(async () => { trigger.click(); await tick(); });
+  const dialog = document.querySelector(`[role="dialog"][aria-label="${translate("picker.quotaAccount")}"]`)!;
+  assert.ok(dialog.querySelector('[role="alert"]'));
+  const refresh = dialog.querySelector<HTMLButtonElement>(`button[aria-label="${translate("picker.quotaRefresh")}"]`)!;
+  await act(async () => { refresh.click(); await tick(); });
+  assert.equal(refresh.disabled, true);
+  assert.ok(dialog.querySelector('[role="status"]'));
+  assert.equal(dialog.querySelector('[role="alert"]'), null);
+  await act(async () => {
+    retry.resolve(Response.json({ groups: [{ name: "Gemini", windows: [{ window: "5h", remainingFraction: 0.5 }] }] }));
+    await tick();
+  });
+  assert.equal(dialog.querySelector('[role="meter"]')?.getAttribute("aria-valuenow"), "0.5");
+  assert.equal(dialog.querySelector('[role="alert"], [role="status"]'), null);
+  assert.equal(refresh.disabled, false);
+});
+
 test("remote Antigravity quota opens the native popover over the remote API instead of window.open", async (t) => {
   const { AgentQuota } = await server.ssrLoadModule("/src/components/AgentQuota.tsx");
   const { AppTooltipProvider } = await server.ssrLoadModule("/src/components/AppTooltip.tsx");

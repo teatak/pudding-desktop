@@ -23,7 +23,7 @@ export async function loadAvailableModels(url: string) {
   return remoteModels.parse(payload);
 }
 
-export type LocalAgentChoices = boolean | "antigravity" | "acp";
+export type LocalAgentChoices = boolean | "antigravity";
 
 // A refresh replaces the list, but most ACP peers report levels for just one model.
 function mergeAgentCatalog(fresh: AgentCatalog, previous?: AgentCatalog): AgentCatalog {

@@ -353,9 +353,12 @@ async function run() {
       await waitFor(`!document.querySelector('#task-name')`);
       await click('[data-scheduled-task-template="news"]');
       await waitFor(`(async()=>{const {translate}=await import('/src/i18n/index.ts');
+        const selected = document.querySelector('#scheduled-task-form [role=tab][aria-selected=true]');
+        const time = document.querySelectorAll('#scheduled-task-form [role=tabpanel] [role=combobox]');
         return document.querySelector('#task-name')?.value===translate('schedule.template.news')
           && document.querySelector('#task-prompt')?.value===translate('schedule.template.news.prompt')
-          && [...document.querySelectorAll('[role=dialog] [role=combobox]')].map(el=>el.textContent).join().includes(translate('schedule.daily')+',09,00');})()`);
+          && selected?.textContent===translate('schedule.daily')
+          && [...time].map(el=>el.textContent).join() === '09,00';})()`);
       await capture('light-tasks-template-form');
       await key('Escape');
       await waitFor(`!document.querySelector('#task-name')`);

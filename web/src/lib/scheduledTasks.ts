@@ -2,6 +2,7 @@ import { hasAPIAuthentication } from "@/state/apiTransport";
 import { useClientCapabilities } from "@/lib/clientCapabilities";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "@/lib/notifications";
+import { describeCron } from "@/lib/scheduleCron";
 import {
   APIError,
   listScheduledTasks,
@@ -68,13 +69,11 @@ export function useScheduledTasks(token: string) {
   });
 }
 export function scheduledTaskStatus(task: ScheduledTaskView) {
-  return (
-    task.activeRun?.status ||
-    ((task.state === "ended" || task.latestRun?.status === "failed") &&
-    task.latestRun
-      ? task.latestRun.status
-      : task.state)
-  );
+  if (task.activeRun) return task.activeRun.status;
+  if (task.latestRun?.status === "failed") return "failed";
+  if (task.state === "ended" && task.schedule.kind === "once" && task.latestRun)
+    return task.latestRun.status;
+  return task.state;
 }
 export function scheduledRunReason(
   run: ScheduledTaskRun,
@@ -160,10 +159,14 @@ export function taskShortDate(
 export function scheduleLabel(
   schedule: TaskSchedule,
   locale: string,
-  t: (key: string) => string,
+  t: (key: string, values?: Record<string, number>) => string,
 ) {
   if (schedule.kind === "once")
     return taskDate(schedule.at, locale, schedule.timezone);
+  if (schedule.kind === "cron" && schedule.cron) {
+    const description = describeCron(schedule.cron, locale, t);
+    return `${description || t("schedule.cron")} · ${schedule.cron}`;
+  }
   const days = schedule.weekdays
     ?.map((day) =>
       new Intl.DateTimeFormat(locale, {

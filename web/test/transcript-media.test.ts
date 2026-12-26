@@ -2329,21 +2329,36 @@ test("live plan survives a burst of tool updates and still reflects revised step
   }
 });
 
-test("plan updates (builtin_plan_update and antigravity.update_steps) hide from TurnParts and render in TurnPlanCard", async () => {
-  // Both plan tools are hidden from TurnParts process log.
-  const hiddenParts = partsFromMessages([{
-    id: "m1",
-    turnID: "t1",
-    role: "assistant",
-    parts: [
-      { type: "tool_use", id: "c1", name: "builtin_plan_update", args: { plan: [{ step: "Inspect", status: "in_progress" }] } },
-      { type: "tool_result", id: "c1", name: "builtin_plan_update", ok: true, content: JSON.stringify({ ok: true, plan: [{ step: "Inspect", status: "in_progress" }] }) },
-      { type: "tool_use", id: "c2", name: "antigravity.update_steps", args: { steps: [{ status: "done", title: "Inspect" }, { status: "in_progress", title: "Implement" }] } },
-      { type: "tool_result", id: "c2", name: "antigravity.update_steps", ok: true, content: "{}" },
-    ],
+test("each plan update appears in the process log while TurnPlanCard keeps the latest progress", async () => {
+  const plan = [{ step: "Inspect", status: "in_progress" }, { step: "Implement", status: "pending" }];
+  const calls = [
+    { id: "c1", name: "builtin_plan_update", args: { plan }, content: JSON.stringify({ ok: true, plan }) },
+    { id: "c2", name: "antigravity.update_steps", args: { steps: [{ status: "done", title: "Inspect" }, { status: "in_progress", title: "Implement" }] }, content: "{}" },
+  ];
+  const history = partsFromMessages([{ id: "m1", turnID: "t1", role: "assistant",
+    parts: calls.flatMap(({ id, name, args, content }) => [
+      { type: "tool_use", id, name, args },
+      { type: "tool_result", id, name, content, ok: true },
+    ]),
   }]);
-  const partsOut = render(hiddenParts, true, true);
-  assert.equal(partsOut.textContent?.trim(), "");
+  const stream = partsFromOverlay({ sessionID: "s1", turnID: "t1", status: "streaming", text: "",
+    parts: calls.map(({ id, name, args, content }) => ({
+      type: "tool", callID: id, name, argsText: JSON.stringify(args), phase: "ok", resultOk: true, resultContent: content,
+    })),
+  }, "");
+  const label = translate("transcript.toolAgentSteps", "en");
+  for (const parts of [history, stream]) {
+    assert.equal(render(parts).querySelector("summary")?.textContent, label);
+    const expanded = render(parts, true, true);
+    assert.equal(detailButtons(expanded, "transcript.codeRawData").length, 2);
+    for (const done of [0, 1]) {
+      const progress = translate("transcript.toolAgentStepsProgress", { done, total: 2 }, "en");
+      assert.ok(expanded.textContent?.includes(progress));
+      const row = render([parts[done]]);
+      assert.ok(row.textContent?.includes(label));
+      assert.ok(row.textContent?.includes(progress));
+    }
+  }
 
   // extractTurnPlan supports canonical antigravity.update_steps and keeps the latest update.
   const canonicalPlan = extractTurnPlan({
@@ -2418,8 +2433,9 @@ test("plan updates (builtin_plan_update and antigravity.update_steps) hide from 
     host.remove();
   }
 
-  // Hidden plan tools after a visible tool keep activity on the previous visible tool
-  // instead of dropping to a footer "Processing" row.
+});
+
+test("live plan updates carry activity while internal markers stay hidden", () => {
   for (const [hiddenPhase, activePhase] of [
     ["running", "executing_tool"],
     ["ok", "awaiting_followup"],
@@ -2431,14 +2447,17 @@ test("plan updates (builtin_plan_update and antigravity.update_steps) hide from 
       text: "",
       parts: [
         { type: "tool", callID: "vis-1", name: "builtin_file_read", argsText: "{\"path\":\"a.ts\"}", phase: "ok", resultOk: true, resultContent: "{}" },
-        { type: "tool", callID: "plan-1", name: "builtin_plan_update", argsText: "{\"plan\":[{\"step\":\"Step 1\",\"status\":\"in_progress\"}]}", phase: hiddenPhase, resultOk: hiddenPhase === "ok" ? true : undefined },
+        { type: "tool", callID: "plan-1", name: "builtin_plan_update", argsText: "{\"plan\":[{\"step\":\"Step 1\",\"status\":\"in_progress\"}]}", phase: "ok", resultOk: true },
+        { type: "tool", callID: "topic", name: "builtin_set_turn_topic", phase: hiddenPhase, resultOk: hiddenPhase === "ok" ? true : undefined },
       ],
     }, "", activePhase);
-    const visibleTool = overlayParts.find((part) => part.type === "tool_use" && part.id === "vis-1");
-    assert.equal(visibleTool?.type === "tool_use" && visibleTool.active, true, `${activePhase}: previous visible tool carries activity`);
+    const read = overlayParts.find((part) => part.type === "tool_use" && part.id === "vis-1");
+    const update = overlayParts.find((part) => part.type === "tool_use" && part.id === "plan-1");
+    assert.equal(read?.active, false);
+    assert.equal(update?.active, true, `${activePhase}: the plan update is the last visible tool`);
   }
 
-  // Hidden plan tools after visible assistant text should not re-activate an earlier tool above the text.
+  // Hidden markers after assistant text should not re-activate an earlier tool.
   const afterTextParts = partsFromOverlay({
     sessionID: "s1",
     turnID: "t4",
@@ -2447,7 +2466,7 @@ test("plan updates (builtin_plan_update and antigravity.update_steps) hide from 
     parts: [
       { type: "tool", callID: "vis-1", name: "builtin_file_read", argsText: "{\"path\":\"a.ts\"}", phase: "ok", resultOk: true, resultContent: "{}" },
       { type: "text", text: "Working on it" },
-      { type: "tool", callID: "plan-1", name: "builtin_plan_update", argsText: "{\"plan\":[{\"step\":\"Step 1\",\"status\":\"in_progress\"}]}", phase: "ok", resultOk: true },
+      { type: "tool", callID: "tip", name: "builtin_set_next_prompt", phase: "ok", resultOk: true },
     ],
   }, "Working on it", "awaiting_followup");
   const earlierTool = afterTextParts.find((part) => part.type === "tool_use" && part.id === "vis-1");

@@ -2,7 +2,7 @@ import { useOpenSessionWorkspaceTab } from "@/hooks/useSessionWorkspacePresentat
 import type { ScheduledTaskView } from "@/api/client";
 import { Clock3 } from "@/components/icons";
 import { AppTooltip } from "@/components/AppTooltip";
-import { activityRowClass } from "@/components/ActivityGroup";
+import { activityRowClass, overviewActivityButtonClass } from "@/components/ActivityGroup";
 import { ShellActionButton } from "@/components/ShellActionButton";
 import { Spinner } from "@/components/Spinner";
 import { Button } from "@/components/ui/button";
@@ -74,12 +74,12 @@ export function ScheduledTaskActivityRow({
           aria-label={`${t("schedule.title")}: ${task.name} · ${next}`}
           data-scheduled-task-id={task.id}
           onClick={openDetails}
-          className="relative flex min-h-13 w-full min-w-0 cursor-default items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors only:col-span-full hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-ring @min-[34rem]:even:before:absolute @min-[34rem]:even:before:inset-y-2 @min-[34rem]:even:before:-left-1.5 @min-[34rem]:even:before:border-l @min-[34rem]:even:before:border-border/60"
+          className={overviewActivityButtonClass}
         >
           {icon}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] leading-tight font-medium">{task.name}</span>
-            <span className={cn("mt-0.5 block truncate text-xs tabular-nums", statusClass)}>{next}</span>
+            <span className={cn("mt-0.5 block truncate text-[11px] leading-tight tabular-nums", statusClass)}>{next}</span>
           </span>
         </button>
       </AppTooltip>
@@ -98,7 +98,7 @@ export function ScheduledTaskActivityRow({
       {icon}
       <span className="min-w-0 flex-1 truncate">{task.name}</span>
       <span className={cn("max-w-[45%] truncate text-[11px] font-normal tabular-nums", hasIssue ? statusClass : "text-muted-foreground")}>
-        {hasIssue || !task.enabled ? statusLabel : schedule}
+        {hasIssue || !task.enabled || status === "ended" ? statusLabel : schedule}
       </span>
     </ShellActionButton>
   );

@@ -18,6 +18,7 @@ import { ConversationOutputRow } from "@/components/ConversationOutputRow";
 import { ImageLightbox, type ImageLightboxItem } from "@/components/ImageLightbox";
 import { scheduledTaskStatus } from "@/lib/scheduledTasks";
 import { AppTooltip } from "@/components/AppTooltip";
+import { overviewActivityCardClass, overviewActivityGridClass } from "@/components/ActivityGroup";
 import { CollaborationActivitySection } from "@/components/CollaborationActivitySection";
 import { ScheduledTaskActivityRow } from "@/components/ScheduledTaskActivityRow";
 import {
@@ -43,7 +44,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspacePresentation } from "@/state/workspaceStore";
 import { LibraryHistoryRows, useLibraryBrowserHistory } from "./LibraryHistory";
 import { LibraryRows } from "./LibraryRows";
-import { LibraryTime, useLibraryColumns, WorkspaceLibraryGrid } from "./WorkspaceLibraryGrid";
+import { LibraryExpandButton, LibraryTime, useLibraryColumns, WorkspaceLibraryGrid } from "./WorkspaceLibraryGrid";
 import { WorkspaceRecentShortcuts } from "./WorkspaceRecentShortcuts";
 import { useSessionFiles } from "./useLibrary";
 
@@ -198,17 +199,11 @@ export function WorkspaceLibrary({
                 error={assistantTasksQuery?.isError} onRetry={() => void assistantTasksQuery?.refetch()} />
               {Boolean(hasChildren) && <div data-overview-collaboration className="p-3">
                 {childSessions.length > 0 && <CollaborationActivitySection
-                  children={childSessions} sessionID={sessionID} token={token} presentation="overview" />}
+                  children={childSessions} sessionID={sessionID} token={token} presentation="overview" overviewColumns={columns.activity} />}
                 <OverviewQueryStatus query={childrenQuery} error={t("collaboration.loadFailed")} />
               </div>}
-              {Boolean(hasSchedules) && <section data-overview-scheduled-tasks aria-label={t("schedule.title")} className="p-1.5">
-                <div className="grid grid-cols-1 gap-1 @min-[34rem]:grid-cols-2 @min-[34rem]:gap-x-2.5">
-                  {schedules.map(task => (
-                    <ScheduledTaskActivityRow key={task.id} token={token} task={task} presentation="overview" />
-                  ))}
-                </div>
-                <OverviewQueryStatus query={scheduledTasksQuery} error={t("workspace.overview.activityLoadFailed")} />
-              </section>}
+              {Boolean(hasSchedules) && <ScheduledTasksOverview key={sessionID} token={token} schedules={schedules}
+                columns={columns.activity} query={scheduledTasksQuery} />}
               <AssistantTaskList token={token} tasks={finished} presentation="finished" onRetry={() => void assistantTasksQuery?.refetch()} />
             </div>
           )}
@@ -347,6 +342,37 @@ function compareSchedules(a: ScheduledTaskView, b: ScheduledTaskView) {
     return task.enabled && task.nextAt ? 2 : 3;
   };
   return rank(a) - rank(b) || (a.nextAt && b.nextAt ? Date.parse(a.nextAt) - Date.parse(b.nextAt) : 0);
+}
+
+function ScheduledTasksOverview({ token, schedules, columns, query }: {
+  token: string;
+  schedules: ScheduledTaskView[];
+  columns: number;
+  query: LibraryQuery;
+}) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const limit = columns * 2;
+  const visible = expanded ? schedules : schedules.slice(0, limit);
+  return (
+    <section data-overview-scheduled-tasks aria-label={t("schedule.title")} className="min-w-0 p-3">
+      <div className="mb-2.5 flex min-h-8 items-center gap-2">
+        <h2 className="text-sm font-medium">{t("schedule.title")}</h2>
+        {schedules.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{schedules.length}</span>}
+        {schedules.length > limit && (
+          <LibraryExpandButton expanded={expanded} onToggle={() => setExpanded(value => !value)} />
+        )}
+      </div>
+      {visible.length > 0 && <ol className={overviewActivityGridClass(columns)}>
+        {visible.map(task => (
+          <li key={task.id} className={overviewActivityCardClass}>
+            <ScheduledTaskActivityRow token={token} task={task} presentation="overview" />
+          </li>
+        ))}
+      </ol>}
+      <OverviewQueryStatus query={query} error={t("workspace.overview.activityLoadFailed")} />
+    </section>
+  );
 }
 
 type SavedGroupProps = {

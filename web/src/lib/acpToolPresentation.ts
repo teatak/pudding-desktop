@@ -276,7 +276,7 @@ export function acpToolSummary(name: string, args: unknown, output: unknown, t: 
   const steps = input?.steps;
   if (name === "antigravity.update_steps" && Array.isArray(steps) && steps.length > 0 && steps.every(step => typeof record(step)?.status === "string")) {
     return t("transcript.toolAgentStepsProgress")
-      .replace("{done}", String(steps.filter(step => step.status === "done").length))
+      .replace("{done}", String(steps.filter(step => step.status === "done" || step.status === "completed").length))
       .replace("{total}", String(steps.length));
   }
   if (name === ANTIGRAVITY_EXIT_PLAN_MODE && typeof input?.plan === "string") {

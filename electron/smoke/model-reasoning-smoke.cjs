@@ -64,7 +64,7 @@ async function run() {
   currentCheck = "picker height transitions";
   for (const theme of ["light", "dark"]) {
     window.setContentSize(920, 700);
-    await loadFixture("draft");
+    await loadFixture("catalog-height");
     await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
     await clickSelector(effortTrigger);
     const resetLabel = await evaluate('import("/src/i18n/index.ts").then(({translate}) => translate("provider.reasoningEffort.reset"))');
@@ -72,6 +72,7 @@ async function run() {
     await clickSelector(catalogTrigger);
     await beginHeightTransition('[data-model-source="buzzhive-smoke"]');
     const compact = await heightTransitionFrame(0);
+    assert.equal(compact.height, 328, "the two-model catalog uses the shared minimum height");
     const expanding = await heightTransitionFrame(0.25);
     const catalog = await heightTransitionFrame(1);
     assert.ok(Math.min(compact.height, catalog.height) < expanding.height && expanding.height < Math.max(compact.height, catalog.height), `${theme}: catalog transition has intermediate heights`);
@@ -83,6 +84,7 @@ async function run() {
     await beginHeightTransition('[data-model-source="google-smoke"]');
     const collapsing = await heightTransitionFrame(0.25);
     const collapsed = await heightTransitionFrame(1);
+    assert.equal(collapsed.height, compact.height, "one and two models share the same minimum picker height");
     assert.ok(collapsing.height > collapsed.height && collapsing.height < catalog.height, `${theme}: return transition has intermediate heights`);
     assert.ok(Math.abs(collapsing.bottom - compact.bottom) < 1, `${theme}: collapse stays anchored`);
 
@@ -103,28 +105,59 @@ async function run() {
     await waitFor('Boolean(document.querySelector("[data-effort-heading=low]"))');
 
     window.setContentSize(620, 700);
-    await loadFixture("draft");
+    await loadFixture("catalog-height");
     await evaluate(`window.modelReasoningSmoke.setTheme(${JSON.stringify(theme)})`);
     await clickSelector(catalogTrigger);
     await checkProfileIconColors();
     await checkProfileTransition("BuzzHive smoke");
-    await checkProfileTransition("Google smoke");
     const bottomGap = await evaluate(`(() => {
       const panel = document.querySelector('[data-slot="popover-content"]');
       const rows = panel.querySelectorAll('[data-model-option]');
+      rows[rows.length - 1].scrollIntoView({ block: "start" });
       return panel.getBoundingClientRect().bottom - rows[rows.length - 1].getBoundingClientRect().bottom;
     })()`);
-    assert.ok(bottomGap <= 8, "short lists in the narrow catalog leave only padding below the final model");
+    assert.ok(bottomGap >= 0 && bottomGap <= 8, "the narrow catalog leaves only padding below the last model at the scroll limit");
+    await checkProfileTransition("Google smoke");
+    assert.equal(await evaluate('document.querySelector("[data-slot=popover-content]").getBoundingClientRect().height'),
+      compact.height, "short catalogs have the same minimum height with or without the profile rail");
   }
   console.log("PASS picker expands, collapses and reverses smoothly in both themes with its bottom anchored");
 
   currentCheck = "picker transition in a short window";
+  window.setContentSize(620, 430);
+  await loadFixture("catalog-height");
+  await evaluate('document.querySelector("#composer-a").parentElement.parentElement.style.paddingTop = "310px"');
+  await clickSelector(catalogTrigger);
+  await selectProfile("Google smoke");
+  await checkProfileTransition("BuzzHive smoke", 430);
+
+  currentCheck = "reopen a long catalog with the last model selected";
+  const lastOption = '[data-model-option="buzzhive-smoke:extra-4"]';
+  await evaluate(`document.querySelector('${lastOption}').scrollIntoView({ block: "end" })`);
+  await clickSelector(lastOption);
+  await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "extra-4" && !document.querySelector("[data-model-option]")');
+  await clickSelector(catalogTrigger);
+  const selectedOption = `document.querySelector('${lastOption}[aria-current="true"]')`;
+  await actionablePoint(selectedOption, false);
+  assert.ok(await evaluate(`(() => {
+    const row = ${selectedOption};
+    const bounds = row.getBoundingClientRect();
+    return bounds.top >= document.querySelector("[data-model-profile-header]").getBoundingClientRect().bottom &&
+      bounds.bottom <= row.closest('[role="dialog"]').getBoundingClientRect().bottom;
+  })()`), "the selected model is fully visible below the header without scrolling again");
+  console.log("PASS reopening a long catalog reveals the selected model");
+
+  currentCheck = "picker scroll in a short window";
   window.setContentSize(620, 300);
   await loadFixture("draft");
   await evaluate('document.querySelector("#composer-a").parentElement.parentElement.style.paddingTop = "140px"');
   await clickSelector(catalogTrigger);
   await selectProfile("Google smoke");
-  await checkProfileTransition("BuzzHive smoke", 300);
+  const panelBounds = 'document.querySelector("[data-slot=popover-content]").getBoundingClientRect().toJSON()';
+  const shortPanel = await evaluate(panelBounds);
+  assert.ok(shortPanel.top >= 7 && shortPanel.bottom < 300, "the minimum height is capped by available space");
+  await selectProfile("BuzzHive smoke");
+  assert.deepEqual(await evaluate(panelBounds), shortPanel, "a constrained picker stays anchored across profiles");
   const scrollPoint = await evaluate(`(() => {
     const list = Array.from(document.querySelectorAll("[data-app-floating-content] .overflow-y-auto"))
       .find((element) => element.textContent.includes("DeepSeek smoke"));
@@ -144,14 +177,16 @@ async function run() {
     await window.webContents.debugger.sendCommand("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
-    await loadFixture("draft");
+    await loadFixture("catalog-height");
     await clickSelector(catalogTrigger);
     await captureHeightTransition();
-    for (const profile of ["google-smoke", "anthropic-smoke"]) {
+    for (const profile of ["buzzhive-smoke", "google-smoke", "anthropic-smoke"]) {
       await clickSelector(`[data-model-source="${profile}"]`);
       assert.equal(await evaluate("Boolean(window.modelPickerHeightAnimation)"), false);
       assert.equal(await evaluate(`document.querySelector('[data-model-source="${profile}"]').getAttribute("aria-pressed")`), "true");
-      assert.equal(await evaluate('document.querySelector("[data-slot=popover-content]").getAnimations().length'), 0);
+      assert.deepEqual(await evaluate(`document.querySelector("[data-slot=popover-content]").getAnimations()
+        .map(a => ({ name: a.animationName ?? a.transitionProperty, state: a.playState, duration: a.effect.getTiming().duration }))`),
+        [], `no animations when switching to ${profile} with reduced motion`);
     }
     await evaluate("window.restoreModelPickerAnimate()");
   } finally {
@@ -585,9 +620,21 @@ async function run() {
       const dialogSelector = `[role="dialog"][aria-label=${JSON.stringify(account)}]`;
       const dialog = `document.querySelector(${JSON.stringify(dialogSelector)})`;
       const requests = "window.modelReasoningSmoke.snapshot().quotaRequests";
+      const layout = 'document.querySelector("#composer-a").parentElement.parentElement';
+      await evaluate(`${layout}.style.paddingTop = "575px"`);
       assert.deepEqual(await evaluate(requests), []);
       await clickSelector(trigger);
       await waitFor(`${dialog}?.textContent.includes("50%")`);
+      await waitFor(`${dialog}.getAnimations().length === 0`);
+      assert.ok(await evaluate(`(() => {
+        const quota = ${dialog};
+        const header = document.querySelector("[data-model-profile-header]");
+        const picker = header.closest('[role="dialog"]').getBoundingClientRect();
+        const bounds = quota.getBoundingClientRect();
+        return picker.height === 328 && bounds.top >= header.getBoundingClientRect().bottom - 1 &&
+          bounds.bottom <= picker.bottom && picker.bottom <= innerHeight - 7 &&
+          quota.scrollHeight <= quota.clientHeight;
+      })()`), "both quota groups fit inside the two-model picker near the bottom of the window");
       for (const text of ["Gemini Models", "7%", "Claude and GPT models", "0%"]) {
         assert.ok((await evaluate(`${dialog}.textContent`)).includes(text));
       }
@@ -605,10 +652,15 @@ async function run() {
       window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
       window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
       await waitFor(`!${dialog} && document.activeElement?.matches(${JSON.stringify(trigger)})`);
+      await evaluate(`${layout}.style.paddingTop = "60px"`);
+      window.setContentSize(620, 240);
       await clickSelector(trigger);
       await waitFor(`${dialog}?.textContent.includes("75%")`);
       assert.deepEqual(await evaluate(requests), [false, true], "quota loads on demand and reuses the refreshed result");
+      await checkShortQuotaScroll(dialog, inactive, refresh);
       await clickSelector(trigger);
+      window.setContentSize(920, 700);
+      await evaluate(`${layout}.style.paddingTop = "360px"`);
       await clickSelector('[data-model-option="local_agent:antigravity:pro"]');
       await waitFor('window.modelReasoningSmoke.snapshot().selection.model === "pro"');
       await clickSelector(effortTrigger);
@@ -1131,6 +1183,32 @@ async function selectProfile(name) {
   await evaluate('Promise.all(document.querySelector("[data-slot=popover-content]").getAnimations().map(animation => animation.finished.catch(() => {})))');
   await frames();
   assert.deepEqual(await evaluate("window.modelReasoningSmoke.snapshot().selection"), before, "browsing a profile does not change the selected model");
+}
+
+async function checkShortQuotaScroll(dialog, inactive, refresh) {
+  const point = await actionablePoint(dialog, false);
+  const refreshButton = `${dialog}.querySelector('button[aria-label=${JSON.stringify(refresh)}]')`;
+  const refreshPoint = await actionablePoint(refreshButton, false);
+  const firstModelTop = 'document.querySelector("[data-model-option]").getBoundingClientRect().top';
+  const before = await evaluate(firstModelTop);
+  const lastLineVisible = `(() => {
+    const quota = ${dialog};
+    const line = [...quota.querySelectorAll("dd")].find(item => item.textContent.trim() === ${JSON.stringify(inactive)});
+    const rect = line.getBoundingClientRect();
+    const bounds = quota.getBoundingClientRect();
+    return rect.top >= bounds.top && rect.bottom <= Math.min(bounds.bottom, innerHeight);
+  })()`;
+  assert.equal(await evaluate(lastLineVisible), false, "the last quota detail starts below the visible area");
+  window.webContents.sendInputEvent({ type: "mouseMove", ...point });
+  await frames();
+  window.webContents.sendInputEvent({ type: "mouseWheel", ...point, deltaX: 0, deltaY: -400 });
+  await waitFor(`${dialog}.scrollTop > 0 && ${lastLineVisible}`);
+  assert.deepEqual(await actionablePoint(refreshButton, false), refreshPoint, "the quota refresh button stays visible and in place");
+  assert.equal(await evaluate(firstModelTop), before, "scrolling quota leaves the model list in place");
+  await saveScreenshot("quota-short-scrolled.png");
+  window.webContents.sendInputEvent({ type: "mouseWheel", ...point, deltaX: 0, deltaY: 400 });
+  await waitFor(`${dialog}.scrollTop === 0`);
+  console.log("PASS wheel scrolling reveals the last quota detail and returns to the top in a short window");
 }
 
 async function checkProfileTransition(name, viewportHeight) {

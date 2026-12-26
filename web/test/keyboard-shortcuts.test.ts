@@ -237,6 +237,45 @@ test("the start page offers project files or session files even before the first
   assert.deepEqual(requests, ["empty", "scratch", "scratch/root", "files", "files/root", "grant"]);
 });
 
+test("start page previews two rows of schedules and keeps the rest searchable when collapsed", async () => {
+  setLocale("zh-CN");
+  const query = { isLoading: false, isError: false, refetch: noop };
+  const searchRef = { current: null as HTMLInputElement | null };
+  const sessionID = "schedule-preview";
+  const opened: string[] = [];
+  const scheduledTasks = [5, 4, 3, 2, 1].map(i => {
+    const nextAt = `2030-01-01T0${i}:05:00Z`;
+    return {
+      id: `check-${i}`, name: `进度检查 ${i}`, sessionID, state: "enabled", enabled: true,
+      nextAt, schedule: { kind: "once", at: nextAt, timezone: "UTC" },
+      activeRun: i === 4 ? { status: "running" } : undefined,
+    };
+  });
+  const ui = await mount(h(WorkspaceLibrary, {
+    active: true, sessionID, token: "", searchRef, entries: [], savedQuery: query, browserTabsQuery: query,
+    scheduledTasks, scheduledTasksQuery: query, childSessions: [], childrenQuery: query,
+    onOpenSaved: noop, onOpenBrowserURL: noop, onOpenTab: (tab: string) => opened.push(tab),
+  }), true);
+  try {
+    const section = ui.container.querySelector("[data-overview-scheduled-tasks]")!;
+    assert.equal(section.querySelector("h2")?.textContent, translate("schedule.title"));
+    const rows = () => Array.from(section.querySelectorAll<HTMLButtonElement>("[data-scheduled-task-id]"));
+    const preview = ["check-4", "check-1", "check-2", "check-3"];
+    assert.deepEqual(rows().map(row => row.dataset.scheduledTaskId), preview);
+    const toggle = section.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    await act(async () => toggle.click());
+    assert.equal(toggle.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(rows().map(row => row.dataset.scheduledTaskId), [...preview, "check-5"]);
+    await act(async () => rows()[4].click());
+    assert.deepEqual(opened, ["task:check-5"]);
+    await act(async () => toggle.click());
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    await editAddress(searchRef.current!, "进度检查 5");
+    await waitFor(() => !!document.querySelector('[role="option"][data-suggestion-id="task:check-5"]'), "collapsed task is searchable");
+    assert.deepEqual(rows().map(row => row.dataset.scheduledTaskId), preview);
+  } finally { await ui.cleanup(); }
+});
+
 test("start page keeps one recent output in the same list and expands only past three", async () => {
   setLocale("en");
   const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");

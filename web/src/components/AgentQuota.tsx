@@ -48,7 +48,7 @@ export function AgentQuota({ token, provider, remote, usageURL }: AgentQuotaProp
       <AppPopoverContent
         align="end"
         aria-label={t("picker.quotaAccount")}
-        className="max-h-[min(21rem,var(--radix-popover-content-available-height))] w-72 max-w-[var(--radix-popover-content-available-width)] gap-0 overflow-y-auto overscroll-contain p-0"
+        className="max-h-(--radix-popover-content-available-height) w-72 max-w-(--radix-popover-content-available-width) gap-0 overflow-y-auto overscroll-contain p-0"
         collisionPadding={8}
         side="bottom"
         sideOffset={6}
@@ -89,16 +89,18 @@ function QuotaPanel({ token, provider, remote }: AgentQuotaProps) {
   const resetTime = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
 
   return (
-    <div className="px-3 py-1.5 text-xs leading-4.5">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <h3 className="font-medium text-muted-foreground">{t("picker.quotaAccount")}</h3>
-        <Button type="button" size="icon-sm" variant="ghost" className="pudding-round-action" aria-label={t("picker.quotaRefresh")}
-          title={t("picker.quotaRefresh")} disabled={loading} onClick={() => refresh.mutate()}>
-          {loading ? <Spinner /> : <RefreshCw />}
-        </Button>
+    <div className="px-3 pb-1.5 text-xs leading-4.5">
+      <div className="sticky top-0 z-10 bg-popover">
+        <div className="flex items-center justify-between gap-2 py-1.5">
+          <h3 className="font-medium text-muted-foreground">{t("picker.quotaAccount")}</h3>
+          <Button type="button" size="icon-sm" variant="ghost" className="pudding-round-action" aria-label={t("picker.quotaRefresh")}
+            title={t("picker.quotaRefresh")} disabled={loading} onClick={() => refresh.mutate()}>
+            {loading ? <Spinner /> : <RefreshCw />}
+          </Button>
+        </div>
+        {!loading && error ? <p role="alert" className="py-2 text-muted-foreground">{t(provider === antigravityProfileID ? quotaErrorKey(error) : "picker.acpQuotaUnavailable")}</p> : null}
       </div>
       {loading && !quota.data ? <p role="status" className="py-2 text-muted-foreground">{t("common.loading")}</p> : null}
-      {error ? <p role="alert" className="py-2 text-muted-foreground">{t(provider === antigravityProfileID ? quotaErrorKey(error) : "picker.acpQuotaUnavailable")}</p> : null}
       {!loading && !error && groups?.length === 0 ? (
         <p role="status" className="py-2 text-muted-foreground">{t("picker.quotaUnavailable")}</p>
       ) : null}
