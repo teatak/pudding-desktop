@@ -1,31 +1,11 @@
 import { useEffect, useState } from "react";
 
 import { ComposerChristmasDecor } from "@/components/ComposerChristmasDecor";
+import { ComposerNewYearDecor } from "@/components/ComposerNewYearDecor";
 import { X } from "@/components/icons";
 import { useI18n } from "@/i18n";
 import { composerSeason } from "@/lib/assistantSeasonal";
 import { useSeasonalDecorStore } from "@/state/seasonalDecorStore";
-
-function NewYearFirework({ year }: { year: number }) {
-  return (
-    <svg className="pudding-composer-new-year" viewBox="0 0 100 30" aria-hidden="true" focusable="false">
-      <text x="1" y="27">{year}</text>
-      <g transform="translate(71 12)">
-        <path className="new-year-launch" d="M0 -1C1.4 -1 1.1 1.3 0 7C-.8 3.9 -1.3 -.6 0 -1Z" />
-        <g className="new-year-sparks" strokeLinecap="round" strokeWidth="1.45">
-          {Array.from({ length: 16 }, (_, ray) => (
-            <path
-              key={ray}
-              d={ray % 2 ? "M0 -3.6v-4.5" : "M0 -4.5v-7.2"}
-              transform={`rotate(${ray * 22.5 + (ray % 3 - 1) * 2})`}
-            />
-          ))}
-          <circle r="1" stroke="none" />
-        </g>
-      </g>
-    </svg>
-  );
-}
 
 export function ComposerSeasonalDecor() {
   const { t } = useI18n();
@@ -58,7 +38,7 @@ export function ComposerSeasonalDecor() {
   if (!enabled || !season) return null;
   return (
     <div className="contents" data-composer-season={season.holiday}>
-      {season.holiday === "newYear" ? <NewYearFirework year={season.year} /> : <ComposerChristmasDecor />}
+      {season.holiday === "newYear" ? <ComposerNewYearDecor year={season.year} /> : <ComposerChristmasDecor />}
       <div className="pudding-composer-decor-dismiss">
         <button
           type="button"

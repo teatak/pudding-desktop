@@ -361,8 +361,11 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --xmas-frost-glow: rgba(164, 206, 244, 0.14);
     --xmas-snowcap-fill: rgba(210, 228, 246, 0.65);
     --new-year-brass: #956724;
-    --new-year-gold: #cc943a;
-    --new-year-blue: #527fa3;
+    --new-year-gold: #ed920b;
+    --new-year-red: #f22b47;
+    --new-year-blue: #0183e1;
+    --new-year-violet: #8044f0;
+    --new-year-hot: #ffec99;
     --xmas-sleigh-green-deep: #3d6b56;
     --xmas-sleigh-green: #5b8d73;
     --xmas-sleigh-red-deep: #a63838;
@@ -966,49 +969,16 @@ html[data-shell] :where(button, [data-slot="button"]):not([data-workspace-resour
     position: absolute;
     bottom: 100%;
     left: 20px;
-    width: 100px;
-    height: 30px;
+    display: flex;
+    align-items: flex-end;
     z-index: 14;
-    overflow: visible;
 }
 
 .pudding-composer-new-year text {
     fill: var(--new-year-brass);
-    font: 500 24px Georgia, "Times New Roman", serif;
+    font: 600 24px Palatino, "Palatino Linotype", "Times New Roman", serif;
     font-variant-numeric: lining-nums;
-    letter-spacing: -0.9px;
-}
-
-.new-year-launch {
-    fill: var(--new-year-gold);
-    opacity: 0;
-}
-
-.new-year-sparks {
-    stroke: var(--new-year-brass);
-    fill: var(--new-year-gold);
-}
-
-.new-year-sparks path:nth-child(4n + 2) { stroke: var(--new-year-blue); }
-.new-year-sparks path:nth-child(4n + 3) { stroke: var(--new-year-gold); }
-
-@media (prefers-reduced-motion: no-preference) {
-    .new-year-launch { animation: new-year-launch 4s ease-out infinite; }
-    .new-year-sparks { animation: new-year-bloom 4s ease-out infinite; }
-}
-
-@keyframes new-year-launch {
-    0% { opacity: 0; transform: translate(-8px, 15px) rotate(22deg); }
-    3% { opacity: 1; }
-    12% { opacity: 1; transform: translate(0, 0) rotate(12deg); }
-    14%, 100% { opacity: 0; transform: translate(0, -1px); }
-}
-
-@keyframes new-year-bloom {
-    0%, 12% { opacity: 0; transform: scale(0.12); }
-    15% { opacity: 1; }
-    24% { opacity: 1; transform: scale(1); }
-    38%, 100% { opacity: 0; transform: scale(1.28); }
+    letter-spacing: -0.6px;
 }
 
 .pudding-composer-decor-dismiss {
@@ -1501,8 +1471,11 @@ html[data-sidebar-resizing="true"] :is(webview, iframe) {
     --xmas-frost-glow: rgba(210, 232, 255, 0.08);
     --xmas-snowcap-fill: rgba(232, 244, 255, 0.34);
     --new-year-brass: #e9c787;
-    --new-year-gold: #f6db9d;
-    --new-year-blue: #95bbd2;
+    --new-year-gold: #ffc44b;
+    --new-year-red: #ff5369;
+    --new-year-blue: #4cdbff;
+    --new-year-violet: #c092ff;
+    --new-year-hot: #fffff4;
     --xmas-sleigh-green-deep: #2f6b4f;
     --xmas-sleigh-green: #4d8f6d;
     --xmas-sleigh-red-deep: #b83232;
