@@ -11,6 +11,8 @@ for (const name of ["window", "self", "document", "navigator", "localStorage", "
   Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
+Object.defineProperty(dom.window, "matchMedia", { value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
+dom.window.HTMLCanvasElement.prototype.getContext = () => null;
 dom.window.HTMLElement.prototype.scrollIntoView = () => {};
 const { createRoot } = await import("react-dom/client");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");

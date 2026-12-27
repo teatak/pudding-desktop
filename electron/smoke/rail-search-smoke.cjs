@@ -14,7 +14,7 @@ let taskHistoryFixture;
 const errors = [];
 const evaluate = (source) => window.webContents.executeJavaScript(source, true);
 const searchButton = '.pudding-session-rail-surface [data-rail-search]';
-const toggleButton = '.pudding-rail-toggle button';
+const toggleButton = '[data-sidebar-toggle]';
 
 async function run() {
   assert.equal(process.execPath, path.join(repo, "web/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"));
@@ -55,7 +55,8 @@ async function run() {
           import {AppTooltipProvider as TooltipProvider} from '/src/components/AppTooltip.tsx';
           import {queryKeys} from '/src/api/queryKeys.ts';
           import {scheduledTasksKey} from '/src/lib/scheduledTasks.ts';
-          import {setLocale} from '/src/i18n/index.ts';
+          import {setLocale,translate} from '/src/i18n/index.ts';
+          import {ClientCapabilitiesContext,desktopCapabilities} from '/src/lib/clientCapabilities.tsx';
           import {applyTheme} from '/src/theme/theme.ts';
           import {setRailCollapsed, setRailResponsiveCollapsed, useSidebarWidthProps} from '/src/state/railStore.ts';
           import {sessionRailLayout} from '/src/lib/layoutConstants.ts';
@@ -104,11 +105,14 @@ async function run() {
           document.documentElement.dataset.shell = 'electron-mac';
           function Frame() {
             const search = useSearch({from:'/'});
+            const [studio, setStudio] = React.useState(true);
+            window.railFixture.setStudio = setStudio;
             const sidebarWidthProps = useSidebarWidthProps(sessionRailLayout.defaultWidthPx);
             return h('div',{style:{height:'100vh',display:'flex',position:'relative'}},
               h('div',{...sidebarWidthProps,style:{display:'flex',flex:1,minWidth:0,position:'relative',isolation:'isolate',...sidebarWidthProps.style}},
               h('div',{className:'drag-region absolute inset-x-0 top-0 z-20 h-(--toolbar-h)'}),
-              h(SessionRail,{token:'',selectedSessionID:search.session,draftActive:false,onCreateProject:()=>{}}),
+              h(ClientCapabilitiesContext.Provider,{value:{...desktopCapabilities,studio}},
+                h(SessionRail,{token:'',selectedSessionID:search.session,draftActive:false,onCreateProject:()=>{}})),
               search.view==='plugins' ? h(PluginsPane,{token:''})
                 : search.view==='tasks' ? h(ScheduledTasksPane,{token:''})
                 : search.view==='projects' ? h(ProjectsPane,{token:'',onCreateProject:()=>{},onOpenProjectDraft:()=>{}})
@@ -128,7 +132,12 @@ async function run() {
             return {heights:rows.map(row => row.rect.height), gaps:rows.slice(1).map((row,i) => Math.round((row.rect.top-rows[i].rect.bottom)*10)/10),
               beforeLabel:rows.slice(1).map(row => row.label)};
           };
-          window.railFixture = {client,setTheme:applyTheme,setLocale,setCollapsed:setRailCollapsed,setResponsive:setRailResponsiveCollapsed,
+          window.railFixture = {client,translate,setTheme:applyTheme,setLocale,setCollapsed:setRailCollapsed,setResponsive:setRailResponsiveCollapsed,
+            controls:()=>({
+              toggle:document.querySelectorAll('[data-sidebar-toggle]').length,
+              history:[...document.querySelectorAll('[data-app-history]')].map(el=>el.dataset.appHistory),
+              spaces:[...document.querySelectorAll('[data-session-rail] [data-primary-space]')].map(el=>el.dataset.primarySpace),
+            }),
             task:id=>client.getQueryData(scheduledTasksKey).tasks.find(task=>task.id===id),
             taskTimezone:(id,timezone)=>client.setQueryData(scheduledTasksKey,previous=>({tasks:previous.tasks.map(task=>task.id===id?{...task,schedule:{...task.schedule,timezone}}:task)})),
             pluginName:id=>client.getQueryData(queryKeys.plugins()).plugins.find(plugin=>plugin.id===id).name,
@@ -184,63 +193,65 @@ async function run() {
     return;
   }
 
-  let dividerGap, expandedDividerLeft;
+  const navigation = {toggle:1,history:['back','forward']};
+  const expandedControls = {...navigation,spaces:['sessions','studio']};
+  let toggleLeft;
   for (const theme of ['light','dark']) {
     await evaluate(`window.railFixture.setTheme(${JSON.stringify(theme)})`);
     for (const collapsed of [false,true]) {
-      const expanded = await evaluate(`Boolean(document.querySelector('.pudding-session-rail-surface'))`);
-      if (expanded === collapsed) await click(toggleButton);
-      await waitFor(`Boolean(document.querySelector('.pudding-session-rail-surface')) === ${!collapsed}`);
-      await settle();
+      await setInlineRail(collapsed);
       const geometry = await evaluate(`(() => {
-        const buttons = document.querySelectorAll('.pudding-rail-toggle button');
-        const search = document.querySelector(${JSON.stringify(searchButton)});
-        const title = search?.closest('[data-rail-title]'), heading = title?.querySelector('h2');
-        const newChat = document.querySelector('.pudding-session-rail-surface [data-rail-header-action]');
-        const lastButton = buttons[buttons.length - 1];
-        const controls = lastButton.getBoundingClientRect();
-        const header = document.querySelector('.pudding-chat-pane-header');
-        const icon = header.querySelector('.pudding-chrome-icon');
-        const dividers = document.querySelectorAll('.pudding-toolbar-leading-divider'), divider = dividers[0]?.getBoundingClientRect();
-        const lastControlGlyph = lastButton.querySelector('svg').getBoundingClientRect(), iconGlyph = icon.querySelector('svg').getBoundingClientRect();
-        const footer = document.querySelector('.pudding-session-rail-surface [data-sidebar-footer]');
-        return {count:buttons.length,controlsRight:controls.right,controlsToDivider:divider?.left-lastControlGlyph.right,dividerToGlyph:iconGlyph.left-divider?.right,
-          dividers:dividers.length,dividerLeft:divider?.left,dividerToIcon:icon.getBoundingClientRect().left-divider?.right,
-          sidebarRight:document.querySelector('.pudding-session-rail-surface')?.getBoundingClientRect().right ?? null,
-          hasFooter:Boolean(footer),
-          sidebarSearch:search ? search.getAttribute('aria-label')==='搜索' && search.getAttribute('aria-keyshortcuts')==='Meta+K'
-            && heading?.querySelector('[role="img"]')?.getAttribute('aria-label')==='Pudding' && search.getBoundingClientRect().left >= heading.getBoundingClientRect().right
-            && newChat?.textContent.includes('新对话') && newChat.getBoundingClientRect().top >= search.getBoundingClientRect().bottom : null,
-          // The wordmark's icon must not move the text line: "udding" sits where a plain-text title's letters sit.
-          wordmarkBaseline:heading ? (() => {
-            const text = [...heading.querySelectorAll('span[aria-hidden="true"]')].find(el => el.textContent === 'udding');
-            const plain = heading.cloneNode(false); plain.textContent = 'Pudding'; heading.after(plain);
-            const range = document.createRange(); range.selectNodeContents(plain.firstChild);
-            const offset = text.getBoundingClientRect().bottom - range.getBoundingClientRect().bottom + (plain.getBoundingClientRect().top - heading.getBoundingClientRect().top);
-            plain.remove(); return offset;
-          })() : null};
+        const rect = selector => document.querySelector(selector)?.getBoundingClientRect();
+        const center = r => r.left + r.width / 2;
+        const toggle = rect('[data-sidebar-toggle]'), back = rect('[data-app-history="back"]'), forward = rect('[data-app-history="forward"]');
+        const icon = rect('.pudding-chat-pane-header .pudding-chrome-icon');
+        const rail = rect('[data-session-rail]'), sessions = rect('[data-primary-space="sessions"]'), studio = rect('[data-primary-space="studio"]');
+        const search = document.querySelector('[data-rail-search]'), newChat = document.querySelector('[data-rail-header-action]');
+        const row = newChat?.getBoundingClientRect(), button = search?.getBoundingClientRect();
+        return {
+          controls:window.railFixture.controls(), toggleLeft:toggle.left,
+          ordered:toggle.right<=back.left && back.right<=forward.left && forward.right<=icon.left,
+          pitchDifference:center(icon)-center(forward)-(center(forward)-center(back)),
+          dividers:document.querySelectorAll('.pudding-toolbar-leading-divider').length,
+          railAligned:rail && forward.right<=rail.right && Math.abs(icon.left-rail.right-6)<0.5,
+          spacesAligned:sessions && sessions.top>=forward.bottom && sessions.bottom<=row.top &&
+            sessions.right===studio.left && sessions.top===studio.top && sessions.width===studio.width,
+          hasSettings:Boolean(document.querySelector('[data-sidebar-footer] [data-sidebar-utility="settings"]')),
+          sidebarSearch:search && search.getAttribute('aria-label')===window.railFixture.translate('rail.search')
+            && search.getAttribute('aria-keyshortcuts')==='Meta+K' && newChat.textContent.includes(window.railFixture.translate('session.create'))
+            && button.left>center(row) && button.right<=row.right && button.top>=row.top && button.bottom<=row.bottom,
+        };
       })()`);
-      assert.equal(geometry.count,5,'sidebar toggle, navigation arrows and primary space buttons float in the toolbar');
-      assert.equal(geometry.dividers,1,`one leading divider in the toolbar: ${JSON.stringify(geometry)}`);
+      assert.equal(geometry.dividers,0,'the sidebar boundary replaces the old floating divider');
+      assert.ok(geometry.ordered,'toolbar navigation stays clear of the first conversation control');
       if (collapsed) {
-        assert.ok(geometry.dividerLeft>geometry.controlsRight,`collapsed: the divider follows navigation: ${JSON.stringify(geometry)}`);
-        // The divider sits midway between the last control icon and the header's page icon,
-        // and stays stationary between default expanded and collapsed states on macOS.
-        assert.ok(Math.abs(geometry.controlsToDivider-geometry.dividerToGlyph)<0.5,`collapsed: the divider is centred between the icons: ${JSON.stringify(geometry)}`);
-        assert.ok(Math.abs(geometry.dividerLeft-expandedDividerLeft)<0.5,`default width keeps the top divider stationary when toggling: ${JSON.stringify({collapsed:geometry.dividerLeft,expanded:expandedDividerLeft})}`);
-        assert.ok(Math.abs(geometry.dividerToIcon-dividerGap)<0.5,`the title keeps the same gap after the divider: ${JSON.stringify(geometry)}`);
+        assert.deepEqual(geometry.controls,{...navigation,spaces:[]});
+        assert.equal(geometry.toggleLeft,toggleLeft,'collapsing keeps the sidebar toggle in place');
+        assert.ok(Math.abs(geometry.pitchDifference)<0.5,'the conversation icon continues the navigation icon spacing');
       } else {
-        assert.equal(geometry.sidebarSearch,true,'the sidebar title shows Pudding with session search at its right, above the new-chat row');
-        assert.equal(geometry.hasFooter,true,'sidebar footer renders utility entries');
+        toggleLeft=geometry.toggleLeft;
+        assert.deepEqual(geometry.controls,expandedControls);
+        assert.ok(geometry.railAligned && geometry.spacesAligned,'space switch sits between navigation and new chat, with a continuous sidebar boundary');
+        assert.equal(geometry.sidebarSearch,true,'search sits on the right of the new-chat row');
+        assert.equal(geometry.hasSettings,true,'settings stays in the sidebar footer');
         const rhythm = await evaluate('window.railRhythm()');
         // 新对话、分组标题（最近、项目、项目分组）与会话项同为 30px；行与行之间 2px，分区标题（最近、项目）上方 10px。
         assert.ok(rhythm.heights.length>=6 && rhythm.heights.every(height=>height===30),`sessions sidebar rows are 30px: ${JSON.stringify(rhythm)}`);
         assert.ok(railGapsOk(rhythm),`sessions sidebar rows are 2px apart and 10px above group labels: ${JSON.stringify(rhythm)}`);
-        assert.ok(Math.abs(geometry.wordmarkBaseline)<0.5,`the wordmark keeps a plain title's text line: ${JSON.stringify(geometry)}`);
-        // The divider sits on the sidebar boundary's pixel column, above the vertical line.
-        assert.ok(Math.abs(geometry.dividerLeft-(geometry.sidebarRight-1))<0.5,`expanded: the divider sits above the sidebar boundary: ${JSON.stringify(geometry)}`);
-        dividerGap = geometry.dividerToIcon;
-        expandedDividerLeft = geometry.dividerLeft;
+        // Only clients without Studio show the wordmark in place of the space switch.
+        await evaluate('window.railFixture.setStudio(false)');
+        await waitFor(`document.querySelector('[data-rail-title] [aria-label="Pudding"]') && !document.querySelector('[data-primary-space]')`);
+        const baseline = await evaluate(`(() => {
+          const heading = document.querySelector('[data-rail-title] h2');
+          const text = heading.querySelector('span[aria-hidden="true"]');
+          const plain = heading.cloneNode(false); plain.textContent = 'Pudding'; heading.after(plain);
+          const range = document.createRange(); range.selectNodeContents(plain.firstChild);
+          const offset = text.getBoundingClientRect().bottom - range.getBoundingClientRect().bottom + (plain.getBoundingClientRect().top - heading.getBoundingClientRect().top);
+          plain.remove(); return offset;
+        })()`);
+        assert.ok(Math.abs(baseline)<0.5,'the wordmark keeps a plain title’s text line');
+        await evaluate('window.railFixture.setStudio(true)');
+        await waitFor(`document.querySelector('[data-primary-space="sessions"]') && !document.querySelector('[data-rail-title]')`);
       }
       await capture(theme+'-'+(collapsed?'collapsed':'expanded'));
       if (collapsed) await evaluate(`window.railFixture.menu('search-sessions')`);
@@ -254,7 +265,7 @@ async function run() {
       await waitFor(`document.activeElement?.matches('[data-chat-pane-role="primary"] textarea')`);
     }
   }
-  console.log('PASS expanded/collapsed rail: toggle and navigation toolbar, sidebar title with search, search input focus and result navigation in both themes');
+  console.log('PASS expanded/collapsed rail: navigation, space switch, fallback wordmark, new-chat search and result focus in both themes');
 
   await evaluate(`window.railFixture.setCollapsed(false)`);
   for (const view of ['plugins','projects','tasks']) {
@@ -267,16 +278,15 @@ async function run() {
           await evaluate(`document.documentElement.dataset.shell=${JSON.stringify(shell)}; document.documentElement.toggleAttribute('data-fullscreen',${fullscreen})`);
           await settle();
           const page = await evaluate(`(() => {
-            return {buttons:document.querySelectorAll('.pudding-rail-toggle button').length,
-              hasNewChat:Boolean(document.querySelector('.pudding-session-rail-surface [data-rail-header-action]')),
-              wordmark:document.querySelector('.pudding-session-rail-surface [data-rail-title] [aria-label="Pudding"]')!==null,
-              footerCurrent:document.querySelector('.pudding-session-rail-surface [data-sidebar-footer] [data-sidebar-utility=${JSON.stringify(view)}]')?.getAttribute('aria-current')};
+            return {controls:window.railFixture.controls(),
+              hasNewChat:Boolean(document.querySelector('[data-session-rail] [data-rail-header-action]')),
+              active:document.querySelector('[data-primary-space][aria-current="page"]')?.dataset.primarySpace,
+              current:document.querySelector('[data-rail-${view}]')?.getAttribute('aria-current')};
           })()`);
           const label = view+' '+theme+' '+shell+' fullscreen='+fullscreen;
-          // Utility pages keep the conversations sidebar mounted and mark the active footer utility entry.
-          assert.equal(page.buttons,5,label+': toolbar keeps the toggle, navigation arrows and primary space buttons');
-          assert.equal(page.hasNewChat && page.wordmark,true,label+': conversations sidebar stays mounted with Pudding wordmark and new-chat row');
-          assert.equal(page.footerCurrent,'page',label+': sidebar footer marks the current utility page');
+          assert.deepEqual(page.controls,expandedControls,label+': navigation and both spaces remain available');
+          assert.ok(page.hasNewChat && page.active==='sessions',label+': conversation sidebar stays active with its new-chat row');
+          assert.equal(page.current,'page',label+': sidebar marks the current utility page');
           if(shell==='electron-mac' && !fullscreen) await capture(theme+'-'+view+'-sidebar');
         }
       }
@@ -417,10 +427,7 @@ async function run() {
   await evaluate(`window.railFixture.open({view:'plugins',plugin:'weather'})`);
   await waitFor(`document.querySelector('.pudding-page-header')?.parentElement.querySelector('h2')?.textContent==='Weather'`);
   for (const collapsed of [true,false]) {
-    const expanded = await evaluate(`Boolean(document.querySelector('.pudding-session-rail-surface'))`);
-    if (expanded === collapsed) await click(toggleButton);
-    await waitFor(`Boolean(document.querySelector('.pudding-session-rail-surface')) === ${!collapsed} && !document.querySelector('[data-sidebar-animating]')`);
-    await settle();
+    await setInlineRail(collapsed);
     const header = await evaluate(`(() => {
       const header = document.querySelector('.pudding-page-header');
       return {dividerCount:document.querySelectorAll('.pudding-toolbar-leading-divider').length, height:header.getBoundingClientRect().height, text:header.textContent};
@@ -768,6 +775,14 @@ async function checkGroupPreferencesAndTooltips() {
   console.log('PASS sidebar group preferences survive navigation/reload; truncated plugin card titles show full titles on hover and keyboard focus');
 }
 
+async function setInlineRail(collapsed) {
+  // Hover can open an overlay while the inline sidebar is still collapsed.
+  const inline = "document.querySelector('[data-session-rail]:not([data-session-rail-drawer] *)')";
+  if (await evaluate(`Boolean(${inline}) === ${collapsed}`)) await click(toggleButton);
+  window.webContents.sendInputEvent({type:'mouseMove',x:500,y:400});
+  await waitFor(`Boolean(${inline}) === ${!collapsed} && !document.querySelector('[data-session-rail-drawer], [data-sidebar-animating]')`);
+  await settle();
+}
 async function point(selector) {
   const position = await evaluate(`(() => {const el=document.querySelector(${JSON.stringify(selector)}); if (!el) return null;
     el.scrollIntoView({block:'nearest',inline:'nearest'});
