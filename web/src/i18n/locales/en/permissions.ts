@@ -20,6 +20,8 @@ export default {
   "commandApproval.directoryScopes": "This-turn folder access expires when the turn ends. This-conversation folder access is saved across restarts until revoked or the conversation is deleted. Command execution approvals remain separate.",
   "commandApproval.revokeFailed": "Revocation failed. Please retry.",
   "commandApproval.allowSession": "Allow this command in this conversation",
+  "commandApproval.rememberPush": "Remember this action for this conversation",
+  "commandApproval.rememberPushDescription": "Allow only regular pushes from {repo} to {target} outside the sandbox. Revoke in Temporary permissions. Expires on restart.",
   "commandApproval.allowSessionDescription": "Reuses only this fixed executable, arguments, folder, and environment; still sandboxed. Project code may change. Expires on project or access-scope changes, revocation, or restart.",
   "commandApproval.reuse.title": "Why conversation permission was not reused",
   "commandApproval.reuse.detail": "Why conversation permission was not reused: {reason}",

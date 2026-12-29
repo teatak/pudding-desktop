@@ -20,6 +20,8 @@ export default {
   "commandApproval.directoryScopes": "El acceso de este turno caduca al finalizarlo. Los permisos de carpetas de esta conversación se conservan tras reiniciar, hasta revocarlos o borrar la conversación. Las aprobaciones de comandos siguen siendo independientes.",
   "commandApproval.revokeFailed": "No se pudieron revocar los permisos. Vuelve a intentarlo.",
   "commandApproval.allowSession": "Permitir este comando en esta conversación",
+  "commandApproval.rememberPush": "Recordar esta acción en esta conversación",
+  "commandApproval.rememberPushDescription": "Solo permite envíos normales de {repo} a {target} fuera del entorno aislado. Puedes revocar el permiso en Permisos temporales. Caduca al reiniciar.",
   "commandApproval.allowSessionDescription": "La autorización solo se reutiliza para esta combinación fija de ejecutable, argumentos, carpeta y entorno; el comando sigue ejecutándose en un entorno aislado. El código del proyecto puede cambiar. Caduca al cambiar el proyecto o el alcance del acceso, al revocarla o al reiniciar.",
   "commandApproval.reuse.title": "Por qué no se reutilizó la autorización de la conversación",
   "commandApproval.reuse.detail": "Por qué no se reutilizó la autorización de la conversación: {reason}",

@@ -20,6 +20,8 @@ export default {
   "commandApproval.directoryScopes": "L’accès de ce tour expire à sa fin. Les autorisations de dossiers de cette conversation persistent après redémarrage jusqu’à leur révocation ou à la suppression de la conversation. Les autorisations de commandes restent distinctes.",
   "commandApproval.revokeFailed": "Impossible de révoquer les autorisations. Réessayez.",
   "commandApproval.allowSession": "Autoriser cette commande dans cette conversation",
+  "commandApproval.rememberPush": "Mémoriser cette action pour cette conversation",
+  "commandApproval.rememberPushDescription": "Uniquement les envois ordinaires de {repo} vers {target} hors du bac à sable. Révocable dans « Autorisations temporaires ». Expire au redémarrage.",
   "commandApproval.allowSessionDescription": "L’autorisation n’est réutilisée que pour cette combinaison fixe d’exécutable, d’arguments, de dossier et d’environnement ; l’exécution reste isolée. Le code du projet peut changer. L’autorisation expire en cas de changement de projet ou de périmètre d’accès, de révocation ou de redémarrage.",
   "commandApproval.reuse.title": "Pourquoi l’autorisation de la conversation n’a pas été réutilisée",
   "commandApproval.reuse.detail": "Pourquoi l’autorisation de la conversation n’a pas été réutilisée : {reason}",

@@ -82,7 +82,7 @@ export function TurnFileChanges({ changes, fileChangeState, fileChangeRevision, 
   };
 
   return (
-    <section className="pudding-transcript-card @container mt-1 min-w-0 overflow-hidden text-[13px] text-muted-foreground shadow-none">
+    <section className="pudding-transcript-card @container mt-1 min-w-0 overflow-hidden rounded-lg text-[13px] text-muted-foreground shadow-none">
       <div className="pudding-transcript-card-header flex min-h-10 items-center pr-1.5 transition-colors hover:bg-interactive-hover">
         <button
           aria-expanded={expanded}

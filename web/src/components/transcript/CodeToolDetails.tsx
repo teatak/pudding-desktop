@@ -210,7 +210,7 @@ export function CodeToolDetails({
   } else {
     body = <FileDetails callID={callID} input={input} name={name} output={output} locale={locale} sessionID={sessionID} t={t} />;
   }
-  return <div className={cn("pudding-transcript-card min-w-0 max-w-full overflow-hidden", !terminal && "p-2")}>{body}</div>;
+  return <div className={cn("pudding-transcript-card min-w-0 max-w-full overflow-hidden rounded-lg", !terminal && "p-2")}>{body}</div>;
 }
 
 function backgroundProcessSummary(input: UnknownRecord | null, output: UnknownRecord | null, t: Translator) {

@@ -20,6 +20,8 @@ export default {
   "commandApproval.directoryScopes": "Ordnerrechte für diesen Durchgang enden mit ihm. Für die Unterhaltung gespeicherte Rechte bleiben nach Neustarts erhalten, bis sie widerrufen oder die Unterhaltung gelöscht wird. Befehlsfreigaben bleiben separat.",
   "commandApproval.revokeFailed": "Die Berechtigungen konnten nicht widerrufen werden. Bitte erneut versuchen.",
   "commandApproval.allowSession": "Diesen Befehl in dieser Unterhaltung erlauben",
+  "commandApproval.rememberPush": "Diese Aktion für diese Unterhaltung merken",
+  "commandApproval.rememberPushDescription": "Gilt nur für normale Pushes von {repo} nach {target} außerhalb der Sandbox. Unter „Temporäre Berechtigungen“ widerrufbar. Erlischt beim Neustart.",
   "commandApproval.allowSessionDescription": "Die Freigabe wird nur für diese feste Kombination aus ausführbarer Datei, Argumenten, Ordner und Umgebung wiederverwendet; die Ausführung bleibt in der Sandbox. Der Projektcode kann sich ändern. Die Freigabe verfällt bei Änderungen am Projekt oder Zugriffsbereich, bei Widerruf oder Neustart.",
   "commandApproval.reuse.title": "Warum die Freigabe der Unterhaltung nicht wiederverwendet wurde",
   "commandApproval.reuse.detail": "Warum die Freigabe der Unterhaltung nicht wiederverwendet wurde: {reason}",

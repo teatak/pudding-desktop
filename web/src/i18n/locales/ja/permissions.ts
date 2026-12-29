@@ -20,6 +20,8 @@ export default {
   "commandApproval.directoryScopes": "このターンの権限はターン終了時に失効します。この会話のフォルダー権限は再起動後も保持され、取り消すか会話を削除するまで有効です。コマンド実行の承認は別途必要です。",
   "commandApproval.revokeFailed": "権限を取り消せませんでした。もう一度お試しください。",
   "commandApproval.allowSession": "この会話でこのコマンドを許可",
+  "commandApproval.rememberPush": "この会話でこの操作を記憶",
+  "commandApproval.rememberPushDescription": "サンドボックス外で {repo} から {target} への通常のプッシュのみ許可します。「一時的な権限」で取り消せます。再起動で失効します。",
   "commandApproval.allowSessionDescription": "固定された実行ファイル、引数、フォルダー、環境の組み合わせにのみ承認を再利用し、引き続きサンドボックス内で実行します。プロジェクトのコードは変更できます。プロジェクトやアクセス範囲の変更、権限の取り消し、再起動で失効します。",
   "commandApproval.reuse.title": "会話の承認が再利用されなかった理由",
   "commandApproval.reuse.detail": "会話の承認が再利用されなかった理由：{reason}",

@@ -363,8 +363,7 @@ textarea:not([aria-invalid="true"]):focus-visible,
     --new-year-brass: #956724;
     --new-year-gold: #ed920b;
     --new-year-red: #f22b47;
-    --new-year-blue: #0183e1;
-    --new-year-violet: #8044f0;
+    --new-year-rose: #df358c;
     --new-year-hot: #ffec99;
     --xmas-sleigh-green-deep: #3d6b56;
     --xmas-sleigh-green: #5b8d73;
@@ -1473,8 +1472,7 @@ html[data-sidebar-resizing="true"] :is(webview, iframe) {
     --new-year-brass: #e9c787;
     --new-year-gold: #ffc44b;
     --new-year-red: #ff5369;
-    --new-year-blue: #4cdbff;
-    --new-year-violet: #c092ff;
+    --new-year-rose: #ff79b6;
     --new-year-hot: #fffff4;
     --xmas-sleigh-green-deep: #2f6b4f;
     --xmas-sleigh-green: #4d8f6d;

@@ -15,6 +15,7 @@ const { TestProviders } = await import("./transcript-providers.ts");
 const server = await createTestViteServer();
 const { toast } = await server.ssrLoadModule("/src/lib/notifications.ts");
 const { ComposerApprovalBar } = await server.ssrLoadModule("/src/components/ComposerApprovalBar.tsx");
+const { ClientCapabilitiesContext, browserCapabilities } = await server.ssrLoadModule("/src/lib/clientCapabilities.tsx");
 const { useConversationSummary } = await server.ssrLoadModule("/src/studio/useConversationSummary.ts");
 const { queryKeys } = await server.ssrLoadModule("/src/api/queryKeys.ts");
 const { setLocale, translate } = await server.ssrLoadModule("/src/i18n/index.ts");
@@ -22,17 +23,18 @@ after(() => dom.window.close());
 const approvedSession = { id: "child", title: "Child", provider: "fixture", model: "fixture", activeMode: "code", modeLease: "session", pinned: false, pinnedOrder: 0, createdAt: "2026-10-13T00:00:00Z", updatedAt: "2026-10-13T00:00:00Z", lastActivityAt: "2026-10-13T00:00:00Z", running: false, approvalMode: "auto", backgroundProcessCount: 0 };
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
-async function panel(kind: "tool" | "capability" | "app" | "task" | "project" | "agent", post: typeof fetch, locale = "en", withSummary = false, taskPayload = {}, diagnostics = false) {
+async function panel(kind: "tool" | "capability" | "app" | "relay-app" | "task" | "project" | "agent", post: typeof fetch, locale = "en", withSummary = false, taskPayload = {}, diagnostics = false) {
   setLocale(locale);
+  const app = kind === "app" || kind === "relay-app";
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity } } });
   const approval = {
     type: "approval", approvalID: "approval", sessionID: kind === "task" || kind === "project" ? "assistant" : "child", approvalKind: kind === "agent" ? "agent_permission" : kind === "capability" ? "capability" : "tool_call",
-    payload: kind === "agent" ? taskPayload : kind === "app" ? { toolName: "builtin_computer_use_app", scope: "computer", operation: "use_app", appID: "fixture.app" }
+    payload: kind === "agent" ? taskPayload : app ? { toolName: "builtin_computer_use_app", scope: "computer", operation: "use_app", appID: "fixture.app" }
       : kind === "task" ? { toolName: "builtin_assistant_task_dispatch", scope: "session", operation: "assistant_task_dispatch", projectName: "Example project", targetSessionTitle: "Project conversation", taskPrompt: "First line\n<script>literal task text</script>", ...taskPayload }
       : kind === "project" ? { toolName: "builtin_assistant_project", scope: "project", operation: "assistant_project_create", projectName: "pudding-core", rootDirs: ["/workspace/pudding-core"], paths: ["/workspace/pudding-core"], approvalMode: "auto", ...taskPayload }
       : kind === "capability" ? { targetMode: "code" } : { toolName: "builtin_command_run", scope: "project", operation: "shell", command: "pwd", execution: "sandbox", ...taskPayload },
   };
-  queryClient.setQueryData(queryKeys.desktopApplicationIdentity("fixture.app", locale), { appID: "fixture.app", name: "Fixture app", iconURL: "" });
+  if (kind === "app") queryClient.setQueryData(queryKeys.desktopApplicationIdentity("fixture.app", locale), { appID: "fixture.app", name: "Fixture app", iconURL: "" });
   queryClient.setQueryData(queryKeys.settings(), { settings: { developer_approval_diagnostics: String(diagnostics) } });
   let latest = [approval];
   let refresh: () => Promise<{ approvals: typeof latest }> = async () => ({ approvals: latest });
@@ -64,9 +66,12 @@ async function panel(kind: "tool" | "capability" | "app" | "task" | "project" | 
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () => root.render(createElement(TestProviders, { client: queryClient }, createElement(View))));
+  const view = kind === "relay-app"
+    ? createElement(ClientCapabilitiesContext.Provider, { value: browserCapabilities({ device: { mode: "relay" } }, false) }, createElement(View))
+    : createElement(View);
+  await act(async () => root.render(createElement(TestProviders, { client: queryClient }, view)));
   const button = (action: "approve" | "deny") => {
-    const buttons = [...container.querySelectorAll<HTMLButtonElement>(kind === "app" ? "button" : '[role="option"]')];
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>(app ? "button" : '[role="option"]')];
     return action === "approve" ? buttons[0] : buttons.at(-1)!;
   };
   // Query completion and its observer render can occur on separate tasks.
@@ -84,7 +89,7 @@ async function panel(kind: "tool" | "capability" | "app" | "task" | "project" | 
     messages: () => toast.getHistory().slice(toastStart).flatMap(item => "title" in item ? [String(item.title)] : []),
     complete: () => { latest = []; },
     setRefresh: (fn: typeof refresh) => { refresh = fn; },
-    click: async (action: "approve" | "deny", waitForRefresh = true) => { assert.ok(button(action) && !button(action).disabled && button(action).getAttribute("aria-disabled") !== "true"); await act(async () => { if (kind === "app") button(action).click(); else button(action).dispatchEvent(new dom.window.MouseEvent("mousedown", { bubbles: true })); await settle(); }); if (waitForRefresh) await settled(); },
+    click: async (action: "approve" | "deny", waitForRefresh = true) => { assert.ok(button(action) && !button(action).disabled && button(action).getAttribute("aria-disabled") !== "true"); await act(async () => { if (app) button(action).click(); else button(action).dispatchEvent(new dom.window.MouseEvent("mousedown", { bubbles: true })); await settle(); }); if (waitForRefresh) await settled(); },
     cleanup: async () => { await act(async () => root.unmount()); queryClient.clear(); container.remove(); globalThis.fetch = originalFetch; toast.dismiss(); },
   };
 }
@@ -138,6 +143,29 @@ test("keyboard navigation scrolls the approval body to reveal the last choice", 
     assert.deepEqual(ui.posts, []);
   } finally { await ui.cleanup(); }
 });
+
+for (const action of ["approve", "deny"] as const) {
+  test(`Relay app ${action}: show the requested app ID and allow a decision without desktop identity lookup`, async () => {
+    let submittedScope: string | undefined;
+    const ui = await panel("relay-app", async (_input, init) => {
+      submittedScope = JSON.parse(String(init?.body)).scope;
+      ui.complete();
+      return Response.json(action === "approve" ? { status: "approved", session: approvedSession } : { status: "denied" }, { status: 202 });
+    });
+    try {
+      const card = document.querySelector("[data-approval-panel]")!;
+      assert.ok(card.textContent?.includes("fixture.app"));
+      assert.ok(card.querySelector('[data-slot="identity-icon"] svg'));
+      assert.equal(ui.button("approve").disabled, false);
+      assert.equal(ui.button("deny").disabled, false);
+      await ui.click(action);
+      assert.deepEqual(ui.posts, [`/sessions/child/approvals/approval/${action}`]);
+      if (action === "approve") assert.equal(submittedScope, "session");
+      assert.deepEqual(ui.messages(), []);
+      assert.equal(document.querySelector("[data-approval-panel]"), null);
+    } finally { await ui.cleanup(); }
+  });
+}
 
 for (const kind of ["tool", "capability", "app"] as const) for (const action of ["approve", "deny"] as const) {
   test(`${kind} ${action}: a failed submission is reported, targets the child, refreshes the parent and allows deliberate retry`, async () => {
@@ -455,6 +483,47 @@ test("ACP command approval renders source badge, combined command/cwd, native fl
     assert.equal(text.includes(translate("transcript.approvalAllowSession", "zh-CN")), false);
     await ui.click("approve");
   } finally { await ui.cleanup(); }
+});
+
+test("Antigravity push approval only remembers an offered target by explicit choice", async () => {
+  const repository = "/projects/account-server";
+  const permission = {
+    source: "Antigravity",
+    toolCall: { name: "run_command", kind: "execute", rawInput: { CommandLine: `git -C ${repository} push origin test`, BypassSandbox: true } },
+    options: [
+      { optionId: "opaque-once", name: "Allow Once", kind: "allow_once" },
+      { optionId: "opaque-deny", name: "Deny Once", kind: "reject_once" },
+    ],
+  };
+  const gitPushGrant = { repository, remote: "origin", branch: "test" };
+  for (const action of ["remember", "approve", "deny", "no-grant"] as const) {
+    let body: unknown;
+    const ui = await panel("agent", async (_input, init) => {
+      body = JSON.parse(String(init?.body));
+      ui.complete();
+      return Response.json({ status: "approved", session: approvedSession }, { status: 202 });
+    }, "zh-CN", false, action === "no-grant" ? permission : { ...permission, gitPushGrant });
+    try {
+      const choices = [...document.querySelectorAll('[data-approval-panel] [role="option"]')];
+      const remember = choices.find(choice => choice.textContent?.includes(translate("commandApproval.rememberPush", "zh-CN")));
+      assert.equal(choices.length, action === "no-grant" ? 2 : 3);
+      assert.equal(Boolean(remember), action !== "no-grant");
+      if (action === "remember") {
+        assert.ok(remember?.textContent?.includes("account-server"));
+        assert.ok(remember.textContent.includes("origin/test"));
+        await act(async () => { remember.dispatchEvent(new dom.window.MouseEvent("mousedown", { bubbles: true })); });
+        await ui.settled();
+      } else {
+        await ui.click(action === "deny" ? "deny" : "approve");
+      }
+      assert.deepEqual(body, {
+        scope: action === "remember" ? "session" : "turn",
+        projectDirs: [],
+        optionID: action === "deny" ? "opaque-deny" : "opaque-once",
+      });
+      assert.deepEqual(ui.posts, ["/sessions/child/approvals/approval/approve"]);
+    } finally { await ui.cleanup(); }
+  }
 });
 
 for (const locale of ["zh-CN", "zh-TW", "en", "ja", "ko", "es", "de", "fr"]) test(`${locale}: ACP standard permission options are localized without losing custom scopes`, async () => {

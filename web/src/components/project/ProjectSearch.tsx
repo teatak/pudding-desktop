@@ -237,11 +237,11 @@ function SearchFileGroup({
           <button
             key={`${match.line}:${match.lineStart}:${index}`}
             className="flex h-6 w-full min-w-0 items-center gap-2 pr-2 text-left hover:bg-(--interactive-hover) hover:text-accent-foreground"
-            style={{ paddingLeft: projectTreeFolderLabelInset(2) }}
+            style={{ paddingLeft: projectTreeFolderLabelInset(1) }}
             type="button"
             onClick={() => onOpen(match)}
           >
-            <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-pre font-mono text-[11px] text-muted-foreground">
+            <span className="flex min-w-0 flex-1 overflow-hidden whitespace-pre font-mono text-[11px] text-muted-foreground">
               <HighlightedText caseSensitive={caseSensitive} query={query} text={match.text} />
             </span>
             <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70">:{match.line}</span>
@@ -287,25 +287,34 @@ function groupMatchesByRoot(matches: ProjectSearchMatch[]) {
 }
 
 function HighlightedText({ caseSensitive, query, text }: { caseSensitive: boolean; query: string; text: string }) {
-  if (!query) return text;
   const source = caseSensitive ? text : text.toLocaleLowerCase();
   const needle = caseSensitive ? query : query.toLocaleLowerCase();
-  const parts: ReactNode[] = [];
-  let start = 0;
+  const first = needle ? source.indexOf(needle) : -1;
+  if (first < 0) return <span className="overflow-hidden text-ellipsis">{text.trimStart()}</span>;
+
+  // Trim only the context so a search for whitespace keeps its actual match.
+  const prefix = text.slice(0, first).trimStart();
+  const highlight = (index: number) => (
+    <mark key={index} className="rounded-[2px] bg-amber-200/80 text-inherit dark:bg-amber-400/30">
+      {text.slice(index, index + query.length)}
+    </mark>
+  );
+  const suffix: ReactNode[] = [];
+  let start = first + query.length;
   while (start < text.length) {
     const index = source.indexOf(needle, start);
     if (index < 0) break;
-    if (index > start) parts.push(text.slice(start, index));
-    parts.push(
-      <mark
-        className="rounded-[2px] bg-amber-200/80 text-inherit dark:bg-amber-400/30"
-        key={`${index}:${parts.length}`}
-      >
-        {text.slice(index, index + query.length)}
-      </mark>,
-    );
+    if (index > start) suffix.push(text.slice(start, index));
+    suffix.push(highlight(index));
     start = index + query.length;
   }
-  if (start < text.length) parts.push(text.slice(start));
-  return parts.length > 0 ? parts : text;
+  if (start < text.length) suffix.push(text.slice(start));
+  return (
+    <>
+      {/* Put the ellipsis on the left without reversing punctuation in the code. */}
+      <span dir="rtl" className="overflow-hidden text-ellipsis"><bdi dir="ltr">{prefix}</bdi></span>
+      <span className="max-w-full shrink-0 overflow-hidden text-ellipsis">{highlight(first)}</span>
+      <span className="overflow-hidden text-ellipsis">{suffix}</span>
+    </>
+  );
 }

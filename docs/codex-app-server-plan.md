@@ -54,7 +54,7 @@ Codex 会话保存在 Pudding 独立目录中。普通对话和接力模式都�
 
 Core 管理授权状态，Desktop 打开系统浏览器。首次生成稳定的主机 ID，以 `dynamic_agent_client` 注册；监听 `127.0.0.1` 回调，校验 state、PKCE、ID token 签名和 nonce。取得 OpenAI 签发的 client ID，核对 `chatgpt.tokens.use.direct` 后才启用模型。按注册与账号标识隔离保存加密凭据，续期时原子替换轮换的 token；退出时停止请求、尝试撤销并清理本地凭据。前端只拿账号状态。[注册与登录](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) · [账号与续期](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)
 
-在模型选择器中选 Codex，点「使用 ChatGPT 继续」完成授权。登录后，顶部邮箱菜单说明额度来自当前账号的 ChatGPT 套餐，可在这里切换或添加账号、管理用量、退出当前账号。退出后可在同一处选择已保存的账号重新登录。「设置 → Agent」中的默认账号供新选择使用。已有会话单独保存账号，主模型、接力执行模型和 AI 审批可以分别选账号。Git 提交信息生成按项目记住选择，无项目时按会话记住。用所选授权访问 `GET /v1/models` 获取账号可见模型，采用返回的模型 ID，强度只展示当前模型和客户端均支持的档位。CLI 的 `model/list` 可能返回内置目录，真实推理才验证该次请求的使用资格。[模型目录](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) · [官方界面指引](https://developers.openai.com/siwc/ui-ux-guidelines)
+在模型选择器中选 Codex，点「使用 ChatGPT 继续」完成授权。登录后，顶部邮箱菜单说明额度来自当前账号的 ChatGPT 套餐，可在这里切换或添加账号、管理用量、退出当前账号。退出后可在同一处选择已保存的账号重新登录。「设置 → Agent」中的默认账号供新选择使用。已有会话单独保存账号，主模型、接力执行模型和智能审批可以分别选账号。Git 提交信息生成按项目记住选择，无项目时按会话记住。用所选授权访问 `GET /v1/models` 获取账号可见模型，采用返回的模型 ID，强度只展示当前模型和客户端均支持的档位。CLI 的 `model/list` 可能返回内置目录，真实推理才验证该次请求的使用资格。[模型目录](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) · [官方界面指引](https://developers.openai.com/siwc/ui-ux-guidelines)
 
 **验收**　覆盖已安装但未授权、授权成功、只同意身份登录、取消授权、重启续用、撤销或额度耗尽。CLI 缺失时显示安装指引；切换已保存的账号后刷新模型目录，能区分安装问题、账号授权问题和套餐限制。
 

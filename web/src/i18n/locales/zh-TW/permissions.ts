@@ -20,6 +20,8 @@ export default {
   "commandApproval.directoryScopes": "本輪允許的目錄在本輪結束後失效；本對話允許的目錄會在重新啟動後保留，直到撤銷或刪除對話。命令執行仍遵循獨立的審批規則。",
   "commandApproval.revokeFailed": "撤銷失敗，請重試。",
   "commandApproval.allowSession": "本對話允許此命令",
+  "commandApproval.rememberPush": "在此對話中記住這項操作",
+  "commandApproval.rememberPushDescription": "僅允許 {repo} 在沙箱外一般推送至 {target}。可在「暫時授權」撤銷，重新啟動後失效。",
   "commandApproval.allowSessionDescription": "僅重用此固定命令的程式、參數、目錄和環境，仍在沙箱內執行。專案程式碼可繼續修改；專案或授權範圍變更、撤銷或重新啟動後失效。",
   "commandApproval.reuse.title": "未重用對話授權的原因",
   "commandApproval.reuse.detail": "未重用對話授權的原因：{reason}",

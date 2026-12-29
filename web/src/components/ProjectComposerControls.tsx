@@ -156,7 +156,13 @@ function AutoApprovalSettings({ token, value, provider, conversationModel, onCha
             <Switch ref={toggle} size="sm" aria-label={t("composer.aiApproval")} disabled={busy} checked={value?.enabled ?? false}
               onCheckedChange={enabled => onChange({ ...value, enabled })} />
           </label>
-          <p className="text-[11px] leading-4 text-muted-foreground">{t("composer.approvalModelDesc")}</p>
+          <details className="group text-[11px] leading-4 text-muted-foreground">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden [&::-webkit-details-marker]:hidden">
+              <span className="flex-1 text-balance">{t("composer.approvalModelDesc")}</span>
+              <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 group-open:rotate-90" />
+            </summary>
+            <p className="mt-1">{t("composer.approvalModelDetails")}</p>
+          </details>
         </div>
         {value?.enabled && <ModelCatalogMenu token={token} disabled={busy}
           selected={value.provider && value.model ? { provider: value.provider, model: value.model, codexAccountID: value.codexAccountID } : undefined}

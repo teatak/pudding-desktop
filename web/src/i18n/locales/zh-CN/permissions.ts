@@ -20,6 +20,8 @@ export default {
   "commandApproval.directoryScopes": "本轮允许的目录在本轮结束后失效；本会话允许的目录会在重启后保留，直到撤销或删除会话。命令执行仍需遵循独立的审批规则。",
   "commandApproval.revokeFailed": "撤销失败，请重试。",
   "commandApproval.allowSession": "本对话允许此命令",
+  "commandApproval.rememberPush": "本会话记住此操作",
+  "commandApproval.rememberPushDescription": "仅允许 {repo} 在沙箱外向 {target} 普通推送。可在「临时授权」撤销，重启后失效。",
   "commandApproval.allowSessionDescription": "仅复用此固定命令的程序、参数、目录和环境，仍在沙箱内执行。项目代码可继续修改；项目或授权范围变化、撤销或重启后失效。",
   "commandApproval.reuse.title": "未复用对话授权的原因",
   "commandApproval.reuse.detail": "未复用对话授权的原因：{reason}",

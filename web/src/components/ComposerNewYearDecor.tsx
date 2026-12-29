@@ -12,8 +12,7 @@ function createFireworks(ctx: CanvasRenderingContext2D, dark: boolean) {
   const style = getComputedStyle(ctx.canvas);
   const gold = style.getPropertyValue("--new-year-gold");
   const red = style.getPropertyValue("--new-year-red");
-  const blue = style.getPropertyValue("--new-year-blue");
-  const violet = style.getPropertyValue("--new-year-violet");
+  const rose = style.getPropertyValue("--new-year-rose");
   const hot = style.getPropertyValue("--new-year-hot");
   ctx.setTransform(ctx.canvas.width / WIDTH, 0, 0, ctx.canvas.height / HEIGHT, 0, 0);
   ctx.globalCompositeOperation = dark ? "lighter" : "source-over";
@@ -49,7 +48,7 @@ function createFireworks(ctx: CanvasRenderingContext2D, dark: boolean) {
 
   const shells = [
     shell(0.48, 18, 14, 16, gold, red, 9),
-    shell(0.84, 55, 17, 13.5, blue, violet, 63),
+    shell(0.84, 55, 17, 13.5, rose, gold, 63),
     shell(1.76, 36, 13, 14, red, gold, 33),
     shell(2.2, 25, 11, 5.4, gold, red),
     shell(2.32, 45, 6, 5.8, gold, gold),

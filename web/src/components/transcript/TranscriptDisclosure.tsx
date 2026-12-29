@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 
 import { TranscriptItemMeasureContext } from "./TranscriptItemMeasureContext";
 
+const disclosureRowClassName = "group/disclosure grid h-6 grid-cols-[18px_minmax(0,1fr)] items-center gap-1 pr-1 pointer-coarse:h-8";
+
 type TranscriptDisclosureProps = {
   action?: ReactNode;
   children?: ReactNode;
@@ -194,7 +196,7 @@ export function TranscriptDisclosure({
 
   if (!expandable) {
     return (
-      <div className={cn("group/disclosure grid h-6 w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-1 pr-1 text-[13px] leading-[1.5] text-foreground/70", className)}>
+      <div className={cn(disclosureRowClassName, "w-full text-[13px] leading-[1.5] text-foreground/70", className)}>
         {row}
       </div>
     );
@@ -210,7 +212,7 @@ export function TranscriptDisclosure({
       }}
     >
       <summary
-        className="group/disclosure grid h-6 w-fit max-w-full cursor-default list-none grid-cols-[18px_minmax(0,1fr)] items-center gap-1 pr-1 outline-none hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset pointer-coarse:h-10 pointer-coarse:w-full pointer-coarse:touch-manipulation [&::-webkit-details-marker]:hidden"
+        className={cn(disclosureRowClassName, "w-fit max-w-full cursor-default list-none outline-none hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset pointer-coarse:w-full pointer-coarse:touch-manipulation [&::-webkit-details-marker]:hidden")}
         tabIndex={summaryTabIndex}
         onClick={(event) => {
           onSummaryClick?.(event);

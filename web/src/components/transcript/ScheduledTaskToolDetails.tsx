@@ -22,7 +22,7 @@ export function ScheduledTaskToolSummary({ result }: { result: unknown }) {
 export function ScheduledTaskToolDetails({ items, deleted }: { items: unknown[]; deleted: boolean }) {
   const { locale, t } = useI18n();
   return (
-    <ul className="pudding-transcript-card max-h-64 divide-y divide-border overflow-y-auto text-xs">
+    <ul className="pudding-transcript-card max-h-64 divide-y divide-border overflow-y-auto rounded-lg text-xs">
       {items.map((item) => {
         const parsed = listItem.safeParse(item);
         if (!parsed.success) return null;

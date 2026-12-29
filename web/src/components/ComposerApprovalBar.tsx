@@ -21,6 +21,7 @@ import { useApprovalDiagnostics } from "@/hooks/useApprovalDiagnostics";
 import { useI18n } from "@/i18n";
 import { ANTIGRAVITY_EXIT_PLAN_MODE, antigravityPlanMarkdown } from "@/lib/acpToolPresentation";
 import { pickDirectories } from "@/lib/desktopBridge";
+import { pathBasename } from "@/lib/displayPath";
 import { cn } from "@/lib/utils";
 import { commandApprovalReasonLabels, commandReuseMissReasonLabel } from "@/lib/commandApprovalReasons";
 import { fileCopyApprovalFromPayload } from "@/lib/fileCopyApproval";
@@ -29,7 +30,7 @@ import { toolDisplayName } from "@/lib/toolPresentation";
 import type { AssistantOverlayPart } from "@/state/overlayStore";
 
 type ComposerApproval = Extract<AssistantOverlayPart, { type: "approval" }>;
-type ApprovalMenuAction = `agent:${string}` | "approve-session" | "approve-turn" | "deny" | "review-git" | "review-patch";
+type ApprovalMenuAction = `agent:${string}` | "remember-push" | "approve-session" | "approve-turn" | "deny" | "review-git" | "review-patch";
 
 export function ComposerApprovalBar({
   approval,
@@ -63,6 +64,7 @@ export function ComposerApprovalBar({
   const current = approval;
   const isAgentPermission = current.approvalKind === "agent_permission";
   const agentPermission = isAgentPermission ? agentPermissionFromPayload(current.payload) : null;
+  const pushGrant = agentPermission?.gitPushGrant;
   const isToolCallApproval = current.approvalKind === "tool_call";
   const assistantTaskApproval = isToolCallApproval ? assistantTaskApprovalFromPayload(current.payload) : null;
   const assistantProjectApproval = isToolCallApproval ? assistantProjectApprovalFromPayload(current.payload) : null;
@@ -115,7 +117,7 @@ export function ComposerApprovalBar({
     if (pending || preview) {
       return;
     }
-    setPendingAction(optionID ? `agent:${optionID}` : action);
+    setPendingAction(optionID && action === "turn" ? `agent:${optionID}` : action);
     const selectedOption = optionID && agentPermission
       ? agentPermission.options.find((option) => option.optionId === optionID)
       : undefined;
@@ -129,9 +131,11 @@ export function ComposerApprovalBar({
           void queryClient.invalidateQueries({ queryKey: queryKeys.sessionDirectories(current.sessionID) });
           void queryClient.invalidateQueries({ queryKey: ["session", current.sessionID, "project"] });
         }
-        if (commandSessionGrant || isCodeApproval) void queryClient.invalidateQueries({ queryKey: queryKeys.commandApprovals(current.sessionID) });
+        if (commandSessionGrant || isCodeApproval || (pushGrant && action === "session")) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.commandApprovals(current.sessionID) });
+        }
         if (isComputerAppApproval) void queryClient.invalidateQueries({ queryKey: queryKeys.computerAppGrants(current.sessionID) });
-        if (action === "session" && !isToolCallApproval) {
+        if (action === "session" && !isToolCallApproval && !isAgentPermission) {
           await syncSessionProjectState(queryClient, token, current.sessionID, response.session);
         }
       }
@@ -204,6 +208,24 @@ export function ComposerApprovalBar({
           />
         ),
       });
+      if (pushGrant && option.optionId === pushGrant.optionID) {
+        const rememberLabel = t("commandApproval.rememberPush");
+        approvalMenuItems.push({
+          id: "remember-push",
+          value: "remember-push",
+          label: rememberLabel,
+          render: () => (
+            <ApprovalMenuOption
+              description={t("commandApproval.rememberPushDescription")
+                .replace("{target}", pushGrant.target)
+                .replace("{repo}", () => pathBasename(pushGrant.repository))}
+              icon={ShieldCheck}
+              label={rememberLabel}
+              loading={pendingAction === "session"}
+            />
+          ),
+        });
+      }
     }
   } else if (isToolCallApproval && !isComputerAppApproval) {
     const approveAction: ApprovalMenuAction = "approve-turn";
@@ -304,6 +326,9 @@ export function ComposerApprovalBar({
   function selectApprovalAction(action: ApprovalMenuAction) {
     if (action.startsWith("agent:")) { void resolveApproval("turn", action.slice(6)); return; }
     switch (action) {
+      case "remember-push":
+        if (pushGrant) void resolveApproval("session", pushGrant.optionID);
+        return;
       case "approve-turn":
         void resolveApproval("turn");
         return;
@@ -745,46 +770,47 @@ function ComputerApprovalTarget({
   onApprove: () => void;
   onDeny: () => void;
 }) {
-  const { data: identity, isPending } = useDesktopApplicationIdentity(appID);
+  // Remote clients never fetch desktop identities. Only wait for an actual lookup.
+  const { data: identity, isLoading } = useDesktopApplicationIdentity(appID);
 
   return (
-    <div aria-busy={isPending} className="flex min-w-0 items-center gap-2">
-        {isPending ? (
+    <div aria-busy={isLoading} className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      <div className={cn("flex min-w-0 items-center gap-2", isLoading || identity?.name ? "flex-1" : "flex-auto")}>
+        {isLoading ? (
           <Skeleton aria-hidden="true" className="size-8 shrink-0" />
-        ) : identity?.iconURL ? (
-          <AppIcon className="shrink-0" size="md" src={identity.iconURL} />
         ) : (
-          <span aria-hidden="true" className="size-8 shrink-0" />
+          <AppIcon className="shrink-0" size="md" src={identity?.iconURL} />
         )}
-        <div className="min-w-0 flex-1 truncate text-sm font-medium" title={isPending ? undefined : appID}>
-          {isPending ? <Skeleton aria-hidden="true" className="h-4 w-32 max-w-full" /> : identity?.name || appID}
+        <div className={cn("min-w-0 text-sm font-medium", identity?.name ? "truncate" : "wrap-anywhere")} title={isLoading ? undefined : appID}>
+          {isLoading ? <Skeleton aria-hidden="true" className="h-4 w-32 max-w-full" /> : identity?.name || appID}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            aria-label={approveLabel}
-            disabled={isPending || pendingAction !== null}
-            size="sm"
-            title={approveDescription}
-            type="button"
-            variant="secondary"
-            onClick={onApprove}
-          >
-            {pendingAction === "session" ? <Spinner className="size-3.5" /> : <Check className="size-4" />}
-            {approveLabel}
-          </Button>
-          <Button
-            aria-label={denyLabel}
-            disabled={pendingAction !== null}
-            size="sm"
-            title={denyDescription}
-            type="button"
-            variant="ghost"
-            onClick={onDeny}
-          >
-            {pendingAction === "deny" ? <Spinner className="size-3.5" /> : <X className="size-4" />}
-            {denyLabel}
-          </Button>
-        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <Button
+          aria-label={approveLabel}
+          disabled={isLoading || pendingAction !== null}
+          size="sm"
+          title={approveDescription}
+          type="button"
+          variant="secondary"
+          onClick={onApprove}
+        >
+          {pendingAction === "session" ? <Spinner className="size-3.5" /> : <Check className="size-4" />}
+          {approveLabel}
+        </Button>
+        <Button
+          aria-label={denyLabel}
+          disabled={pendingAction !== null}
+          size="sm"
+          title={denyDescription}
+          type="button"
+          variant="ghost"
+          onClick={onDeny}
+        >
+          {pendingAction === "deny" ? <Spinner className="size-3.5" /> : <X className="size-4" />}
+          {denyLabel}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -1111,6 +1137,15 @@ export function agentPermissionFromPayload(payload: unknown) {
   const call = data.toolCall && typeof data.toolCall === "object" ? (data.toolCall as Record<string, unknown>) : null;
   const toolName = call && typeof call.name === "string" ? call.name.trim() : "";
   const toolKind = call && typeof call.kind === "string" ? call.kind.trim() : "";
+  // Only Core can offer this scope. A command line or native option alone cannot.
+  const grant = data.gitPushGrant as Record<string, unknown> | undefined;
+  const once = options.filter((option) => option.kind === "allow_once");
+  const gitPushGrant = source === "Antigravity" && toolName === "run_command"
+    && once.length === 1 && once[0].optionId
+    && typeof grant?.repository === "string" && grant.repository
+    && typeof grant.remote === "string" && grant.remote && typeof grant.branch === "string" && grant.branch
+    ? { repository: grant.repository, target: `${grant.remote}/${grant.branch}`, optionID: once[0].optionId }
+    : null;
   const title = call && typeof call.title === "string" ? call.title.trim() : "";
   const rawInput = call?.rawInput;
   const rawObj =
@@ -1184,6 +1219,7 @@ export function agentPermissionFromPayload(payload: unknown) {
 
   return {
     source,
+    gitPushGrant,
     policyReason: toolApproval.shape.reason.safeParse(data.approvalReason).data,
     toolName,
     toolKind,

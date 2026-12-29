@@ -93,6 +93,15 @@ test("touch can open and use AI approval settings without switching approval mod
     await act(() => context.mock.timers.tick(500));
     const toggle = () => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${t("composer.aiApproval")}"]`);
     assert.ok(toggle());
+    const details = document.querySelector<HTMLDetailsElement>(`[role="dialog"][aria-label="${t("composer.projectApproval.auto")}"] details`)!;
+    const summary = details.querySelector<HTMLElement>("summary")!;
+    assert.equal(details.open, false);
+    await tap(summary);
+    assert.equal(details.open, true);
+    assert.ok(details.textContent?.includes(t("composer.approvalModelDetails")));
+    await tap(summary);
+    assert.equal(details.open, false);
+    assert.equal(changeReviewer.mock.callCount(), 0);
     await tap(toggle()!);
     await act(() => context.mock.timers.tick(500));
     assert.ok(toggle(), "lifting the finger does not dismiss the panel");

@@ -20,6 +20,8 @@ export default {
   "commandApproval.directoryScopes": "이번 턴의 폴더 권한은 턴 종료 시 만료됩니다. 이 대화의 폴더 권한은 재시작 후에도 유지되며 취소하거나 대화를 삭제할 때 해제됩니다. 명령 실행 승인은 별도입니다.",
   "commandApproval.revokeFailed": "권한을 취소하지 못했습니다. 다시 시도해 주세요.",
   "commandApproval.allowSession": "이 대화에서 이 명령 허용",
+  "commandApproval.rememberPush": "이 대화에서 이 작업 기억",
+  "commandApproval.rememberPushDescription": "샌드박스 밖에서 {repo}에서 {target}(으)로 보내는 일반 푸시만 허용합니다. 임시 권한에서 취소할 수 있으며 재시작하면 만료됩니다.",
   "commandApproval.allowSessionDescription": "고정된 실행 파일, 인수, 폴더 및 환경 조합에만 승인을 재사용하며, 계속 샌드박스 내에서 실행합니다. 프로젝트 코드는 변경할 수 있습니다. 프로젝트나 접근 범위 변경, 권한 취소 또는 재시작 시 만료됩니다.",
   "commandApproval.reuse.title": "대화 승인이 재사용되지 않은 이유",
   "commandApproval.reuse.detail": "대화 승인이 재사용되지 않은 이유: {reason}",

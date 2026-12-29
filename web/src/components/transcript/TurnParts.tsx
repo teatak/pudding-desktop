@@ -550,34 +550,15 @@ function ToolActivityGlyph({ active, appID, icon: Icon }: { active: boolean; app
   if (active) {
     return <Spinner className="size-4" />;
   }
-  return appID ? <DesktopAppActivityIcon appID={appID} /> : <Icon aria-hidden="true" className="size-4" />;
+  return appID ? <DesktopAppActivityIcon appID={appID} fallback={Icon} /> : <Icon aria-hidden="true" className="size-4" />;
 }
 
-function ProcessCompactActivityGlyph({
-  active,
-  appID,
-  icon: Icon,
-}: {
-  active: boolean;
-  appID?: string;
-  icon: TranscriptIcon;
-}) {
-  if (active) {
-    return <Spinner className="size-4" />;
-  }
-  return appID ? (
-    <DesktopAppActivityIcon appID={appID} />
-  ) : (
-    <Icon aria-hidden="true" className="size-4" />
-  );
-}
-
-function DesktopAppActivityIcon({ appID }: { appID: string }) {
+function DesktopAppActivityIcon({ appID, fallback: Icon }: { appID: string; fallback: TranscriptIcon }) {
   const { data: identity } = useDesktopApplicationIdentity(appID);
   return identity?.iconURL ? (
     <AppIcon className="size-4 rounded-[4px]" size="xs" src={identity.iconURL} />
   ) : (
-    <span aria-hidden="true" className="block size-[18px]" />
+    <Icon aria-hidden="true" className="size-4" />
   );
 }
 
@@ -1194,7 +1175,7 @@ function ThoughtPart({
       {canShowContent ? (
         <div
           ref={bodyRef}
-          className="pudding-transcript-card max-h-72 overflow-y-auto whitespace-pre-wrap break-words p-2 text-[13px] leading-6 italic"
+          className="pudding-transcript-card max-h-72 overflow-y-auto rounded-lg whitespace-pre-wrap break-words p-2 text-[13px] leading-6 italic"
         >
           {text}
         </div>
@@ -1228,7 +1209,7 @@ function ProcessCompactPart({
   return (
     <TranscriptDisclosure
       contentClassName="py-0"
-      icon={<ProcessCompactActivityGlyph active={showHeaderActivity} appID={appID} icon={Icon} />}
+      icon={<ToolActivityGlyph active={showHeaderActivity} appID={appID} icon={Icon} />}
       open={open}
       shimmerTitle={showHeaderActivity}
       summary={title.summary || undefined}
@@ -1578,7 +1559,7 @@ function ToolUsePart({
         ) : null}
         {hasMediaPreview ? <ToolAttachmentMediaPreview attachments={part.attachments || []} imageVariant={screenshotTool ? "screenshot" : "content"} token={token} /> : null}
         {observationDetails ? (
-          <pre className={cn("pudding-transcript-card min-w-0 max-h-64 overflow-auto p-2 font-mono text-xs",
+          <pre className={cn("pudding-transcript-card min-w-0 max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs",
             toolName === "builtin_computer_observe" || toolName === "builtin_computer_act" || toolName === "builtin_browser_observe" ? "whitespace-pre" : "whitespace-pre-wrap break-words")}>{observationDetails}</pre>
         ) : null}
         {showCodeDetails ? (
@@ -2713,7 +2694,7 @@ function ACPToolDetails({ part, showRawInfo }: {
 }) {
   const name = part.name || part.resultName || "";
   return (
-    <pre className="pudding-transcript-card min-w-0 max-h-64 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-xs">
+    <pre className="pudding-transcript-card min-w-0 max-h-64 overflow-auto rounded-lg whitespace-pre-wrap break-words p-2 font-mono text-xs">
       {showRawInfo ? rawToolJSON(name, part.argsText || part.args, part.resultContent) : name}
     </pre>
   );
