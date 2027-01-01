@@ -80,6 +80,7 @@ export default {
   "mode.work": "작업",
   "mode.code": "코드",
   "picker.noModels": "사용 가능한 모델이 없습니다. 먼저 모델을 추가하세요.",
+  "picker.noAgentModels": "사용 가능한 모델이 없습니다.",
   "picker.noRemoteModels": "사용 가능한 모델이 없습니다. 컴퓨터에서 모델을 설정하거나 Antigravity 또는 Codex에 로그인하세요.",
   "picker.selectModel": "모델 선택",
   "picker.orchestration": "릴레이 모드",

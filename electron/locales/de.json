@@ -50,6 +50,8 @@
   "pasteAndMatchStyle": "Einsetzen und Stil anpassen",
   "delete": "Löschen",
   "selectAll": "Alles auswählen",
+  "openLinkInBrowser": "Im Standardbrowser öffnen",
+  "copyLinkAddress": "Link-Adresse kopieren",
   "addToDictionary": "Zum Wörterbuch hinzufügen",
   "searchWithGoogle": "Mit Google nach „{selection}“ suchen",
   "share": "Teilen…",

@@ -185,6 +185,91 @@ test("dev mode includes inspect element for blank and selected content", () => {
   assert.deepEqual(calls, ["openDevTools:detach", "inspect:12,34", "openDevTools:detach", "inspect:50,60"]);
 });
 
+test("right-clicking a web link offers open in default browser and copy link address", () => {
+  const opened = [];
+  const copied = [];
+  const template = buildEditContextMenuTemplate(
+    fakeContents([]),
+    {
+      editFlags: { canCopy: false, canSelectAll: true },
+      isEditable: false,
+      linkURL: "https://www.mixamo.com/",
+      selectionText: "",
+    },
+    (key) => `text:${key}`,
+    {
+      platform: "darwin",
+      openExternal: (url) => opened.push(url),
+      copyText: (value) => copied.push(value),
+      excludedLinkOrigins: ["http://127.0.0.1:4200"],
+    },
+  );
+
+  assert.deepEqual(
+    template.map(({ label, type }) => ({ label, type })),
+    [
+      { label: "text:openLinkInBrowser", type: undefined },
+      { label: "text:copyLinkAddress", type: undefined },
+    ],
+  );
+  template[0].click();
+  template[1].click();
+  assert.deepEqual(opened, ["https://www.mixamo.com/"]);
+  assert.deepEqual(copied, ["https://www.mixamo.com/"]);
+});
+
+test("link actions separate cleanly from selected text and ignore non-web or internal app links", () => {
+  const template = buildEditContextMenuTemplate(
+    fakeContents([]),
+    {
+      editFlags: { canCopy: true, canSelectAll: true },
+      isEditable: false,
+      linkURL: "http://example.com/guide",
+      selectionText: "guide",
+    },
+    (key) => `text:${key}`,
+    {
+      platform: "linux",
+      openExternal: () => {},
+      copyText: () => {},
+    },
+  );
+  assert.deepEqual(
+    template.map(({ label, type }) => ({ label, type })),
+    [
+      { label: "text:openLinkInBrowser", type: undefined },
+      { label: "text:copyLinkAddress", type: undefined },
+      { label: undefined, type: "separator" },
+      { label: "text:copy", type: undefined },
+      { label: "text:selectAll", type: undefined },
+    ],
+  );
+
+  for (const linkURL of [
+    "file:///Users/demo/notes.md",
+    "javascript:alert(1)",
+    "session://sess_123",
+    "mailto:test@example.com",
+    "http://127.0.0.1:4200/?session=sess_123",
+  ]) {
+    assert.deepEqual(
+      buildEditContextMenuTemplate(
+        fakeContents([]),
+        { editFlags: {}, isEditable: false, linkURL },
+        (key) => `text:${key}`,
+        {
+          platform: "darwin",
+          openExternal: () => {},
+          copyText: () => {},
+          excludedLinkOrigins: ["http://127.0.0.1:4200"],
+        },
+      ),
+      [],
+      `ignored ${linkURL}`,
+    );
+  }
+});
+
 function fakeContents(calls) {
   return Object.fromEntries(
     ["undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "delete", "selectAll"].map((command) => [

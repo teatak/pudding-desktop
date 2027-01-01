@@ -425,6 +425,7 @@ export default {
   "transcript.codePatchOperation.update": "Mise à jour",
   "transcript.codeRawData": "Données brutes",
   "transcript.audit.title": "Détails de l’approbation",
+  "transcript.audit.modelDenied": "Le modèle a refusé cette opération",
   "transcript.audit.modelApproved": "Opération approuvée par le modèle",
   "transcript.audit.ruleApproved": "Approbation unique par une règle",
   "transcript.audit.policy.safe_read": "Le fichier se trouve dans un dossier autorisé.",

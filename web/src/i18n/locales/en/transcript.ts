@@ -422,6 +422,7 @@ export default {
   "transcript.codePatchOperation.update": "Update",
   "transcript.codeRawData": "Raw data",
   "transcript.audit.title": "Approval details",
+  "transcript.audit.modelDenied": "The model declined this operation",
   "transcript.audit.modelApproved": "Model approved this operation",
   "transcript.audit.ruleApproved": "Approved once by a rule",
   "transcript.audit.policy.safe_read": "The file is inside an authorized folder.",

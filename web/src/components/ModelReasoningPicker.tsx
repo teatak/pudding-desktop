@@ -1375,7 +1375,11 @@ function ProfileModels({
   const preferredByModel = useReasoningEffortPreferenceStore((state) => state.byModel);
   const models = profile.models.filter((model) => Boolean(model.id));
   if (models.length === 0) {
-    return <div className="px-2.5 py-1 text-xs text-muted-foreground">{t("picker.noModels")}</div>;
+    return (
+      <div className="px-2.5 py-1 text-xs text-muted-foreground">
+        {t(profile.localAgent ? "picker.noAgentModels" : "picker.noModels")}
+      </div>
+    );
   }
 
   return (

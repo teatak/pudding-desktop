@@ -425,6 +425,7 @@ export default {
   "transcript.codePatchOperation.update": "업데이트",
   "transcript.codeRawData": "원시 데이터",
   "transcript.audit.title": "승인 내역",
+  "transcript.audit.modelDenied": "모델이 이 작업을 거부했습니다",
   "transcript.audit.modelApproved": "모델이 이번 작업을 승인함",
   "transcript.audit.ruleApproved": "규칙에 따라 이번만 승인됨",
   "transcript.audit.policy.safe_read": "파일이 허용된 폴더 안에 있습니다.",

@@ -80,6 +80,7 @@ export default {
   "mode.work": "Trabajo",
   "mode.code": "Código",
   "picker.noModels": "No hay modelos disponibles. Añade uno primero.",
+  "picker.noAgentModels": "No hay modelos disponibles.",
   "picker.noRemoteModels": "No hay modelos disponibles. Configura un modelo o inicia sesión en Antigravity o Codex en el ordenador.",
   "picker.selectModel": "Seleccione un modelo",
   "picker.orchestration": "Modo de relevo",

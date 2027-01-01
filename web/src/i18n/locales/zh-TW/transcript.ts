@@ -422,6 +422,7 @@ export default {
   "transcript.codePatchOperation.update": "修改",
   "transcript.codeRawData": "原始資料",
   "transcript.audit.title": "審批紀錄",
+  "transcript.audit.modelDenied": "模型已拒絕此次操作",
   "transcript.audit.modelApproved": "模型已核准本次操作",
   "transcript.audit.ruleApproved": "規則已核准本次操作",
   "transcript.audit.policy.safe_read": "讀取的檔案位於已授權目錄內。",

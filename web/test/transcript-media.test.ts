@@ -1112,6 +1112,10 @@ test("tool approval details preserve the review and user override in live and sa
     await checkDetails(asked, [t("approved"), t("ask")], question);
     const [legacy] = await show(saved({ ...approval, review: { ...review, reason: undefined } }));
     await checkDetails(legacy, [t("deny")]);
+    const [blocked] = await show(saved({ source: "model", status: "denied", review }));
+    assert.ok(blocked.getAttribute("aria-description")?.includes(t("modelDenied")));
+    assert.ok(!blocked.getAttribute("aria-description")?.includes(t("modelApproved")));
+    await checkDetails(blocked, [t("modelDenied"), t("deny")], review.reason);
     const [allowed] = await show(saved({ source: "model", status: "approved", review: { ...review, decision: "allow" } }));
     assert.ok(allowed.getAttribute("aria-description")?.includes(t("modelApproved")));
     await checkDetails(allowed, [t("modelApproved")]);

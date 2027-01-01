@@ -18,7 +18,7 @@ export function ToolApprovalButton({ approval }: { approval: ToolApprovalVM }) {
   const reason = review?.decision === "ask" || review?.decision === "deny" ? review.reason?.trim() : undefined;
   const policyReason = approval.reason && t(`transcript.audit.policy.${approval.reason}`);
   const outcome = source === "rule" ? t("transcript.audit.ruleApproved")
-    : source === "model" ? t("transcript.audit.modelApproved") : t(`transcript.audit.${status}`);
+    : source === "model" ? t(status === "denied" ? "transcript.audit.modelDenied" : "transcript.audit.modelApproved") : t(`transcript.audit.${status}`);
   const label = t("transcript.audit.title");
   const number = (amount: number) => amount.toLocaleString(locale, { maximumSignificantDigits: 10 });
   return (

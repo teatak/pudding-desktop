@@ -80,6 +80,7 @@ export default {
   "mode.work": "工作",
   "mode.code": "代码",
   "picker.noModels": "暂无可用模型，请先添加。",
+  "picker.noAgentModels": "暂无可用模型。",
   "picker.noRemoteModels": "暂无可用模型。请在电脑上配置模型，或登录 Antigravity 或 Codex。",
   "picker.selectModel": "请选择模型",
   "picker.orchestration": "接力模式",

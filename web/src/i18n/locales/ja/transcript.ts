@@ -425,6 +425,7 @@ export default {
   "transcript.codePatchOperation.update": "アップデート",
   "transcript.codeRawData": "生データ",
   "transcript.audit.title": "承認の詳細",
+  "transcript.audit.modelDenied": "モデルがこの操作を拒否しました",
   "transcript.audit.modelApproved": "モデルが今回の操作を承認",
   "transcript.audit.ruleApproved": "ルールにより今回のみ承認",
   "transcript.audit.policy.safe_read": "ファイルは許可されたフォルダー内にあります。",

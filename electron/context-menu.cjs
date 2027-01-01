@@ -2,6 +2,7 @@ function buildEditContextMenuTemplate(contents, params = {}, text = (key) => key
   const flags = params.editFlags || {};
   const platform = options.platform || process.platform;
   const selectionText = String(params.selectionText || "").trim();
+  const linkURL = externalWebLinkURL(params.linkURL, options.excludedLinkOrigins);
   const item = (key, command, enabled) => ({
     label: text(key),
     enabled: Boolean(enabled),
@@ -27,6 +28,22 @@ function buildEditContextMenuTemplate(contents, params = {}, text = (key) => key
       click: () => contents.session?.addWordToSpellCheckerDictionary?.(params.misspelledWord),
     });
     template.push({ type: "separator" });
+  }
+
+  if (linkURL) {
+    if (typeof options.openExternal === "function") {
+      template.push({
+        label: text("openLinkInBrowser"),
+        click: () => options.openExternal(linkURL),
+      });
+    }
+    if (typeof options.copyText === "function") {
+      template.push({
+        label: text("copyLinkAddress"),
+        click: () => options.copyText(linkURL),
+      });
+    }
+    appendSeparator(template);
   }
 
   if (!params.isEditable) {
@@ -123,6 +140,25 @@ function trimSeparators(template) {
     template.pop();
   }
   return template;
+}
+
+function externalWebLinkURL(rawURL, excludedOrigins = []) {
+  const value = String(rawURL || "").trim();
+  if (!value) {
+    return "";
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return "";
+    }
+    if (Array.isArray(excludedOrigins) && excludedOrigins.includes(url.origin)) {
+      return "";
+    }
+    return url.href;
+  } catch {
+    return "";
+  }
 }
 
 function summarizeSelection(value) {

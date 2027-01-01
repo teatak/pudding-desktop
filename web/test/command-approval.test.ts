@@ -9,7 +9,7 @@ const payload = {
   sessionGrant: { kind: "chrome_headless_screenshot", execution: "host", executable: "/Applications/Chrome", cwd: "/project", inputPath: "/project/page.html", outputDirectory: "/project", profilePath: "/project/.preview" },
 };
 
-test("only bounded host screenshot approvals offer session reuse", () => {
+test("Chrome session reuse requires a bounded host screenshot approval", () => {
   assert.deepEqual(commandSessionGrantFromPayload(payload), payload.sessionGrant);
   for (const invalid of [null, {}, { ...payload, execution: "sandbox" }, { ...payload, toolName: "builtin_file_patch" }, { ...payload, sessionGrant: {} }, { ...payload, sessionGrant: { ...payload.sessionGrant, kind: "any_command" } }]) {
     assert.equal(commandSessionGrantFromPayload(invalid), null);
@@ -23,6 +23,24 @@ test("sandbox reuse requires an explicitly matching execution boundary", () => {
   const sandbox = { toolName: "builtin_command_run", execution: "sandbox", sessionGrant: { kind: "sandbox_command", execution: "sandbox", executable: "/usr/bin/python3", cwd: "/project" } };
   assert.deepEqual(commandSessionGrantFromPayload(sandbox), sandbox.sessionGrant);
   for (const invalid of [{ ...sandbox, execution: "host" }, { ...sandbox, sessionGrant: { ...sandbox.sessionGrant, execution: "host" } }, { ...sandbox, sessionGrant: { ...sandbox.sessionGrant, cwd: "" } }]) {
+    assert.equal(commandSessionGrantFromPayload(invalid), null);
+  }
+});
+
+test("host script reuse requires matching host boundary and pinned scriptPath", () => {
+  const hostScript = {
+    toolName: "builtin_command_run",
+    execution: "host",
+    sessionGrant: { kind: "host_script", execution: "host", executable: "/bin/bash", scriptPath: "/project/Tools/BuildMac.sh", cwd: "/project" },
+  };
+  assert.deepEqual(commandSessionGrantFromPayload(hostScript), hostScript.sessionGrant);
+  for (const invalid of [
+    { ...hostScript, execution: "sandbox" },
+    { ...hostScript, sessionGrant: { ...hostScript.sessionGrant, execution: "sandbox" } },
+    { ...hostScript, sessionGrant: { ...hostScript.sessionGrant, scriptPath: "" } },
+    { ...hostScript, sessionGrant: { ...hostScript.sessionGrant, executable: "" } },
+    { ...hostScript, sessionGrant: { ...hostScript.sessionGrant, cwd: "" } },
+  ]) {
     assert.equal(commandSessionGrantFromPayload(invalid), null);
   }
 });

@@ -50,6 +50,8 @@
   "pasteAndMatchStyle": "ペーストしてスタイルを合わせる",
   "delete": "削除",
   "selectAll": "すべて選択",
+  "openLinkInBrowser": "デフォルトのブラウザで開く",
+  "copyLinkAddress": "リンクのアドレスをコピー",
   "addToDictionary": "辞書に追加",
   "searchWithGoogle": "「{selection}」を Google で検索",
   "share": "共有…",

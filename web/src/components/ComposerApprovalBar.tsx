@@ -30,7 +30,7 @@ import { toolDisplayName } from "@/lib/toolPresentation";
 import type { AssistantOverlayPart } from "@/state/overlayStore";
 
 type ComposerApproval = Extract<AssistantOverlayPart, { type: "approval" }>;
-type ApprovalMenuAction = `agent:${string}` | "remember-push" | "approve-session" | "approve-turn" | "deny" | "review-git" | "review-patch";
+type ApprovalMenuAction = `agent:${string}` | "remember-agent" | "approve-session" | "approve-turn" | "deny" | "review-git" | "review-patch";
 
 export function ComposerApprovalBar({
   approval,
@@ -65,6 +65,7 @@ export function ComposerApprovalBar({
   const isAgentPermission = current.approvalKind === "agent_permission";
   const agentPermission = isAgentPermission ? agentPermissionFromPayload(current.payload) : null;
   const pushGrant = agentPermission?.gitPushGrant;
+  const agentGrant = pushGrant ?? agentPermission?.scriptGrant;
   const isToolCallApproval = current.approvalKind === "tool_call";
   const assistantTaskApproval = isToolCallApproval ? assistantTaskApprovalFromPayload(current.payload) : null;
   const assistantProjectApproval = isToolCallApproval ? assistantProjectApprovalFromPayload(current.payload) : null;
@@ -83,6 +84,7 @@ export function ComposerApprovalBar({
   const toolCallApproval = toolCallFromPayload(current.payload);
   const commandSessionGrant = isToolCallApproval ? commandSessionGrantFromPayload(current.payload) : null;
   const sandboxGrant = commandSessionGrant?.kind === "sandbox_command";
+  const hostScriptGrant = commandSessionGrant?.kind === "host_script";
   const commandReasons = commandApprovalReasonLabels(current.payload, t, diagnosticsEnabled);
   const reuseMissReason = diagnosticsEnabled ? commandReuseMissReasonLabel(current.payload, t) : null;
   const patchApproval = patchApprovalFromPayload(current.payload);
@@ -131,7 +133,7 @@ export function ComposerApprovalBar({
           void queryClient.invalidateQueries({ queryKey: queryKeys.sessionDirectories(current.sessionID) });
           void queryClient.invalidateQueries({ queryKey: ["session", current.sessionID, "project"] });
         }
-        if (commandSessionGrant || isCodeApproval || (pushGrant && action === "session")) {
+        if (commandSessionGrant || isCodeApproval || (agentGrant && action === "session")) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.commandApprovals(current.sessionID) });
         }
         if (isComputerAppApproval) void queryClient.invalidateQueries({ queryKey: queryKeys.computerAppGrants(current.sessionID) });
@@ -208,17 +210,20 @@ export function ComposerApprovalBar({
           />
         ),
       });
-      if (pushGrant && option.optionId === pushGrant.optionID) {
-        const rememberLabel = t("commandApproval.rememberPush");
+      if (agentGrant && option.optionId === agentGrant.optionID) {
+        const rememberLabel = t(pushGrant ? "commandApproval.rememberPush" : "commandApproval.allowHostScriptSession");
+        const description = pushGrant
+          ? t("commandApproval.rememberPushDescription")
+            .replace("{target}", pushGrant.target)
+            .replace("{repo}", () => pathBasename(pushGrant.repository))
+          : t("commandApproval.allowAgentScriptDescription");
         approvalMenuItems.push({
-          id: "remember-push",
-          value: "remember-push",
+          id: "remember-agent",
+          value: "remember-agent",
           label: rememberLabel,
           render: () => (
             <ApprovalMenuOption
-              description={t("commandApproval.rememberPushDescription")
-                .replace("{target}", pushGrant.target)
-                .replace("{repo}", () => pathBasename(pushGrant.repository))}
+              description={description}
               icon={ShieldCheck}
               label={rememberLabel}
               loading={pendingAction === "session"}
@@ -244,15 +249,29 @@ export function ComposerApprovalBar({
       ),
     });
     if (commandSessionGrant) {
+      const sessionLabel = t(
+        sandboxGrant
+          ? "commandApproval.allowSession"
+          : hostScriptGrant
+            ? "commandApproval.allowHostScriptSession"
+            : "transcript.approvalAllowPreviewSession",
+      );
+      const sessionDescription = t(
+        sandboxGrant
+          ? "commandApproval.allowSessionDescription"
+          : hostScriptGrant
+            ? "commandApproval.allowHostScriptSessionDescription"
+            : "transcript.approvalAllowPreviewSessionDesc",
+      );
       approvalMenuItems.push({
         id: "approve-session",
-        label: t(sandboxGrant ? "commandApproval.allowSession" : "transcript.approvalAllowPreviewSession"),
+        label: sessionLabel,
         value: "approve-session",
         render: () => (
           <ApprovalMenuOption
-            description={t(sandboxGrant ? "commandApproval.allowSessionDescription" : "transcript.approvalAllowPreviewSessionDesc")}
+            description={sessionDescription}
             icon={ShieldCheck}
-            label={t(sandboxGrant ? "commandApproval.allowSession" : "transcript.approvalAllowPreviewSession")}
+            label={sessionLabel}
             loading={pendingAction === "session"}
           />
         ),
@@ -326,8 +345,8 @@ export function ComposerApprovalBar({
   function selectApprovalAction(action: ApprovalMenuAction) {
     if (action.startsWith("agent:")) { void resolveApproval("turn", action.slice(6)); return; }
     switch (action) {
-      case "remember-push":
-        if (pushGrant) void resolveApproval("session", pushGrant.optionID);
+      case "remember-agent":
+        if (agentGrant) void resolveApproval("session", agentGrant.optionID);
         return;
       case "approve-turn":
         void resolveApproval("turn");
@@ -470,7 +489,18 @@ export function ComposerApprovalBar({
             {reuseMissReason ? <p data-command-reuse-miss>{t("commandApproval.reuse.detail").replace("{reason}", reuseMissReason)}</p> : null}
           </div>
         ) : null}
-        {commandSessionGrant ? <p className="break-all text-[11px] leading-4 text-muted-foreground/80">{String(commandSessionGrant.executable)} · {String(commandSessionGrant.cwd)}</p> : null}
+        {agentPermission?.scriptGrant ? (
+          <p className="break-all text-[11px] leading-4 text-muted-foreground/80">
+            {agentPermission.scriptGrant.scriptPath} · {agentPermission.scriptGrant.cwd}
+          </p>
+        ) : null}
+        {commandSessionGrant ? (
+          <p className="break-all text-[11px] leading-4 text-muted-foreground/80">
+            {hostScriptGrant
+              ? `${String(commandSessionGrant.scriptPath)} · ${String(commandSessionGrant.cwd)}`
+              : `${String(commandSessionGrant.executable)} · ${String(commandSessionGrant.cwd)}`}
+          </p>
+        ) : null}
         {isToolCallApproval && (toolCallApproval.command || showToolPaths) ? (
           <ApprovalCommandAndPathsBox
             command={toolCallApproval.command || undefined}
@@ -933,9 +963,15 @@ export function commandSessionGrantFromPayload(payload: unknown) {
   if (data.toolName !== "builtin_command_run" || !data.sessionGrant || typeof data.sessionGrant !== "object") return null;
   const grant = data.sessionGrant as Record<string, unknown>;
   const sandbox = grant.kind === "sandbox_command" && data.execution === "sandbox" && grant.execution === "sandbox";
+  const hostScript = grant.kind === "host_script" && data.execution === "host" && grant.execution === "host";
   const chrome = grant.kind === "chrome_headless_screenshot" && data.execution === "host" && grant.execution === "host";
-  if (!sandbox && !chrome) return null;
-  for (const field of sandbox ? ["executable", "cwd"] : ["executable", "cwd", "inputPath", "outputDirectory", "profilePath"]) {
+  if (!sandbox && !hostScript && !chrome) return null;
+  const requiredFields = sandbox
+    ? ["executable", "cwd"]
+    : hostScript
+      ? ["executable", "scriptPath", "cwd"]
+      : ["executable", "cwd", "inputPath", "outputDirectory", "profilePath"];
+  for (const field of requiredFields) {
     if (typeof grant[field] !== "string" || !grant[field].trim()) return null;
   }
   return grant;
@@ -1159,6 +1195,13 @@ export function agentPermissionFromPayload(payload: unknown) {
   if (plan) handled.add("plan");
   const summary = rawObj ? takeFirstNonEmptyString(rawObj, ["toolSummary"], handled) : "";
   const command = rawObj ? takeFirstNonEmptyString(rawObj, ["CommandLine", "command", "cmd"], handled) : "";
+  const script = data.sessionGrant as Record<string, unknown> | undefined;
+  const scriptGrant = !gitPushGrant && command && once.length === 1 && once[0].optionId
+    && !options.some(option => option.kind === "allow_session")
+    && script?.kind === "host_script" && script.execution === "host"
+    && typeof script.scriptPath === "string" && script.scriptPath && typeof script.cwd === "string" && script.cwd
+    ? { scriptPath: script.scriptPath, cwd: script.cwd, optionID: once[0].optionId }
+    : null;
   const cwd = rawObj ? takeFirstNonEmptyString(rawObj, ["Cwd", "cwd", "workingDirectory", "workdir"], handled) : "";
   const rawPaths: string[] = [];
   if (rawObj) {
@@ -1220,6 +1263,7 @@ export function agentPermissionFromPayload(payload: unknown) {
   return {
     source,
     gitPushGrant,
+    scriptGrant,
     policyReason: toolApproval.shape.reason.safeParse(data.approvalReason).data,
     toolName,
     toolKind,

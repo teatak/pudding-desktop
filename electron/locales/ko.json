@@ -50,6 +50,8 @@
   "pasteAndMatchStyle": "붙여넣고 스타일 일치시킴",
   "delete": "삭제",
   "selectAll": "모두 선택",
+  "openLinkInBrowser": "기본 브라우저에서 열기",
+  "copyLinkAddress": "링크 주소 복사",
   "addToDictionary": "사전에 추가",
   "searchWithGoogle": "Google에서 “{selection}” 검색",
   "share": "공유…",

@@ -485,6 +485,73 @@ test("ACP command approval renders source badge, combined command/cwd, native fl
   } finally { await ui.cleanup(); }
 });
 
+test("ACP can remember a verified project script using its one-time option", async () => {
+  const scriptPath = "/project/Tools/build.sh";
+  const permission = {
+    source: "Antigravity",
+    toolCall: { name: "run_command", kind: "execute", rawInput: { CommandLine: "bash Tools/build.sh", BypassSandbox: true } },
+    options: [
+      { optionId: "single", name: "Allow Once", kind: "allow_once" },
+      { optionId: "skip", name: "Deny Once", kind: "reject_once" },
+    ],
+  };
+  for (const remember of [true, false]) {
+    let body: unknown;
+    const ui = await panel("agent", async (_input, init) => {
+      body = JSON.parse(String(init?.body));
+      ui.complete();
+      return Response.json({ status: "approved", session: approvedSession }, { status: 202 });
+    }, "zh-CN", false, {
+      ...permission,
+      sessionGrant: remember ? { kind: "host_script", execution: "host", scriptPath, cwd: "/project" } : undefined,
+    });
+    try {
+      const choice = [...document.querySelectorAll('[data-approval-panel] [role="option"]')]
+        .find(option => option.textContent?.includes(translate("commandApproval.allowHostScriptSession", "zh-CN")));
+      assert.equal(Boolean(choice), remember);
+      if (remember) {
+        assert.ok(document.querySelector("[data-approval-panel]")?.textContent?.includes(scriptPath));
+        assert.ok(choice?.textContent?.includes(translate("commandApproval.allowAgentScriptDescription", "zh-CN")));
+        await act(async () => { choice.dispatchEvent(new dom.window.MouseEvent("mousedown", { bubbles: true })); });
+        await ui.settled();
+      } else {
+        await ui.click("approve");
+      }
+      assert.deepEqual(body, { scope: remember ? "session" : "turn", projectDirs: [], optionID: "single" });
+    } finally { await ui.cleanup(); }
+  }
+});
+
+test("host scripts require explicit session consent and keep the one-time default", async () => {
+  const sessionGrant = { kind: "host_script", execution: "host", executable: "/bin/bash", scriptPath: "/project/Tools/BuildMac.sh", cwd: "/project" };
+  for (const action of ["once", "remember", "no-grant"]) {
+    let body: unknown;
+    const ui = await panel("tool", async (_input, init) => {
+      body = JSON.parse(String(init?.body));
+      ui.complete();
+      return Response.json({ status: "approved", session: approvedSession }, { status: 202 });
+    }, "zh-CN", false, {
+      command: "bash Tools/BuildMac.sh release", execution: "host",
+      sessionGrant: action === "no-grant" ? undefined : sessionGrant,
+    });
+    try {
+      const options = [...document.querySelectorAll('[data-approval-panel] [role="option"]')];
+      const remember = options.find(option => option.textContent?.includes(translate("commandApproval.allowHostScriptSession", "zh-CN")));
+      assert.equal(Boolean(remember), action !== "no-grant");
+      if (action === "remember") {
+        assert.ok(remember?.textContent?.includes(translate("commandApproval.allowHostScriptSessionDescription", "zh-CN")));
+        assert.ok(document.querySelector("[data-approval-panel]")?.textContent?.includes(sessionGrant.scriptPath));
+        await act(async () => { remember.dispatchEvent(new dom.window.MouseEvent("mousedown", { bubbles: true })); });
+        await ui.settled();
+      } else {
+        await ui.click("approve");
+      }
+      assert.deepEqual(body, { scope: action === "remember" ? "session" : "turn", projectDirs: [] });
+      assert.deepEqual(ui.posts, ["/sessions/child/approvals/approval/approve"]);
+    } finally { await ui.cleanup(); }
+  }
+});
+
 test("Antigravity push approval only remembers an offered target by explicit choice", async () => {
   const repository = "/projects/account-server";
   const permission = {

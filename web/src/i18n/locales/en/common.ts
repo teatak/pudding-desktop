@@ -80,6 +80,7 @@ export default {
   "mode.work": "Work",
   "mode.code": "Code",
   "picker.noModels": "No models available. Add one first.",
+  "picker.noAgentModels": "No models available.",
   "picker.noRemoteModels": "No models available. Set up a model or sign in to Antigravity or Codex on your computer.",
   "picker.selectModel": "Select a model",
   "picker.orchestration": "Handoff Mode",

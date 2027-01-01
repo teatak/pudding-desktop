@@ -80,6 +80,7 @@ export default {
   "mode.work": "作業",
   "mode.code": "コード",
   "picker.noModels": "利用可能なモデルがありません。先にモデルを追加してください。",
+  "picker.noAgentModels": "利用可能なモデルがありません。",
   "picker.noRemoteModels": "利用可能なモデルがありません。パソコンでモデルを設定するか、Antigravity または Codex にログインしてください。",
   "picker.selectModel": "モデルを選択する",
   "picker.orchestration": "リレーモード",

@@ -50,6 +50,8 @@
   "pasteAndMatchStyle": "貼上並符合樣式",
   "delete": "刪除",
   "selectAll": "全選",
+  "openLinkInBrowser": "在預設瀏覽器中開啟",
+  "copyLinkAddress": "複製連結網址",
   "addToDictionary": "加入字典",
   "searchWithGoogle": "使用 Google 搜尋「{selection}」",
   "share": "分享…",

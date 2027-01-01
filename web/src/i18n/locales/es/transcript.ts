@@ -425,6 +425,7 @@ export default {
   "transcript.codePatchOperation.update": "Actualización",
   "transcript.codeRawData": "Datos sin procesar",
   "transcript.audit.title": "Detalles de aprobación",
+  "transcript.audit.modelDenied": "El modelo rechazó esta operación",
   "transcript.audit.modelApproved": "El modelo aprobó esta operación",
   "transcript.audit.ruleApproved": "Aprobación única por regla",
   "transcript.audit.policy.safe_read": "El archivo está dentro de una carpeta autorizada.",

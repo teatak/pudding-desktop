@@ -105,7 +105,8 @@ test("an active Codex account with an empty model list displays its empty state"
   };
   for (const manageAccounts of [false, true]) {
     const html = renderToString(React.createElement(CodexAccountStatus, { catalog, action: {}, manageAccounts }));
-    assert.ok(html.includes(translate("picker.noModels")));
+    assert.ok(html.includes(translate("picker.noAgentModels")));
+    assert.ok(!html.includes(translate("picker.noModels")));
   }
 });
 

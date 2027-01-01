@@ -725,9 +725,17 @@ function createMainWindow() {
 function bindEditContextMenu(contents, ownerWindow) {
   contents.on("context-menu", (event, params) => {
     event.preventDefault();
+    const excludedLinkOrigins = [];
+    for (const candidate of [devURL, apiBase]) {
+      try {
+        if (candidate) excludedLinkOrigins.push(new URL(candidate).origin);
+      } catch {}
+    }
     const template = buildEditContextMenuTemplate(contents, params, nativeMenuText, {
       platform: process.platform,
-      openExternal: (url) => void shell.openExternal(url),
+      openExternal: (url) => void openAllowedExternalURL(url),
+      copyText: (value) => clipboard.writeText(value),
+      excludedLinkOrigins,
       dev: !app.isPackaged,
     });
     if (template.length === 0 || ownerWindow.isDestroyed()) {

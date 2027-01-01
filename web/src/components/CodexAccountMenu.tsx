@@ -101,7 +101,7 @@ export function CodexAccountStatus({ catalog: { account, active, models }, actio
   const message = codexNoticeKeys[state.notice ?? ""] || (modelError && codexErrorKey(modelError));
   const modelsEmpty = canLoadModels && models.isSuccess && !models.data.models.length;
   if (!manageAccounts) {
-    const hint = message || (!active ? "codex.chooseAccount" : models.isLoading ? "common.loading" : modelsEmpty ? "picker.noModels" : "");
+    const hint = message || (!active ? "codex.chooseAccount" : models.isLoading ? "common.loading" : modelsEmpty ? "picker.noAgentModels" : "");
     return hint ? <p role="status" className="px-2 py-1 text-xs text-muted-foreground">{t(hint)}</p> : null;
   }
   const needsLogin = state.installed && (!active?.signedIn || !active.planEnabled || modelError instanceof APIError && modelError.code === "codex_signed_out");
@@ -120,7 +120,7 @@ export function CodexAccountStatus({ catalog: { account, active, models }, actio
         {needsLogin && button(t("codex.continue"), () => action.mutate({ name: "login", id: active?.id }), true)}
         {modelError && button(t("common.refresh"), () => void models.refetch())}
       </div>}
-      {modelsEmpty && !models.isFetching && <p>{t("picker.noModels")}</p>}
+      {modelsEmpty && !models.isFetching && <p>{t("picker.noAgentModels")}</p>}
     </div>
   );
 }

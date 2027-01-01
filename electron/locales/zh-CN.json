@@ -50,6 +50,8 @@
   "pasteAndMatchStyle": "粘贴并匹配样式",
   "delete": "删除",
   "selectAll": "全选",
+  "openLinkInBrowser": "在默认浏览器中打开",
+  "copyLinkAddress": "复制链接地址",
   "addToDictionary": "添加到词典",
   "searchWithGoogle": "用 Google 搜索“{selection}”",
   "share": "共享…",

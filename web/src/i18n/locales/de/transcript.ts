@@ -425,6 +425,7 @@ export default {
   "transcript.codePatchOperation.update": "Aktualisierung",
   "transcript.codeRawData": "Rohdaten",
   "transcript.audit.title": "Freigabedetails",
+  "transcript.audit.modelDenied": "Das Modell hat diese Aktion abgelehnt",
   "transcript.audit.modelApproved": "Modell hat diesen Vorgang genehmigt",
   "transcript.audit.ruleApproved": "Einmalig per Regel genehmigt",
   "transcript.audit.policy.safe_read": "Die Datei liegt in einem freigegebenen Ordner.",
